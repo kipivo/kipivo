@@ -16,14 +16,15 @@ export type PutPreferenceResult =
   | { ok: false; conflict: true; current: SyncedPreferenceState };
 
 function toState(
-  row: { theme: string; revision: number; updatedAt: Date } | undefined,
+  row: { synced: boolean; theme: string; revision: number; updatedAt: Date } | undefined,
 ): SyncedPreferenceState {
   if (!row) {
     return { synced: false, theme: "system", revision: 0, updatedAt: null };
   }
-  const theme: SyncedTheme = row.theme === "light" || row.theme === "dark" ? row.theme : "system";
+  const theme: SyncedTheme =
+    row.synced && (row.theme === "light" || row.theme === "dark") ? row.theme : "system";
   return {
-    synced: true,
+    synced: row.synced,
     theme,
     revision: row.revision,
     updatedAt: row.updatedAt.toISOString(),
@@ -36,6 +37,7 @@ export async function getUserPreference(
 ): Promise<SyncedPreferenceState> {
   const rows = await db
     .select({
+      synced: userPreference.synced,
       theme: userPreference.theme,
       revision: userPreference.revision,
       updatedAt: userPreference.updatedAt,
@@ -55,9 +57,10 @@ export async function putUserPreference(
   if (expectedRevision === 0) {
     const inserted = await db
       .insert(userPreference)
-      .values({ userId, theme, revision: 1 })
+      .values({ userId, synced: true, theme, revision: 1, deletedAt: null })
       .onConflictDoNothing({ target: userPreference.userId })
       .returning({
+        synced: userPreference.synced,
         theme: userPreference.theme,
         revision: userPreference.revision,
         updatedAt: userPreference.updatedAt,
@@ -71,12 +74,15 @@ export async function putUserPreference(
   const updated = await db
     .update(userPreference)
     .set({
+      synced: true,
       theme,
+      deletedAt: null,
       revision: sql`${userPreference.revision} + 1`,
       updatedAt: new Date(),
     })
     .where(and(eq(userPreference.userId, userId), eq(userPreference.revision, expectedRevision)))
     .returning({
+      synced: userPreference.synced,
       theme: userPreference.theme,
       revision: userPreference.revision,
       updatedAt: userPreference.updatedAt,
@@ -87,6 +93,36 @@ export async function putUserPreference(
   return { ok: false, conflict: true, current: await getUserPreference(db, userId) };
 }
 
-export async function deleteUserPreference(db: Database, userId: string): Promise<void> {
-  await db.delete(userPreference).where(eq(userPreference.userId, userId));
+export async function deleteUserPreference(
+  db: Database,
+  userId: string,
+  expectedRevision: number,
+): Promise<PutPreferenceResult> {
+  const now = new Date();
+  const updated = await db
+    .update(userPreference)
+    .set({
+      synced: false,
+      theme: "system",
+      deletedAt: now,
+      revision: sql`${userPreference.revision} + 1`,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(userPreference.userId, userId),
+        eq(userPreference.revision, expectedRevision),
+        eq(userPreference.synced, true),
+      ),
+    )
+    .returning({
+      synced: userPreference.synced,
+      theme: userPreference.theme,
+      revision: userPreference.revision,
+      updatedAt: userPreference.updatedAt,
+    });
+  if (updated[0]) {
+    return { ok: true, state: toState(updated[0]) };
+  }
+  return { ok: false, conflict: true, current: await getUserPreference(db, userId) };
 }

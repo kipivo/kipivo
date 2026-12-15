@@ -75,11 +75,12 @@ func (a *Account) PutSyncedPreferences(in account.UpdateSyncedPreferencesInput) 
 	return client.PutSyncedPreferences(context.Background(), in)
 }
 
-// DeleteSyncedPreferences removes the user's cloud-synced preferences from the server.
-func (a *Account) DeleteSyncedPreferences(baseURL string) error {
+// DeleteSyncedPreferences clears the user's cloud-synced preferences with revision check
+// and returns the tombstone state.
+func (a *Account) DeleteSyncedPreferences(in account.DeleteSyncedPreferencesInput) (account.SyncedPreferences, error) {
 	client, err := a.ready()
 	if err != nil {
-		return err
+		return account.SyncedPreferences{}, err
 	}
-	return client.DeleteSyncedPreferences(context.Background(), baseURL)
+	return client.DeleteSyncedPreferences(context.Background(), in)
 }

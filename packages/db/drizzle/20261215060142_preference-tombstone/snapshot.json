@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "61afc067-c451-4c03-86fd-0511e5909512",
+  "prevIds": [
+    "3a34e6b2-0fb8-4fea-bda8-f9f32927aa42"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user_preference",
+        "synced"
+      ],
+      "writes": [
+        "s|col|public.user_preference.synced",
+        "n|col|public.user_preference.synced",
+        "e|col|public.user_preference.synced"
+      ],
+      "reads": [
+        "n|tbl|public.user_preference",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user_preference",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|col|public.user_preference.deleted_at",
+        "n|col|public.user_preference.deleted_at",
+        "e|col|public.user_preference.deleted_at"
+      ],
+      "reads": [
+        "n|tbl|public.user_preference",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_preference",
+        "name": "synced",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_preference",
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

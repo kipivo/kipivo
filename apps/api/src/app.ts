@@ -17,6 +17,10 @@ const putPreferenceSchema = z.object({
   expectedRevision: z.number().int().min(0),
 });
 
+const deletePreferenceSchema = z.object({
+  expectedRevision: z.number().int().min(1),
+});
+
 export function createApi(db: Database, baseURL: string | undefined, secret: string | undefined) {
   const auth = createAuth(db, baseURL, secret);
   const rpc = new RPCHandler(router);
@@ -55,8 +59,19 @@ export function createApi(db: Database, baseURL: string | undefined, secret: str
   app.delete("/api/sync/preferences", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "UNAUTHORIZED" }, 401);
-    await deleteUserPreference(db, session.user.id);
-    return c.json({ synced: false, theme: "system", revision: 0, updatedAt: null });
+    const body = await c.req.json().catch(() => null);
+    const parsed = deletePreferenceSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: "REVISION_REQUIRED", current: await getUserPreference(db, session.user.id) },
+        400,
+      );
+    }
+    const result = await deleteUserPreference(db, session.user.id, parsed.data.expectedRevision);
+    if (!result.ok) {
+      return c.json({ error: "REVISION_CONFLICT", current: result.current }, 409);
+    }
+    return c.json(result.state);
   });
 
   app.post(`${rpcPrefix}/*`, async (c) => {

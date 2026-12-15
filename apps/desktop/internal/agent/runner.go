@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -26,10 +27,12 @@ type approvalResolution struct {
 }
 
 type pendingApproval struct {
+	approvalID     string
 	callID         string
 	toolName       string
 	capability     tools.Capability
 	argumentDigest string
+	expiresAt      time.Time
 	ch             chan approvalResolution
 }
 
@@ -66,14 +69,14 @@ func (a *activeRun) resolvePending(callID string, res approvalResolution) error 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed || a.pending == nil || a.pending.callID != callID {
-		return apperr.New(apperr.CodeToolDenied, "permissions.no_pending_approval")
+		return apperr.New(apperr.CodeStaleApproval, "permissions.no_pending_approval")
 	}
 	select {
 	case a.pending.ch <- res:
 		a.pending = nil
 		return nil
 	default:
-		return apperr.New(apperr.CodeToolDenied, "permissions.approval_already_resolved")
+		return apperr.New(apperr.CodeStaleApproval, "permissions.approval_already_resolved")
 	}
 }
 
@@ -118,21 +121,27 @@ func (a *activeRun) finish() {
 	}
 }
 
-const defaultMaxToolSteps = 6
+const (
+	defaultMaxToolSteps    = 6
+	defaultApprovalTimeout = 2 * time.Minute
+)
 
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
 	store    storage.Store
 	adapters map[string]provider.Adapter
 
-	mu           sync.Mutex
-	active       map[string]*activeRun
-	onEvent      func(storage.RunEvent)
-	toolRegistry *tools.Registry
-	evaluator    *permissions.Evaluator
-	toolExecutor tools.Executor
-	maxToolSteps int
-	wg           sync.WaitGroup
+	mu              sync.Mutex
+	active          map[string]*activeRun
+	onEvent         func(storage.RunEvent)
+	toolRegistry    *tools.Registry
+	evaluator       *permissions.Evaluator
+	toolExecutor    tools.Executor
+	maxToolSteps    int
+	approvalTimeout time.Duration
+	now             func() time.Time
+	shuttingDown    bool
+	wg              sync.WaitGroup
 }
 
 // SetToolRuntime attaches the tool registry, permission evaluator, and controlled executor.
@@ -149,6 +158,69 @@ func (m *Manager) SetMaxToolSteps(n int) {
 	m.mu.Lock()
 	m.maxToolSteps = n
 	m.mu.Unlock()
+}
+
+// SetApprovalTimeout overrides how long a pending tool approval waits before expiring.
+func (m *Manager) SetApprovalTimeout(d time.Duration) {
+	m.mu.Lock()
+	m.approvalTimeout = d
+	m.mu.Unlock()
+}
+
+// SetClock overrides the wall-clock source for deterministic deadline testing.
+func (m *Manager) SetClock(fn func() time.Time) {
+	m.mu.Lock()
+	m.now = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) currentTime() time.Time {
+	m.mu.Lock()
+	fn := m.now
+	m.mu.Unlock()
+	if fn != nil {
+		return fn().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (m *Manager) getApprovalTimeout() time.Duration {
+	m.mu.Lock()
+	d := m.approvalTimeout
+	m.mu.Unlock()
+	if d <= 0 {
+		return defaultApprovalTimeout
+	}
+	return d
+}
+
+// Shutdown stops accepting new runs, cancels all active runs (including waiting approvals),
+// and waits for workers to commit terminal states before returning.
+func (m *Manager) Shutdown(ctx context.Context) error {
+	m.mu.Lock()
+	m.shuttingDown = true
+	cancels := make([]context.CancelFunc, 0, len(m.active))
+	for _, ar := range m.active {
+		cancels = append(cancels, ar.cancel)
+	}
+	m.mu.Unlock()
+
+	for _, cancel := range cancels {
+		cancel()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		m.wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (m *Manager) getToolRuntime() (*tools.Registry, *permissions.Evaluator, tools.Executor, int) {
@@ -269,6 +341,13 @@ func requestFingerprint(in StartRunInput) string {
 }
 
 func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
+	m.mu.Lock()
+	shuttingDown := m.shuttingDown
+	m.mu.Unlock()
+	if shuttingDown {
+		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+	}
+
 	reqID := strings.TrimSpace(in.ClientRequestID)
 	convID := strings.TrimSpace(in.ConversationID)
 	providerID := strings.TrimSpace(in.ProviderID)
@@ -509,6 +588,11 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 	runCtx, cancel := context.WithCancel(context.Background())
 	ar := newActiveRun(cancel)
 	m.mu.Lock()
+	if m.shuttingDown {
+		m.mu.Unlock()
+		cancel()
+		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+	}
 	m.active[runID] = ar
 	m.wg.Add(1)
 	m.mu.Unlock()
@@ -586,6 +670,10 @@ func (m *Manager) executeRun(
 			}
 			sb.WriteString("\n- ")
 			sb.WriteString(att.Name)
+			if int64(len(att.Excerpt)) < att.SizeBytes {
+				omitted := att.SizeBytes - int64(len(att.Excerpt))
+				fmt.Fprintf(&sb, " [excerpt: first %d of %d bytes; %d bytes omitted]", len(att.Excerpt), att.SizeBytes, omitted)
+			}
 			if strings.TrimSpace(att.Excerpt) != "" {
 				sb.WriteString(": ")
 				sb.WriteString(att.Excerpt)
@@ -911,17 +999,25 @@ func (m *Manager) handleToolProposal(
 		}
 		*currentStatus = storage.RunStatusWaitingApproval
 
+		approvalID := "appr_" + uuid.NewString()
+		timeout := m.getApprovalTimeout()
+		expiresAt := m.currentTime().Add(timeout)
+
 		pending := &pendingApproval{
+			approvalID:     approvalID,
 			callID:         callID,
 			toolName:       validated.ToolName,
 			capability:     validated.Capability,
 			argumentDigest: validated.ArgumentDigest,
+			expiresAt:      expiresAt,
 			ch:             make(chan approvalResolution, 1),
 		}
 		ar.setPending(pending)
 		defer ar.clearPending(callID)
 
 		if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventApprovalRequired, map[string]any{
+			"approvalId":     approvalID,
+			"expiresAt":      expiresAt.Format(time.RFC3339),
 			"callId":         callID,
 			"toolName":       validated.ToolName,
 			"capability":     validated.Capability,
@@ -935,10 +1031,20 @@ func (m *Manager) handleToolProposal(
 			return "", false, err
 		}
 
-		var res approvalResolution
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+
+		var (
+			res     approvalResolution
+			expired bool
+		)
 		select {
 		case res = <-pending.ch:
+		case <-timer.C:
+			expired = true
+			ar.clearPending(callID)
 		case <-runCtx.Done():
+			ar.clearPending(callID)
 			return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 		}
 
@@ -946,6 +1052,20 @@ func (m *Manager) handleToolProposal(
 			return "", false, err
 		}
 		*currentStatus = storage.RunStatusRunning
+
+		if expired {
+			_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
+				"approvalId":     approvalID,
+				"callId":         callID,
+				"toolName":       validated.ToolName,
+				"capability":     validated.Capability,
+				"displaySummary": validated.DisplaySummary,
+				"destination":    validated.Destination,
+				"status":         "expired",
+				"errorCode":      apperr.CodeApprovalExpired,
+			})
+			return `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`, false, nil
+		}
 
 		if res.choice == permissions.ChoiceDeny {
 			_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
@@ -997,7 +1117,7 @@ func (m *Manager) handleToolProposal(
 		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
 	}
 
-	result, execErr := exec.Execute(runCtx, validated, spec)
+	result, execErr := exec.Execute(tools.WithProviderID(runCtx, run.ProviderID), validated, spec)
 	if runCtx.Err() != nil {
 		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}

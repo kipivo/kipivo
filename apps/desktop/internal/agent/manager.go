@@ -85,4 +85,5 @@ type RunManager interface {
 	CancelRun(ctx context.Context, runID string) (storage.RunStatus, error)
 	ResolveApproval(ctx context.Context, runID, callID string, choice permissions.ApprovalChoice, capabilities []tools.Capability) error
 	RecoverInterrupted(ctx context.Context) error
+	Shutdown(ctx context.Context) error
 }

@@ -117,6 +117,12 @@ export interface CreateScheduleInput {
   missedPolicy?: string;
 }
 
+/** DeleteSyncedPreferencesInput clears the synced preference while retaining a tombstone revision. */
+export interface DeleteSyncedPreferencesInput {
+  baseUrl?: string;
+  expectedRevision: number;
+}
+
 /** ListInput pages conversation summaries ordered by last activity. */
 export interface ListInput {
   cursor?: string;
@@ -163,6 +169,16 @@ export type MissedRunPolicy = "skip" | "run_once";
 
 /** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
 export type OccurrenceStatus = "pending" | "running" | "completed" | "blocked" | "failed" | "skipped" | "cancelled";
+
+/** PendingFileCleanup tracks an unlinked managed copy whose disk removal is pending or failed. */
+export interface PendingFileCleanup {
+  id: string;
+  storagePath: string;
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** ProviderView is the redacted provider summary returned across the MyGo bridge. */
 export interface ProviderView {
@@ -421,9 +437,12 @@ export const Chat = {
   cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
   createConversation: bind<[CreateInput], Conversation>("Chat.CreateConversation", (in_: CreateInput) => [in_]),
-  /** DeleteAttachment removes a managed attachment record and its local copy on disk. */
+  /** DeleteAttachment removes a managed attachment record and sweeps its unreferenced copy on disk. */
   deleteAttachment: bind<[string, string], void>("Chat.DeleteAttachment", (conversationID: string, attachmentID: string) => [conversationID, attachmentID]),
-  /** DeleteConversation removes a conversation and its branches when no run is active. */
+  /**
+   * DeleteConversation removes a conversation and its branches when no run is active,
+   * then sweeps any unreferenced managed attachment copies recorded by the delete trigger.
+   */
   deleteConversation: bind<[string], void>("Chat.DeleteConversation", (conversationID: string) => [conversationID]),
   /** GetConversation loads the selected branch snapshot and siblings for one conversation. */
   getConversation: bind<[string], Snapshot>("Chat.GetConversation", (conversationID: string) => [conversationID]),
@@ -431,10 +450,14 @@ export const Chat = {
   listAttachments: bind<[string], Attachment[]>("Chat.ListAttachments", (conversationID: string) => [conversationID]),
   /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
+  /** ListPendingFileCleanups returns managed copies awaiting disk cleanup or retry. */
+  listPendingFileCleanups: bind<[], PendingFileCleanup[]>("Chat.ListPendingFileCleanups", () => []),
   /** ListRunEvents replays committed run events strictly after afterSeq. */
   listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
+  /** RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies. */
+  retryPendingFileCleanups: bind<[], number>("Chat.RetryPendingFileCleanups", () => []),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
   /** SearchMessages performs local offline full-text search across stored messages. */
@@ -508,8 +531,11 @@ export const Schedules = {
  * over the MyGo bridge so session cookies remain in Go and the OS credential store.
  */
 export const Account = {
-  /** DeleteSyncedPreferences removes the user's cloud-synced preferences from the server. */
-  deleteSyncedPreferences: bind<[string], void>("Account.DeleteSyncedPreferences", (baseURL: string) => [baseURL]),
+  /**
+   * DeleteSyncedPreferences clears the user's cloud-synced preferences with revision check
+   * and returns the tombstone state.
+   */
+  deleteSyncedPreferences: bind<[DeleteSyncedPreferencesInput], SyncedPreferences>("Account.DeleteSyncedPreferences", (in_: DeleteSyncedPreferencesInput) => [in_]),
   /** GetSyncedPreferences reads the user's optional cloud-synced non-sensitive preferences. */
   getSyncedPreferences: bind<[string], SyncedPreferences>("Account.GetSyncedPreferences", (baseURL: string) => [baseURL]),
   /** PutSyncedPreferences updates the user's cloud-synced theme preference with revision check. */

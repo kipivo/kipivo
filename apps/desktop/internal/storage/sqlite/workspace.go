@@ -3,6 +3,9 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -286,4 +289,126 @@ func (r *attachmentRepo) Delete(ctx context.Context, conversationID string, atta
 		return storage.Attachment{}, wrapStorageErr("storage.attachment_delete_failed", err)
 	}
 	return a, nil
+}
+
+func (r *attachmentRepo) ListPendingCleanups(ctx context.Context) ([]storage.PendingFileCleanup, error) {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT id, storage_path, attempts, last_error, created_at, updated_at
+		FROM pending_file_cleanups
+		ORDER BY created_at ASC, id ASC
+	`)
+	if err != nil {
+		return nil, wrapStorageErr("storage.cleanup_list_failed", err)
+	}
+	defer rows.Close()
+
+	out := []storage.PendingFileCleanup{}
+	for rows.Next() {
+		var (
+			p          storage.PendingFileCleanup
+			createdRaw string
+			updatedRaw string
+		)
+		if err := rows.Scan(&p.ID, &p.StoragePath, &p.Attempts, &p.LastError, &createdRaw, &updatedRaw); err != nil {
+			return nil, wrapStorageErr("storage.cleanup_scan_failed", err)
+		}
+		if p.CreatedAt, err = parseTime(createdRaw); err != nil {
+			return nil, err
+		}
+		if p.UpdatedAt, err = parseTime(updatedRaw); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *attachmentRepo) CountByStoragePath(ctx context.Context, storagePath string) (int, error) {
+	var count int
+	if err := r.q.QueryRowContext(ctx, `SELECT COUNT(1) FROM attachments WHERE storage_path = ?`, storagePath).Scan(&count); err != nil {
+		return 0, wrapStorageErr("storage.attachment_count_failed", err)
+	}
+	return count, nil
+}
+
+func (r *attachmentRepo) MarkCleanupDone(ctx context.Context, id string) error {
+	_, err := r.q.ExecContext(ctx, `DELETE FROM pending_file_cleanups WHERE id = ?`, id)
+	if err != nil {
+		return wrapStorageErr("storage.cleanup_done_failed", err)
+	}
+	return nil
+}
+
+func (r *attachmentRepo) MarkCleanupFailed(ctx context.Context, id string, errMsg string) error {
+	_, err := r.q.ExecContext(ctx, `
+		UPDATE pending_file_cleanups
+		SET attempts = attempts + 1, last_error = ?, updated_at = ?
+		WHERE id = ?
+	`, errMsg, formatTime(time.Now().UTC()), id)
+	if err != nil {
+		return wrapStorageErr("storage.cleanup_fail_update_failed", err)
+	}
+	return nil
+}
+
+func isWithinManagedAttachmentsDir(dataDir, targetPath string) bool {
+	if strings.TrimSpace(dataDir) == "" || strings.TrimSpace(targetPath) == "" {
+		return false
+	}
+	root := filepath.Clean(filepath.Join(dataDir, "attachments"))
+	clean := filepath.Clean(targetPath)
+	rel, err := filepath.Rel(root, clean)
+	if err != nil {
+		return false
+	}
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
+}
+
+// SweepPendingCleanups unlinks unreferenced managed attachment copies inside
+// <dataDir>/attachments/ and keeps failed items queued for retry after restart.
+func SweepPendingCleanups(ctx context.Context, store storage.Store, dataDir string, removeFn func(string) error) (cleaned int, remaining int, err error) {
+	if removeFn == nil {
+		removeFn = os.Remove
+	}
+	pending, err := store.Attachments().ListPendingCleanups(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, item := range pending {
+		if ctx.Err() != nil {
+			remaining++
+			continue
+		}
+		if !isWithinManagedAttachmentsDir(dataDir, item.StoragePath) {
+			_ = store.Attachments().MarkCleanupFailed(ctx, item.ID, "outside_managed_attachments_dir")
+			remaining++
+			continue
+		}
+		refs, refErr := store.Attachments().CountByStoragePath(ctx, item.StoragePath)
+		if refErr != nil {
+			_ = store.Attachments().MarkCleanupFailed(ctx, item.ID, refErr.Error())
+			remaining++
+			continue
+		}
+		if refs > 0 {
+			// Still referenced by another attachment row; clear cleanup entry without unlinking.
+			_ = store.Attachments().MarkCleanupDone(ctx, item.ID)
+			continue
+		}
+		rmErr := removeFn(item.StoragePath)
+		if rmErr == nil || errors.Is(rmErr, os.ErrNotExist) {
+			if doneErr := store.Attachments().MarkCleanupDone(ctx, item.ID); doneErr == nil {
+				cleaned++
+			} else {
+				remaining++
+			}
+			continue
+		}
+		_ = store.Attachments().MarkCleanupFailed(ctx, item.ID, rmErr.Error())
+		remaining++
+	}
+	return cleaned, remaining, nil
 }

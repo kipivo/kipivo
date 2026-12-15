@@ -31,6 +31,43 @@ type Executor interface {
 	Execute(ctx context.Context, call ValidatedCall, spec ToolSpec) (ToolResult, error)
 }
 
+type providerIDContextKey struct{}
+
+// WithProviderID attaches the run's provider identifier to ctx for executor routing.
+func WithProviderID(ctx context.Context, providerID string) context.Context {
+	return context.WithValue(ctx, providerIDContextKey{}, providerID)
+}
+
+// ProviderIDFromContext returns the provider identifier attached via WithProviderID.
+func ProviderIDFromContext(ctx context.Context) string {
+	v, _ := ctx.Value(providerIDContextKey{}).(string)
+	return v
+}
+
+// ProviderScopedExecutor keeps deterministic fixture results inside explicitly selected
+// fixture runs and fails closed for configured providers until a live executor is attached.
+type ProviderScopedExecutor struct {
+	FixtureProviderID string
+	Fixture           Executor
+	Live              Executor
+}
+
+var _ Executor = (*ProviderScopedExecutor)(nil)
+
+func (p *ProviderScopedExecutor) Execute(ctx context.Context, call ValidatedCall, spec ToolSpec) (ToolResult, error) {
+	pid := ProviderIDFromContext(ctx)
+	if pid != "" && pid == p.FixtureProviderID {
+		if p.Fixture == nil {
+			return ToolResult{}, apperr.New(apperr.CodeUnsupportedCapability, "tools.fixture_unavailable")
+		}
+		return p.Fixture.Execute(ctx, call, spec)
+	}
+	if p.Live == nil {
+		return ToolResult{}, apperr.New(apperr.CodeUnsupportedCapability, "tools.live_executor_unavailable")
+	}
+	return p.Live.Execute(ctx, call, spec)
+}
+
 // FixtureWebExecutor is a deterministic, offline-safe research tool executor
 // that also records dispatch counts for permission and approval verification.
 type FixtureWebExecutor struct {

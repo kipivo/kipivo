@@ -79,6 +79,10 @@ type AttachmentRepository interface {
 	ListByConversation(ctx context.Context, conversationID string) ([]Attachment, error)
 	Create(ctx context.Context, att Attachment) error
 	Delete(ctx context.Context, conversationID string, attachmentID string) (Attachment, error)
+	ListPendingCleanups(ctx context.Context) ([]PendingFileCleanup, error)
+	CountByStoragePath(ctx context.Context, storagePath string) (int, error)
+	MarkCleanupDone(ctx context.Context, id string) error
+	MarkCleanupFailed(ctx context.Context, id string, errMsg string) error
 }
 
 // ScheduleRepository manages local recurring schedules and deduplicated occurrences.

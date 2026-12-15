@@ -112,6 +112,7 @@ func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
 	creds := provider.NewMemoryCredentialStore()
 
 	var (
+		synced   = false
 		theme    = "system"
 		revision = 0
 	)
@@ -124,7 +125,7 @@ func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
 		switch r.Method {
 		case http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"synced":   revision > 0,
+				"synced":   synced,
 				"theme":    theme,
 				"revision": revision,
 			})
@@ -139,17 +140,28 @@ func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": "REVISION_CONFLICT"})
 				return
 			}
+			synced = true
 			theme = body.Theme
 			revision++
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"synced":   true,
+				"synced":   synced,
 				"theme":    theme,
 				"revision": revision,
 			})
 		case http.MethodDelete:
+			var body struct {
+				ExpectedRevision int `json:"expectedRevision"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if !synced || body.ExpectedRevision != revision {
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "REVISION_CONFLICT"})
+				return
+			}
+			synced = false
 			theme = "system"
-			revision = 0
-			_ = json.NewEncoder(w).Encode(map[string]any{"synced": false, "theme": "system", "revision": 0})
+			revision++
+			_ = json.NewEncoder(w).Encode(map[string]any{"synced": false, "theme": "system", "revision": revision})
 		}
 	}))
 	defer srv.Close()
@@ -176,11 +188,34 @@ func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
 	}); err == nil {
 		t.Fatalf("expected revision conflict error on stale revision")
 	}
-	if err := client.DeleteSyncedPreferences(ctx, srv.URL); err != nil {
-		t.Fatalf("delete synced prefs: %v", err)
+	deleted, err := client.DeleteSyncedPreferences(ctx, DeleteSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		ExpectedRevision: 1,
+	})
+	if err != nil || deleted.Synced || deleted.Revision != 2 {
+		t.Fatalf("expected tombstone at revision 2, got %+v err=%v", deleted, err)
 	}
-	afterDel, err := client.GetSyncedPreferences(ctx, srv.URL)
-	if err != nil || afterDel.Synced || afterDel.Revision != 0 {
-		t.Fatalf("expected unsynced after delete, got %+v err=%v", afterDel, err)
+	// Replaying original create at rev 0 or stale delete at rev 1 must fail with conflict.
+	if _, err := client.PutSyncedPreferences(ctx, UpdateSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		Theme:            "dark",
+		ExpectedRevision: 0,
+	}); err == nil {
+		t.Fatalf("expected conflict on replayed create after tombstone")
+	}
+	if _, err := client.DeleteSyncedPreferences(ctx, DeleteSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		ExpectedRevision: 1,
+	}); err == nil {
+		t.Fatalf("expected conflict on stale delete after tombstone")
+	}
+	// Re-enabling at revision 2 advances to revision 3.
+	reenabled, err := client.PutSyncedPreferences(ctx, UpdateSyncedPreferencesInput{
+		BaseURL:          srv.URL,
+		Theme:            "light",
+		ExpectedRevision: 2,
+	})
+	if err != nil || !reenabled.Synced || reenabled.Theme != "light" || reenabled.Revision != 3 {
+		t.Fatalf("expected light at revision 3, got %+v err=%v", reenabled, err)
 	}
 }

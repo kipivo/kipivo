@@ -132,22 +132,38 @@ export function WebAuthView() {
   }
 
   async function handleDeleteSyncedPref() {
+    if (!syncPrefs || syncPrefs.revision <= 0) return;
     setSyncBusy(true);
     setSyncNotice(null);
     setErrorMessage(null);
     try {
+      let updated: SyncedPreferences;
       if (native) {
-        await Account.deleteSyncedPreferences(apiUrl.trim());
+        updated = await Account.deleteSyncedPreferences({
+          baseUrl: apiUrl.trim(),
+          expectedRevision: syncPrefs.revision,
+        });
       } else {
         const res = await fetch("/api/sync/preferences", {
           method: "DELETE",
           credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ expectedRevision: syncPrefs.revision }),
         });
+        if (res.status === 409) {
+          const conflict = (await res.json()) as { current?: SyncedPreferences };
+          if (conflict.current) {
+            setSyncPrefs(conflict.current);
+          }
+          setSyncNotice("检测到其他设备已更新云端偏好，已刷新为最新版本号，请重试。");
+          return;
+        }
         if (!res.ok) throw new Error("删除云端偏好失败");
+        updated = (await res.json()) as SyncedPreferences;
       }
-      setSyncPrefs({ synced: false, theme: "system", revision: 0 });
+      setSyncPrefs(updated);
       setSyncTheme("system");
-      setSyncNotice("已删除云端同步数据（本地历史与设置不受影响）");
+      setSyncNotice(`已删除云端同步数据（版本 v${updated.revision}，本地历史与设置不受影响）`);
     } catch (error) {
       setErrorMessage(normalizeAuthError(error));
     } finally {

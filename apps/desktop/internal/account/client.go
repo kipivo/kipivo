@@ -56,6 +56,12 @@ type UpdateSyncedPreferencesInput struct {
 	ExpectedRevision int    `json:"expectedRevision"`
 }
 
+// DeleteSyncedPreferencesInput clears the synced preference while retaining a tombstone revision.
+type DeleteSyncedPreferencesInput struct {
+	BaseURL          string `json:"baseUrl,omitempty"`
+	ExpectedRevision int    `json:"expectedRevision"`
+}
+
 // Client talks to Better Auth over HTTP while storing session cookies in
 // provider.CredentialStore rather than SQLite or WebView localStorage.
 type Client struct {
@@ -355,25 +361,35 @@ func (c *Client) PutSyncedPreferences(ctx context.Context, in UpdateSyncedPrefer
 	return out, nil
 }
 
-// DeleteSyncedPreferences removes the user's synced non-sensitive preferences from the server.
-func (c *Client) DeleteSyncedPreferences(ctx context.Context, baseURL string) error {
-	origin, err := ValidateBaseURL(baseURL)
+// DeleteSyncedPreferences removes the user's synced non-sensitive preferences from the server
+// and returns the incremented tombstone revision.
+func (c *Client) DeleteSyncedPreferences(ctx context.Context, in DeleteSyncedPreferencesInput) (SyncedPreferences, error) {
+	origin, err := ValidateBaseURL(in.BaseURL)
 	if err != nil {
-		return err
+		return SyncedPreferences{}, err
 	}
 	cookie := c.loadCookies(ctx, origin)
 	if cookie == "" {
-		return apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 	}
-	resp, _, err := c.doJSON(ctx, http.MethodDelete, origin, "/api/sync/preferences", nil, cookie)
+	resp, data, err := c.doJSON(ctx, http.MethodDelete, origin, "/api/sync/preferences", map[string]any{
+		"expectedRevision": in.ExpectedRevision,
+	}, cookie)
 	if err != nil {
-		return err
+		return SyncedPreferences{}, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		return apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return SyncedPreferences{}, apperr.New(apperr.CodeStaleSelection, "sync.revision_conflict")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return apperr.New(apperr.CodeProviderUnavailable, "sync.delete_failed")
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "sync.delete_failed")
 	}
-	return nil
+	var out SyncedPreferences
+	if err := json.Unmarshal(data, &out); err != nil {
+		return SyncedPreferences{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return out, nil
 }

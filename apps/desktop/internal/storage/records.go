@@ -4,9 +4,30 @@ package storage
 
 import (
 	"time"
+	"unicode/utf8"
 
 	"kipivo.local/desktop/internal/apperr"
 )
+
+// TruncateUTF8 truncates s to at most maxBytes without splitting a multi-byte UTF-8 rune.
+func TruncateUTF8(s string, maxBytes int) (excerpt string, truncated bool, omittedBytes int) {
+	if maxBytes <= 0 {
+		return "", len(s) > 0, len(s)
+	}
+	if len(s) <= maxBytes {
+		return s, false, 0
+	}
+	cut := 0
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		if size <= 0 || i+size > maxBytes {
+			break
+		}
+		i += size
+		cut = i
+	}
+	return s[:cut], true, len(s) - cut
+}
 
 // MessageRole identifies the author role of a persisted message.
 type MessageRole string
@@ -202,6 +223,16 @@ type Attachment struct {
 	StoragePath    string    `json:"-"`
 	Excerpt        string    `json:"excerpt"`
 	CreatedAt      time.Time `json:"createdAt"`
+}
+
+// PendingFileCleanup tracks an unlinked managed copy whose disk removal is pending or failed.
+type PendingFileCleanup struct {
+	ID          string    `json:"id"`
+	StoragePath string    `json:"storagePath"`
+	Attempts    int       `json:"attempts"`
+	LastError   string    `json:"lastError,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // MissedRunPolicy controls what happens when a schedule wakes up past a due window.

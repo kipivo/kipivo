@@ -24,9 +24,10 @@ type Service struct {
 	runs         agent.RunManager
 	missedWindow time.Duration
 
-	mu     sync.Mutex
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	mu       sync.Mutex
+	cancel   context.CancelFunc
+	stopping bool
+	wg       sync.WaitGroup
 }
 
 // NewService creates a Scheduler backed by the local store and shared RunManager.
@@ -67,9 +68,10 @@ func (s *Service) Start(parent context.Context) {
 	}()
 }
 
-// Stop halts the background ticker and waits for in-flight occurrence watchers.
+// Stop halts the background ticker, stops accepting new ticks, and waits for in-flight occurrence watchers.
 func (s *Service) Stop() {
 	s.mu.Lock()
+	s.stopping = true
 	cancel := s.cancel
 	s.cancel = nil
 	s.mu.Unlock()
@@ -86,6 +88,12 @@ func (s *Service) Wait() {
 
 // Tick evaluates all enabled due schedules at now, enforcing at-most-once occurrence deduplication.
 func (s *Service) Tick(ctx context.Context, now time.Time) error {
+	s.mu.Lock()
+	stopping := s.stopping
+	s.mu.Unlock()
+	if stopping || ctx.Err() != nil {
+		return nil
+	}
 	now = now.UTC()
 	due, err := s.store.Schedules().ListDue(ctx, now)
 	if err != nil {

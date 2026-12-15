@@ -1275,12 +1275,17 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
               <div className="text-[11px] font-medium text-secondary">
                 默认 Bot 联网权限（交互式）
               </div>
+              {selectedProviderId !== DEFAULT_PROVIDER_ID ? (
+                <p className="text-[11px] text-secondary">
+                  当前自定义模型服务尚未接入实时联网执行器，网页工具已禁用以防返回模拟结果；已保存授权与纯文本对话保持不变。
+                </p>
+              ) : null}
               <label className="flex items-center justify-between gap-2 text-[11px] text-ink">
                 <span>自动允许网页搜索（web_search）</span>
                 <input
                   type="checkbox"
                   checked={botWebPerms.webSearch}
-                  disabled={savingPerm !== null}
+                  disabled={savingPerm !== null || selectedProviderId !== DEFAULT_PROVIDER_ID}
                   onChange={(event) =>
                     void handleToggleBotWebPerm("web_search", event.target.checked)
                   }
@@ -1292,7 +1297,7 @@ export function LocalConversationsPanel({ client }: { client?: ConversationClien
                 <input
                   type="checkbox"
                   checked={botWebPerms.fetchContent}
-                  disabled={savingPerm !== null}
+                  disabled={savingPerm !== null || selectedProviderId !== DEFAULT_PROVIDER_ID}
                   onChange={(event) =>
                     void handleToggleBotWebPerm("fetch_content", event.target.checked)
                   }

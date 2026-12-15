@@ -84,7 +84,9 @@ export const userPreference = pgTable("user_preference", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
+  synced: boolean("synced").notNull().default(true),
   theme: text("theme").notNull().default("system"),
   revision: integer("revision").notNull().default(1),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

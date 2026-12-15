@@ -18,6 +18,7 @@ import (
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/permissions"
 	"kipivo.local/desktop/internal/storage"
+	"kipivo.local/desktop/internal/storage/sqlite"
 	"kipivo.local/desktop/internal/tools"
 )
 
@@ -123,13 +124,21 @@ func (c *Chat) SaveLocalAnswerEdit(in chat.SaveLocalAnswerEditInput) (chat.Snaps
 	return svc.SaveLocalAnswerEdit(context.Background(), in)
 }
 
-// DeleteConversation removes a conversation and its branches when no run is active.
+// DeleteConversation removes a conversation and its branches when no run is active,
+// then sweeps any unreferenced managed attachment copies recorded by the delete trigger.
 func (c *Chat) DeleteConversation(conversationID string) error {
 	svc, err := c.ready()
 	if err != nil {
 		return err
 	}
-	return svc.DeleteConversation(context.Background(), conversationID)
+	ctx := context.Background()
+	if err := svc.DeleteConversation(ctx, conversationID); err != nil {
+		return err
+	}
+	if c.store != nil && c.dataDir != "" {
+		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
+	}
+	return nil
 }
 
 // StartRun accepts an interactive send, edit-and-send, or regenerate request.
@@ -250,10 +259,7 @@ func (c *Chat) AddTextAttachment(in AddTextAttachmentInput) (storage.Attachment,
 	if mimeType == "" {
 		mimeType = "text/plain"
 	}
-	excerpt := strings.TrimSpace(in.Content)
-	if len(excerpt) > 1024 {
-		excerpt = excerpt[:1024] + "…"
-	}
+	excerpt, _, _ := storage.TruncateUTF8(strings.TrimSpace(in.Content), 1024)
 	att := storage.Attachment{
 		ID:             attID,
 		BotID:          conv.BotID,
@@ -275,21 +281,44 @@ func (c *Chat) AddTextAttachment(in AddTextAttachmentInput) (storage.Attachment,
 	return att, nil
 }
 
-// DeleteAttachment removes a managed attachment record and its local copy on disk.
+// DeleteAttachment removes a managed attachment record and sweeps its unreferenced copy on disk.
 func (c *Chat) DeleteAttachment(conversationID string, attachmentID string) error {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return err
 	}
-	removed, err := store.Attachments().Delete(context.Background(), strings.TrimSpace(conversationID), strings.TrimSpace(attachmentID))
+	ctx := context.Background()
+	_, err = store.Attachments().Delete(ctx, strings.TrimSpace(conversationID), strings.TrimSpace(attachmentID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return apperr.New(apperr.CodeStorageUnavailable, "attachment.not_found")
 		}
 		return err
 	}
-	if removed.StoragePath != "" {
-		_ = os.Remove(removed.StoragePath)
+	if c.dataDir != "" {
+		_, _, _ = sqlite.SweepPendingCleanups(ctx, store, c.dataDir, os.Remove)
 	}
 	return nil
+}
+
+// ListPendingFileCleanups returns managed copies awaiting disk cleanup or retry.
+func (c *Chat) ListPendingFileCleanups() ([]storage.PendingFileCleanup, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return nil, err
+	}
+	return store.Attachments().ListPendingCleanups(context.Background())
+}
+
+// RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies.
+func (c *Chat) RetryPendingFileCleanups() (int, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return 0, err
+	}
+	if c.dataDir == "" {
+		return 0, nil
+	}
+	_, remaining, err := sqlite.SweepPendingCleanups(context.Background(), store, c.dataDir, os.Remove)
+	return remaining, err
 }

@@ -2,7 +2,7 @@ package sqlite
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 4
+	CurrentSchemaVersion = 5
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -234,6 +234,26 @@ CREATE TABLE schedule_occurrences (
 );
 
 CREATE INDEX idx_schedule_occurrences_history ON schedule_occurrences(schedule_id, scheduled_for DESC, id DESC);
+`,
+	},
+	{
+		version: 5,
+		sql: `
+CREATE TABLE pending_file_cleanups (
+	id           TEXT PRIMARY KEY,
+	storage_path TEXT NOT NULL UNIQUE,
+	attempts     INTEGER NOT NULL DEFAULT 0,
+	last_error   TEXT NOT NULL DEFAULT '',
+	created_at   TEXT NOT NULL,
+	updated_at   TEXT NOT NULL
+);
+
+CREATE TRIGGER trg_attachments_ad AFTER DELETE ON attachments
+WHEN OLD.storage_path != ''
+BEGIN
+	INSERT OR IGNORE INTO pending_file_cleanups (id, storage_path, attempts, last_error, created_at, updated_at)
+	VALUES ('cleanup_' || OLD.id, OLD.storage_path, 0, '', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+END;
 `,
 	},
 }

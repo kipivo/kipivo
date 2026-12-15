@@ -434,13 +434,83 @@ test("synced non-sensitive preferences require auth, detect revision conflicts, 
   expect(initialB.status).toBe(200);
   expect((await initialB.json()) as { synced: boolean }).toMatchObject({ synced: false });
 
-  // Delete removes synced cloud preference for User A.
-  const delA = await syncReq("DELETE", cookieA);
-  expect(delA.status).toBe(200);
-  expect(await delA.json()).toEqual({
+  // Older client deleting without expectedRevision gets 400 with current state.
+  const missingRevDel = await syncReq("DELETE", cookieA);
+  expect(missingRevDel.status).toBe(400);
+
+  // G3 tombstone sequence on a fresh account:
+  // 1. Create dark at revision 0 -> dark at revision 1
+  const createB = await syncReq("PUT", cookieB, { theme: "dark", expectedRevision: 0 });
+  expect(createB.status).toBe(200);
+  expect(
+    (await createB.json()) as { synced: boolean; theme: string; revision: number },
+  ).toMatchObject({
+    synced: true,
+    theme: "dark",
+    revision: 1,
+  });
+
+  // 2. Delete at revision 1 -> sync off at revision 2 (tombstone retained)
+  const delB = await syncReq("DELETE", cookieB, { expectedRevision: 1 });
+  expect(delB.status).toBe(200);
+  expect((await delB.json()) as { synced: boolean; theme: string; revision: number }).toMatchObject(
+    {
+      synced: false,
+      theme: "system",
+      revision: 2,
+    },
+  );
+
+  // 3. Replay original create at revision 0 -> 409, still off at revision 2
+  const replayCreate = await syncReq("PUT", cookieB, { theme: "dark", expectedRevision: 0 });
+  expect(replayCreate.status).toBe(409);
+  expect(
+    ((await replayCreate.json()) as { current: { synced: boolean; revision: number } }).current,
+  ).toMatchObject({
     synced: false,
-    theme: "system",
-    revision: 0,
-    updatedAt: null,
+    revision: 2,
+  });
+
+  // 4. Repeat stale delete at revision 1 -> 409, still off at revision 2
+  const replayDel = await syncReq("DELETE", cookieB, { expectedRevision: 1 });
+  expect(replayDel.status).toBe(409);
+  expect(
+    ((await replayDel.json()) as { current: { synced: boolean; revision: number } }).current,
+  ).toMatchObject({
+    synced: false,
+    revision: 2,
+  });
+
+  // 5. Explicitly re-enable light at revision 2 -> light at revision 3
+  const reenable = await syncReq("PUT", cookieB, { theme: "light", expectedRevision: 2 });
+  expect(reenable.status).toBe(200);
+  expect(
+    (await reenable.json()) as { synced: boolean; theme: string; revision: number },
+  ).toMatchObject({
+    synced: true,
+    theme: "light",
+    revision: 3,
+  });
+
+  // 6. Deliver old delete (revision 1) after re-enabling -> 409, still light at revision 3
+  const lateDel = await syncReq("DELETE", cookieB, { expectedRevision: 1 });
+  expect(lateDel.status).toBe(409);
+  expect(
+    ((await lateDel.json()) as { current: { synced: boolean; theme: string; revision: number } })
+      .current,
+  ).toMatchObject({
+    synced: true,
+    theme: "light",
+    revision: 3,
+  });
+
+  // Account A remains untouched at light revision 2.
+  const checkA = await syncReq("GET", cookieA);
+  expect(
+    (await checkA.json()) as { synced: boolean; theme: string; revision: number },
+  ).toMatchObject({
+    synced: true,
+    theme: "light",
+    revision: 2,
   });
 });

@@ -126,12 +126,19 @@ func main() {
 		grantStore := store.GrantStore()
 		evaluator := permissions.NewEvaluator(grantStore)
 		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
-		runMgr.SetToolRuntime(tools.NewDefaultRegistry(nil), evaluator, tools.NewFixtureWebExecutor())
+		runMgr.SetToolRuntime(tools.NewDefaultRegistry(nil), evaluator, &tools.ProviderScopedExecutor{
+			FixtureProviderID: provider.FixtureProviderID,
+			Fixture:           tools.NewFixtureWebExecutor(),
+			Live:              nil,
+		})
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
 			_ = ChatRunEvent.Broadcast(ev)
 		})
 		if err := runMgr.RecoverInterrupted(context.Background()); err != nil {
 			log.Printf("recover interrupted runs: %v", err)
+		}
+		if _, _, err := sqlite.SweepPendingCleanups(context.Background(), store, dataDir, os.Remove); err != nil {
+			log.Printf("sweep pending attachment cleanups: %v", err)
 		}
 		chatSvc := chat.NewService(store)
 		schedSvc := scheduler.NewService(store, chatSvc, runMgr)
@@ -157,7 +164,7 @@ func main() {
 		}
 		closeStore = func() error {
 			schedSvc.Stop()
-			runMgr.Wait()
+			_ = runMgr.Shutdown(context.Background())
 			return store.Close()
 		}
 	}
