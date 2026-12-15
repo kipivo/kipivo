@@ -1,0 +1,22 @@
+apps/desktop/mygo.json
+  h_f0766e80fd3864 10-13
+assets/brand/web/favicon-dark.svg
+  h_f0766e80fd3864 1-6
+assets/brand/web/favicon-light.svg
+  h_f0766e80fd3864 1-6
+assets/brand/web/favicon-mono.svg
+  h_f0766e80fd3864 1-6
+assets/brand/web/favicon.svg
+  h_f0766e80fd3864 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5d467c66699b167334ae1bd7e2276f69635aa642",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
