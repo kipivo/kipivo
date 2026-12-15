@@ -411,26 +411,21 @@ func (m *Manager) executeRun(
 		return
 	}
 
-	turnMsgs := make([]provider.TurnMessage, 0, len(branch))
-	for _, msg := range branch {
-		var sb strings.Builder
-		for _, part := range msg.Parts {
-			if part.Kind == storage.PartKindText {
-				sb.WriteString(part.Content)
-			}
+	builder := &DefaultContextBuilder{Estimate: adapter.EstimateTokens}
+	req, err := builder.Build(runCtx, ContextInput{
+		RequestID: run.ID,
+		Bot:       bot,
+		Model:     modelSpec,
+		Branch:    branch,
+	})
+	if err != nil {
+		code := apperr.CodeStorageUnavailable
+		var appErr *apperr.Error
+		if errors.As(err, &appErr) && appErr.Code != "" {
+			code = appErr.Code
 		}
-		turnMsgs = append(turnMsgs, provider.TurnMessage{
-			Role:    msg.Role,
-			Content: sb.String(),
-		})
-	}
-
-	req := provider.Request{
-		RequestID:       run.ID,
-		Model:           modelSpec,
-		Instructions:    bot.Instructions,
-		Messages:        turnMsgs,
-		MaxOutputTokens: modelSpec.Capabilities.MaxOutputTokens,
+		m.finishRun(bg, ar, run.ID, "", storage.RunStatusFailed, storage.EventRunFailed, code, 2)
+		return
 	}
 
 	var (
