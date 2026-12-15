@@ -1,0 +1,28 @@
+apps/desktop/account_bridge.go
+  h_f0766e80fd3864 1-58
+apps/desktop/internal/account/client.go
+  h_f0766e80fd3864 1-281
+apps/desktop/internal/account/client_test.go
+  h_f0766e80fd3864 1-108
+apps/desktop/main.go
+  h_f0766e80fd3864 13,102-103,184-189
+apps/desktop/src/features/auth/WebAuthView.tsx
+  h_f0766e80fd3864 3,5,10-11,13,15,26-47,51,58-76,115-119,207-220
+apps/desktop/src/features/auth/client.ts
+  h_f0766e80fd3864 34-36,39-47
+apps/desktop/src/features/home/HomeView.tsx
+  h_f0766e80fd3864 16-22
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 173-187,221-227,278-295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9f50a4bd07454413bf0659945497fb1425397683",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
