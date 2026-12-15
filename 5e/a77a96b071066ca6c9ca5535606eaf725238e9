@@ -1,0 +1,25 @@
+apps/desktop/internal/scheduler/g7_test.go
+  s_a1e2d99bc4aee4::t_bce2472536cabd 1-154
+apps/desktop/internal/scheduler/scheduler.go
+  s_a1e2d99bc4aee4::t_9ddf52b79e98d5 150-151,154-158,245-312
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  s_a1e2d99bc4aee4::t_c42dbd3d924d76 416,425-436,440-442,444,1037-1073
+apps/desktop/src/mygo.gen.ts
+  s_a1e2d99bc4aee4::t_5c3e609af486ad 43,53-54,540-541,550-551
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5ea77a96b071066ca6c9ca5535606eaf725238e9",
+  "prompts": {},
+  "sessions": {
+    "s_a1e2d99bc4aee4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27853-57d1-74c2-b204-faa26049856a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
