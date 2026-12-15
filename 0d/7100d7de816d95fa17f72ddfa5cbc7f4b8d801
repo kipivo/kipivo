@@ -1,0 +1,21 @@
+apps/desktop/main.go
+  s_c5811be47a57dd::t_b6d92ee66171d0 5,105,132,138-184,264-271
+apps/desktop/workspace.go
+  s_c5811be47a57dd::t_c63d67f4b3ac94 9,170-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0d7100d7de816d95fa17f72ddfa5cbc7f4b8d801",
+  "prompts": {},
+  "sessions": {
+    "s_c5811be47a57dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a21-c0da-7791-8b64-9117e6720879",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
