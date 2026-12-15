@@ -23,6 +23,7 @@ type Account struct {
 	gate        sync.RWMutex
 	host        *workspaceHost
 	stopped     bool
+	loginRetry  loginRetry
 	client      *account.Client
 	queue       *account.OfflineSyncQueue
 	baseURL     string

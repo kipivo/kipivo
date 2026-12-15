@@ -12,6 +12,7 @@ import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
 import { socialError, startWebOAuth, type Provider } from "./social";
 import { Account } from "../../mygo.gen";
+import { devCredentialHint, sqliteDev } from "../../lib/dev-storage";
 import { toast } from "@kipivo/ui/toast";
 import { credentialHint, getWebAuthClient, loginFeedback, type AuthUser } from "./client";
 
@@ -145,7 +146,7 @@ function useSessionController() {
       setCleanup(false);
       setNotice("本机凭据已清除。请在其他已登录设备检查服务器会话。");
     } catch {
-      setNotice("本机凭据仍未清除，请检查系统钥匙串权限。");
+      setNotice(sqliteDev ? devCredentialHint : "本机凭据仍未清除，请检查系统钥匙串权限。");
     } finally {
       setSubmitting(false);
     }

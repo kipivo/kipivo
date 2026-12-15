@@ -56,10 +56,19 @@ async function installBridge(page: Page) {
     let saved = false;
     const account = { name: "Test", id: "one", email: "one@example.invalid" };
     const runtime = {
-      on: () => () => {},
+      on(name: string, listener: (value: unknown) => void) {
+        const receive = (event: Event) => listener((event as CustomEvent).detail);
+        window.addEventListener(name, receive);
+        return () => window.removeEventListener(name, receive);
+      },
       async callWith(method: string, args: unknown[]) {
         if (!/^(Desktop|Account)\./.test(method)) workspaceCalls.push(method);
         const first = args[0];
+        if (method === "Desktop.OpenAtLogin") return localStorage.getItem("fixture-login") === "on";
+        if (method === "Desktop.SetOpenAtLogin") {
+          localStorage.setItem("fixture-login", first ? "on" : "off");
+          return Boolean(first);
+        }
         switch (method) {
           case "Account.AuthCapabilities":
             return {
@@ -141,6 +150,8 @@ async function installBridge(page: Page) {
               omitted: 0,
             };
           case "Providers.ListModels":
+            if (localStorage.getItem("key-locked"))
+              throw Error("STORAGE_UNAVAILABLE: provider.keychain_locked");
             return ["custom", "other"];
           case "Desktop.Info":
             return { version: "test", arch: "arm64", platform: "darwin" };
@@ -308,7 +319,17 @@ async function installBridge(page: Page) {
           case "Permissions.GetDefaultBotWebPermissions":
             return { botId: "bot", webSearch: false, fetchContent: false };
           case "Providers.SaveProvider": {
-            const input = first as { displayName: string; apiKey: string };
+            const input = first as {
+              id?: string;
+              displayName: string;
+              endpoint: string;
+              apiKey: string;
+            };
+            if (input.id) {
+              if (input.id !== "demo" || input.endpoint !== "https://example.invalid/v1")
+                throw Error("wrong provider");
+              localStorage.removeItem("key-missing");
+            }
             if (!input.displayName || !input.apiKey) throw Error("incomplete provider");
             localStorage.setItem("connected", "1");
             return { id: "demo", displayName: "Demo", hasCredential: true };
@@ -318,7 +339,14 @@ async function installBridge(page: Page) {
               return [{ id: "fixture", displayName: "Fixture", builtIn: true }];
             return [
               { id: "fixture", displayName: "Fixture", builtIn: true },
-              { id: "demo", displayName: "Demo", hasCredential: true },
+              {
+                id: "demo",
+                displayName: "Demo",
+                endpoint: "https://example.invalid/v1",
+                credentialUnavailable: !!localStorage.getItem("key-unavailable"),
+                hasCredential:
+                  !localStorage.getItem("key-missing") && !localStorage.getItem("key-unavailable"),
+              },
             ];
           case "Providers.ResolveModelCapabilities":
             return {
@@ -332,6 +360,8 @@ async function installBridge(page: Page) {
               },
             };
           case "Providers.InspectModel":
+            if (localStorage.getItem("key-locked"))
+              throw Error("STORAGE_UNAVAILABLE: provider.keychain_locked");
             return { contextWindow: 65536, maxOutputTokens: 8192, toolCalls: true };
           case "Providers.SaveModelSettings": {
             const m = first as {
@@ -1291,4 +1321,82 @@ test("E22 conversation inline rename, pinning order, and bulk cleanup", async ({
   await expect(sidebar.getByText("已清理 1 条对话。")).toBeVisible();
   await expect(sidebar.getByText("Renamed Alpha")).toHaveCount(0);
   await expect(sidebar.getByText("Beta")).toBeVisible();
+});
+
+test("E09 a listed key can become locked before discovery and recover on retry", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "模型", exact: true }).click();
+  await page.getByLabel("选择模型服务").selectOption("demo");
+  await page.getByLabel("模型名称").fill("custom");
+  await page.evaluate(() => localStorage.setItem("key-locked", "1"));
+  const discover = page.getByText("测试连接并获取模型");
+  await discover.click();
+  const locked = page.getByText("系统钥匙串已锁定，请解锁后重试。");
+  await expect(locked).toBeVisible();
+  await page.getByText(/模型能力 ·/).click();
+  await page.getByText("从服务读取").click();
+  await expect(locked).toHaveCount(2);
+  await expect(page.getByText(/认证失败/)).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("key-locked"));
+  await discover.click();
+  await expect(page.getByLabel("服务模型列表")).toBeVisible();
+  await page.getByText("从服务读取").click();
+  await expect(page.getByLabel("上下文窗口")).toHaveValue("65536");
+  await expect(locked).toHaveCount(0);
+});
+
+test("E09 an unavailable key can be checked again without replacing it", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("key-unavailable", "1"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "模型", exact: true }).click();
+  const retry = page.getByRole("button", { name: "重新检查密钥" });
+  await expect(retry).toBeVisible();
+  await expect(page.getByLabel("Demo 的新密钥")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "移除", exact: true })).toBeDisabled();
+  await page.evaluate(() => localStorage.removeItem("key-unavailable"));
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByLabel("Demo 的新密钥")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "移除", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).not.toContain(
+    "Providers.SaveProvider",
+  );
+});
+
+test("E09 replacing a missing provider key keeps its configuration", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("key-missing", "1"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "模型", exact: true }).click();
+  const input = page.getByLabel("Demo 的新密钥");
+  await input.fill("fixture");
+  await page.getByRole("button", { name: "更新密钥" }).click();
+  await expect(input).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("key-missing"))).toBeNull();
+});
+
+test("login preference follows the tray and refreshes on focus", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("账号设置", { exact: true }).click();
+  await page.getByRole("button", { name: "偏好设置" }).click();
+  const control = page.getByRole("switch", { name: "登录时自动启动" });
+  await expect(control).toBeEnabled();
+  await expect(control).not.toBeChecked();
+  await page.evaluate(() => {
+    localStorage.setItem("fixture-login", "on");
+    window.dispatchEvent(new CustomEvent("desktop:open-at-login", { detail: true }));
+  });
+  await expect(control).toBeChecked();
+  await page.evaluate(() => {
+    localStorage.setItem("fixture-login", "off");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(control).not.toBeChecked();
+  await control.click();
+  await expect(control).toBeChecked();
 });

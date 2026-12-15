@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
 import type { Theme } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
-import { Desktop } from "../../mygo.gen";
+import { Desktop, events } from "../../mygo.gen";
+import { desktopDev } from "../../lib/dev-storage";
 import { THEME_SELECTED, readStoredTheme, selectTheme } from "../../theme";
 import { PreferencePanel } from "../auth/preference-panel";
 import { useSession } from "../auth/session-gate";
@@ -26,20 +27,31 @@ export function PreferencesSettingsContent() {
   }, []);
 
   useEffect(() => {
-    if (!isMyGo()) return;
-    let active = true;
-    void Desktop.openAtLogin().then(
-      (enabled) => {
-        if (active) setOpenAtLogin(enabled);
-      },
-      () => {
-        if (active) setOpenAtLogin(null);
-      },
-    );
-    return () => {
-      active = false;
+    if (desktopDev || !isMyGo() || updatingLaunch) return;
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void Desktop.openAtLogin().then(
+        (enabled) => {
+          if (request === revision) setOpenAtLogin(enabled);
+        },
+        () => {
+          if (request === revision) setOpenAtLogin(null);
+        },
+      );
     };
-  }, []);
+    const off = events.desktopOpenAtLogin.on((enabled) => {
+      revision++;
+      setOpenAtLogin(enabled);
+    });
+    window.addEventListener("focus", refresh);
+    refresh();
+    return () => {
+      revision++;
+      off();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [updatingLaunch]);
 
   async function toggleOpenAtLogin() {
     if (updatingLaunch || openAtLogin === null) return;
@@ -93,7 +105,7 @@ export function PreferencesSettingsContent() {
         </div>
       </section>
 
-      {isMyGo() && (
+      {!desktopDev && isMyGo() && (
         <section aria-label="桌面应用" className="space-y-2.5">
           <h3 className="text-xs font-medium text-secondary">桌面应用</h3>
           <div className="divide-y divide-line rounded-xl border border-line bg-surface">

@@ -1,4 +1,7 @@
-import { describe, expect, test, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import viteConfig from "../../vite.config";
 import { parseDevOrigin, runDesktopDev, type OwnedViteListener } from "../dev";
 
@@ -25,6 +28,63 @@ function createFakeVite(port = 5173, address = "127.0.0.1") {
 }
 
 describe("desktop development launcher (R6) and preview loopback config (R7)", () => {
+  function configFile(contents: string) {
+    const dir = mkdtempSync(join(tmpdir(), "kipivo-config-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const path = join(dir, "kipivo.dev.yaml");
+    writeFileSync(path, contents);
+    return path;
+  }
+
+  test.each([
+    { platform: "darwin", store: "sqlite", flags: ["-background", "-sign", "-"] },
+    { platform: "linux", store: "sqlite", flags: ["-background"] },
+    { platform: "darwin", store: "system", flags: ["-background"] },
+    { platform: "linux", store: "system", flags: ["-background"] },
+  ] as const)("launches $platform with $store", async ({ platform, store, flags }) => {
+    const vite = createFakeVite();
+    const startVite = vi.fn(async () => vite.listener);
+    const spawnMyGo = vi.fn(() => ({ exited: Promise.resolve(0), terminate: vi.fn() }));
+    const code = await runDesktopDev({
+      platform,
+      configPath: configFile("credentialStore: " + store),
+      args: ["-background"],
+      startVite,
+      spawnMyGo,
+      onSignal: () => () => {},
+    });
+    expect(code).toBe(0);
+    expect(startVite).toHaveBeenCalledWith(expect.objectContaining({ credentialStore: store }));
+    expect(spawnMyGo).toHaveBeenCalledWith({
+      cwd: expect.any(String),
+      args: flags,
+      env: { KIPIVO_DEV_STORE: store },
+    });
+    expect(vite.close).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    "",
+    "credentialStore: unsupported",
+    "credentialStore: sqlite\nextra: fixture",
+    "credentialStore: [fixture",
+  ])("invalid YAML or settings stop before Vite and MyGo start (%#)", async (contents) => {
+    const startVite = vi.fn(),
+      spawnMyGo = vi.fn(),
+      logError = vi.fn();
+    const result = await runDesktopDev({
+      configPath: configFile(contents),
+      startVite,
+      spawnMyGo,
+      logError,
+    });
+    expect(result).toBe(1);
+    expect(startVite).not.toHaveBeenCalled();
+    expect(spawnMyGo).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining("kipivo.dev.yaml"));
+    expect(logError).not.toHaveBeenCalledWith(expect.stringContaining("fixture"));
+  });
+
   test("parseDevOrigin accepts loopback HTTP origins with explicit ports and rejects others", () => {
     expect(parseDevOrigin("http://127.0.0.1:5173")).toEqual({
       origin: "http://127.0.0.1:5173",

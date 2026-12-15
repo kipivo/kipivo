@@ -280,6 +280,7 @@ export interface ProviderView {
   displayName: string;
   endpoint: string;
   hasCredential: boolean;
+  credentialUnavailable?: boolean;
   builtIn: boolean;
 }
 
@@ -611,10 +612,10 @@ export const Chat = {
   startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
 } as const;
 
-/** Providers exposes provider configuration and OS credential management over MyGo. */
+/** Providers exposes provider configuration and credential management over MyGo. */
 export const Providers = {
   /**
-   * DeleteProvider removes the provider's credential from the OS store and deletes
+   * DeleteProvider removes the provider's credential from the configured store and deletes
    * its metadata while leaving historical conversations intact and readable.
    */
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
@@ -632,8 +633,8 @@ export const Providers = {
   /** SaveModelSettings stores the explicit capabilities of one configured model. */
   saveModelSettings: bind<[ModelSettings], ModelSpec>("Providers.SaveModelSettings", (m: ModelSettings) => [m]),
   /**
-   * SaveProvider validates and saves an OpenAI-compatible provider, storing its
-   * API key in the OS credential store rather than SQLite.
+   * SaveProvider stores the API key in the configured credential store.
+   * The chat profile holds only the provider settings and credential reference.
    */
   saveProvider: bind<[SaveProviderInput], ProviderView>("Providers.SaveProvider", (in_: SaveProviderInput) => [in_]),
 } as const;
@@ -735,4 +736,5 @@ export const events = {
   /** ChatRunEvent streams committed run events from Go to all attached pages. */
   chatRunEvent: event<RunEvent>("chat:run-event"),
   scheduleFocus: event<string>("schedule:focus"),
+  desktopOpenAtLogin: event<boolean>("desktop:open-at-login"),
 } as const;

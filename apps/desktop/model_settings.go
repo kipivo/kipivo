@@ -94,9 +94,9 @@ func (p *Providers) catalog(providerID string) (modelCatalog, error) {
 	if err != nil {
 		return catalog, err
 	}
-	key, err := p.creds.Get(ctx, rec.CredentialRef)
-	if err != nil {
-		return catalog, apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
+	key, failure := provider.ReadAPIKey(ctx, p.creds, rec.CredentialRef)
+	if failure != nil {
+		return catalog, failure
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/models", nil)
 	if err != nil {

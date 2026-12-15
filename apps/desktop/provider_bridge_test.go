@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -169,5 +170,175 @@ func TestSaveProviderRejectsInvalidIDs(t *testing.T) {
 		if has, _ := creds.Has(ctx, "provider/"+badID); has {
 			t.Errorf("credential should not be written for invalid ID %q", badID)
 		}
+	}
+}
+
+type lockedProviderStore struct{ provider.CredentialStore }
+
+func (lockedProviderStore) Has(context.Context, string) (bool, error) {
+	return false, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_locked")
+}
+
+func TestProviderViewDistinguishesUnavailableAndMissingKeys(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	creds := provider.NewMemoryCredentialStore()
+	p := &Providers{store: store, creds: creds, runs: agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))}
+	input := SaveProviderInput{ID: "demo", DisplayName: "Demo", Endpoint: "https://example.invalid/v1", APIKey: "fixture"}
+	if _, err := p.SaveProvider(input); err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantPresent, wantUnavailable bool) {
+		t.Helper()
+		views, err := p.ListProviders()
+		if err != nil || len(views) != 2 || views[1].HasCredential != wantPresent || views[1].CredentialUnavailable != wantUnavailable {
+			t.Fatalf("incorrect credential state: %v", err)
+		}
+	}
+	p.creds = lockedProviderStore{creds}
+	check(false, true)
+	input.APIKey = "unexpected"
+	if _, err := p.SaveProvider(input); err == nil {
+		t.Fatal("updated unreadable key")
+	}
+	p.creds = creds
+	check(true, false)
+	rec, err := store.Providers().Get(ctx, input.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := creds.Get(ctx, rec.CredentialRef); err != nil || got != "fixture" {
+		t.Fatal("original key lost")
+	}
+	if err := creds.Delete(ctx, rec.CredentialRef); err != nil {
+		t.Fatal(err)
+	}
+	check(false, false)
+}
+
+func TestSaveProviderBindsCredentialsToDestination(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	creds := provider.NewMemoryCredentialStore()
+	p := &Providers{store: store, creds: creds, runs: agent.NewManager(store)}
+	oldKey, newKey := rand.Text(), rand.Text()
+	// Existing installations have a deterministic reference per provider ID.
+	previous := storage.ProviderRecord{ID: "demo", DisplayName: "Demo", Endpoint: "https://example.invalid/v1", CredentialRef: "provider/demo"}
+	if err := store.Providers().Upsert(ctx, previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := creds.Put(ctx, previous.CredentialRef, oldKey); err != nil {
+		t.Fatal(err)
+	}
+	input := SaveProviderInput{ID: previous.ID, DisplayName: "Renamed", Endpoint: previous.Endpoint + "/"}
+	if got, err := p.SaveProvider(input); err != nil || !got.HasCredential {
+		t.Fatal("renaming a provider at the same destination lost its key")
+	}
+	for _, endpoint := range []string{"https://other.invalid/v1", "https://example.invalid/other"} {
+		input.Endpoint, input.APIKey = endpoint, "  "
+		if _, err := p.SaveProvider(input); err == nil {
+			t.Fatal("changed destination without a new key")
+		}
+		rec, err := store.Providers().Get(ctx, previous.ID)
+		if err != nil || rec.Endpoint != previous.Endpoint || rec.CredentialRef != previous.CredentialRef {
+			t.Fatal("rejected save changed the provider")
+		}
+		if got, err := creds.Get(ctx, previous.CredentialRef); err != nil || got != oldKey {
+			t.Fatal("rejected save changed the key")
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+newKey {
+			t.Error("wrong credential sent to the new endpoint")
+		}
+		fmt.Fprint(w, `{"data":[{"id":"test"}]}`)
+	}))
+	defer srv.Close()
+	input.Endpoint, input.APIKey = srv.URL, newKey
+	if _, err := p.SaveProvider(input); err != nil {
+		t.Fatal(err)
+	}
+	if has, err := creds.Has(ctx, previous.CredentialRef); err != nil || has {
+		t.Fatal("an adapter for the old destination can still read a credential")
+	}
+	if models, err := p.ListModels(previous.ID); err != nil || len(models) != 1 {
+		t.Fatal("new destination cannot use the replacement key")
+	}
+}
+
+func TestSaveProviderCannotAdoptAnOrphanedKey(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	creds := provider.NewMemoryCredentialStore()
+	if err := creds.Put(ctx, "provider/reused", rand.Text()); err != nil {
+		t.Fatal(err)
+	}
+	p := &Providers{store: store, creds: creds, runs: agent.NewManager(store)}
+	saved, err := p.SaveProvider(SaveProviderInput{ID: "reused", DisplayName: "new", Endpoint: "https://example.invalid"})
+	if err != nil || saved.HasCredential {
+		t.Fatal("a new provider must start without credentials")
+	}
+}
+
+type rejectingProviderStore struct {
+	storage.Store
+	repo *rejectingProviderRepo
+}
+
+func (s rejectingProviderStore) Providers() storage.ProviderRepository { return s.repo }
+
+type rejectingProviderRepo struct {
+	storage.ProviderRepository
+	staged string
+}
+
+func (r *rejectingProviderRepo) Upsert(_ context.Context, rec storage.ProviderRecord) error {
+	r.staged = rec.CredentialRef
+	return apperr.New(apperr.CodeStorageUnavailable, "storage.provider_upsert_failed")
+}
+
+func TestSaveProviderFailedDestinationChangeKeepsPreviousKey(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	creds := provider.NewMemoryCredentialStore()
+	p := &Providers{store: store, creds: creds, runs: agent.NewManager(store)}
+	input := SaveProviderInput{DisplayName: "demo", Endpoint: "https://old.invalid/v1", APIKey: rand.Text()}
+	saved, err := p.SaveProvider(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev, err := store.Providers().Get(ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := &rejectingProviderRepo{ProviderRepository: store.Providers()}
+	p.store = rejectingProviderStore{store, failed}
+	if _, err := p.SaveProvider(SaveProviderInput{ID: saved.ID, DisplayName: "demo", Endpoint: "https://new.invalid/v1", APIKey: rand.Text()}); err == nil {
+		t.Fatal("expected a metadata write error")
+	}
+	if failed.staged == "" || failed.staged == prev.CredentialRef {
+		t.Fatal("replacement was not isolated")
+	}
+	if has, err := creds.Has(ctx, failed.staged); err != nil || has {
+		t.Fatal("staged credential left behind")
+	}
+	if key, err := creds.Get(ctx, prev.CredentialRef); err != nil || key != input.APIKey {
+		t.Fatal("previous credential changed")
 	}
 }

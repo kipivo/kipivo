@@ -24,7 +24,33 @@ bun run dev
 
 The Go module pins the MyGo CLI. The first build downloads the Go dependencies, and `go tool mygo` runs the CLI without a global installation.
 
-The [native launcher](./apps/desktop/scripts/dev.ts) starts Vite at `http://127.0.0.1:5173` and checks its listener before starting MyGo. For a browser preview, run `bun run dev:web` separately. The browser shows a preview label and omits native chat. Both commands use the fixed port from [MyGo](./apps/desktop/mygo.json). The [port guard](./tools/vite-port.ts) rejects conflicting values. Stop one mode before starting the other.
+The [native launcher](./apps/desktop/scripts/dev.ts) starts Vite at `http://127.0.0.1:5173` and checks its listener before starting MyGo. For a browser preview, run `bun run dev:web` separately. The browser shows a preview label and omits native chat. All desktop development modes use the fixed port from [MyGo](./apps/desktop/mygo.json). The [port guard](./tools/vite-port.ts) rejects conflicting values. Stop one mode before starting the other.
+
+### Isolated native development
+
+Run **`bun run dev`** on macOS or Linux. It reads [`kipivo.dev.yaml`](./kipivo.dev.yaml) at startup. Restart the command after changing the setting. The file accepts only the storage type. Keep account details and API keys out of it.
+
+| `credentialStore`  | Native development behavior                                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sqlite` (default) | Keep sessions and provider keys across Go rebuilds in an isolated [SQLite credential database](./docs/storage.md#development-storage). Use ad hoc signing on macOS. No Keychain or Secret Service unlock is needed. |
+| `system`           | Test macOS Keychain or Linux Secret Service with separate development service names, workspace and WebView data. This uses MyGo’s default development signing behavior.                                             |
+
+**Use test credentials only.** SQLite mode stores its decryption key alongside the database. Both modes disable login items. The packaged app ignores this configuration.
+
+For login, run [the local API](#database-and-authentication) against a development database in a separate terminal with `bun run dev:api`. The default origin is `http://127.0.0.1:3001`. Development accepts only loopback overrides for `KIPIVO_ACCOUNT_URL`. Sign in with a test account. Session verification still runs on startup.
+
+## Linux
+
+The desktop needs GTK 4.14 or later and WebKitGTK 6.0. To build both Linux targets from the repository root, run
+
+```sh
+bun run build:web
+(cd apps/desktop && go tool mygo build -skip-build-command -platform linux/amd64,linux/arm64)
+```
+
+The packages are in `apps/desktop/build/linux-amd64/` and `apps/desktop/build/linux-arm64/`. In packaged builds and the `system` development mode, sign-in and provider keys require the user session bus and an unlocked default [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) collection, such as GNOME Keyring. If the session bus or keyring service starts late, silent login retries automatically. For a locked collection, unlock it in the desktop session and retry. Login startup uses MyGo’s XDG autostart entry. Closing the window leaves the scheduler in the same process. Explicitly quitting or logging out stops it. On desktops without a tray host, launch Kipivo again to reopen the window.
+
+For a headless inspection, run `go run ./apps/cli status`. Add `--profile <owner-digest>` for a read-only conversation count. This works alongside the desktop writer without a display, D-Bus or saved credentials. See [storage and credential recovery](./docs/storage.md#location-and-ownership).
 
 ## Workspaces
 
@@ -37,7 +63,7 @@ The [native launcher](./apps/desktop/scripts/dev.ts) starts Vite at `http://127.
 | `packages/email` | Server-only [Resend and SMTP delivery](./packages/email/src/index.ts) and [configuration](./packages/email/src/env.ts) validated by `@voidmix/env`.                |
 | `packages/ui`    | Shared React components and the Tailwind CSS theme, available through `@kipivo/ui` and `@kipivo/ui/theme.css`.                                                     |
 
-Bun manages workspaces and dependencies. Turborepo coordinates development, checks, and builds. The desktop Go module records its dependencies in `apps/desktop/go.mod` and `apps/desktop/go.sum`.
+Bun manages workspaces and dependencies. Turborepo coordinates development, checks, and builds. The desktop app, CLI and internal services share the root `go.mod` and `go.sum`.
 
 ## Common commands
 
@@ -109,9 +135,10 @@ After changing the schema, run `bun run db:generate --name <name>`. Review and c
 
 [GitHub Actions](./.github/workflows/ci.yml) runs on pushes and pull requests targeting `next` or `main`, and on manual dispatch.
 
-The two Ubuntu jobs run in parallel. CI reads the Bun version from `package.json` and the Go version from `apps/desktop/go.mod`.
+The Ubuntu jobs run in parallel. CI reads the Bun version from `package.json` and the Go version from `go.mod`.
 
 - **Workspace checks** run Oxlint, Oxfmt, TypeScript, email tests, API tests with PGlite, Chromium interactions and the frontend build. They verify the prerendered home page and generated routes. Pull requests also run Commitlint.
+- **Linux** runs the Go desktop, CLI and provider tests. After a native Linux build, `bash tools/linux-smoke.sh` runs the packaged app in Xvfb with a private session bus and GNOME Keyring. It checks silent login, a visible window on relaunch, session revocation and locked credentials. See the [Linux job](./.github/workflows/ci.yml) for test dependencies.
 - **PostgreSQL** checks for missing migrations, applies migrations twice to a disposable PostgreSQL 17 database, and runs the authentication and oRPC tests. It starts the built Nitro server with Bun and checks the health endpoint and HTTP 401 for anonymous `me()` calls.
 - **macOS** starts after the workspace checks pass. It runs Go tests with race detection and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
 

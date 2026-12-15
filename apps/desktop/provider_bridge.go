@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,11 +18,12 @@ import (
 
 // ProviderView is the redacted provider summary returned across the MyGo bridge.
 type ProviderView struct {
-	ID            string `json:"id"`
-	DisplayName   string `json:"displayName"`
-	Endpoint      string `json:"endpoint"`
-	HasCredential bool   `json:"hasCredential"`
-	BuiltIn       bool   `json:"builtIn"`
+	ID                    string `json:"id"`
+	DisplayName           string `json:"displayName"`
+	Endpoint              string `json:"endpoint"`
+	HasCredential         bool   `json:"hasCredential"`
+	CredentialUnavailable bool   `json:"credentialUnavailable,omitempty"`
+	BuiltIn               bool   `json:"builtIn"`
 }
 
 // SaveProviderInput configures or updates an OpenAI-compatible provider without
@@ -31,8 +35,10 @@ type SaveProviderInput struct {
 	APIKey      string `json:"apiKey,omitempty"`
 }
 
-// Providers exposes provider configuration and OS credential management over MyGo.
+// Providers exposes provider configuration and credential management over MyGo.
 type Providers struct {
+	// Serialize metadata changes with credential rotation and adapter publication.
+	writeMu sync.Mutex
 	store   storage.Store
 	creds   provider.CredentialStore
 	runs    *agent.Manager
@@ -87,12 +93,22 @@ func (p *Providers) loadSaved(ctx context.Context) error {
 	return nil
 }
 
+// An unreadable key must not be presented as missing or ready for replacement.
+func (p *Providers) providerView(ctx context.Context, rec storage.ProviderRecord) ProviderView {
+	has, err := p.creds.Has(ctx, rec.CredentialRef)
+	return ProviderView{
+		ID: rec.ID, DisplayName: rec.DisplayName, Endpoint: rec.Endpoint,
+		HasCredential: err == nil && has, CredentialUnavailable: err != nil,
+	}
+}
+
 // ListProviders returns the built-in offline fixture plus all configured providers.
 func (p *Providers) ListProviders() ([]ProviderView, error) {
 	if err := p.ready(); err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	records, err := p.store.Providers().List(ctx)
 	if err != nil {
 		return nil, err
@@ -106,13 +122,7 @@ func (p *Providers) ListProviders() ([]ProviderView, error) {
 		BuiltIn:       true,
 	})
 	for _, rec := range records {
-		hasCred, _ := p.creds.Has(ctx, rec.CredentialRef)
-		views = append(views, ProviderView{
-			ID:            rec.ID,
-			DisplayName:   rec.DisplayName,
-			Endpoint:      rec.Endpoint,
-			HasCredential: hasCred,
-		})
+		views = append(views, p.providerView(ctx, rec))
 	}
 	return views, nil
 }
@@ -132,8 +142,8 @@ func isValidProviderID(id string) bool {
 	return true
 }
 
-// SaveProvider validates and saves an OpenAI-compatible provider, storing its
-// API key in the OS credential store rather than SQLite.
+// SaveProvider stores the API key in the configured credential store.
+// The chat profile holds only the provider settings and credential reference.
 func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 	if err := p.ready(); err != nil {
 		return ProviderView{}, err
@@ -157,11 +167,32 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 		return ProviderView{}, apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_id")
 	}
 
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 	ctx := context.Background()
-	credRef := "provider/" + id
-	hadCred, _ := p.creds.Has(ctx, credRef)
+	previous, err := p.store.Providers().Get(ctx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ProviderView{}, apperr.New(apperr.CodeStorageUnavailable, "provider.settings_unavailable")
+	}
+	exists := err == nil
+	changed := exists && previous.Endpoint != endpoint
+	key := strings.TrimSpace(in.APIKey)
+	if changed && key == "" {
+		return ProviderView{}, apperr.New(apperr.CodeInvalidCredentials, "provider.endpoint_key_required")
+	}
+
+	// An old adapter can still be running. Never publish a new destination's
+	// key under its reference, even when a deleted provider ID is reused.
+	credRef := previous.CredentialRef
+	if !exists || changed {
+		credRef = "provider/" + uuid.NewString()
+	}
 	wroteNewCred := false
-	if key := strings.TrimSpace(in.APIKey); key != "" {
+	if key != "" {
+		hadCred, err := p.creds.Has(ctx, credRef)
+		if err != nil {
+			return ProviderView{}, err
+		}
 		if err := p.creds.Put(ctx, credRef, key); err != nil {
 			return ProviderView{}, err
 		}
@@ -179,22 +210,23 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 	}
 	if err := p.store.Providers().Upsert(ctx, rec); err != nil {
 		if wroteNewCred {
-			_ = p.creds.Delete(ctx, credRef)
+			if cleanupErr := p.creds.Delete(ctx, credRef); cleanupErr != nil {
+				return ProviderView{}, errors.Join(err, cleanupErr)
+			}
 		}
 		return ProviderView{}, err
 	}
 	p.registerRecord(rec)
+	if changed {
+		if err := p.creds.Delete(ctx, previous.CredentialRef); err != nil {
+			return ProviderView{}, apperr.New(apperr.CodeStorageUnavailable, "provider.old_key_cleanup_failed")
+		}
+	}
 
-	hasCred, _ := p.creds.Has(ctx, credRef)
-	return ProviderView{
-		ID:            rec.ID,
-		DisplayName:   rec.DisplayName,
-		Endpoint:      rec.Endpoint,
-		HasCredential: hasCred,
-	}, nil
+	return p.providerView(ctx, rec), nil
 }
 
-// DeleteProvider removes the provider's credential from the OS store and deletes
+// DeleteProvider removes the provider's credential from the configured store and deletes
 // its metadata while leaving historical conversations intact and readable.
 func (p *Providers) DeleteProvider(id string) error {
 	if err := p.ready(); err != nil {
@@ -204,6 +236,8 @@ func (p *Providers) DeleteProvider(id string) error {
 	if id == "" || id == provider.FixtureProviderID {
 		return apperr.New(apperr.CodeProviderUnavailable, "provider.reserved_id")
 	}
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 	ctx := context.Background()
 	rec, err := p.store.Providers().Get(ctx, id)
 	if err != nil {

@@ -23,7 +23,7 @@ flowchart LR
     Web -.-> Internet["Search and approved pages"]
     Bridge --> Account["Account client"]
     Account --> Queue["Per-account theme queue"]
-    Account --> Keys["macOS Keychain"]
+    Account --> Keys["macOS Keychain · Linux Secret Service"]
     Model --> Keys
   end
   Model -.-> Endpoint["Configured model endpoint"]
@@ -36,7 +36,11 @@ flowchart LR
   Pref --> PG
 ```
 
-The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. The [workspace host](apps/desktop/workspace.go) opens a store only after the server resolves the account. See [access control](docs/adr/0006-workspace-access.md) and [workspace ownership](docs/adr/0007-account-workspaces.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
+The diagram shows the packaged app. [Native development](docs/storage.md#development-storage) uses a separate workspace and defaults to a dedicated SQLite database for session cookies and model keys. The launcher reads [`kipivo.dev.yaml`](kipivo.dev.yaml) before starting MyGo.
+
+The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. The [workspace host](apps/desktop/workspace.go) opens a chat profile only after the server resolves the account. See [access control](docs/adr/0006-workspace-access.md) and [workspace ownership](docs/adr/0007-account-workspaces.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
+
+The [tray](apps/desktop/tray.go) and scheduler share the desktop process. Closing the window locks page access. Quitting stops background work. A [silent login launch](apps/desktop/window_session.go) verifies the saved session before opening a profile and retries service outages after 1, 2, 4 and then 8 minutes. This includes waiting for the Linux session bus or Secret Service to start. Sign-out, a missing session, a locked keyring or an access refusal cancels retries. The [headless CLI](apps/cli/main.go) can inspect committed conversation counts without opening a writer.
 
 | Entry point                                                                                      | Responsibility                                                          |
 | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |

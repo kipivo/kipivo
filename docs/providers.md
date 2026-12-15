@@ -6,6 +6,10 @@
 
 In an empty workspace, choose **配置模型服务** to add an OpenAI-compatible endpoint or reuse an existing service. The [provider form](../apps/desktop/src/features/providers/add-provider-form.tsx) clears the key if the destination changes. Test the connection to read the model list, or enter the model ID manually. **设为默认并开始对话** saves the workspace default and opens a new conversation. Only Send starts generation. **先体验离线演示** opens a conversation with the built-in fixture.
 
+The [Go bridge](../apps/desktop/provider_bridge.go) retains the existing credential reference when only the name changes. Changing the endpoint, including its base path, requires an explicit key. The bridge allocates a fresh reference before switching destinations so requests already using the previous endpoint cannot read the new key. A reused provider ID also starts with a fresh reference.
+
+Model discovery and generation stop before contacting the provider if the key cannot be read. Unlock the credential store or restore its availability and retry. A missing key requires entry in model settings.
+
 ## Model settings
 
 In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. Discovery does not save settings or grant web permission.

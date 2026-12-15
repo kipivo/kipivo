@@ -119,6 +119,8 @@ func (d Desktop) SetOpenAtLogin(enabled bool) (bool, error) {
 
 type desktopApp struct {
 	dataDir          string
+	pageSession      *mygo.Session
+	devDB            *provider.DevCredentialDB
 	workspace        *workspaceHost
 	account          *Account
 	stopWatching     context.CancelFunc
@@ -135,29 +137,36 @@ type desktopApp struct {
 	tray   *mygo.Tray
 }
 
-func newDesktopApp(ctx context.Context, dataDir string) (*desktopApp, context.Context) {
+func newDesktopApp(ctx context.Context, config desktopConfig) (*desktopApp, context.Context) {
+	dataDir := config.dataDir
 	accountDir := ""
 	if dataDir != "" {
 		accountDir = filepath.Join(dataDir, "account")
 	}
-	credentials := provider.CredentialStoreFactory(dataDir)
-	workspace := &workspaceHost{root: dataDir, credentials: credentials}
+	credentials := config.credentials
+	workspace := &workspaceHost{root: dataDir, credentials: credentials, development: config.devSession != ""}
 	accountBridge := &Account{
 		client:      account.NewProfileClient(credentials(storage.DesktopIdentifier+".account"), accountDir),
-		baseURL:     accountServiceURL(),
+		baseURL:     config.baseURL,
 		host:        workspace,
 		openBrowser: mygo.Shell.OpenExternal,
 	}
 
 	watchCtx, stopWatching := context.WithCancel(ctx)
 	app := &desktopApp{
-		dataDir:          dataDir,
-		workspace:        workspace,
-		account:          accountBridge,
-		stopWatching:     stopWatching,
-		wasOpenedAtLogin: mygo.App.WasOpenedAtLogin,
-		openAtLogin:      mygo.App.OpenAtLogin,
-		setOpenAtLogin:   mygo.App.SetOpenAtLogin,
+		dataDir:      dataDir,
+		workspace:    workspace,
+		account:      accountBridge,
+		stopWatching: stopWatching,
+	}
+	if config.devSession != "" {
+		// OS login items would relaunch without the dev launcher's environment.
+		app.pageSession = mygo.NewSession(config.devSession)
+		app.devDB = config.devDB
+	} else {
+		app.wasOpenedAtLogin = mygo.App.WasOpenedAtLogin
+		app.openAtLogin = mygo.App.OpenAtLogin
+		app.setOpenAtLogin = mygo.App.SetOpenAtLogin
 	}
 	app.confirmQuit = app.confirmQuitDialog
 	accountBridge.focusWindow = app.focusMainWindow
@@ -167,6 +176,8 @@ func newDesktopApp(ctx context.Context, dataDir string) (*desktopApp, context.Co
 
 func formatQuitPrompt(activeRuns, enabledSchedules int) (message, detail string) {
 	switch {
+	case activeRuns == 0 && enabledSchedules == 0:
+		return "暂时无法确认后台任务状态。", "退出可能中断正在运行的任务并暂停定时任务。仅关闭窗口可继续在后台运行。"
 	case activeRuns > 0 && enabledSchedules > 0:
 		message = fmt.Sprintf("当前有 %d 个正在进行的任务和 %d 个已启用的定时任务。", activeRuns, enabledSchedules)
 	case activeRuns > 0:
@@ -202,14 +213,11 @@ func (a *desktopApp) shouldAllowQuit(sessionEnding bool) bool {
 	if sessionEnding {
 		return true
 	}
-	activeRuns, enabledSchedules := a.account.activeWorkSummary()
-	if activeRuns == 0 && enabledSchedules == 0 {
+	work, err := a.account.activeWorkSummary()
+	if err == nil && work.activeRuns == 0 && work.enabledSchedules == 0 {
 		return true
 	}
-	if a.confirmQuit == nil {
-		return true
-	}
-	return a.confirmQuit(activeRuns, enabledSchedules)
+	return a.confirmQuit != nil && a.confirmQuit(work.activeRuns, work.enabledSchedules)
 }
 
 func (a *desktopApp) cleanup() {
@@ -217,6 +225,11 @@ func (a *desktopApp) cleanup() {
 		a.stopWatching()
 		a.destroyTray()
 		a.account.shutdown()
+		if a.devDB != nil {
+			if err := a.devDB.Close(); err != nil {
+				log.Print("development credential database close failed")
+			}
+		}
 	})
 }
 
@@ -242,6 +255,7 @@ func (a *desktopApp) openMainWindow() {
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title: "Kipivo",
 		URL:   "/",
+		Page:  mygo.PageOptions{Session: a.pageSession},
 		Width: 1000, Height: 680,
 		MinWidth: 480, MinHeight: 440,
 		BackgroundColor: "light-dark(#faf9f7, #171615)",
@@ -325,14 +339,20 @@ func main() {
 		return
 	}
 
-	dataDir, dataDirErr := storage.ResolveDataDir()
-	if dataDirErr == nil {
+	config, err := resolveDesktopConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if config.devDB != nil {
+		log.Print("Development session and model credentials use isolated SQLite storage. Use test accounts and keys only.")
+	}
+	if config.dataDir != "" {
 		// Apply saved theme before App.Run so the initial native window chrome and
 		// background match the user's preference from the very first frame.
-		mygo.Theme.SetSource(loadNativeTheme(dataDir))
+		mygo.Theme.SetSource(loadNativeTheme(config.dataDir))
 	}
 
-	app, watchCtx := newDesktopApp(context.Background(), dataDir)
+	app, watchCtx := newDesktopApp(context.Background(), config)
 	defer app.cleanup()
 	app.bindAndRegister(watchCtx)
 

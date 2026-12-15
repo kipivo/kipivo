@@ -1,4 +1,5 @@
 import { createKipivoAuthClient } from "@kipivo/auth/client";
+import { devCredentialHint, sqliteDev } from "../../lib/dev-storage";
 
 export type AuthUser = {
   workspaceId?: string;
@@ -40,11 +41,20 @@ function errorMessage(error: unknown) {
 
 export function credentialHint(error: unknown): string | undefined {
   const message = errorMessage(error);
+  if (sqliteDev && /account\.session_(read|save)_failed/.test(message)) {
+    return devCredentialHint;
+  }
+  if (message.includes("account.credential_reentry_required")) {
+    return "旧版本机凭据需要更新，请重新登录。登录后可在模型设置中重新输入缺失的密钥。";
+  }
+  if (message.includes("account.keychain_not_ready")) {
+    return "系统密钥服务尚未就绪，请稍后重新检查登录状态。";
+  }
   if (message.includes("account.session_read_failed")) {
-    return "无法读取登录凭据，请在 macOS 中解锁钥匙串后重新检查登录状态。";
+    return "无法读取登录凭据，请启动系统密钥服务并解锁钥匙串后重试。";
   }
   if (message.includes("account.keychain_locked")) {
-    return "系统「登录」钥匙串已锁定，请在「钥匙串访问」解锁后重试。";
+    return "系统钥匙串已锁定，请先解锁钥匙串后重试。";
   }
   if (message.includes("account.session_save_failed")) {
     return "无法保存登录凭据，请检查系统钥匙串权限后重新登录。";

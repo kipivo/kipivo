@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatAppError } from "../../lib/app-error";
 import { Providers, type ModelSpec } from "../../mygo.gen";
 
 const control =
@@ -41,8 +42,8 @@ export function ModelSettingsPanel({
           ? "服务未声明" + missing.join("、") + "，请核对后保存。"
           : "已读取服务配置，保存后生效。",
       );
-    } catch {
-      setNotice("无法从模型服务读取参数，请按服务说明手动填写。");
+    } catch (error) {
+      setNotice(formatAppError(error, "无法从模型服务读取参数，请按服务说明手动填写。"));
     } finally {
       setBusy(false);
     }

@@ -324,3 +324,43 @@ func TestDesktopOpenAtLogin(t *testing.T) {
 		t.Fatalf("expected error preserving current state, got (%v, %v)", got, err)
 	}
 }
+
+func TestQuitConfirmationWhenWorkspaceBusy(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Schedules().Create(ctx, storage.Schedule{
+		ID: "sched_busy", BotID: sqlite.DefaultBotID, Name: "Busy", CronExpr: "0 * * * *", Timezone: "UTC",
+		ProviderID: provider.FixtureProviderID, ModelID: "demo", MissedPolicy: storage.MissedSkip,
+		Enabled: true, NextRunAt: time.Now().UTC().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prompts := 0
+	app := desktopApp{account: &Account{host: &workspaceHost{store: store}}, confirmQuit: func(runs, schedules int) bool {
+		prompts++
+		msg, _ := formatQuitPrompt(runs, schedules)
+		if !strings.Contains(msg, "无法确认") {
+			t.Errorf("misleading quit prompt: %s", msg)
+		}
+		return false
+	}}
+	// Hold the single database connection while requesting a normal quit.
+	err = store.WithinTx(ctx, func(context.Context, storage.Tx) error {
+		if app.shouldAllowQuit(false) || !app.shouldAllowQuit(true) {
+			t.Error("unexpected quit decision")
+		}
+		return nil
+	})
+	if err != nil || prompts != 1 {
+		t.Fatalf("prompts=%d, err=%v", prompts, err)
+	}
+	app.account.gate.Lock()
+	defer app.account.gate.Unlock()
+	if app.shouldAllowQuit(false) || prompts != 2 {
+		t.Fatal("account transition skipped the prompt")
+	}
+}

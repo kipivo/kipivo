@@ -24,6 +24,7 @@ import (
 // and takes exclusive ownership while replacing the underlying services.
 type workspaceHost struct {
 	root        string
+	development bool
 	credentials func(string) provider.CredentialStore
 	owner       string
 	chat        Chat
@@ -54,6 +55,7 @@ func (a *Account) activate(window context.Context, owner string) error {
 	if err := window.Err(); err != nil {
 		return err
 	}
+	a.loginRetry = loginRetry{}
 	a.active.Store(&owner)
 	return nil
 }
@@ -83,6 +85,14 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	}
 	ctx := context.Background()
 	dir := filepath.Join(h.root, "profiles", owner)
+	if h.development {
+		if err := checkDevPaths(filepath.Join(h.root, "profiles"), owner); err != nil {
+			return err
+		}
+		if err := checkDevPaths(dir, "kipivo.db", "kipivo.db-wal", "kipivo.db-shm", "kipivo.db-journal", "kipivo.lock", "pref_sync_queue.json"); err != nil {
+			return err
+		}
+	}
 	store, err := sqlite.Open(ctx, dir)
 	if err != nil {
 		return err
@@ -161,6 +171,7 @@ func (a *Account) closeLocked() {
 }
 
 func (a *Account) deactivate() {
+	a.loginRetry = loginRetry{}
 	a.cancelSocialLocked()
 	a.active.Store(nil)
 	a.gate.Lock()
@@ -199,28 +210,26 @@ func (a *Account) workspaceSignedIn() bool {
 	return a.host != nil && a.host.owner != ""
 }
 
-// activeWorkSummary reports currently running interactive/scheduled runs and
-// enabled recurring schedules so OnBeforeQuit can warn before terminating them.
-func (a *Account) activeWorkSummary() (activeRuns int, enabledSchedules int) {
-	if a == nil {
-		return 0, 0
+type workSummary struct {
+	signedIn                     bool
+	activeRuns, enabledSchedules int
+}
+
+// The quit listener runs on the native UI thread. Don't wait for an account
+// transition, and distinguish an unavailable snapshot from an idle workspace.
+func (a *Account) activeWorkSummary() (workSummary, error) {
+	if !a.gate.TryRLock() {
+		return workSummary{}, apperr.New(apperr.CodeStorageUnavailable, "workspace.unavailable")
 	}
-	a.gate.RLock()
 	defer a.gate.RUnlock()
 	if a.host == nil || a.host.store == nil {
-		return 0, 0
+		return workSummary{}, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	if runs, err := a.host.store.Runs().ListActive(ctx); err == nil {
-		activeRuns = len(runs)
+	active, enabled, err := a.host.store.WorkCounts(ctx)
+	if err != nil {
+		return workSummary{}, err
 	}
-	if schedules, err := a.host.store.Schedules().List(ctx); err == nil {
-		for _, s := range schedules {
-			if s.Enabled {
-				enabledSchedules++
-			}
-		}
-	}
-	return activeRuns, enabledSchedules
+	return workSummary{signedIn: true, activeRuns: active, enabledSchedules: enabled}, nil
 }

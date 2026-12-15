@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { KipivoIcon } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
+import { desktopDev, sqliteDev } from "../../lib/dev-storage";
 import { DesktopVersion } from "../home/desktop-version";
 import { AccountProfilePanel } from "./account-profile-panel";
 import { EmailCodeForm } from "./email-code-form";
@@ -157,7 +158,7 @@ export function AuthView({
           className="mx-auto block [@media(max-height:740px)]:mx-0 [@media(max-height:740px)]:size-8"
         />
         <h1 className="mt-3 text-2xl font-[680] tracking-[-0.04em] text-ink [@media(max-height:740px)]:mt-0 [@media(max-height:740px)]:text-lg">
-          Kipivo
+          {native && desktopDev ? "Kipivo · 本地开发" : "Kipivo"}
         </h1>
         <p className="mt-2 text-sm text-secondary [@media(max-height:740px)]:hidden">
           登录后进入工作区
@@ -168,6 +169,11 @@ export function AuthView({
         aria-label="账号认证"
         className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker [@media(max-height:740px)]:p-3"
       >
+        {native && sqliteDev && (
+          <p className="mb-3 text-xs text-secondary">
+            会话保存在开发用 SQLite 数据库中，请使用测试账号。
+          </p>
+        )}
         {notice && <output className="mb-3 block text-xs text-secondary">{notice}</output>}
         {failed && (
           <button

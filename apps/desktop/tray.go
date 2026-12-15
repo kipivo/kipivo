@@ -13,6 +13,8 @@ import (
 //go:embed resources/tray.png
 var trayIconPNG []byte
 
+var OpenAtLoginEvent = mygo.NewEvent[bool]("desktop:open-at-login")
+
 const trayRefreshInterval = 5 * time.Second
 
 func formatTrayStatus(signedIn bool, activeRuns, enabledSchedules int) (label, tooltip string) {
@@ -42,20 +44,22 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 	}
 	loginChecked := a.openAtLogin != nil && a.openAtLogin()
 	openAtLoginItem := &mygo.MenuItem{
-		ID:      "open_at_login",
-		Type:    mygo.MenuItemCheckbox,
-		Label:   "登录时自动启动",
-		Checked: loginChecked,
+		ID:       "open_at_login",
+		Type:     mygo.MenuItemCheckbox,
+		Label:    "登录时自动启动",
+		Disabled: a.setOpenAtLogin == nil,
+		Checked:  loginChecked,
 		Click: func(item *mygo.MenuItem, _ *mygo.Window) {
-			if a.setOpenAtLogin == nil {
+			if a.setOpenAtLogin == nil || a.openAtLogin == nil {
 				item.SetChecked(false)
 				return
 			}
-			desired := item.IsChecked()
-			if err := a.setOpenAtLogin(desired); err != nil {
+			if err := a.setOpenAtLogin(item.IsChecked()); err != nil {
 				log.Printf("set open-at-login failed: %v", err)
-				item.SetChecked(!desired)
 			}
+			actual := a.openAtLogin()
+			item.SetChecked(actual)
+			_ = OpenAtLoginEvent.Broadcast(actual)
 		},
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
@@ -95,14 +99,15 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 	a.trayMu.Unlock()
 
 	var (
-		lastLabel       string
-		lastTooltip     string
-		lastOpenAtLogin = loginChecked
+		lastLabel   string
+		lastTooltip string
 	)
 	refresh := func() {
-		signedIn := a.account.workspaceSignedIn()
-		activeRuns, enabledSchedules := a.account.activeWorkSummary()
-		label, tooltip := formatTrayStatus(signedIn, activeRuns, enabledSchedules)
+		work, err := a.account.activeWorkSummary()
+		label, tooltip := formatTrayStatus(work.signedIn, work.activeRuns, work.enabledSchedules)
+		if err != nil {
+			label, tooltip = "状态：暂时无法获取", "Kipivo · 暂时无法获取任务状态"
+		}
 		if label != lastLabel || tooltip != lastTooltip {
 			lastLabel, lastTooltip = label, tooltip
 			statusItem.SetLabel(label)
@@ -110,9 +115,9 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 		}
 		if a.openAtLogin != nil {
 			currentLogin := a.openAtLogin()
-			if currentLogin != lastOpenAtLogin {
-				lastOpenAtLogin = currentLogin
+			if currentLogin != openAtLoginItem.IsChecked() {
 				openAtLoginItem.SetChecked(currentLogin)
+				_ = OpenAtLoginEvent.Broadcast(currentLogin)
 			}
 		}
 	}

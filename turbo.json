@@ -3,7 +3,21 @@
   "globalDependencies": ["tsconfig.base.json", "bunfig.toml", "tools/vite-port.ts"],
   "tasks": {
     "dev": { "persistent": true, "cache": false },
-    "desktop#dev": { "persistent": true, "cache": false, "passThroughEnv": ["KIPIVO_ACCOUNT_URL"] },
+    "desktop#dev": {
+      "persistent": true,
+      "cache": false,
+      "passThroughEnv": [
+        "KIPIVO_ACCOUNT_URL",
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME"
+      ]
+    },
     "dev:web": { "persistent": true, "cache": false },
     "generate": { "cache": false },
     "typecheck": { "dependsOn": ["^typecheck"] },

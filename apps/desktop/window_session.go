@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -58,7 +59,16 @@ func (a *Account) checkBackgroundSession(ctx context.Context) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if ctx.Err() != nil || a.stopped || a.active.Load() != nil || a.host == nil || a.host.owner == "" {
+	if ctx.Err() != nil || a.stopped || a.active.Load() != nil || a.host == nil {
+		return
+	}
+	if a.host.owner == "" {
+		if a.loginRetry.remaining > 0 {
+			a.loginRetry.remaining--
+			if a.loginRetry.remaining == 0 {
+				a.verifyLoginLocked(ctx)
+			}
+		}
 		return
 	}
 	origin, err := a.ServiceURL()
@@ -82,24 +92,49 @@ func (a *Account) checkBackgroundSession(ctx context.Context) {
 	}
 }
 
+// Count minute ticks under Account.mu. Only a failed login-item launch can
+// arm this retry. A closed or signed-out workspace never starts one by itself.
+type loginRetry struct {
+	delay, remaining int
+}
+
 // activateAtLogin verifies a saved session during silent login-item startup
 // and starts the profile's background scheduler only after server verification.
-// Any outage, Keychain refusal or missing session keeps the workspace locked.
+// Explicit credential refusal and missing sessions stop login attempts.
 func (a *Account) activateAtLogin(ctx context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err() != nil || a.stopped || a.host == nil || a.host.owner != "" {
 		return
 	}
+	a.verifyLoginLocked(ctx)
+}
+
+func (a *Account) verifyLoginLocked(ctx context.Context) {
+	delay := a.loginRetry.delay
+	a.loginRetry = loginRetry{}
 	origin, err := a.ServiceURL()
 	if err != nil {
 		return
 	}
 	user, err := a.client.Session(ctx, origin)
-	if ctx.Err() != nil || err != nil || user == nil {
+	if ctx.Err() != nil {
 		return
 	}
-	_ = a.activateBackground(ctx, preferenceOwner(origin, user.ID))
+	if err != nil {
+		if failure, ok := errors.AsType[*apperr.Error](err); ok &&
+			(failure.Code == apperr.CodeProviderUnavailable || failure.DisplayKey == "account.keychain_not_ready") {
+			delay = min(8, max(1, 2*delay))
+			a.loginRetry = loginRetry{delay: delay, remaining: delay}
+		}
+		return
+	}
+	if user == nil || user.ID == "" {
+		return
+	}
+	if err := a.activateBackground(ctx, preferenceOwner(origin, user.ID)); err != nil && ctx.Err() == nil {
+		log.Print("background workspace unavailable")
+	}
 }
 
 func (a *Account) watchBackgroundSession(ctx context.Context) {

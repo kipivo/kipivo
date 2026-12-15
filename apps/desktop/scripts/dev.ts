@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { createServer } from "vite";
+import { readDevCredentialStore, type DevCredentialStore } from "../../../tools/desktop-dev-config";
 import mygo from "../mygo.json" with { type: "json" };
 
 export interface DevOrigin {
@@ -25,10 +26,25 @@ export interface RunDesktopDevOptions {
   devUrl?: string;
   desktopDir?: string;
   args?: string[];
-  startVite?: (target: { host: string; port: number; root: string }) => Promise<OwnedViteListener>;
-  spawnMyGo?: (target: { cwd: string; args: string[] }) => MyGoProcess;
+  platform?: NodeJS.Platform;
+  configPath?: string;
+  startVite?: (target: ViteLaunch) => Promise<OwnedViteListener>;
+  spawnMyGo?: (target: MyGoLaunch) => MyGoProcess;
   onSignal?: (signal: NodeJS.Signals, handler: () => void) => () => void;
   logError?: (message: string) => void;
+}
+
+interface ViteLaunch {
+  host: string;
+  port: number;
+  root: string;
+  credentialStore: DevCredentialStore;
+}
+
+interface MyGoLaunch {
+  cwd: string;
+  args: string[];
+  env: { KIPIVO_DEV_STORE: DevCredentialStore };
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
@@ -71,14 +87,12 @@ async function defaultStartVite({
   host,
   port,
   root,
-}: {
-  host: string;
-  port: number;
-  root: string;
-}): Promise<OwnedViteListener> {
+  credentialStore,
+}: ViteLaunch): Promise<OwnedViteListener> {
   const server = await createServer({
     configFile: resolve(root, "vite.config.ts"),
     root,
+    define: { "import.meta.env.KIPIVO_DEV_STORE": JSON.stringify(credentialStore) },
     server: { host, port, strictPort: true },
   });
   try {
@@ -104,9 +118,10 @@ async function defaultStartVite({
   };
 }
 
-function defaultSpawnMyGo({ cwd, args }: { cwd: string; args: string[] }): MyGoProcess {
+function defaultSpawnMyGo({ cwd, args, env }: MyGoLaunch): MyGoProcess {
   const child = spawn("go", ["tool", "mygo", "dev", "-skip-dev-command", ...args], {
     cwd,
+    env: { ...process.env, ...env },
     stdio: "inherit",
   });
   const exited = new Promise<number>((resolveExit) => {
@@ -139,10 +154,18 @@ export async function runDesktopDev(options: RunDesktopDevOptions = {}): Promise
   const spawnMyGo = options.spawnMyGo ?? defaultSpawnMyGo;
   const onSignal = options.onSignal ?? defaultOnSignal;
   const logError = options.logError ?? ((message) => console.error(message));
+  const platform = options.platform ?? process.platform;
+  const args = [...(options.args ?? [])];
 
   let vite: OwnedViteListener;
+  let credentialStore: DevCredentialStore;
   try {
-    vite = await startVite({ host, port, root: desktopDir });
+    credentialStore = readDevCredentialStore(options.configPath);
+    if (credentialStore === "system" && platform !== "darwin" && platform !== "linux") {
+      throw new Error("The system credential store requires macOS or Linux.");
+    }
+    if (platform === "darwin" && credentialStore === "sqlite") args.push("-sign", "-");
+    vite = await startVite({ host, port, root: desktopDir, credentialStore });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     logError(`Failed to start Vite dev server at ${origin}: ${detail}`);
@@ -174,7 +197,11 @@ export async function runDesktopDev(options: RunDesktopDevOptions = {}): Promise
   const offSigterm = onSignal("SIGTERM", () => handleSignal("SIGTERM"));
 
   try {
-    mygoProcess = spawnMyGo({ cwd: desktopDir, args: options.args ?? [] });
+    mygoProcess = spawnMyGo({
+      cwd: desktopDir,
+      args,
+      env: { KIPIVO_DEV_STORE: credentialStore },
+    });
     const exitCode = await mygoProcess.exited;
     return listenerDied ? 1 : exitCode;
   } catch (error) {

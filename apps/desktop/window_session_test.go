@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
@@ -200,5 +201,120 @@ func TestActivateAtLoginVerifiesSessionBeforeOpeningWorkspace(t *testing.T) {
 	}
 	if aValid.active.Load() != nil {
 		t.Fatal("expected UI window gate to remain locked until a window opens")
+	}
+}
+
+func TestLoginItemRetriesOutageWithoutUnlockingWindow(t *testing.T) {
+	var calls atomic.Int32
+	a := windowTestAccount(t, func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) <= 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"user":{"id":"owner"}}`)
+	})
+	a.activateAtLogin(t.Context())
+	a.checkBackgroundSession(t.Context())
+	a.checkBackgroundSession(t.Context())
+	if calls.Load() != 2 || a.workspaceSignedIn() {
+		t.Fatal("retry did not back off")
+	}
+	a.checkBackgroundSession(t.Context())
+	if calls.Load() != 3 || !a.workspaceSignedIn() || a.active.Load() != nil || a.host.schedules.service == nil {
+		t.Fatal("verified retry must start scheduling with page locked")
+	}
+}
+
+func TestLoginItemRetryStops(t *testing.T) {
+	for _, reason := range []string{"signout", "revoked", "shutdown", "absent", "storage"} {
+		t.Run(reason, func(t *testing.T) {
+			var checks atomic.Int32
+			a := windowTestAccount(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/auth/sign-out" {
+					fmt.Fprint(w, `{"success":true}`)
+					return
+				}
+				if checks.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.WriteHeader(http.StatusUnauthorized)
+			})
+			ctx := t.Context()
+			a.activateAtLogin(ctx)
+			want := int32(1)
+			switch reason {
+			case "shutdown":
+				a.shutdown()
+			case "signout":
+				if _, err := a.SignOut(a.baseURL); err != nil {
+					t.Fatal(err)
+				}
+			case "revoked":
+				want = 2
+			case "absent":
+				a.client = account.NewClient(provider.NewMemoryCredentialStore(), nil)
+			case "storage":
+				a.client = account.NewClient(unavailableLoginStore{provider.NewMemoryCredentialStore()}, nil)
+			}
+			for range 12 {
+				a.checkBackgroundSession(ctx)
+			}
+			if checks.Load() != want || a.workspaceSignedIn() || a.loginRetry.remaining != 0 {
+				t.Fatal("unexpected login retry after", reason)
+			}
+		})
+	}
+}
+
+type unavailableLoginStore struct{ provider.CredentialStore }
+
+func (unavailableLoginStore) Get(context.Context, string) (string, error) {
+	return "", fmt.Errorf("credential storage unavailable")
+}
+
+type startingCredentialStore struct {
+	provider.CredentialStore
+	failure string
+}
+
+func (s *startingCredentialStore) Get(ctx context.Context, ref string) (string, error) {
+	if s.failure != "" {
+		return "", apperr.New(apperr.CodeStorageUnavailable, s.failure)
+	}
+	return s.CredentialStore.Get(ctx, ref)
+}
+
+func TestSilentLoginWaitsForCredentialService(t *testing.T) {
+	for _, tc := range []struct {
+		key     string
+		recover bool
+	}{
+		{"provider.keychain_not_ready", true},
+		{"provider.keychain_open_failed", false},
+		{"provider.keychain_locked", false},
+		{"provider.credential_reentry_required", false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			var checks atomic.Int32
+			a := windowTestAccount(t, func(w http.ResponseWriter, _ *http.Request) {
+				checks.Add(1)
+				fmt.Fprint(w, `{"user":{"id":"owner"}}`)
+			})
+			creds := &startingCredentialStore{provider.NewMemoryCredentialStore(), tc.key}
+			if err := creds.Put(t.Context(), "account/session/"+a.baseURL, "session=fixture"); err != nil {
+				t.Fatal(err)
+			}
+			a.client = account.NewClient(creds, nil)
+			a.activateAtLogin(t.Context())
+			if checks.Load() != 0 || a.workspaceSignedIn() {
+				t.Fatal("verified or opened a profile without credentials")
+			}
+			creds.failure = ""
+			a.checkBackgroundSession(t.Context())
+			if a.workspaceSignedIn() != tc.recover || (checks.Load() == 1) != tc.recover || a.active.Load() != nil {
+				t.Fatalf("unexpected retry state: checks=%d, workspace=%v", checks.Load(), a.workspaceSignedIn())
+			}
+		})
 	}
 }

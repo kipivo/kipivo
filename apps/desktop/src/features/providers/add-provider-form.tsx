@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { sqliteDev } from "../../lib/dev-storage";
 import type { SaveProviderInput } from "../../mygo.gen";
 
 export function AddProviderForm({
@@ -71,7 +72,9 @@ export function AddProviderForm({
           autoComplete="off"
           value={provApiKey}
           onChange={(event) => setProvApiKey(event.target.value)}
-          placeholder="API Key（写入系统钥匙串，不落库）"
+          placeholder={
+            sqliteDev ? "测试 API Key（保存到开发用 SQLite）" : "API Key（写入系统钥匙串，不落库）"
+          }
           aria-label="API 密钥"
           className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
         />

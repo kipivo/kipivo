@@ -22,7 +22,7 @@ For the current shell, follow [E01–E04](e2e/foundation.md#e01-browser-home) an
 
 The [Bun launcher](../apps/desktop/scripts/dev.ts) owns the Vite server for native development. Verify this sequence for R6.
 
-1. Read the loopback origin from [mygo.json](../apps/desktop/mygo.json). Start Vite with the existing project config and strict port. Wait for the server's own listen operation to succeed and check its bound address and port.
+1. Read the credential store from [`kipivo.dev.yaml`](../kipivo.dev.yaml) and pass the selection to both Vite and MyGo. Read the loopback origin from [mygo.json](../apps/desktop/mygo.json). Start Vite with the existing project config and strict port. Wait for the server's own listen operation to succeed and check its bound address and port.
 2. Only then start `go tool mygo dev -skip-dev-command` in the desktop directory. The pinned MyGo CLI can reuse the running frontend without spawning a second Vite instance. Preserve binding generation, rebuilds and terminal input.
 3. On a bind failure, report the configured origin, exit nonzero and leave the existing process alone. If MyGo fails to start or exits, close the owned Vite instance. If the listener dies unexpectedly, stop the native session before a reload can reach another server. Interrupts must clean up both children or handles.
 

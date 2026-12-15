@@ -14,6 +14,18 @@ describe("formatAppError", () => {
     );
   });
 
+  test.each([
+    ["provider.endpoint_key_required", "新地址"],
+    ["provider.credential_reentry_required", "旧版密钥"],
+    ["provider.keychain_locked", "解锁"],
+    ["provider.keychain_not_ready", "尚未就绪"],
+    ["provider.keychain_read_failed", "访问权限"],
+    ["provider.missing_credentials", "缺少密钥"],
+    ["provider.authentication_failed", "认证失败"],
+  ])("distinguishes credential failures for %s", (key, hint) => {
+    expect(formatAppError(new Error(key), "操作失败")).toContain(hint);
+  });
+
   test("never leaks unknown internal Go error codes", () => {
     expect(formatAppError(new Error("STORAGE_UNAVAILABLE: sqlite.busy"), "操作失败")).toBe(
       "操作失败",

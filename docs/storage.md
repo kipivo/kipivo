@@ -4,11 +4,26 @@
 
 ## Location and ownership
 
-Go [resolves the data directory](../internal/storage/location.go) under `com.kipivo.desktop`. On macOS this is `~/Library/Application Support/com.kipivo.desktop`. The Keychain service names are `com.kipivo.desktop.account` and `com.kipivo.desktop.provider.<owner-digest>`. Earlier Next profiles and credentials are not imported. Keep the database, managed attachment directory, and recoverable backups outside the app bundle. Never inspect a Canary data directory. Tests use temporary directories and a fake credential store.
+Go [resolves the data directory](../internal/storage/location.go) under `com.kipivo.desktop`. On macOS this is `~/Library/Application Support/com.kipivo.desktop`. Linux uses `$XDG_CONFIG_HOME/com.kipivo.desktop` or `~/.config/com.kipivo.desktop`. The credential service names are `com.kipivo.desktop.account` and `com.kipivo.desktop.provider.<owner-digest>`. Earlier Next profiles and credentials are not imported. Keep the database, managed attachment directory, and recoverable backups outside the app bundle. Never inspect a Canary data directory. Tests use temporary directories and a fake credential store.
 
 Each verified account uses `profiles/<owner-digest>/` under the Next root. It contains `kipivo.db`, managed files, and the pending theme sync queue. Model defaults use a per-workspace storage key. The native session credential and cleanup markers are separate from the provider keys. The [ownership decision](adr/0007-account-workspaces.md) covers previous installations and the sign-out lifecycle.
 
 One desktop process coordinates writes. Multiple windows use the same services. Establish exclusive writer ownership before recovery so another instance cannot mark live work interrupted. If ownership cannot be acquired, show a clear error or route to the running instance.
+
+The [CLI status query](../internal/storage/sqlite/status.go) opens an existing profile with SQLite `mode=ro`, checks the schema version and reads committed data including the WAL. It never takes the application writer lock or runs recovery or migrations. SQLite may need its [WAL and shared-memory files](https://www.sqlite.org/wal.html#read_only_databases) for a live database.
+
+macOS uses Keychain and Linux uses Secret Service. The default stores never fall back to a local file. If an old `vault/` entry exists for a reference, there is no reliable way to order it against the OS copy. Sign in again or re-enter the affected API key under model settings. Successful replacement or deletion in the OS store clears only that legacy entry. Removing the last entry removes both the ciphertext and the adjacent key. Other accounts remain isolated. Platforms without a supported credential service keep new credentials only in memory.
+
+If the old vault key is missing or the ciphertext is damaged, the app cannot identify which OS credentials are current. Sign in again and re-enter the affected model keys. Each successful OS replacement publishes an empty private marker in `vault/` named after a hash of its service and reference. The marker allows that entry to be used after a restart and is removed on deletion. Other entries remain unverified. The damaged file stays intact. Unsafe paths and permission errors still block recovery.
+
+### Development storage
+
+[`bun run dev`](../README.md#isolated-native-development) reads the repository’s [`kipivo.dev.yaml`](../kipivo.dev.yaml). Both storage types isolate the native theme, sign-out markers, profiles, attachments and WebView session. The CLI still inspects the default workspace unless given `--data-dir`.
+
+- `sqlite` uses `com.kipivo.desktop/dev/`. The account client must verify a session before opening a chat profile, so it shares a separate `vault/credentials.db` with the provider stores. Each secret is encrypted with AES-256-GCM and bound to its service and reference. The database and adjacent `.vault.key` use mode `0600` in a `0700` directory. Anyone with both can recover the secrets. Sign out to remove the session and remove a provider to delete its key.
+- `system` uses `com.kipivo.desktop/dev-system/` and the OS credential namespace `com.kipivo.desktop.dev.*`. Switching the setting leaves the other development workspace intact.
+
+The first SQLite startup imports the previous development file `dev/vault/credentials.enc` in a transaction. The importer retires the file after commit and does not replay it once the schema is initialized. It never imports the default workspace’s vault. Quit the development app before resetting its local data. Keep the database and key together. MyGo manages WebView storage separately.
 
 ## Logical records
 

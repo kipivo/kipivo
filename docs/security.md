@@ -17,9 +17,11 @@ This guide defines required behavior for [local chat and accounts](../ARCHITECTU
 
 ## Files, network and credentials
 
+[Native development](../README.md#isolated-native-development) defaults to a separate SQLite credential database for test accounts. The key shares the vault directory with the ciphertext, so copying that directory exposes both. Keep it out of logs, artifacts and backups. Packaged builds ignore the development configuration. A failed OS credential operation never enables SQLite credential storage.
+
 - Resolve user-selected file references in Go. Revalidate access at use time, including changes in the resolved target. Scope access to the approved resource and operation. Keep arbitrary command execution and unrestricted path access out of the page.
 - Keep the public web reader isolated from configured local model endpoints. Recheck redirects, resolved destinations and resource limits under the [web adapter rules](permissions.md#tool-adapter-requirements). Never attach browser cookies or model credentials to web research requests.
-- The planned desktop stores provider keys through the OS credential service. The database stores references. Report unavailable credentials without falling back to plaintext. On macOS, ad hoc local builds change CDHash on every rebuild and can break Keychain access across rebuilds; use the fake credential store in automated tests and either a stable local signing identity or a single packaged build when verifying real Keychain persistence. Keep server secrets and PostgreSQL connection strings on the server.
+- Packaged builds store session cookies and provider keys in macOS Keychain or Linux Secret Service. The chat database holds credential references. If the store is unavailable, prompt for recovery and keep the workspace locked. See [legacy credential recovery](storage.md#location-and-ownership). On macOS, ad hoc local builds change CDHash on every rebuild and can break Keychain access across rebuilds. Use the fake credential store in automated tests and either a stable local signing identity or a single packaged build when verifying real Keychain persistence. Keep server secrets and PostgreSQL connection strings on the server.
 - Treat local history, summaries, managed attachments and backups as private data. Document encryption, retention and deletion before release. Removing a managed attachment must leave the user's source file intact.
 
 ## Consent and recovery
