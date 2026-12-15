@@ -1,0 +1,35 @@
+apps/desktop/src/features/chat/__tests__/export-markdown.test.ts
+  s_0ecf40e94a7811::t_2312303991d48f 1-97
+apps/desktop/src/features/chat/__tests__/useWorkspaceShortcuts.test.ts
+  s_0ecf40e94a7811::t_8469c05f350193 1-93
+apps/desktop/src/features/chat/export-markdown.ts
+  s_2d9be4ebc2033e::t_88f6fbc9f1d1c1 1-116
+apps/desktop/src/features/chat/useWorkspaceShortcuts.ts
+  s_2d9be4ebc2033e::t_3b9dff6cb7f4a0 1-57
+apps/desktop/src/features/conversations/search-dialog.tsx
+  s_0ecf40e94a7811::t_17f75cb965025c 1-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "37a8ff0a7ebca005b650d6b36f5df505bda7ed83",
+  "prompts": {},
+  "sessions": {
+    "s_0ecf40e94a7811": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a3a-d74b-7e03-95e1-d77a99379e3e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
