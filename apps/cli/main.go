@@ -7,23 +7,32 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
+)
+
+const (
+	profileDBFileName = "kipivo.db"
+	listPageSize      = 100
 )
 
 // Set with -X main.version during release builds.
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printUsage(stdout)
 		return 0
@@ -37,7 +46,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	case "status":
-		return runStatus(args[1:], stdout, stderr)
+		return runStatus(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n", args[0])
 		printUsage(stderr)
@@ -57,7 +66,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  help       Show this help message")
 }
 
-func runStatus(args []string, stdout, stderr io.Writer) int {
+func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dataDirFlag := fs.String("data-dir", "", "Override local Kipivo data directory")
@@ -66,6 +75,10 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected arguments: %s\n", strings.Join(fs.Args(), " "))
 		return 2
 	}
 
@@ -95,26 +108,78 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	if profileID == "" {
 		return 0
 	}
-	if strings.Contains(profileID, "/") || strings.Contains(profileID, "\\") || profileID == "." || profileID == ".." {
+	if !isValidProfileID(profileID) {
 		fmt.Fprintf(stderr, "invalid profile id %q\n", profileID)
 		return 2
 	}
 
-	profileDir := filepath.Join(dataDir, "profiles", profileID)
-	store, err := sqlite.Open(context.Background(), profileDir)
+	count, err := countProfileConversations(ctx, dataDir, profileID)
 	if err != nil {
-		fmt.Fprintf(stderr, "open profile %q: %v\n", profileID, err)
+		fmt.Fprintf(stderr, "inspect profile %q: %v\n", profileID, err)
 		return 1
 	}
-	defer store.Close()
-
-	convs, _, err := store.Conversations().List(context.Background(), "", 100)
-	if err != nil {
-		fmt.Fprintf(stderr, "list conversations: %v\n", err)
-		return 1
-	}
-	fmt.Fprintf(stdout, "Profile %s conversations: %d\n", profileID, len(convs))
+	fmt.Fprintf(stdout, "Profile %s conversations: %d\n", profileID, count)
 	return 0
+}
+
+func isValidProfileID(id string) bool {
+	if id == "" || id == "." || id == ".." || strings.HasPrefix(id, ".") {
+		return false
+	}
+	return !strings.ContainsAny(id, `/\`)
+}
+
+func countProfileConversations(ctx context.Context, dataDir, profileID string) (count int, retErr error) {
+	profileDir := filepath.Join(dataDir, "profiles", profileID)
+	info, err := os.Stat(profileDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, fmt.Errorf("profile %q does not exist", profileID)
+		}
+		return 0, fmt.Errorf("stat profile dir: %w", err)
+	}
+	if !info.IsDir() {
+		return 0, fmt.Errorf("profile %q is not a directory", profileID)
+	}
+	if _, err := os.Stat(filepath.Join(profileDir, profileDBFileName)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, fmt.Errorf("profile %q has no local database", profileID)
+		}
+		return 0, fmt.Errorf("stat profile database: %w", err)
+	}
+
+	store, err := sqlite.Open(ctx, profileDir)
+	if err != nil {
+		return 0, fmt.Errorf("open store: %w", err)
+	}
+	defer func() {
+		if closeErr := store.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close store: %w", closeErr)
+		}
+	}()
+
+	return countConversations(ctx, store.Conversations(), listPageSize)
+}
+
+func countConversations(ctx context.Context, repo storage.ConversationRepository, pageSize int) (int, error) {
+	var (
+		total  int
+		cursor string
+	)
+	for {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		items, nextCursor, err := repo.List(ctx, cursor, pageSize)
+		if err != nil {
+			return 0, fmt.Errorf("list conversations: %w", err)
+		}
+		total += len(items)
+		if nextCursor == "" {
+			return total, nil
+		}
+		cursor = nextCursor
+	}
 }
 
 func listProfiles(dataDir string) ([]string, error) {
@@ -123,11 +188,11 @@ func listProfiles(dataDir string) ([]string, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read profiles dir: %w", err)
 	}
-	var out []string
+	out := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
 			out = append(out, entry.Name())
 		}
 	}

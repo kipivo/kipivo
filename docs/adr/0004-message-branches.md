@@ -1,6 +1,6 @@
 # 0004 — Preserve answer versions with parent links
 
-**Adopted · D1.** See the [branch tests](../../apps/desktop/internal/chat/branch_test.go).
+**Adopted · D1.** See the [branch tests](../../internal/chat/branch_test.go).
 
 ## Context
 

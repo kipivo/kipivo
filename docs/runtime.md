@@ -1,6 +1,6 @@
 # Run lifecycle and IPC
 
-**Run contract.** The [Go manager](../apps/desktop/internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `listRunEvents`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
+**Run contract.** The [Go manager](../internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `listRunEvents`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
 
 ## One turn, one owner
 

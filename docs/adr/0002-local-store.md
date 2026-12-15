@@ -1,6 +1,6 @@
 # 0002 — Local history under one Go writer
 
-**Adopted.** See the [SQLite store](../../apps/desktop/internal/storage/sqlite/store.go). See the [storage model](../storage.md).
+**Adopted.** See the [SQLite store](../../internal/storage/sqlite/store.go). See the [storage model](../storage.md).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0005 — Normalize model capabilities at the adapter boundary
 
-**Adopted · D2.** The [adapter interface](../../apps/desktop/internal/provider/provider.go) defines the boundary. [Model setup](../../ROADMAP.md#research) still needs verified tool capabilities.
+**Adopted · D2.** The [adapter interface](../../internal/provider/provider.go) defines the boundary. [Model setup](../../ROADMAP.md#research) still needs verified tool capabilities.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0003 — Run ownership and replaceable execution
 
-**Adopted.** See the [run manager](../../apps/desktop/internal/agent/runner.go). See [runtime](../runtime.md) and [permissions](../permissions.md).
+**Adopted.** See the [run manager](../../internal/agent/runner.go). See [runtime](../runtime.md) and [permissions](../permissions.md).
 
 ## Context
 

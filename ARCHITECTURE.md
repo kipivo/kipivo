@@ -38,20 +38,20 @@ flowchart LR
 
 The [session gate](apps/desktop/src/features/auth/session-gate.tsx) mounts the [home view](apps/desktop/src/features/home/home-view.tsx) only after verifying a session. MyGo also [checks workspace calls](apps/desktop/session_gate.go) in Go. The [workspace host](apps/desktop/workspace.go) opens a store only after the server resolves the account. See [access control](docs/adr/0006-workspace-access.md) and [workspace ownership](docs/adr/0007-account-workspaces.md). [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/auth-view.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
 
-| Entry point                                                                                                        | Responsibility                                                          |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| [Desktop entry](apps/desktop/main.go) and [MyGo config](apps/desktop/mygo.json)                                    | Window lifecycle, service wiring, application identity and shutdown     |
-| [Chat bridge](apps/desktop/chat_bridge.go) and [SQLite](apps/desktop/internal/storage/sqlite/store.go)             | Conversations, managed text copies, local queries and transactions      |
-| [Run manager](apps/desktop/internal/agent/runner.go) and [scheduler](apps/desktop/internal/scheduler/scheduler.go) | Interactive and scheduled runs, events, tool decisions and cancellation |
-| [Provider settings](apps/desktop/provider_bridge.go) and [adapter](apps/desktop/internal/provider/openai.go)       | Credential references, model capabilities and streaming requests        |
-| [Shared UI](packages/ui/src/index.tsx) and [theme](packages/ui/src/theme.css)                                      | Reusable controls, brand and theme tokens                               |
-| [Hono](apps/api/src/app.ts), [oRPC](apps/api/src/rpc.ts) and [auth](packages/auth/src/server.ts)                   | Authentication, account lookup and preference endpoints                 |
-| [Email settings](packages/email/src/env.ts) and [delivery](packages/email/src/index.ts)                            | Server-only provider validation and account code delivery               |
-| [Schema](packages/db/src/schema.ts) and [preferences](packages/db/src/preferences.ts)                              | Server-owned identities and a revisioned theme record per user          |
+| Entry point                                                                                      | Responsibility                                                          |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| [Desktop entry](apps/desktop/main.go) and [MyGo config](apps/desktop/mygo.json)                  | Window lifecycle, service wiring, application identity and shutdown     |
+| [Chat bridge](apps/desktop/chat_bridge.go) and [SQLite](internal/storage/sqlite/store.go)        | Conversations, managed text copies, local queries and transactions      |
+| [Run manager](internal/agent/runner.go) and [scheduler](internal/scheduler/scheduler.go)         | Interactive and scheduled runs, events, tool decisions and cancellation |
+| [Provider settings](apps/desktop/provider_bridge.go) and [adapter](internal/provider/openai.go)  | Credential references, model capabilities and streaming requests        |
+| [Shared UI](packages/ui/src/index.tsx) and [theme](packages/ui/src/theme.css)                    | Reusable controls, brand and theme tokens                               |
+| [Hono](apps/api/src/app.ts), [oRPC](apps/api/src/rpc.ts) and [auth](packages/auth/src/server.ts) | Authentication, account lookup and preference endpoints                 |
+| [Email settings](packages/email/src/env.ts) and [delivery](packages/email/src/index.ts)          | Server-only provider validation and account code delivery               |
+| [Schema](packages/db/src/schema.ts) and [preferences](packages/db/src/preferences.ts)            | Server-owned identities and a revisioned theme record per user          |
 
 ## Target topology
 
-The [acceptance record](docs/verification/0.1.x.md) tracks the tested paths. [Research](ROADMAP.md#research) requires both a model with tools enabled and a policy decision. The [preference queue](apps/desktop/internal/account/sync_queue.go) keeps pending choices separate from chat history. A server deletion preserves its revision so stale retries cannot recreate the deleted theme.
+The [acceptance record](docs/verification/0.1.x.md) tracks the tested paths. [Research](ROADMAP.md#research) requires both a model with tools enabled and a policy decision. The [preference queue](internal/account/sync_queue.go) keeps pending choices separate from chat history. A server deletion preserves its revision so stale retries cannot recreate the deleted theme.
 
 ### Ownership
 
@@ -85,7 +85,7 @@ Grow the desktop as one Go module. Add a directory when it contains its first wo
 - Place view-specific code under `apps/desktop/src/features`. Routes compose features. Shared UI accepts data and callbacks. Avoid importing the native client or server modules into `packages/ui`.
 - Keep web account requests in `apps/api`. Only server code imports `@kipivo/auth/server` or opens the PostgreSQL client. The desktop never gets a database URL or a server signing secret.
 
-Use generated MyGo types for local calls and the typed oRPC client for TypeScript API consumers. Keep the [native account client](apps/desktop/internal/account/client.go) compatible with the HTTP handlers through explicit transport tests. A TypeScript type alone cannot define its wire format.
+Use generated MyGo types for local calls and the typed oRPC client for TypeScript API consumers. Keep the [native account client](internal/account/client.go) compatible with the HTTP handlers through explicit transport tests. A TypeScript type alone cannot define its wire format.
 
 ## What would change this design?
 
