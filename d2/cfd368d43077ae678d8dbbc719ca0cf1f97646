@@ -1,0 +1,21 @@
+apps/desktop/src/features/auth/session-list.tsx
+  s_2d9be4ebc2033e::t_f110ea2a39174d 21-46,48-71,73
+apps/desktop/src/features/auth/social-controls.tsx
+  s_2d9be4ebc2033e::t_f1c8c6378caad5 155-163,165,170-180,182,188,198,200,206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d2cfd368d43077ae678d8dbbc719ca0cf1f97646",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
