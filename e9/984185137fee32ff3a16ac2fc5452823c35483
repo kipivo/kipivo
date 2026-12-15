@@ -1,0 +1,116 @@
+apps/desktop/session_gate_test.go
+  s_3dcbf66d763c93::t_1ad47121a32da1 1-21,25-26,31-42,44-46,48,50,69-70,75,80-81,86,94
+  s_3dcbf66d763c93::t_1ce1b4ec0eff7d 22-24,27-30,43,47,49,51-68,71-74,76-79,82-85,87-93
+docs/e2e/later.md
+  s_3dcbf66d763c93::t_e749ce85834e04 30,33-34
+apps/desktop/src/routes/(app)/_layout/login.tsx
+  s_3dcbf66d763c93::t_113867cf226998 1
+  s_3dcbf66d763c93::t_de4cec3a8c9396 2,5
+docs/adr/0001-local-first.md
+  s_3dcbf66d763c93::t_e749ce85834e04 7
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 2,6-9,11-12,15-18,138,253
+apps/desktop/src/features/auth/index.ts
+  s_3dcbf66d763c93::t_de4cec3a8c9396 7
+apps/desktop/session_gate.go
+  s_3dcbf66d763c93::t_f8a502d628249b 1-23
+docs/desktop.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 5,15,43
+  s_3dcbf66d763c93::t_e749ce85834e04 16
+docs/adr/0006-workspace-access.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 11
+  s_3dcbf66d763c93::t_5e3ecfb197f04a 1-10,12-17
+packages/auth/src/server.ts
+  s_3dcbf66d763c93::t_1be5290f6f6433 29,32-34
+apps/desktop/src/features/chat/retry-model.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1-73
+apps/desktop/src/layouts/app/app-layout.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1,3-5,12,19-21
+apps/desktop/src/layouts/app/index.ts
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1
+e2e/desktop.spec.ts
+  s_3dcbf66d763c93::t_3996c9897ca4f9 324,336-338,350,356
+  s_3dcbf66d763c93::t_b9658b13c2949b 267-269,312,339-349,351-355,357-365,373,376,379,389,397-399,404,410,413,527
+  s_3dcbf66d763c93::t_93f336f6bfa1e5 46-47,54,257-263,265-266,270,273,314-315,366-372,374-375,377-378,380-382,384-388,390-396,400-403,405-409,411-412,414-422,518,523-526,545
+  s_3dcbf66d763c93::t_4946031d67e3f8 383
+README.md
+  s_3dcbf66d763c93::t_e749ce85834e04 3,81-83
+ARCHITECTURE.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 37
+apps/desktop/src/features/auth/client.ts
+  s_3dcbf66d763c93::t_113867cf226998 39-41
+apps/desktop/account_bridge_test.go
+  s_3dcbf66d763c93::t_ab66840330bf11 82
+apps/api/src/app.test.ts
+  s_3dcbf66d763c93::t_1be5290f6f6433 89-104,109
+  s_3dcbf66d763c93::t_e4fbf3d32fd416 105-108
+docs/interactions.md
+  s_3dcbf66d763c93::t_e749ce85834e04 11,21,24,30-32
+  s_3dcbf66d763c93::t_19614ef074d8bb 33-35
+docs/e2e/local-chat.md
+  s_3dcbf66d763c93::t_e749ce85834e04 9,11
+apps/desktop/src/features/auth/auth-view.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 2,4-7,11-26,32,34-40,45-50,53-57,62,75,88,106,114-156,159,161,163-166,172,174,176-180,185-189,191-203,205-215,219-224
+docs/adr/README.md
+  s_3dcbf66d763c93::t_e749ce85834e04 12,14
+docs/api.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 82
+docs/verification.md
+  s_3dcbf66d763c93::t_e749ce85834e04 82,116
+apps/desktop/src/features/chat/message-history.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1-290
+apps/desktop/main.go
+  s_3dcbf66d763c93::t_ab66840330bf11 106-107,142-144,226
+apps/desktop/src/features/chat/answer-text.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1-16,18-23,26
+docs/archive/0.1.0.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 21,48
+docs/plans/0.1.8.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 9,26
+turbo.json
+  s_3dcbf66d763c93::t_7478f844415c81 6
+apps/desktop/src/features/chat/index.ts
+  s_3dcbf66d763c93::t_de4cec3a8c9396 8
+docs/plans/0.1.7.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 19,38
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1-280
+docs/e2e/foundation.md
+  s_3dcbf66d763c93::t_e749ce85834e04 11,27
+docs/plans/0.1.1.md
+  s_3dcbf66d763c93::t_de4cec3a8c9396 31
+tools/check-file-names.test.ts
+  s_3dcbf66d763c93::t_2cca7cf5bcd04c 8,23,33-42
+  s_3dcbf66d763c93::t_5bb4b65d4eed9a 43-45
+AGENTS.md
+  s_3dcbf66d763c93::t_2cca7cf5bcd04c 35-37
+apps/desktop/src/features/home/index.ts
+  s_3dcbf66d763c93::t_de4cec3a8c9396 1-2
+tools/check-file-names.ts
+  s_3dcbf66d763c93::t_2cca7cf5bcd04c 33,35,37
+apps/desktop/account_bridge.go
+  s_3dcbf66d763c93::t_ab66840330bf11 9,21,33-40,44-55,62-65,70-74,79-85,89-90,98,107-109,118-120,129,141,177,231,247,278
+  s_3dcbf66d763c93::t_9af9424bdba16e 18-20,22,41-43,59-61,67-69,75-78,86-88,91-95,104-105,115-116,126-128,136-138,145-147
+apps/desktop/src/mygo.gen.ts
+  s_3dcbf66d763c93::t_e1338026ee175d 638-642
+apps/desktop/src/features/auth/session-gate.tsx
+  s_3dcbf66d763c93::t_c92aa614e1af5b 1-245
+apps/desktop/src/features/home/home-view.tsx
+  s_3dcbf66d763c93::t_15fde6fc137518 1,7,10-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e9984185137fee32ff3a16ac2fc5452823c35483",
+  "prompts": {},
+  "sessions": {
+    "s_3dcbf66d763c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
