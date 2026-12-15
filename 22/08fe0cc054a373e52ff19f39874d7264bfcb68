@@ -1,0 +1,24 @@
+apps/desktop/internal/agent/context.go
+  h_f0766e80fd3864 1-138
+apps/desktop/internal/agent/context_test.go
+  h_f0766e80fd3864 1-94
+apps/desktop/internal/agent/runner.go
+  h_f0766e80fd3864 414-425,427-428
+apps/desktop/internal/provider/credentials.go
+  h_f0766e80fd3864 1-55
+apps/desktop/internal/provider/openai.go
+  h_f0766e80fd3864 1-418
+apps/desktop/internal/provider/openai_test.go
+  h_f0766e80fd3864 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2208fe0cc054a373e52ff19f39874d7264bfcb68",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
