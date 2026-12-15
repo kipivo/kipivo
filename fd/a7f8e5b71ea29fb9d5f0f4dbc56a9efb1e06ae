@@ -1,0 +1,32 @@
+apps/desktop/package.json
+  h_f0766e80fd3864 16
+apps/desktop/src/features/auth/WebAuthView.tsx
+  h_f0766e80fd3864 1-242
+apps/desktop/src/features/auth/__tests__/client.test.ts
+  h_f0766e80fd3864 1-20
+apps/desktop/src/features/auth/client.ts
+  h_f0766e80fd3864 1-44
+apps/desktop/src/features/auth/index.ts
+  h_f0766e80fd3864 1-7
+apps/desktop/src/features/home/HomeView.tsx
+  h_f0766e80fd3864 1,15-27
+apps/desktop/src/routeTree.gen.ts
+  h_f0766e80fd3864 14,25-29,33,36,42,47,49-50,73-79,84,89
+apps/desktop/src/routes/(app)/_layout/login.tsx
+  h_f0766e80fd3864 1-14
+apps/desktop/vite.config.ts
+  h_f0766e80fd3864 17,24-29,33-38
+bun.lock
+  h_f0766e80fd3864 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fda7f8e5b71ea29fb9d5f0f4dbc56a9efb1e06ae",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
