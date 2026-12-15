@@ -1,0 +1,19 @@
+CLAUDE.md
+  s_2d9be4ebc2033e::t_c8085b6c3e06ff 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ef7174f8e836656f45cff58e8e1671b0569aba28",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
