@@ -16,6 +16,19 @@ import (
 	"kipivo.local/kipivo/internal/tools"
 )
 
+type toolExchange struct {
+	proposal provider.ToolProposal
+	content  string
+}
+
+type runExecutionState struct {
+	seq            int64
+	assistantMsgID string
+	nextPartOrd    int
+	currentStatus  storage.RunStatus
+	runBlocked     bool
+}
+
 func (m *Manager) executeRun(
 	runCtx context.Context,
 	ar *activeRun,
@@ -33,53 +46,16 @@ func (m *Manager) executeRun(
 		return
 	}
 
-	// Build ancestor branch context from original parts (never LocalEdit).
-	msgs, err := m.store.Messages().ListByConversation(bg, run.ConversationID)
+	req, err := m.prepareInitialRequest(runCtx, bg, run, bot, modelSpec, adapter)
 	if err != nil {
-		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
-		return
-	}
-	branch, err := chat.WalkBranch(run.ConversationID, msgs, run.InputMessageID)
-	if err != nil {
-		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
+		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, errorCodeOr(err, apperr.CodeStorageUnavailable), 2)
 		return
 	}
 
 	_, _, _, maxToolSteps := m.getToolRuntime()
-	req, err := m.buildRequest(runCtx, run.ID, run.ConversationID, bot, modelSpec, adapter, branch)
-	if err != nil {
-		code := apperr.CodeStorageUnavailable
-		var appErr *apperr.Error
-		if errors.As(err, &appErr) && appErr.Code != "" {
-			code = appErr.Code
-		}
-		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, code, 2)
-		return
-	}
-
-	budget := ContextBudget{
-		ContextWindow:  modelSpec.Capabilities.ContextWindow,
-		ReservedOutput: modelSpec.Capabilities.MaxOutputTokens,
-		SafetyMargin:   defaultSafetyMarginTokens,
-	}
-	if budget.SafetyMargin >= budget.ContextWindow-budget.ReservedOutput {
-		budget.SafetyMargin = 0
-	}
-	inputCap := budget.InputCapacity()
-
-	var (
-		seq            int64 = 1
-		assistantMsgID string
-		nextPartOrd    int
-		currentStatus  = storage.RunStatusRunning
-		runBlocked     bool
-		outcome        provider.Outcome
-	)
-
-	type toolExchange struct {
-		proposal provider.ToolProposal
-		content  string
-	}
+	inputCap := resolveInputCapacity(modelSpec.Capabilities)
+	state := &runExecutionState{seq: 1, currentStatus: storage.RunStatusRunning}
+	var outcome provider.Outcome
 
 	for step := 1; step <= maxToolSteps; step++ {
 		var (
@@ -96,9 +72,9 @@ func (m *Manager) executeRun(
 				if ev.ToolProposal == nil {
 					return nil
 				}
-				resultText, blocked, err := m.handleToolProposal(runCtx, bg, ar, run, ev.ToolProposal, &seq, &currentStatus)
+				resultText, blocked, err := m.handleToolProposal(runCtx, bg, ar, run, ev.ToolProposal, &state.seq, &state.currentStatus)
 				if blocked {
-					runBlocked = true
+					state.runBlocked = true
 				}
 				if err != nil {
 					return err
@@ -113,82 +89,10 @@ func (m *Manager) executeRun(
 					return nil
 				}
 				stepText.WriteString(ev.TextDelta)
+				return m.appendAssistantDelta(bg, ar, run, state, ev.TextDelta)
 			default:
 				return nil
 			}
-			seq++
-			currentSeq := seq
-			var committedEvent storage.RunEvent
-			err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
-				if assistantMsgID == "" {
-					allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
-					if err != nil {
-						return err
-					}
-					var maxPos int64
-					for _, existing := range allMsgs {
-						if existing.Position > maxPos {
-							maxPos = existing.Position
-						}
-					}
-					conv, err := tx.Conversations().Get(ctx, run.ConversationID)
-					if err != nil {
-						return err
-					}
-					assistantMsgID = "msg_" + uuid.NewString()
-					msg := storage.Message{
-						ID:              assistantMsgID,
-						ConversationID:  run.ConversationID,
-						ParentMessageID: &run.InputMessageID,
-						Role:            storage.RoleAssistant,
-						Position:        maxPos + 1,
-						ProducingRunID:  &run.ID,
-						CompletionState: storage.CompletionPending,
-						Parts: []storage.MessagePart{
-							{MessageID: assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: ev.TextDelta},
-						},
-						CreatedAt: time.Now().UTC(),
-					}
-					nextPartOrd = 1
-					if err := tx.Messages().Create(ctx, msg); err != nil {
-						return err
-					}
-					if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, assistantMsgID); err != nil {
-						return err
-					}
-					if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &assistantMsgID, conv.SelectionRevision); err != nil {
-						return err
-					}
-				} else {
-					if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
-						MessageID: assistantMsgID,
-						Ordinal:   nextPartOrd,
-						Kind:      storage.PartKindText,
-						Content:   ev.TextDelta,
-					}); err != nil {
-						return err
-					}
-					nextPartOrd++
-				}
-
-				payload, _ := json.Marshal(map[string]any{
-					"messageId": assistantMsgID,
-					"delta":     ev.TextDelta,
-				})
-				committedEvent = storage.RunEvent{
-					RunID:     run.ID,
-					Seq:       currentSeq,
-					Kind:      storage.EventMessageAppended,
-					Payload:   payload,
-					CreatedAt: time.Now().UTC(),
-				}
-				return tx.Runs().AppendEvent(ctx, committedEvent)
-			})
-			if err != nil {
-				return err
-			}
-			m.emitEvent(ar, committedEvent)
-			return nil
 		})
 
 		// Missing usage in a multi-step run must not make the partial total look complete.
@@ -197,11 +101,11 @@ func (m *Manager) executeRun(
 			if u := outcome.Usage; u != nil {
 				usage["input"], usage["output"], usage["estimated"] = u.InputTokens, u.OutputTokens, u.Estimated
 			}
-			if err := m.appendRunEvent(bg, ar, run.ID, &seq, storage.EventUsage, usage); err != nil && outcome.Err == nil {
+			if err := m.appendRunEvent(bg, ar, run.ID, &state.seq, storage.EventUsage, usage); err != nil && outcome.Err == nil {
 				outcome.Err = apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")
 			}
 		}
-		if runBlocked || outcome.Err != nil || outcome.StopReason != "tool_calls" || len(stepExchanges) == 0 {
+		if state.runBlocked || outcome.Err != nil || outcome.StopReason != "tool_calls" || len(stepExchanges) == 0 {
 			break
 		}
 		if step >= maxToolSteps {
@@ -214,58 +118,194 @@ func (m *Manager) executeRun(
 			break
 		}
 
-		// Preserve each call and result pair for the follow-up model request.
-		proposals := make([]provider.ToolProposal, 0, len(stepExchanges))
-		for _, ex := range stepExchanges {
-			proposals = append(proposals, ex.proposal)
-		}
-		nextMessages := append([]provider.TurnMessage(nil), req.Messages...)
-		nextMessages = append(nextMessages, provider.TurnMessage{
-			Role:      storage.RoleAssistant,
-			Content:   stepText.String(),
-			ToolCalls: proposals,
-		})
-		for _, ex := range stepExchanges {
-			nextMessages = append(nextMessages, provider.TurnMessage{
-				ToolCallID: ex.proposal.CallID,
-				Content:    ex.content,
-			})
-		}
-
-		nextReq := req
-		nextReq.Messages = nextMessages
-		if inputCap > 0 {
-			tokens, estErr := adapter.EstimateTokens(runCtx, nextReq)
-			if estErr != nil {
-				outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
-				break
-			}
-			if tokens > inputCap {
-				outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
-				break
-			}
+		nextReq, err := buildNextToolStepRequest(runCtx, adapter, req, stepText.String(), stepExchanges, inputCap)
+		if err != nil {
+			outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
+			break
 		}
 		req = nextReq
 	}
 
-	nextSeq := seq + 1
-	if runBlocked {
-		m.finishRun(bg, ar, run.ID, assistantMsgID, currentStatus, storage.RunStatusBlocked, storage.EventRunFailed, apperr.CodeToolDenied, nextSeq)
+	m.settleRunOutcome(bg, ar, run.ID, state, outcome)
+}
+
+func (m *Manager) prepareInitialRequest(
+	runCtx context.Context,
+	bg context.Context,
+	run storage.Run,
+	bot storage.Bot,
+	modelSpec provider.ModelSpec,
+	adapter provider.Adapter,
+) (provider.Request, error) {
+	// Build ancestor branch context from original parts (never LocalEdit).
+	msgs, err := m.store.Messages().ListByConversation(bg, run.ConversationID)
+	if err != nil {
+		return provider.Request{}, err
+	}
+	branch, err := chat.WalkBranch(run.ConversationID, msgs, run.InputMessageID)
+	if err != nil {
+		return provider.Request{}, err
+	}
+	return m.buildRequest(runCtx, run.ID, run.ConversationID, bot, modelSpec, adapter, branch)
+}
+
+func resolveInputCapacity(caps provider.Capabilities) int {
+	budget := ContextBudget{
+		ContextWindow:  caps.ContextWindow,
+		ReservedOutput: caps.MaxOutputTokens,
+		SafetyMargin:   defaultSafetyMarginTokens,
+	}
+	if budget.SafetyMargin >= budget.ContextWindow-budget.ReservedOutput {
+		budget.SafetyMargin = 0
+	}
+	return budget.InputCapacity()
+}
+
+func (m *Manager) appendAssistantDelta(
+	bg context.Context,
+	ar *activeRun,
+	run storage.Run,
+	state *runExecutionState,
+	delta string,
+) error {
+	state.seq++
+	currentSeq := state.seq
+	var committedEvent storage.RunEvent
+	err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
+		if state.assistantMsgID == "" {
+			allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+			if err != nil {
+				return err
+			}
+			var maxPos int64
+			for _, existing := range allMsgs {
+				if existing.Position > maxPos {
+					maxPos = existing.Position
+				}
+			}
+			conv, err := tx.Conversations().Get(ctx, run.ConversationID)
+			if err != nil {
+				return err
+			}
+			state.assistantMsgID = "msg_" + uuid.NewString()
+			msg := storage.Message{
+				ID:              state.assistantMsgID,
+				ConversationID:  run.ConversationID,
+				ParentMessageID: &run.InputMessageID,
+				Role:            storage.RoleAssistant,
+				Position:        maxPos + 1,
+				ProducingRunID:  &run.ID,
+				CompletionState: storage.CompletionPending,
+				Parts: []storage.MessagePart{
+					{MessageID: state.assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: delta},
+				},
+				CreatedAt: time.Now().UTC(),
+			}
+			state.nextPartOrd = 1
+			if err := tx.Messages().Create(ctx, msg); err != nil {
+				return err
+			}
+			if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, state.assistantMsgID); err != nil {
+				return err
+			}
+			if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &state.assistantMsgID, conv.SelectionRevision); err != nil {
+				return err
+			}
+		} else {
+			if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
+				MessageID: state.assistantMsgID,
+				Ordinal:   state.nextPartOrd,
+				Kind:      storage.PartKindText,
+				Content:   delta,
+			}); err != nil {
+				return err
+			}
+			state.nextPartOrd++
+		}
+
+		payload, _ := json.Marshal(map[string]any{
+			"messageId": state.assistantMsgID,
+			"delta":     delta,
+		})
+		committedEvent = storage.RunEvent{
+			RunID:     run.ID,
+			Seq:       currentSeq,
+			Kind:      storage.EventMessageAppended,
+			Payload:   payload,
+			CreatedAt: time.Now().UTC(),
+		}
+		return tx.Runs().AppendEvent(ctx, committedEvent)
+	})
+	if err != nil {
+		return err
+	}
+	m.emitEvent(ar, committedEvent)
+	return nil
+}
+
+func buildNextToolStepRequest(
+	runCtx context.Context,
+	adapter provider.Adapter,
+	req provider.Request,
+	assistantText string,
+	stepExchanges []toolExchange,
+	inputCap int,
+) (provider.Request, error) {
+	// Preserve each call and result pair for the follow-up model request.
+	proposals := make([]provider.ToolProposal, 0, len(stepExchanges))
+	for _, ex := range stepExchanges {
+		proposals = append(proposals, ex.proposal)
+	}
+	nextMessages := make([]provider.TurnMessage, 0, len(req.Messages)+1+len(stepExchanges))
+	nextMessages = append(nextMessages, req.Messages...)
+	nextMessages = append(nextMessages, provider.TurnMessage{
+		Role:      storage.RoleAssistant,
+		Content:   assistantText,
+		ToolCalls: proposals,
+	})
+	for _, ex := range stepExchanges {
+		nextMessages = append(nextMessages, provider.TurnMessage{
+			ToolCallID: ex.proposal.CallID,
+			Content:    ex.content,
+		})
+	}
+
+	nextReq := req
+	nextReq.Messages = nextMessages
+	if inputCap > 0 {
+		tokens, err := adapter.EstimateTokens(runCtx, nextReq)
+		if err != nil || tokens > inputCap {
+			return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
+		}
+	}
+	return nextReq, nil
+}
+
+func (m *Manager) settleRunOutcome(
+	bg context.Context,
+	ar *activeRun,
+	runID string,
+	state *runExecutionState,
+	outcome provider.Outcome,
+) {
+	nextSeq := state.seq + 1
+	if state.runBlocked {
+		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusBlocked, storage.EventRunFailed, apperr.CodeToolDenied, nextSeq)
 		return
 	}
 	if outcome.Err == nil {
-		m.finishRun(bg, ar, run.ID, assistantMsgID, currentStatus, storage.RunStatusCompleted, storage.EventRunCompleted, "", nextSeq)
+		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusCompleted, storage.EventRunCompleted, "", nextSeq)
 		return
 	}
 	if outcome.Err.Code == apperr.CodeRunCancelled {
-		m.finishRun(bg, ar, run.ID, assistantMsgID, currentStatus, storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled, nextSeq)
+		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled, nextSeq)
 		return
 	}
 	code := outcome.Err.Code
 	if code == "" {
 		code = apperr.CodeProviderUnavailable
 	}
-	m.finishRun(bg, ar, run.ID, assistantMsgID, currentStatus, storage.RunStatusFailed, storage.EventRunFailed, code, nextSeq)
+	m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusFailed, storage.EventRunFailed, code, nextSeq)
 }
 
 func (m *Manager) appendRunEvent(ctx context.Context, ar *activeRun, runID string, seq *int64, kind storage.RunEventKind, payload map[string]any) error {
@@ -283,6 +323,28 @@ func (m *Manager) appendRunEvent(ctx context.Context, ar *activeRun, runID strin
 	}
 	m.emitEvent(ar, ev)
 	return nil
+}
+
+func errorCodeOr(err error, fallback apperr.Code) apperr.Code {
+	var ae *apperr.Error
+	if errors.As(err, &ae) && ae.Code != "" {
+		return ae.Code
+	}
+	return fallback
+}
+
+func validatedToolPayload(callID string, validated tools.ValidatedCall, extra map[string]any) map[string]any {
+	payload := map[string]any{
+		"callId":         callID,
+		"toolName":       validated.ToolName,
+		"capability":     validated.Capability,
+		"displaySummary": validated.DisplaySummary,
+		"destination":    validated.Destination,
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	return payload
 }
 
 func (m *Manager) handleToolProposal(
@@ -309,11 +371,7 @@ func (m *Manager) handleToolProposal(
 
 	validated, spec, valErr := reg.ValidateProposal(prop.ToolName, prop.ArgumentsJSON)
 	if valErr != nil {
-		code := apperr.CodeToolDenied
-		var ae *apperr.Error
-		if errors.As(valErr, &ae) && ae.Code != "" {
-			code = ae.Code
-		}
+		code := errorCodeOr(valErr, apperr.CodeToolDenied)
 		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, map[string]any{
 			"callId":   callID,
 			"toolName": prop.ToolName,
@@ -327,13 +385,7 @@ func (m *Manager) handleToolProposal(
 		return `{"status":"denied","errorCode":"` + string(code) + `"}`, false, nil
 	}
 
-	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, map[string]any{
-		"callId":         callID,
-		"toolName":       validated.ToolName,
-		"capability":     validated.Capability,
-		"displaySummary": validated.DisplaySummary,
-		"destination":    validated.Destination,
-	}); err != nil {
+	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, validatedToolPayload(callID, validated, nil)); err != nil {
 		return "", false, err
 	}
 
@@ -353,176 +405,169 @@ func (m *Manager) handleToolProposal(
 	}
 
 	if decision.Outcome == permissions.DecisionBlocked {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-			"callId":         callID,
-			"toolName":       validated.ToolName,
-			"capability":     validated.Capability,
-			"displaySummary": validated.DisplaySummary,
-			"status":         "blocked",
-			"errorCode":      apperr.CodeToolDenied,
-		})
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+			"status":    "blocked",
+			"errorCode": apperr.CodeToolDenied,
+		}))
 		return `{"status":"blocked","errorCode":"TOOL_DENIED"}`, true, apperr.New(apperr.CodeToolDenied, "permissions.scheduled_blocked")
 	}
 
 	if decision.Outcome == permissions.DecisionAsk {
-		if !CanTransition(*currentStatus, storage.RunStatusWaitingApproval) {
-			return "", false, apperr.New(apperr.CodeToolDenied, "run.invalid_transition")
-		}
-		if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusWaitingApproval, nil); err != nil {
-			return "", false, err
-		}
-		*currentStatus = storage.RunStatusWaitingApproval
-
-		approvalID := "appr_" + uuid.NewString()
-		timeout := m.getApprovalTimeout()
-		expiresAt := m.currentTime().Add(timeout)
-
-		pending := &pendingApproval{
-			approvalID:     approvalID,
-			callID:         callID,
-			toolName:       validated.ToolName,
-			capability:     validated.Capability,
-			argumentDigest: validated.ArgumentDigest,
-			expiresAt:      expiresAt,
-			ch:             make(chan approvalResolution, 1),
-		}
-		ar.setPending(pending)
-		defer ar.clearPending(callID)
-
-		if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventApprovalRequired, map[string]any{
-			"approvalId":     approvalID,
-			"expiresAt":      expiresAt.Format(time.RFC3339),
-			"callId":         callID,
-			"toolName":       validated.ToolName,
-			"capability":     validated.Capability,
-			"displaySummary": validated.DisplaySummary,
-			"destination":    validated.Destination,
-			"suggestedCapabilities": []tools.Capability{
-				tools.CapWebSearch,
-				tools.CapFetchContent,
-			},
-		}); err != nil {
-			return "", false, err
-		}
-
-		timer := time.NewTimer(timeout)
-		defer timer.Stop()
-
-		var (
-			res     approvalResolution
-			expired bool
-		)
-		select {
-		case res = <-pending.ch:
-		case <-timer.C:
-			expired = true
-			ar.clearPending(callID)
-		case <-runCtx.Done():
-			ar.clearPending(callID)
-			return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
-		}
-
-		if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusRunning, nil); err != nil {
-			return "", false, err
-		}
-		*currentStatus = storage.RunStatusRunning
-
-		if expired {
-			_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-				"approvalId":     approvalID,
-				"callId":         callID,
-				"toolName":       validated.ToolName,
-				"capability":     validated.Capability,
-				"displaySummary": validated.DisplaySummary,
-				"destination":    validated.Destination,
-				"status":         "expired",
-				"errorCode":      apperr.CodeApprovalExpired,
-			})
-			return `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`, false, nil
-		}
-
-		if res.choice == permissions.ChoiceDeny {
-			_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-				"callId":         callID,
-				"toolName":       validated.ToolName,
-				"capability":     validated.Capability,
-				"displaySummary": validated.DisplaySummary,
-				"destination":    validated.Destination,
-				"status":         "denied",
-				"errorCode":      apperr.CodeToolDenied,
-			})
-			return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
-		}
-
-		caps := res.capabilities
-		if len(caps) == 0 {
-			caps = []tools.Capability{validated.Capability}
-		}
-		if err := eval.ResolveApproval(bg, permissions.ResolveInput{
-			CallID:         callID,
-			RunID:          run.ID,
-			ConversationID: run.ConversationID,
-			BotID:          run.BotID,
-			Trigger:        run.Trigger,
-			Capabilities:   caps,
-			ArgumentDigest: validated.ArgumentDigest,
-			Choice:         res.choice,
-		}); err != nil {
-			return "", false, err
-		}
-
-		// Re-evaluate live policy right before dispatch (consumes ScopeCall grant).
-		decision, err = eval.Evaluate(bg, evalReq)
-		if err != nil {
-			return "", false, err
+		var shortCircuit string
+		decision, shortCircuit, err = m.awaitToolApproval(runCtx, bg, ar, run, eval, evalReq, callID, validated, seq, currentStatus)
+		if err != nil || shortCircuit != "" {
+			return shortCircuit, false, err
 		}
 	}
 
 	if decision.Outcome != permissions.DecisionAllow {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-			"callId":         callID,
-			"toolName":       validated.ToolName,
-			"capability":     validated.Capability,
-			"displaySummary": validated.DisplaySummary,
-			"destination":    validated.Destination,
-			"status":         "denied",
-			"errorCode":      apperr.CodeToolDenied,
-		})
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+			"status":    "denied",
+			"errorCode": apperr.CodeToolDenied,
+		}))
 		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
 	}
 
+	return m.dispatchValidatedTool(runCtx, bg, ar, run, exec, callID, validated, spec, seq)
+}
+
+func (m *Manager) awaitToolApproval(
+	runCtx context.Context,
+	bg context.Context,
+	ar *activeRun,
+	run storage.Run,
+	eval *permissions.Evaluator,
+	evalReq permissions.EvalRequest,
+	callID string,
+	validated tools.ValidatedCall,
+	seq *int64,
+	currentStatus *storage.RunStatus,
+) (permissions.Decision, string, error) {
+	if !CanTransition(*currentStatus, storage.RunStatusWaitingApproval) {
+		return permissions.Decision{}, "", apperr.New(apperr.CodeToolDenied, "run.invalid_transition")
+	}
+	if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusWaitingApproval, nil); err != nil {
+		return permissions.Decision{}, "", err
+	}
+	*currentStatus = storage.RunStatusWaitingApproval
+
+	approvalID := "appr_" + uuid.NewString()
+	timeout := m.getApprovalTimeout()
+	expiresAt := m.currentTime().Add(timeout)
+
+	pending := &pendingApproval{
+		approvalID:     approvalID,
+		callID:         callID,
+		toolName:       validated.ToolName,
+		capability:     validated.Capability,
+		argumentDigest: validated.ArgumentDigest,
+		expiresAt:      expiresAt,
+		ch:             make(chan approvalResolution, 1),
+	}
+	ar.setPending(pending)
+	defer ar.clearPending(callID)
+
+	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventApprovalRequired, validatedToolPayload(callID, validated, map[string]any{
+		"approvalId": approvalID,
+		"expiresAt":  expiresAt.Format(time.RFC3339),
+		"suggestedCapabilities": []tools.Capability{
+			tools.CapWebSearch,
+			tools.CapFetchContent,
+		},
+	})); err != nil {
+		return permissions.Decision{}, "", err
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	var (
+		res     approvalResolution
+		expired bool
+	)
+	select {
+	case res = <-pending.ch:
+	case <-timer.C:
+		expired = true
+		ar.clearPending(callID)
+	case <-runCtx.Done():
+		ar.clearPending(callID)
+		return permissions.Decision{}, "", apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+	}
+
+	if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusRunning, nil); err != nil {
+		return permissions.Decision{}, "", err
+	}
+	*currentStatus = storage.RunStatusRunning
+
+	if expired {
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+			"approvalId": approvalID,
+			"status":     "expired",
+			"errorCode":  apperr.CodeApprovalExpired,
+		}))
+		return permissions.Decision{}, `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`, nil
+	}
+
+	if res.choice == permissions.ChoiceDeny {
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+			"status":    "denied",
+			"errorCode": apperr.CodeToolDenied,
+		}))
+		return permissions.Decision{}, `{"status":"denied","errorCode":"TOOL_DENIED"}`, nil
+	}
+
+	caps := res.capabilities
+	if len(caps) == 0 {
+		caps = []tools.Capability{validated.Capability}
+	}
+	if err := eval.ResolveApproval(bg, permissions.ResolveInput{
+		CallID:         callID,
+		RunID:          run.ID,
+		ConversationID: run.ConversationID,
+		BotID:          run.BotID,
+		Trigger:        run.Trigger,
+		Capabilities:   caps,
+		ArgumentDigest: validated.ArgumentDigest,
+		Choice:         res.choice,
+	}); err != nil {
+		return permissions.Decision{}, "", err
+	}
+
+	// Re-evaluate live policy right before dispatch (consumes ScopeCall grant).
+	decision, err := eval.Evaluate(bg, evalReq)
+	return decision, "", err
+}
+
+func (m *Manager) dispatchValidatedTool(
+	runCtx context.Context,
+	bg context.Context,
+	ar *activeRun,
+	run storage.Run,
+	exec tools.Executor,
+	callID string,
+	validated tools.ValidatedCall,
+	spec tools.ToolSpec,
+	seq *int64,
+) (string, bool, error) {
 	result, execErr := exec.Execute(tools.WithProviderID(runCtx, run.ProviderID), validated, spec)
 	if runCtx.Err() != nil {
 		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
 	if execErr != nil {
-		code := apperr.CodeProviderUnavailable
-		var ae *apperr.Error
-		if errors.As(execErr, &ae) && ae.Code != "" {
-			code = ae.Code
-		}
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-			"callId":         callID,
-			"toolName":       validated.ToolName,
-			"capability":     validated.Capability,
-			"displaySummary": validated.DisplaySummary,
-			"destination":    validated.Destination,
-			"status":         "failed",
-			"errorCode":      code,
-		})
+		code := errorCodeOr(execErr, apperr.CodeProviderUnavailable)
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+			"status":    "failed",
+			"errorCode": code,
+		}))
 		return `{"status":"failed","errorCode":"` + string(code) + `"}`, false, nil
 	}
 
-	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-		"callId":         callID,
-		"toolName":       validated.ToolName,
-		"capability":     validated.Capability,
-		"displaySummary": validated.DisplaySummary,
-		"destination":    validated.Destination,
-		"status":         "completed",
-		"content":        result.Content,
-		"sources":        result.Sources,
-	}); err != nil {
+	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		"status":  "completed",
+		"content": result.Content,
+		"sources": result.Sources,
+	})); err != nil {
 		return "", false, err
 	}
 	return result.Content, false, nil

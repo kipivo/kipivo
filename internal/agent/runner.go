@@ -250,23 +250,13 @@ func requestFingerprint(in StartRunInput) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
-	m.mu.Lock()
-	if m.shuttingDown {
-		m.mu.Unlock()
-		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
-	}
-
-	// Include admitted starts until they either fail or hand off to a worker.
-	m.wg.Add(1)
-	m.mu.Unlock()
-	defer m.wg.Done()
-	reqID := strings.TrimSpace(in.ClientRequestID)
-	convID := strings.TrimSpace(in.ConversationID)
-	providerID := strings.TrimSpace(in.ProviderID)
-	modelID := strings.TrimSpace(in.ModelID)
-	if reqID == "" || convID == "" || providerID == "" || modelID == "" {
-		return "", apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_request")
+func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
+	in.ClientRequestID = strings.TrimSpace(in.ClientRequestID)
+	in.ConversationID = strings.TrimSpace(in.ConversationID)
+	in.ProviderID = strings.TrimSpace(in.ProviderID)
+	in.ModelID = strings.TrimSpace(in.ModelID)
+	if in.ClientRequestID == "" || in.ConversationID == "" || in.ProviderID == "" || in.ModelID == "" {
+		return StartRunInput{}, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_request")
 	}
 	if in.Intent == "" {
 		in.Intent = IntentSend
@@ -274,31 +264,148 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 	if in.Trigger == "" {
 		in.Trigger = storage.TriggerInteractive
 	}
-
 	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
-		return "", apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
+		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
 	}
-	adapter, ok := m.getAdapter(providerID)
+	return in, nil
+}
+
+func appendUserMessageTx(
+	ctx context.Context,
+	tx storage.Tx,
+	conv storage.Conversation,
+	parentID *string,
+	nextPos int64,
+	content string,
+) (string, int64, error) {
+	userMsg := storage.Message{
+		ID:              "msg_" + uuid.NewString(),
+		ConversationID:  conv.ID,
+		ParentMessageID: parentID,
+		Role:            storage.RoleUser,
+		Position:        nextPos,
+		CompletionState: storage.CompletionComplete,
+		Parts: []storage.MessagePart{
+			{Ordinal: 0, Kind: storage.PartKindText, Content: content},
+		},
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := tx.Messages().Create(ctx, userMsg); err != nil {
+		return "", 0, err
+	}
+	if parentID != nil {
+		if err := tx.Messages().UpdateLastSelectedChild(ctx, *parentID, userMsg.ID); err != nil {
+			return "", 0, err
+		}
+	}
+	newRev, err := tx.Conversations().UpdateSelection(ctx, conv.ID, &userMsg.ID, conv.SelectionRevision)
+	if err != nil {
+		return "", 0, err
+	}
+	return userMsg.ID, newRev, nil
+}
+
+func resolveInputMessageTx(
+	ctx context.Context,
+	tx storage.Tx,
+	conv storage.Conversation,
+	msgs []storage.Message,
+	in StartRunInput,
+) (inputMsgID string, previousRunID *string, convRevision int64, err error) {
+	var maxPos int64
+	byID := make(map[string]storage.Message, len(msgs))
+	for _, msg := range msgs {
+		byID[msg.ID] = msg
+		if msg.Position > maxPos {
+			maxPos = msg.Position
+		}
+	}
+	nextPos := maxPos + 1
+	if conv.NextPosition > nextPos {
+		nextPos = conv.NextPosition
+	}
+	convRevision = conv.SelectionRevision
+
+	switch in.Intent {
+	case IntentSend:
+		content := strings.TrimSpace(in.Content)
+		if content == "" {
+			return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.empty_message")
+		}
+		inputMsgID, convRevision, err = appendUserMessageTx(ctx, tx, conv, conv.ActiveLeafMessageID, nextPos, content)
+		return inputMsgID, nil, convRevision, err
+
+	case IntentEditSend:
+		content := strings.TrimSpace(in.Content)
+		targetID := strings.TrimSpace(in.TargetMessageID)
+		if content == "" || targetID == "" {
+			return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_edit_request")
+		}
+		target, ok := byID[targetID]
+		if !ok || target.Role != storage.RoleUser {
+			return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+		}
+		inputMsgID, convRevision, err = appendUserMessageTx(ctx, tx, conv, target.ParentMessageID, nextPos, content)
+		return inputMsgID, nil, convRevision, err
+
+	case IntentRegenerate:
+		targetID := strings.TrimSpace(in.TargetMessageID)
+		target, ok := byID[targetID]
+		if !ok {
+			return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+		}
+		switch target.Role {
+		case storage.RoleAssistant:
+			if target.ParentMessageID == nil {
+				return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
+			}
+			return *target.ParentMessageID, target.ProducingRunID, convRevision, nil
+		case storage.RoleUser:
+			return target.ID, nil, convRevision, nil
+		default:
+			return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_regenerate_target")
+		}
+
+	default:
+		return "", nil, 0, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_intent")
+	}
+}
+
+func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
+	m.mu.Lock()
+	if m.shuttingDown {
+		m.mu.Unlock()
+		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+	}
+	// Include admitted starts until they either fail or hand off to a worker.
+	m.wg.Add(1)
+	m.mu.Unlock()
+	defer m.wg.Done()
+
+	in, err := normalizeStartRunInput(in)
+	if err != nil {
+		return "", err
+	}
+	adapter, ok := m.getAdapter(in.ProviderID)
 	if !ok {
 		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
 	}
-	modelSpec, err := adapter.ResolveModel(ctx, modelID)
+	modelSpec, err := adapter.ResolveModel(ctx, in.ModelID)
 	if err != nil {
 		return "", err
 	}
 
 	fp := requestFingerprint(in)
 	var (
-		runID        string
-		reused       bool
-		runRecord    storage.Run
-		botRecord    storage.Bot
-		convRevision int64
+		runID     string
+		reused    bool
+		runRecord storage.Run
+		botRecord storage.Bot
 	)
 
 	err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		// 1. Idempotency check BEFORE busy or revision checks.
-		existing, err := tx.Runs().FindByClientRequest(ctx, reqID)
+		existing, err := tx.Runs().FindByClientRequest(ctx, in.ClientRequestID)
 		if err != nil {
 			return err
 		}
@@ -309,12 +416,12 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 				return nil
 			}
 			e := apperr.New(apperr.CodeRequestConflict, "chat.request_conflict")
-			e.RequestID = reqID
+			e.RequestID = in.ClientRequestID
 			return e
 		}
 
 		// 2. Single active run per conversation.
-		active, err := tx.Runs().FindActiveByConversation(ctx, convID)
+		active, err := tx.Runs().FindActiveByConversation(ctx, in.ConversationID)
 		if err != nil {
 			return err
 		}
@@ -325,7 +432,7 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		}
 
 		// 3. Optimistic selection revision check.
-		conv, err := tx.Conversations().Get(ctx, convID)
+		conv, err := tx.Conversations().Get(ctx, in.ConversationID)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
@@ -342,133 +449,28 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		}
 		botRecord = bot
 
-		msgs, err := tx.Messages().ListByConversation(ctx, convID)
+		msgs, err := tx.Messages().ListByConversation(ctx, in.ConversationID)
 		if err != nil {
 			return err
 		}
-		var maxPos int64
-		byID := make(map[string]storage.Message, len(msgs))
-		for _, msg := range msgs {
-			byID[msg.ID] = msg
-			if msg.Position > maxPos {
-				maxPos = msg.Position
-			}
-		}
-		nextPos := maxPos + 1
-		if conv.NextPosition > nextPos {
-			nextPos = conv.NextPosition
-		}
-
-		var (
-			inputMsgID    string
-			previousRunID *string
-		)
-		convRevision = conv.SelectionRevision
-
-		switch in.Intent {
-		case IntentSend:
-			content := strings.TrimSpace(in.Content)
-			if content == "" {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.empty_message")
-			}
-			userMsg := storage.Message{
-				ID:              "msg_" + uuid.NewString(),
-				ConversationID:  convID,
-				ParentMessageID: conv.ActiveLeafMessageID,
-				Role:            storage.RoleUser,
-				Position:        nextPos,
-				CompletionState: storage.CompletionComplete,
-				Parts: []storage.MessagePart{
-					{Ordinal: 0, Kind: storage.PartKindText, Content: content},
-				},
-				CreatedAt: time.Now().UTC(),
-			}
-			if err := tx.Messages().Create(ctx, userMsg); err != nil {
-				return err
-			}
-			if conv.ActiveLeafMessageID != nil {
-				if err := tx.Messages().UpdateLastSelectedChild(ctx, *conv.ActiveLeafMessageID, userMsg.ID); err != nil {
-					return err
-				}
-			}
-			newRev, err := tx.Conversations().UpdateSelection(ctx, convID, &userMsg.ID, conv.SelectionRevision)
-			if err != nil {
-				return err
-			}
-			convRevision = newRev
-			inputMsgID = userMsg.ID
-
-		case IntentEditSend:
-			content := strings.TrimSpace(in.Content)
-			targetID := strings.TrimSpace(in.TargetMessageID)
-			if content == "" || targetID == "" {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_edit_request")
-			}
-			target, ok := byID[targetID]
-			if !ok || target.Role != storage.RoleUser {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
-			}
-			userMsg := storage.Message{
-				ID:              "msg_" + uuid.NewString(),
-				ConversationID:  convID,
-				ParentMessageID: target.ParentMessageID,
-				Role:            storage.RoleUser,
-				Position:        nextPos,
-				CompletionState: storage.CompletionComplete,
-				Parts: []storage.MessagePart{
-					{Ordinal: 0, Kind: storage.PartKindText, Content: content},
-				},
-				CreatedAt: time.Now().UTC(),
-			}
-			if err := tx.Messages().Create(ctx, userMsg); err != nil {
-				return err
-			}
-			if target.ParentMessageID != nil {
-				if err := tx.Messages().UpdateLastSelectedChild(ctx, *target.ParentMessageID, userMsg.ID); err != nil {
-					return err
-				}
-			}
-			newRev, err := tx.Conversations().UpdateSelection(ctx, convID, &userMsg.ID, conv.SelectionRevision)
-			if err != nil {
-				return err
-			}
-			convRevision = newRev
-			inputMsgID = userMsg.ID
-
-		case IntentRegenerate:
-			targetID := strings.TrimSpace(in.TargetMessageID)
-			target, ok := byID[targetID]
-			if !ok {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
-			}
-			if target.Role == storage.RoleAssistant {
-				if target.ParentMessageID == nil {
-					return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
-				}
-				inputMsgID = *target.ParentMessageID
-				previousRunID = target.ProducingRunID
-			} else if target.Role == storage.RoleUser {
-				inputMsgID = target.ID
-			} else {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_regenerate_target")
-			}
-		default:
-			return apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_run_intent")
+		inputMsgID, previousRunID, convRevision, err := resolveInputMessageTx(ctx, tx, conv, msgs, in)
+		if err != nil {
+			return err
 		}
 
 		runID = "run_" + uuid.NewString()
 		now := time.Now().UTC()
 		runRecord = storage.Run{
 			ID:                 runID,
-			ConversationID:     convID,
+			ConversationID:     in.ConversationID,
 			InputMessageID:     inputMsgID,
-			ClientRequestID:    reqID,
+			ClientRequestID:    in.ClientRequestID,
 			RequestFingerprint: fp,
 			BotID:              bot.ID,
 			BotRevision:        bot.Revision,
 			Trigger:            in.Trigger,
-			ProviderID:         providerID,
-			ModelID:            modelID,
+			ProviderID:         in.ProviderID,
+			ModelID:            in.ModelID,
 			CapabilityRevision: modelSpec.CapabilityRevision,
 			Status:             storage.RunStatusQueued,
 			LastSeq:            1,
@@ -479,25 +481,23 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 			return err
 		}
 		if in.Trigger == storage.TriggerInteractive && in.Intent == IntentSend {
-			if err := tx.Conversations().ClearAcceptedDraft(ctx, convID, strings.TrimSpace(in.Content)); err != nil {
+			if err := tx.Conversations().ClearAcceptedDraft(ctx, in.ConversationID, strings.TrimSpace(in.Content)); err != nil {
 				return err
 			}
 		}
 		startPayload, _ := json.Marshal(map[string]any{
-			"conversationId":    convID,
+			"conversationId":    in.ConversationID,
 			"inputMessageId":    inputMsgID,
-			"selectionRevision": convRevision, "webScope": in.WebScope,
+			"selectionRevision": convRevision,
+			"webScope":          in.WebScope,
 		})
-		if err := tx.Runs().AppendEvent(ctx, storage.RunEvent{
+		return tx.Runs().AppendEvent(ctx, storage.RunEvent{
 			RunID:     runID,
 			Seq:       1,
 			Kind:      storage.EventRunStarted,
 			Payload:   startPayload,
 			CreatedAt: now,
-		}); err != nil {
-			return err
-		}
-		return nil
+		})
 	})
 	if err != nil {
 		return "", err
@@ -506,6 +506,17 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		return runID, nil
 	}
 
+	return m.launchRunWorker(runRecord, botRecord, adapter, modelSpec, in.WebScope)
+}
+
+func (m *Manager) launchRunWorker(
+	runRecord storage.Run,
+	botRecord storage.Bot,
+	adapter provider.Adapter,
+	modelSpec provider.ModelSpec,
+	webScope string,
+) (string, error) {
+	runID := runRecord.ID
 	runCtx, cancel := context.WithCancel(context.Background())
 	ar := newActiveRun(cancel)
 	m.mu.Lock()
@@ -529,13 +540,19 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 			delete(m.active, runID)
 			m.mu.Unlock()
 		}()
-		if in.WebScope != "" && modelSpec.Capabilities.ToolCalls {
+		if webScope != "" && modelSpec.Capabilities.ToolCalls {
 			_, eval, _, _ := m.getToolRuntime()
 			caps := []tools.Capability{tools.CapWebSearch}
-			if in.WebScope == "web" {
+			if webScope == "web" {
 				caps = append(caps, tools.CapFetchContent)
 			}
-			if eval == nil || eval.ResolveApproval(runCtx, permissions.ResolveInput{RunID: runID, BotID: runRecord.BotID, Trigger: storage.TriggerInteractive, Capabilities: caps, Choice: permissions.ChoiceAllowRun}) != nil {
+			if eval == nil || eval.ResolveApproval(runCtx, permissions.ResolveInput{
+				RunID:        runID,
+				BotID:        runRecord.BotID,
+				Trigger:      storage.TriggerInteractive,
+				Capabilities: caps,
+				Choice:       permissions.ChoiceAllowRun,
+			}) != nil {
 				m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
 				return
 			}

@@ -168,18 +168,20 @@ type openAIToolFunction struct {
 	Parameters  json.RawMessage `json:"parameters,omitempty"`
 }
 
+type openAIToolCallDelta struct {
+	Index    int    `json:"index"`
+	ID       string `json:"id"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
 type openAIStreamChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content   string `json:"content"`
-			ToolCalls []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id"`
-				Function struct {
-					Name      string `json:"name"`
-					Arguments string `json:"arguments"`
-				} `json:"function"`
-			} `json:"tool_calls"`
+			Content   string                `json:"content"`
+			ToolCalls []openAIToolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -212,6 +214,38 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 		return Outcome{Err: apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")}
 	}
 
+	body, err := buildOpenAIChatRequestBody(req)
+	if err != nil {
+		return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.encode_failed")}
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.endpoint+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.request_invalid")}
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream")
+	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+	if req.RequestID != "" {
+		httpReq.Header.Set("X-Client-Request-Id", req.RequestID)
+	}
+
+	resp, err := a.client.Do(httpReq)
+	if err != nil {
+		return mapRequestError(ctx, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Drain bounded body without logging raw upstream payloads or secrets.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return Outcome{Err: mapHTTPStatusError(resp.StatusCode, resp.Header.Get("Retry-After"))}
+	}
+
+	return consumeOpenAISSEStream(ctx, resp.Body, emit)
+}
+
+func buildOpenAIChatRequestBody(req Request) ([]byte, error) {
 	messages := make([]openAIMessage, 0, len(req.Messages)+1)
 	if strings.TrimSpace(req.Instructions) != "" {
 		messages = append(messages, openAIMessage{Role: string(storage.RoleSystem), Content: req.Instructions})
@@ -243,15 +277,18 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 	}
 
 	var tools []openAITool
-	for _, t := range req.Tools {
-		tools = append(tools, openAITool{
-			Type: "function",
-			Function: openAIToolFunction{
-				Name:        t.Name,
-				Description: t.Description,
-				Parameters:  t.SchemaJSON,
-			},
-		})
+	if len(req.Tools) > 0 {
+		tools = make([]openAITool, 0, len(req.Tools))
+		for _, t := range req.Tools {
+			tools = append(tools, openAITool{
+				Type: "function",
+				Function: openAIToolFunction{
+					Name:        t.Name,
+					Description: t.Description,
+					Parameters:  t.SchemaJSON,
+				},
+			})
+		}
 	}
 
 	payload := openAIChatRequest{
@@ -262,35 +299,11 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 		Stream:        true,
 		StreamOptions: &openAIStreamOption{IncludeUsage: true},
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.encode_failed")}
-	}
+	return json.Marshal(payload)
+}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.endpoint+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.request_invalid")}
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-	if req.RequestID != "" {
-		httpReq.Header.Set("X-Client-Request-Id", req.RequestID)
-	}
-
-	resp, err := a.client.Do(httpReq)
-	if err != nil {
-		return mapRequestError(ctx, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// Drain bounded body without logging raw upstream payloads or secrets.
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return Outcome{Err: mapHTTPStatusError(resp.StatusCode, resp.Header.Get("Retry-After"))}
-	}
-
-	scanner := bufio.NewScanner(resp.Body)
+func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(StreamEvent) error) Outcome {
+	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
 	var (
@@ -305,10 +318,7 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 			return mapRequestError(ctx, ctx.Err())
 		}
 		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, ":") {
-			continue
-		}
-		if !strings.HasPrefix(line, "data:") {
+		if line == "" || strings.HasPrefix(line, ":") || !strings.HasPrefix(line, "data:") {
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
@@ -348,37 +358,8 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 			}
 		}
 		for _, tc := range choice.Delta.ToolCalls {
-			if tc.Index < 0 {
-				return Outcome{
-					Usage: lastUsage,
-					Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
-				}
-			}
-			entry, ok := toolFragments[tc.Index]
-			if !ok {
-				if len(toolFragments) >= maxToolCallsPerStep {
-					return Outcome{
-						Usage: lastUsage,
-						Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
-					}
-				}
-				entry = &pendingToolCall{}
-				toolFragments[tc.Index] = entry
-			}
-			if tc.ID != "" {
-				entry.id = tc.ID
-			}
-			if tc.Function.Name != "" {
-				entry.name = tc.Function.Name
-			}
-			if tc.Function.Arguments != "" {
-				if entry.args.Len()+len(tc.Function.Arguments) > maxToolArgumentsBytes {
-					return Outcome{
-						Usage: lastUsage,
-						Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
-					}
-				}
-				entry.args.WriteString(tc.Function.Arguments)
+			if err := appendToolCallDelta(toolFragments, tc); err != nil {
+				return Outcome{Usage: lastUsage, Err: err}
 			}
 		}
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
@@ -399,42 +380,77 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 		}
 	}
 
-	// Emit assembled tool proposals in index order only after stream completion.
-	if len(toolFragments) > 0 {
-		indices := make([]int, 0, len(toolFragments))
-		for idx := range toolFragments {
-			indices = append(indices, idx)
-		}
-		sort.Ints(indices)
-		for _, idx := range indices {
-			entry := toolFragments[idx]
-			rawArgs := []byte(strings.TrimSpace(entry.args.String()))
-			if len(rawArgs) == 0 {
-				rawArgs = []byte("{}")
-			}
-			if !json.Valid(rawArgs) {
-				return Outcome{
-					Usage: lastUsage,
-					Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
-				}
-			}
-			if err := emit(StreamEvent{
-				Kind: StreamEventToolProposal,
-				ToolProposal: &ToolProposal{
-					CallID:        entry.id,
-					ToolName:      entry.name,
-					ArgumentsJSON: rawArgs,
-				},
-			}); err != nil {
-				return mapEmitError(ctx, err)
-			}
-		}
+	if outcome, failed := emitAssembledToolCalls(ctx, toolFragments, lastUsage, emit); failed {
+		return outcome
 	}
+	return Outcome{StopReason: finishReason, Usage: lastUsage}
+}
 
-	return Outcome{
-		StopReason: finishReason,
-		Usage:      lastUsage,
+func appendToolCallDelta(toolFragments map[int]*pendingToolCall, tc openAIToolCallDelta) *apperr.Error {
+	if tc.Index < 0 {
+		return apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments")
 	}
+	entry, ok := toolFragments[tc.Index]
+	if !ok {
+		if len(toolFragments) >= maxToolCallsPerStep {
+			return apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments")
+		}
+		entry = &pendingToolCall{}
+		toolFragments[tc.Index] = entry
+	}
+	if tc.ID != "" {
+		entry.id = tc.ID
+	}
+	if tc.Function.Name != "" {
+		entry.name = tc.Function.Name
+	}
+	if tc.Function.Arguments != "" {
+		if entry.args.Len()+len(tc.Function.Arguments) > maxToolArgumentsBytes {
+			return apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments")
+		}
+		entry.args.WriteString(tc.Function.Arguments)
+	}
+	return nil
+}
+
+func emitAssembledToolCalls(
+	ctx context.Context,
+	toolFragments map[int]*pendingToolCall,
+	lastUsage *Usage,
+	emit func(StreamEvent) error,
+) (Outcome, bool) {
+	if len(toolFragments) == 0 {
+		return Outcome{}, false
+	}
+	indices := make([]int, 0, len(toolFragments))
+	for idx := range toolFragments {
+		indices = append(indices, idx)
+	}
+	sort.Ints(indices)
+	for _, idx := range indices {
+		entry := toolFragments[idx]
+		rawArgs := []byte(strings.TrimSpace(entry.args.String()))
+		if len(rawArgs) == 0 {
+			rawArgs = []byte("{}")
+		}
+		if !json.Valid(rawArgs) {
+			return Outcome{
+				Usage: lastUsage,
+				Err:   apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_tool_arguments"),
+			}, true
+		}
+		if err := emit(StreamEvent{
+			Kind: StreamEventToolProposal,
+			ToolProposal: &ToolProposal{
+				CallID:        entry.id,
+				ToolName:      entry.name,
+				ArgumentsJSON: rawArgs,
+			},
+		}); err != nil {
+			return mapEmitError(ctx, err), true
+		}
+	}
+	return Outcome{}, false
 }
 
 func usageEqual(a, b *Usage) bool {

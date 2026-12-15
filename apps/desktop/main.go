@@ -95,18 +95,18 @@ func (d Desktop) SetTheme(theme string) (string, error) {
 	return string(source), nil
 }
 
-func main() {
-	if !mygo.App.RequestSingleInstanceLock() {
-		return
-	}
+type desktopApp struct {
+	dataDir      string
+	workspace    *workspaceHost
+	account      *Account
+	stopWatching context.CancelFunc
+	cleanupOnce  sync.Once
 
-	dataDir, dataDirErr := storage.ResolveDataDir()
-	if dataDirErr == nil {
-		// Apply saved theme before App.Run so the initial native window chrome and
-		// background match the user's preference from the very first frame.
-		mygo.Theme.SetSource(loadNativeTheme(dataDir))
-	}
+	winMu   sync.Mutex
+	mainWin *mygo.Window
+}
 
+func newDesktopApp(dataDir string) *desktopApp {
 	accountDir := ""
 	if dataDir != "" {
 		accountDir = filepath.Join(dataDir, "account")
@@ -119,94 +119,122 @@ func main() {
 		host:        workspace,
 		openBrowser: mygo.Shell.OpenExternal,
 	}
-	mygo.Intercept(accountBridge.requireSession)
+
 	watchCtx, stopWatching := context.WithCancel(context.Background())
+	app := &desktopApp{
+		dataDir:      dataDir,
+		workspace:    workspace,
+		account:      accountBridge,
+		stopWatching: stopWatching,
+	}
+	accountBridge.focusWindow = app.focusMainWindow
 	go accountBridge.watchBackgroundSession(watchCtx)
-	cleanup := func() {
-		stopWatching()
-		accountBridge.shutdown()
-	}
-	defer cleanup()
+	return app
+}
 
-	var (
-		winMu   sync.Mutex
-		mainWin *mygo.Window
-	)
-	accountBridge.focusWindow = func() {
-		winMu.Lock()
-		w := mainWin
-		winMu.Unlock()
-		if w != nil {
-			w.Focus()
-		}
-	}
-	openMainWindow := func() {
-		winMu.Lock()
-		existing := mainWin
-		winMu.Unlock()
-		if existing != nil {
-			existing.Show()
-			existing.Focus()
-			return
-		}
-		window := accountBridge.openWindow()
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: "Kipivo",
-			URL:   "/",
-			Width: 1000, Height: 680,
-			MinWidth: 480, MinHeight: 440,
-			BackgroundColor: "light-dark(#faf9f7, #171615)",
-			StateKey:        "main",
-			TitleBarStyle:   mygo.TitleBarHiddenInset,
-			Hidden:          true,
-		})
-		w.OnReadyToShow(func() {
-			w.Show()
-		})
-		w.OnClosed(func() {
-			winMu.Lock()
-			closed := mainWin == w
-			if closed {
-				mainWin = nil
-			}
-			winMu.Unlock()
-			if closed {
-				accountBridge.lockWindow(window)
-			}
-		})
-		winMu.Lock()
-		mainWin = w
-		winMu.Unlock()
-	}
+func (a *desktopApp) cleanup() {
+	a.cleanupOnce.Do(func() {
+		a.stopWatching()
+		a.account.shutdown()
+	})
+}
 
+func (a *desktopApp) focusMainWindow() {
+	a.winMu.Lock()
+	w := a.mainWin
+	a.winMu.Unlock()
+	if w != nil {
+		w.Focus()
+	}
+}
+
+func (a *desktopApp) openMainWindow() {
+	a.winMu.Lock()
+	existing := a.mainWin
+	a.winMu.Unlock()
+	if existing != nil {
+		existing.Show()
+		existing.Focus()
+		return
+	}
+	window := a.account.openWindow()
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title: "Kipivo",
+		URL:   "/",
+		Width: 1000, Height: 680,
+		MinWidth: 480, MinHeight: 440,
+		BackgroundColor: "light-dark(#faf9f7, #171615)",
+		StateKey:        "main",
+		TitleBarStyle:   mygo.TitleBarHiddenInset,
+		Hidden:          true,
+	})
+	w.OnReadyToShow(func() {
+		w.Show()
+	})
+	w.OnClosed(func() {
+		a.winMu.Lock()
+		closed := a.mainWin == w
+		if closed {
+			a.mainWin = nil
+		}
+		a.winMu.Unlock()
+		if closed {
+			a.account.lockWindow(window)
+		}
+	})
+	a.winMu.Lock()
+	a.mainWin = w
+	a.winMu.Unlock()
+}
+
+func (a *desktopApp) bindAndRegister() {
+	mygo.Intercept(a.account.requireSession)
 	mygo.Bind(
-		Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource},
-		&workspace.chat,
-		&workspace.providers,
-		&workspace.permissions,
-		&workspace.bots,
-		&workspace.schedules,
-		accountBridge,
+		Desktop{dataDir: a.dataDir, applyTheme: mygo.Theme.SetSource},
+		&a.workspace.chat,
+		&a.workspace.providers,
+		&a.workspace.permissions,
+		&a.workspace.bots,
+		&a.workspace.schedules,
+		a.account,
 	)
 	mygo.App.OnNotificationClick(func(id string) {
-		if accountBridge.selectNotification(id) {
-			openMainWindow()
+		if a.account.selectNotification(id) {
+			a.openMainWindow()
 		}
 	})
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
-		openMainWindow()
+		a.openMainWindow()
 	})
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		if !hasVisibleWindows {
-			openMainWindow()
+			a.openMainWindow()
 		}
 	})
 	mygo.App.OnWillQuit(func(_ *mygo.QuitEvent) {
-		cleanup()
+		a.cleanup()
 	})
 	mygo.App.WhenReady(func() {
-		openMainWindow()
+		a.openMainWindow()
 	})
+}
+
+func main() {
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	dataDir, dataDirErr := storage.ResolveDataDir()
+	if dataDirErr == nil {
+		// Apply saved theme before App.Run so the initial native window chrome and
+		// background match the user's preference from the very first frame.
+		mygo.Theme.SetSource(loadNativeTheme(dataDir))
+	}
+
+	app := newDesktopApp(dataDir)
+	defer app.cleanup()
+	app.bindAndRegister()
+
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
