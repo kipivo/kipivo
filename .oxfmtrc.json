@@ -12,6 +12,7 @@
     "packages/db/drizzle/**",
     ".agents/skills/**",
     ".claude/skills/**",
+    ".cursor/skills/**",
     "bun.lock"
   ]
 }

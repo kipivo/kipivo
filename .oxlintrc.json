@@ -5,6 +5,7 @@
   "ignorePatterns": [
     ".agents/skills/**",
     ".claude/skills/**",
+    ".cursor/skills/**",
     "**/dist/**",
     "**/build/**",
     "**/.mygo/**",
