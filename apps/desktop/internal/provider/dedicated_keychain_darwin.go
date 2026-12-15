@@ -105,68 +105,50 @@ const (
 )
 
 // Metadata lookups should never ask macOS to decrypt the password.
-func (k *dedicatedKeychain) withItem(ctx context.Context, ref string, action func(*keychainAPI, uintptr, uintptr) error) error {
-	api, kc, err := k.open(ctx)
-	if err != nil {
-		return err
-	}
-	defer api.release(kc)
+func (api *keychainAPI) withItem(kc uintptr, service, ref string, action func(uintptr) error) error {
 	var item uintptr
-	status := api.find(kc, uint32(len(k.service)), k.service, uint32(len(ref)), ref, nil, nil, &item)
+	status := api.find(kc, uint32(len(service)), service, uint32(len(ref)), ref, nil, nil, &item)
 	switch status {
 	case errSecItemNotFound:
-		return action(api, kc, 0)
+		return action(0)
 	case 0:
 		if item != 0 {
 			defer api.release(item)
-			return action(api, kc, item)
+			return action(item)
 		}
 	}
 	return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_check_failed")
 }
 
-func (k *dedicatedKeychain) Put(ctx context.Context, ref, secret string) error {
-	ref = strings.TrimSpace(ref)
-	if ref == "" || strings.TrimSpace(secret) == "" {
-		return apperr.New(apperr.CodeInvalidCredentials, "provider.invalid_credential_ref")
-	}
+func (api *keychainAPI) put(kc uintptr, service, ref, secret string) error {
 	failed := apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_write_failed")
-	modify := func(api *keychainAPI, _ uintptr, item uintptr) error {
+	modify := func(item uintptr) error {
 		if item == 0 || api.modify(item, 0, uint32(len(secret)), secret) != 0 {
 			return failed
 		}
 		return nil
 	}
-	return k.withItem(ctx, ref, func(api *keychainAPI, kc, item uintptr) error {
+	return api.withItem(kc, service, ref, func(item uintptr) error {
 		if item != 0 {
-			return modify(api, kc, item)
+			return modify(item)
 		}
-		switch api.add(kc, uint32(len(k.service)), k.service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil) {
+		switch api.add(kc, uint32(len(service)), service, uint32(len(ref)), ref, uint32(len(secret)), secret, nil) {
 		case 0:
 			return nil
 		case errSecDuplicateItem:
 			// Another handle inserted the same service/ref after our lookup.
-			return k.withItem(ctx, ref, modify)
+			return api.withItem(kc, service, ref, modify)
 		default:
 			return failed
 		}
 	})
 }
 
-func (k *dedicatedKeychain) Get(ctx context.Context, ref string) (string, error) {
-	ref = strings.TrimSpace(ref)
+func (api *keychainAPI) get(kc uintptr, service, ref string) (string, error) {
 	missing := apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
-	if ref == "" {
-		return "", missing
-	}
-	api, kc, err := k.open(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer api.release(kc)
 	var n uint32
 	var data unsafe.Pointer
-	status := api.find(kc, uint32(len(k.service)), k.service, uint32(len(ref)), ref, &n, &data, nil)
+	status := api.find(kc, uint32(len(service)), service, uint32(len(ref)), ref, &n, &data, nil)
 	if status == errSecItemNotFound {
 		return "", missing
 	}
@@ -180,25 +162,17 @@ func (k *dedicatedKeychain) Get(ctx context.Context, ref string) (string, error)
 	return string(unsafe.Slice((*byte)(data), n)), nil
 }
 
-func (k *dedicatedKeychain) Has(ctx context.Context, ref string) (bool, error) {
-	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return false, nil
-	}
+func (api *keychainAPI) has(kc uintptr, service, ref string) (bool, error) {
 	var found bool
-	err := k.withItem(ctx, ref, func(_ *keychainAPI, _, item uintptr) error {
+	err := api.withItem(kc, service, ref, func(item uintptr) error {
 		found = item != 0
 		return nil
 	})
 	return found, err
 }
 
-func (k *dedicatedKeychain) Delete(ctx context.Context, ref string) error {
-	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return nil
-	}
-	return k.withItem(ctx, ref, func(api *keychainAPI, _, item uintptr) error {
+func (api *keychainAPI) deleteItem(kc uintptr, service, ref string) error {
+	return api.withItem(kc, service, ref, func(item uintptr) error {
 		if item != 0 {
 			if status := api.remove(item); status != 0 && status != errSecItemNotFound {
 				return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_delete_failed")
@@ -206,4 +180,56 @@ func (k *dedicatedKeychain) Delete(ctx context.Context, ref string) error {
 		}
 		return nil
 	})
+}
+
+func (k *dedicatedKeychain) Put(ctx context.Context, ref, secret string) error {
+	ref = strings.TrimSpace(ref)
+	if ref == "" || strings.TrimSpace(secret) == "" {
+		return apperr.New(apperr.CodeInvalidCredentials, "provider.invalid_credential_ref")
+	}
+	api, kc, err := k.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer api.release(kc)
+	return api.put(kc, k.service, ref, secret)
+}
+
+func (k *dedicatedKeychain) Get(ctx context.Context, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return "", apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
+	}
+	api, kc, err := k.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer api.release(kc)
+	return api.get(kc, k.service, ref)
+}
+
+func (k *dedicatedKeychain) Has(ctx context.Context, ref string) (bool, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return false, nil
+	}
+	api, kc, err := k.open(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer api.release(kc)
+	return api.has(kc, k.service, ref)
+}
+
+func (k *dedicatedKeychain) Delete(ctx context.Context, ref string) error {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil
+	}
+	api, kc, err := k.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer api.release(kc)
+	return api.deleteItem(kc, k.service, ref)
 }

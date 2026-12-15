@@ -12,6 +12,11 @@ import (
 	"kipivo.local/desktop/internal/storage"
 )
 
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
 func buildFTSQuery(raw string) string {
 	fields := strings.Fields(strings.TrimSpace(raw))
 	if len(fields) == 0 {
@@ -78,7 +83,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 
 	// Fallback substring match for CJK queries where unicode61 word segmentation
 	// does not split individual characters.
-	likePattern := "%" + trimmed + "%"
+	likePattern := "%" + escapeLike(trimmed) + "%"
 	var fbRows *sql.Rows
 	if botID != "" {
 		fbRows, err = r.q.QueryContext(ctx, `
@@ -86,7 +91,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM message_parts mp
 			JOIN messages m ON m.id = mp.message_id
 			JOIN conversations c ON c.id = m.conversation_id
-			WHERE mp.kind = 'text' AND mp.content LIKE ? AND c.bot_id = ?
+			WHERE mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\' AND c.bot_id = ?
 			GROUP BY m.id
 			ORDER BY m.created_at DESC
 			LIMIT ?
@@ -97,7 +102,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM message_parts mp
 			JOIN messages m ON m.id = mp.message_id
 			JOIN conversations c ON c.id = m.conversation_id
-			WHERE mp.kind = 'text' AND mp.content LIKE ?
+			WHERE mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\'
 			GROUP BY m.id
 			ORDER BY m.created_at DESC
 			LIMIT ?
@@ -127,8 +132,8 @@ func scanSearchHits(rows *sql.Rows, limit int) ([]storage.SearchHit, error) {
 		}
 		seen[h.MessageID] = struct{}{}
 		h.Role = storage.MessageRole(roleRaw)
-		if len(h.Snippet) > 160 {
-			h.Snippet = h.Snippet[:160] + "…"
+		if truncated, cut, _ := storage.TruncateUTF8(h.Snippet, 160); cut {
+			h.Snippet = truncated + "…"
 		}
 		t, err := parseTime(createdRaw)
 		if err != nil {

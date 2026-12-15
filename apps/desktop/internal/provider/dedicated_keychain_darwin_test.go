@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 
@@ -55,6 +56,31 @@ func TestDedicatedKeychainSelection(t *testing.T) {
 	}
 	if _, ok := factory("test").(*dedicatedKeychain); !ok {
 		t.Fatal("backend changed mid-session")
+	}
+}
+
+func TestKeychainAPIErrorMapping(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int32
+		wantCode apperr.Code
+	}{
+		{"missing item", errSecItemNotFound, apperr.CodeInvalidCredentials},
+		{"access denied", -128, apperr.CodeStorageUnavailable},
+		{"other failure", -25293, apperr.CodeStorageUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := &keychainAPI{
+				find: func(_ uintptr, _ uint32, _ string, _ uint32, _ string, _ *uint32, _ *unsafe.Pointer, _ *uintptr) int32 {
+					return tc.status
+				},
+			}
+			_, err := api.get(0, "com.kipivo.desktop.test", "account/session/http://127.0.0.1:3001")
+			var failure *apperr.Error
+			if !errors.As(err, &failure) || failure.Code != tc.wantCode {
+				t.Fatalf("status %d: expected %s, got %v", tc.status, tc.wantCode, err)
+			}
+		})
 	}
 }
 

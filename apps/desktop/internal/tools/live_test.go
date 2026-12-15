@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"kipivo.local/desktop/internal/apperr"
 )
@@ -119,5 +120,59 @@ func TestLiveWebExecutorSearchFetchEmptyErrorsAndSSRFRedirectBlock(t *testing.T)
 	_, ssrfErr := ssrfExec.Execute(ctx, redirCall, fetchSpec)
 	if ssrfErr == nil || blockedHits.Load() != 0 {
 		t.Fatalf("expected SSRF redirect blocked with 0 hits to privateTarget, got err=%v hits=%d", ssrfErr, blockedHits.Load())
+	}
+}
+
+func TestSSRFBlocksSpecialAndTransitionPrefixes(t *testing.T) {
+	blocked := []string{
+		"http://0.1.2.3/",
+		"http://100.64.0.1/",
+		"http://192.0.0.1/",
+		"http://192.0.2.1/",
+		"http://198.18.0.1/",
+		"http://198.51.100.1/",
+		"http://203.0.113.1/",
+		"http://240.0.0.1/",
+		"http://[64:ff9b::127.0.0.1]/",
+		"http://[64:ff9b::169.254.169.254]/",
+		"http://[2002:7f00:0001::]/",
+		"http://[2001:db8::1]/",
+	}
+	for _, raw := range blocked {
+		if _, err := ValidatePublicHTTPURL(raw, nil); err == nil {
+			t.Errorf("expected SSRF block for %s, got nil", raw)
+		}
+	}
+}
+
+func TestParseSearchResultsDoubleDigitIDsAndUTF8Truncation(t *testing.T) {
+	var body strings.Builder
+	for i := 1; i <= 12; i++ {
+		fmt.Fprintf(&body, `<a class="result__a" href="https://example.com/p%d">中文标题%d</a>`, i, i)
+	}
+	sources := parseSearchResults(body.String(), 11, nil)
+	if len(sources) != 11 {
+		t.Fatalf("expected 11 sources, got %d", len(sources))
+	}
+	if sources[9].ID != "src-10" || sources[10].ID != "src-11" {
+		t.Fatalf("expected src-10 and src-11, got %q and %q", sources[9].ID, sources[10].ID)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "<p>"+strings.Repeat("汉", 100)+"</p>")
+	}))
+	defer srv.Close()
+	exec := &LiveWebExecutor{httpClient: srv.Client()}
+	res, err := exec.Execute(context.Background(), ValidatedCall{
+		ToolName:      "fetch_content",
+		Capability:    CapFetchContent,
+		Destination:   "example.com",
+		CanonicalJSON: []byte(fmt.Sprintf(`{"url":%q}`, srv.URL)),
+	}, ToolSpec{MaxOutputBytes: 20})
+	if err != nil {
+		t.Fatalf("execute fetch: %v", err)
+	}
+	if !utf8.ValidString(res.Content) || len(res.Content) > 20 {
+		t.Fatalf("expected valid UTF-8 <= 20 bytes, got len=%d valid=%v", len(res.Content), utf8.ValidString(res.Content))
 	}
 }

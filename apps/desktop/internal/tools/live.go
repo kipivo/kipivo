@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/storage"
 )
 
 const defaultSearchEndpoint = "https://html.duckduckgo.com/html/"
@@ -122,10 +124,7 @@ func (l *LiveWebExecutor) executeSearch(ctx context.Context, call ValidatedCall,
 		sb.WriteString(src.URL)
 		sb.WriteString(")")
 	}
-	content := sb.String()
-	if len(content) > maxBytes {
-		content = content[:maxBytes]
-	}
+	content, _, _ := storage.TruncateUTF8(sb.String(), maxBytes)
 	return ToolResult{
 		Content: content,
 		Sources: sources,
@@ -163,7 +162,7 @@ func (l *LiveWebExecutor) executeFetch(ctx context.Context, call ValidatedCall, 
 		return ToolResult{}, apperr.New(apperr.CodeProviderUnavailable, "tools.fetch_read_failed")
 	}
 
-	rawStr := string(raw)
+	rawStr := strings.ToValidUTF8(string(raw), "")
 	title := call.Destination
 	if m := reTitleTag.FindStringSubmatch(rawStr); len(m) == 2 {
 		if cleanedTitle := strings.TrimSpace(html.UnescapeString(stripHTML(m[1]))); cleanedTitle != "" {
@@ -175,9 +174,7 @@ func (l *LiveWebExecutor) executeFetch(ctx context.Context, call ValidatedCall, 
 	if cleaned == "" {
 		cleaned = "Fetched page contained no readable text."
 	}
-	if len(cleaned) > maxBytes {
-		cleaned = cleaned[:maxBytes]
-	}
+	cleaned, _, _ = storage.TruncateUTF8(cleaned, maxBytes)
 
 	finalURL := args.URL
 	if resp.Request != nil && resp.Request.URL != nil {
@@ -226,7 +223,7 @@ func parseSearchResults(body string, limit int, lookupIP IPLookupFunc) []SourceR
 			title = parsed.Host
 		}
 		out = append(out, SourceRef{
-			ID:    "src-" + string(rune('1'+len(out))),
+			ID:    "src-" + strconv.Itoa(len(out)+1),
 			Title: title,
 			URL:   cleanURL,
 		})

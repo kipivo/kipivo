@@ -159,3 +159,38 @@ func TestOpenAIAdapterHandlesIncompleteStreamAuthErrorsRateLimitAndMissingCreds(
 		t.Fatalf("expected RATE_LIMITED with 2000ms retry, got %+v", outRate)
 	}
 }
+
+func TestOpenAIAdapterDoesNotFollowRedirects(t *testing.T) {
+	ctx := context.Background()
+	creds := NewMemoryCredentialStore()
+	_ = creds.Put(ctx, "key:openai", "sk-secret-redirect")
+
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer srv.Close()
+
+	// Use default HTTPClient (nil) so NewOpenAIAdapter's CheckRedirect is exercised.
+	adapter := NewOpenAIAdapter(OpenAIConfig{
+		ID:            "openai",
+		Endpoint:      srv.URL,
+		CredentialRef: "key:openai",
+		Credentials:   creds,
+		Models:        []ModelSpec{testOpenAIModel()},
+	})
+
+	out := adapter.Stream(ctx, Request{RequestID: "redir", Model: testOpenAIModel()}, func(StreamEvent) error { return nil })
+	if out.Err == nil || out.Err.Code != apperr.CodeProviderUnavailable {
+		t.Fatalf("expected PROVIDER_UNAVAILABLE on redirect, got %+v", out)
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("redirect target should never be contacted, got %d hits", targetHits.Load())
+	}
+}

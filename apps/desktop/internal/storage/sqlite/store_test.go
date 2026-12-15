@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/permissions"
@@ -546,5 +548,58 @@ func TestFTS5SearchAndBotScopedMemoriesAndAttachments(t *testing.T) {
 	}
 	if _, err := store.Attachments().Delete(ctx, "conv_b", "att_1"); err != nil {
 		t.Fatalf("delete attachment: %v", err)
+	}
+}
+
+func TestSearchEscapesLikeWildcardsAndPreservesUTF8Snippets(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer store.Close()
+
+	if err := store.Conversations().Create(ctx, storage.Conversation{ID: "conv_like", BotID: DefaultBotID, Title: "Like Test"}); err != nil {
+		t.Fatalf("create conv: %v", err)
+	}
+	longCJK := strings.Repeat("中文检索测试摘要", 40)
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_plain",
+		ConversationID:  "conv_like",
+		Role:            storage.RoleUser,
+		Position:        1,
+		CompletionState: storage.CompletionComplete,
+		Parts:           []storage.MessagePart{{Ordinal: 0, Kind: storage.PartKindText, Content: longCJK}},
+	}); err != nil {
+		t.Fatalf("create msg_plain: %v", err)
+	}
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_pct",
+		ConversationID:  "conv_like",
+		Role:            storage.RoleUser,
+		Position:        2,
+		CompletionState: storage.CompletionComplete,
+		Parts:           []storage.MessagePart{{Ordinal: 0, Kind: storage.PartKindText, Content: "进度 100% 完成"}},
+	}); err != nil {
+		t.Fatalf("create msg_pct: %v", err)
+	}
+
+	// "%" must not act as a wildcard matching msg_plain.
+	pctHits, err := store.Messages().Search(ctx, "%", "", 10)
+	if err != nil || len(pctHits) != 1 || pctHits[0].MessageID != "msg_pct" {
+		t.Fatalf("expected only msg_pct for literal '%%' search, got %+v (err=%v)", pctHits, err)
+	}
+	// "_" must not match arbitrary single characters.
+	underHits, err := store.Messages().Search(ctx, "_", "", 10)
+	if err != nil || len(underHits) != 0 {
+		t.Fatalf("expected 0 hits for literal '_' search, got %+v (err=%v)", underHits, err)
+	}
+	// Long CJK snippet must truncate cleanly without invalid UTF-8.
+	cjkHits, err := store.Messages().Search(ctx, "检索测试", "", 10)
+	if err != nil || len(cjkHits) != 1 {
+		t.Fatalf("expected 1 CJK hit, got %+v (err=%v)", cjkHits, err)
+	}
+	if !utf8.ValidString(cjkHits[0].Snippet) {
+		t.Fatalf("expected valid UTF-8 snippet, got %q", cjkHits[0].Snippet)
 	}
 }

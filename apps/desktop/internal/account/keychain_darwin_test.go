@@ -3,31 +3,38 @@
 package account
 
 import (
-	"os"
-	"path/filepath"
+	"context"
 	"testing"
 
+	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/provider"
 )
 
+type stubCredentialStore struct {
+	getErr error
+}
+
+func (s stubCredentialStore) Put(context.Context, string, string) error { return nil }
+func (s stubCredentialStore) Get(context.Context, string) (string, error) {
+	return "", s.getErr
+}
+func (s stubCredentialStore) Delete(context.Context, string) error      { return nil }
+func (s stubCredentialStore) Has(context.Context, string) (bool, error) { return false, nil }
+
+var _ provider.CredentialStore = stubCredentialStore{}
+
 func TestDefaultKeychainReadErrors(t *testing.T) {
-	// Substitute security(1) so the test never queries the user's login keychain.
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	store := provider.CredentialStoreFactory(dir)("com.kipivo.desktop.test")
-	client := NewClient(store, nil)
 	for _, tc := range []struct {
-		name, exit string
-		missing    bool
+		name    string
+		getErr  error
+		missing bool
 	}{
-		{"no saved item", "44", true},
-		{"access denied", "1", false},
-		{"other failure", "128", false},
+		{"no saved item", apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials"), true},
+		{"access denied", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed"), false},
+		{"open failure", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_open_failed"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(filepath.Join(dir, "security"), []byte("#!/bin/sh\nexit "+tc.exit+"\n"), 0700); err != nil {
-				t.Fatal(err)
-			}
+			client := NewClient(stubCredentialStore{getErr: tc.getErr}, nil)
 			user, err := client.Session(t.Context(), DefaultBaseURL)
 			if user != nil {
 				t.Fatal("unexpected session")

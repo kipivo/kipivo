@@ -50,7 +50,19 @@ func NewOpenAIAdapter(cfg OpenAIConfig) *OpenAIAdapter {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 0}
+		var transport http.RoundTripper
+		if base, ok := http.DefaultTransport.(*http.Transport); ok {
+			cloned := base.Clone()
+			cloned.ResponseHeaderTimeout = 60 * time.Second
+			transport = cloned
+		}
+		client = &http.Client{
+			Timeout:   0,
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	return &OpenAIAdapter{
 		id:            cfg.ID,

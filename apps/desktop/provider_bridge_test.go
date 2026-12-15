@@ -141,3 +141,33 @@ func isAppErrCode(err error, code apperr.Code, target **apperr.Error) bool {
 	}
 	return false
 }
+
+func TestSaveProviderRejectsInvalidIDs(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "prov-id"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer store.Close()
+
+	creds := provider.NewMemoryCredentialStore()
+	provBridge := &Providers{
+		store: store,
+		creds: creds,
+		runs:  agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID)),
+	}
+	for _, badID := range []string{"../escape", "a/b", "has space", "bad\nid", "prov_" + string(make([]byte, 65))} {
+		_, err := provBridge.SaveProvider(SaveProviderInput{
+			ID:          badID,
+			DisplayName: "Bad",
+			Endpoint:    "https://api.example.com/v1",
+			APIKey:      "sk-test",
+		})
+		if err == nil {
+			t.Errorf("expected error for invalid provider ID %q", badID)
+		}
+		if has, _ := creds.Has(ctx, "provider/"+badID); has {
+			t.Errorf("credential should not be written for invalid ID %q", badID)
+		}
+	}
+}

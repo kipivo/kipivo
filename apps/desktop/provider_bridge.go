@@ -117,6 +117,21 @@ func (p *Providers) ListProviders() ([]ProviderView, error) {
 	return views, nil
 }
 
+func isValidProviderID(id string) bool {
+	if len(id) == 0 || len(id) > 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		isDigit := c >= '0' && c <= '9'
+		if !isAlpha && !isDigit && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 // SaveProvider validates and saves an OpenAI-compatible provider, storing its
 // API key in the OS credential store rather than SQLite.
 func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
@@ -138,14 +153,19 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 	}
 	if id == "" {
 		id = "prov_" + uuid.NewString()
+	} else if !isValidProviderID(id) {
+		return ProviderView{}, apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_id")
 	}
 
 	ctx := context.Background()
 	credRef := "provider/" + id
+	hadCred, _ := p.creds.Has(ctx, credRef)
+	wroteNewCred := false
 	if key := strings.TrimSpace(in.APIKey); key != "" {
 		if err := p.creds.Put(ctx, credRef, key); err != nil {
 			return ProviderView{}, err
 		}
+		wroteNewCred = !hadCred
 	}
 
 	now := time.Now().UTC()
@@ -158,6 +178,9 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 		UpdatedAt:     now,
 	}
 	if err := p.store.Providers().Upsert(ctx, rec); err != nil {
+		if wroteNewCred {
+			_ = p.creds.Delete(ctx, credRef)
+		}
 		return ProviderView{}, err
 	}
 	p.registerRecord(rec)
