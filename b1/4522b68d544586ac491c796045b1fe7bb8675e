@@ -1,0 +1,23 @@
+apps/desktop/window_session.go
+  s_86a6026b5270c7::t_796b28f4a53f32 85-104
+apps/desktop/window_session_test.go
+  s_86a6026b5270c7::t_58fbd6b26d85ed 182-204
+apps/desktop/workspace.go
+  s_86a6026b5270c7::t_08bb8c2b276266 49-50,61-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b14522b68d544586ac491c796045b1fe7bb8675e",
+  "prompts": {},
+  "sessions": {
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
