@@ -1,0 +1,36 @@
+apps/desktop/internal/scheduler/cron.go
+  h_f0766e80fd3864 1-136
+apps/desktop/internal/scheduler/scheduler.go
+  h_f0766e80fd3864 1-232
+apps/desktop/internal/scheduler/scheduler_test.go
+  h_f0766e80fd3864 1-212
+apps/desktop/internal/storage/records.go
+  h_f0766e80fd3864 206-258
+apps/desktop/internal/storage/sqlite/schedules.go
+  h_f0766e80fd3864 1-285
+apps/desktop/internal/storage/sqlite/schema.go
+  h_f0766e80fd3864 5,198-236
+apps/desktop/internal/storage/sqlite/store.go
+  h_f0766e80fd3864 208-210,264
+apps/desktop/internal/storage/store.go
+  h_f0766e80fd3864 3-8,21,36,84-97
+apps/desktop/main.go
+  h_f0766e80fd3864 18,111,118,124,136-140,153-154,159,219
+apps/desktop/schedules_bridge.go
+  h_f0766e80fd3864 1-186
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 7,12-13,77-85,231-310,793,795,800-811,818,820,822,1018-1117
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 108-119,161-166,248-279,477-490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "68871ee229c3f78c8242d5dbb531ab3709b09b56",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
