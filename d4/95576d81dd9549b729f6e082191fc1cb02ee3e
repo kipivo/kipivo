@@ -1,0 +1,28 @@
+apps/desktop/bots_bridge.go
+  h_f0766e80fd3864 1-241
+apps/desktop/bots_bridge_test.go
+  h_f0766e80fd3864 1-100
+apps/desktop/internal/agent/tools_test.go
+  h_f0766e80fd3864 706-836
+apps/desktop/internal/storage/sqlite/repos.go
+  h_f0766e80fd3864 54-156
+apps/desktop/internal/storage/store.go
+  h_f0766e80fd3864 32-35
+apps/desktop/main.go
+  h_f0766e80fd3864 109,115,120,141-143,206
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 2-9,60-66,123-135,141-252,344-347,621-633,637-640,667-792
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 7-20,59-65,202-208,270-277,345-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d495576d81dd9549b729f6e082191fc1cb02ee3e",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
