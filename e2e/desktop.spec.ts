@@ -24,6 +24,7 @@ async function installBridge(page: Page) {
     };
     const attachments: { id: string; name: string }[] = [];
     let active = false;
+    let accepted = "";
     let approved = false;
     const events = () =>
       ["web_search", "fetch_content"].map((toolName, i) => ({
@@ -51,36 +52,107 @@ async function installBridge(page: Page) {
       async callWith(method: string, args: unknown[]) {
         const first = args[0];
         switch (method) {
+          case "Account.CleanupPending":
+            return localStorage.getItem("blocked") === "1";
+          case "Account.RetryCredentialCleanup":
+            localStorage.removeItem("blocked");
+            return;
+          case "Account.LoginSessions":
+            return args[2]
+              ? []
+              : [
+                  {
+                    id: "remote",
+                    current: false,
+                    createdAt: "2026-01-01",
+                    expiresAt: "2026-02-01",
+                  },
+                ];
+          case "Schedules.NotificationsEnabled":
+            return false;
+          case "Schedules.TakeFocus":
+            return "";
+          case "Chat.PendingFileCount":
+            return Number(localStorage.getItem("pending") ?? "0");
+          case "Chat.RetryPendingFileCleanups":
+            localStorage.removeItem("pending");
+            return 0;
+          case "Chat.LoadDraft":
+            return localStorage.getItem("draft:" + String(first)) ?? "";
+          case "Chat.SaveDraft":
+            localStorage.setItem("draft:" + String(first), String(args[1]));
+            return;
+          case "Chat.PreviewContext":
+            return {
+              instructions: "Synthetic context",
+              estimatedTokens: 25,
+              window: 4096,
+              retained: 1,
+              omitted: 0,
+            };
+          case "Providers.ListModels":
+            return ["custom", "other"];
           case "Desktop.Info":
             return { version: "test", arch: "arm64", platform: "darwin" };
           case "Desktop.SetTheme":
             return first;
           case "Chat.ListConversations":
-            return { items: threads };
+            return {
+              items: threads.map((t) =>
+                active && t.id === "Alpha" ? { ...t, activeStatus: "waiting_approval" } : t,
+              ),
+            };
           case "Chat.GetConversation":
             return {
               conversation: threads.find((t) => t.id === first),
-              cursorSeq: active ? 2 : 0,
-              selectedPath: [],
-              activeRun: active ? { id: "live", status: "waiting_approval" } : undefined,
-              toolEvents: active || approved ? events() : [],
+              cursorSeq: active && first === "Alpha" ? 2 : 0,
+              selectedPath: localStorage.getItem("answer")
+                ? [
+                    {
+                      id: "answer",
+                      role: "assistant",
+                      completionState: "complete",
+                      producingRunId: "done",
+                      parts: [{ kind: "text", content: localStorage.getItem("answer") }],
+                    },
+                  ]
+                : [],
+              activeRun:
+                active && first === "Alpha"
+                  ? { id: "live", status: "waiting_approval" }
+                  : undefined,
+              toolEvents: first === "Alpha" && (active || approved) ? events() : [],
             };
           case "Chat.StartRun": {
             const cmd = first as {
               conversationId: string;
               content: string;
               clientRequestId: string;
+              webScope?: string;
+              providerId: string;
+              modelId: string;
+              intent: string;
             };
+            if (cmd.intent === "regenerate") {
+              calls.push("retry:" + cmd.providerId + ":" + cmd.modelId);
+              return "done";
+            }
             if (
               !cmd.clientRequestId ||
               cmd.conversationId !== "Alpha" ||
               cmd.content !== "line 1\nline 2"
             )
               throw Error("wrong intent");
-            calls.push("send");
+            calls.push(cmd.webScope ?? "send");
+            if (calls.at(-1) === "") calls[calls.length - 1] = "send";
             active = true;
+            accepted = cmd.clientRequestId;
+            localStorage.removeItem("draft:Alpha");
+            if (localStorage.getItem("drop")) throw Error("lost acknowledgment");
             return "live";
           }
+          case "Chat.AcceptedRun":
+            return args[1] === accepted ? "live" : "";
           case "Chat.ListRunEvents":
             return events();
           case "Chat.ResolveToolApproval": {
@@ -138,7 +210,11 @@ async function installBridge(page: Page) {
               providerId: first,
               modelId: args[1],
               capabilityRevision: "text-fallback",
-              capabilities: { contextWindow: 32768, maxOutputTokens: 4096, toolCalls: false },
+              capabilities: {
+                contextWindow: 32768,
+                maxOutputTokens: 4096,
+                toolCalls: !!localStorage.getItem("tools"),
+              },
             };
           case "Providers.InspectModel":
             return { contextWindow: 65536, maxOutputTokens: 8192, toolCalls: true };
@@ -177,9 +253,14 @@ async function installBridge(page: Page) {
             cancelled = true;
             return;
           case "Account.Session":
-            return account;
+            return localStorage.getItem("signed-out") ? null : account;
           case "Account.SignOut":
-            return;
+            if (localStorage.getItem("fail-out")) {
+              localStorage.setItem("blocked", "1");
+              localStorage.setItem("signed-out", "1");
+              return { localRemoved: false, remoteRevoked: false, restartBlocked: true };
+            }
+            return { localRemoved: true, remoteRevoked: false };
           case "Account.SyncPreferences": {
             const cmd = first as {
               action: string;
@@ -317,6 +398,10 @@ test("E17 remove an imported text attachment", async ({ page }) => {
     buffer: Buffer.from("synthetic"),
   });
   const remove = page.getByLabel("移除附件 sample.txt");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
   await expect(remove).toHaveCount(0);
 });
@@ -356,4 +441,165 @@ test("E20 show pending changes, resolve a conflict and explicitly apply the them
   await expect(page.getByText("已同步 · v3")).toBeVisible();
   await page.getByText("应用云端主题").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("E08/E10 draft persists across reload and the narrow drawer returns focus", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByLabel("消息输入框").fill("keep locally");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("draft:Alpha")))
+    .toBe("keep locally");
+  await page.reload();
+  await page.setViewportSize({ width: 480, height: 440 });
+  const drawer = page.getByRole("button", { name: "打开会话列表" });
+  await drawer.click();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeFocused();
+  await drawer.click();
+  await page.getByRole("dialog").getByText("Alpha", { exact: true }).click();
+  await expect(page.getByLabel("消息输入框")).toHaveValue("keep locally");
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeInViewport();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(480);
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/narrow.png" });
+});
+
+test("E11 a background approval stays on its thread without resubmission", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByLabel("消息输入框").fill("line 1\nline 2");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.getByLabel("工具调用记录")).toBeVisible();
+  await page.getByText("Beta", { exact: true }).click();
+  await expect(page.getByLabel("工具调用记录")).toHaveCount(0);
+  await expect(page.getByRole("navigation").getByText("待批准")).toBeVisible();
+  await page.getByText("Alpha", { exact: true }).click();
+  await expect(page.getByLabel("工具调用记录")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual(["send"]);
+});
+
+test("E08 returning from the list restores the reading position", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("answer", "A long answer.\n\n".repeat(140)));
+  await page.goto("/");
+  const open = () => page.getByText("Alpha", { exact: true }).click();
+  await open();
+  const history = page.getByRole("region", { name: "消息历史" });
+  await expect(history.getByRole("paragraph")).toHaveCount(140);
+  await history.evaluate((el) => {
+    el.scrollTop = 143;
+  });
+  await expect(page.getByText("跳至最新")).toBeVisible();
+  await page.getByText("返回列表").click();
+  await open();
+  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(143);
+});
+
+test("E09 discover a model and preview local context without starting a run", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "模型", exact: true }).click();
+  await page.getByLabel("选择模型服务").selectOption("demo");
+  await page.getByText("测试连接并获取模型").click();
+  await page.getByLabel("服务模型列表").selectOption("other");
+  await page.getByText("设为应用默认").click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "上下文", exact: true }).click();
+  await expect(page.getByText("Synthetic context")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+});
+
+test("E12 offline Markdown renders code without loading remote media", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "answer",
+      "## 分析结果\n\n可以使用以下示例。\n\n\u0060\u0060\u0060ts\nconst value = 42;\n\u0060\u0060\u0060\n\n![远程图片](https://example.invalid/image.png)\n\n[invalid](javascript:alert(1))",
+    ),
+  );
+  let external = 0;
+  await page.route("https://example.invalid/**", (route) => {
+    external++;
+    return route.abort();
+  });
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "分析结果" })).toBeVisible();
+  await expect(page.locator("pre .hljs-keyword")).toHaveText("const");
+  await expect(page.getByRole("link", { name: "invalid" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "复制" })).toBeVisible();
+  expect(external).toBe(0);
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/answer.png" });
+});
+
+test("E17 retry pending cleanup without deleting again", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("pending", "1"));
+  await page.goto("/");
+  await expect(page.getByText(/份附件副本待清理/)).toBeVisible();
+  await page.getByText("重试清理").click();
+  await expect(page.getByText("重试清理")).toHaveCount(0);
+});
+
+test("E19 remote revocation and local recovery survive reload", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("fail-out", "1"));
+  await page.goto("/login");
+  await page.getByText("查看登录会话").click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("远程退出").click();
+  await expect(page.getByText("远程退出")).toHaveCount(0);
+  await page.getByText("退出登录").click();
+  await expect(page.getByText(/服务器会话未确认注销/)).toBeVisible();
+  await page.reload();
+  await page.getByText("重试清除本机凭据").click();
+  await expect(page.getByText("重试清除本机凭据")).toHaveCount(0);
+  await expect(page.getByLabel("云端偏好同步")).toHaveCount(0);
+});
+
+test("E10/E13 lost acknowledgment resolves once with the selected web scope", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("drop", "1");
+    localStorage.setItem("tools", "1");
+  });
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  const box = page.getByLabel("消息输入框");
+  await box.fill("line 1\nline 2");
+  await page.getByRole("button", { name: "本轮联网审批" }).click();
+  await page.getByRole("button", { name: /本轮允许联网/ }).click();
+  await box.press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(page.getByRole("button", { name: "本轮联网审批" })).toHaveText(/请求批准/);
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual(["web"]);
+});
+
+test("E12 dismissing a retry sends nothing and confirming uses only the chosen model", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("answer", "synthetic"));
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  const retry = page.getByRole("button", { name: "重试生成" });
+  await retry.click();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+  await retry.click();
+  await page.getByLabel("重试服务").selectOption("demo");
+  await page.getByLabel("重试模型").fill("custom");
+  await page.getByText("生成新版本").click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
+    .toEqual(["retry:demo:custom"]);
+  await expect(page.getByRole("button", { name: "fixture-text" })).toBeVisible();
 });

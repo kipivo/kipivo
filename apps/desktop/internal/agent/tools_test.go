@@ -834,3 +834,37 @@ func TestPhase3NamedBotIsolationGrantsAndInstructions(t *testing.T) {
 	waitForEventKind(t, sub, storage.EventRunCompleted)
 	mgr.Wait()
 }
+
+func TestComposerGrantsOnlySelectedCapabilities(t *testing.T) {
+	for _, scope := range []string{"web", "search"} {
+		ctx := context.Background()
+		adapter := &scriptedToolAdapter{id: "scripted", events: []provider.StreamEvent{
+			{Kind: provider.StreamEventToolProposal, ToolProposal: &provider.ToolProposal{CallID: "s", ToolName: "web_search", ArgumentsJSON: []byte(`{"query":"fixture"}`)}},
+			{Kind: provider.StreamEventToolProposal, ToolProposal: &provider.ToolProposal{CallID: "p", ToolName: "fetch_content", ArgumentsJSON: []byte(`{"url":"https://example.com/article"}`)}},
+			{Kind: provider.StreamEventTextDelta, TextDelta: "ok"},
+		}}
+		db, _, mgr, _, _, conv := openToolTestEnv(t, adapter)
+		mgr.SetApprovalTimeout(time.Second)
+		id, err := mgr.StartRun(ctx, agent.StartRunInput{ConversationID: conv.ID, ClientRequestID: scope, ExpectedRevision: conv.SelectionRevision, Intent: agent.IntentSend, Content: "test", ProviderID: "scripted", ModelID: "m1", WebScope: scope})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mgr.Wait()
+		events, err := db.Runs().ListEventsAfter(ctx, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prompts, finished := 0, 0
+		for _, event := range events {
+			if event.Kind == storage.EventApprovalRequired {
+				prompts++
+			}
+			if event.Kind == storage.EventToolFinished {
+				finished++
+			}
+		}
+		if (scope == "web" && (prompts != 0 || finished != 2)) || (scope == "search" && prompts != 1) {
+			t.Fatalf("scope %s got %d prompts and %d results", scope, prompts, finished)
+		}
+	}
+}

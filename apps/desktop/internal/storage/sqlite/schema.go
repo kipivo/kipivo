@@ -2,7 +2,7 @@ package sqlite
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 6
+	CurrentSchemaVersion = 7
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -270,5 +270,15 @@ WHEN OLD.endpoint != NEW.endpoint
 BEGIN
  DELETE FROM model_settings WHERE provider_id = NEW.id;
 END;
+`},
+	{version: 7, sql: `
+CREATE TABLE conversation_drafts (
+ conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+ content TEXT NOT NULL
+);
+CREATE TABLE schedule_retries (
+ original_id TEXT PRIMARY KEY REFERENCES schedule_occurrences(id) ON DELETE CASCADE,
+ attempt_id TEXT NOT NULL UNIQUE REFERENCES schedule_occurrences(id) ON DELETE CASCADE
+);
 `},
 }

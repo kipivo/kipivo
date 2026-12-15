@@ -1,26 +1,41 @@
 # Kipivo Next roadmap
 
-[0.1.0 archive](docs/archive/0.1.0.md) · [Current verification](docs/verification/0.1.x.md) · [User journeys](docs/e2e.md) · [Engineering guides](docs/README.md)
+[0.1.0 archive](docs/archive/0.1.0.md) · [Integration checks](docs/verification/0.1.x.md) · [User journeys](docs/e2e.md) · [Delivery plans](docs/README.md#delivery-plans)
 
-**Current baseline** — The [0.1.0 archive](docs/archive/0.1.0.md) is historical. Commits `43ab565` through `a890305` implement work across `0.1.1`–`0.1.6` on `next`. The manifests still declare `0.1.0`.
+**Current candidate · 2026-12-15** — The Next working tree above `a6cc203` implements the 0.1.7–0.1.15 work below. Both desktop manifests now read `0.1.15`. The [candidate record](docs/verification/0.1.15.md) separates automated results from native checks still needed before distribution. The package uses local ad hoc signing. No release has been published.
 
-**Current focus** — Verify the integration fixes and close the remaining native journeys in [0.1.7 acceptance](docs/verification/0.1.x.md). Checked items below have implementation and automated evidence. Full release qualification remains separate.
+**Next up** — Exercise the packaged app with disposable macOS profiles. Check first paint, Keychain access denial, sleep and wake, notification navigation and account revocation. Retain the [earlier integration record](docs/verification/0.1.x.md) for comparison.
 
 ## Patch sequence
 
-Stay on `0.1.x`. Increment the numeric patch component for each release, including `0.1.9` → `0.1.10`. Only `0.1.0` is recorded as a source baseline. The following versions identify planned scope. The original phase and track numbers in the design guides are historical references.
+Stay on `0.1.x`, including the transition from `0.1.9` to `0.1.10`. These numbers track scope. Only the [0.1.0 source baseline](docs/archive/0.1.0.md) has an archive. A commit identifies implementation work. A checked item below also has automated evidence. Publishing requires a separate decision for a specific build.
 
-| Target                          | User outcome                                                                          | Required evidence                                                                                                                                                                       |
-| ------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [0.1.1](docs/plans/0.1.1.md)    | Stop or quit safely, delete data durably and see accurate tool and attachment limits. | [G1–G5](docs/archive/0.1.0.md#observed-gaps) regression cases, including replay after deletion and zero dispatch after expiry.                                                          |
-| [0.1.2](#research)              | Complete one real research turn with a configured provider.                           | [E09](docs/e2e/local-chat.md#e09-model-setup), [E13–E16](docs/e2e/research.md) and one opt-in live transport check.                                                                     |
-| [0.1.3](#conversation-recovery) | Switch conversations, resume work and inspect an older answer without losing state.   | [G6](docs/archive/0.1.0.md#findings-from-code-inspection), [E08–E12](docs/e2e/local-chat.md), [E16](docs/e2e/research.md#e16-tool-order-and-sources) after branch switches and restart. |
-| [0.1.4](#bot-context)           | Know which files, memories and instructions a Bot will use.                           | [E15](docs/e2e/research.md#e15-revoking-a-bot-grant) across named Bots and [E17](docs/e2e/later.md#e17-personal-data).                                                                  |
-| [0.1.5](#scheduled-runs)        | Grant, pause, cancel and inspect scheduled work independently of chat.                | [G7](docs/archive/0.1.0.md#findings-from-code-inspection), [E18](docs/e2e/later.md#e18-scheduled-runs) with a controlled clock, restarts and a failed claim.                            |
-| [0.1.6](#accounts-and-sync)     | Sign out, revoke access and reconcile one optional preference across two profiles.    | [E19–E20](docs/e2e/later.md#e19-account-access) with reversed, duplicate and late deliveries.                                                                                           |
-| [0.1.7](#repeatable-acceptance) | Repeat the full supported workflow on a clean candidate.                              | [E01–E07](docs/e2e/foundation.md), all applicable [E08–E20](docs/e2e.md) and a recorded release decision.                                                                               |
+### Implementation so far
 
-Each patch includes its own tests and [release checks](#closing-a-patch). The table identifies the primary journeys for planning. Any earlier defect that affects a candidate stays visible until its regression passes.
+| Target                          | Implemented on Next                                                                                  | Evidence to carry forward                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [0.1.1](docs/plans/0.1.1.md)    | `43ab565` added shutdown handling, durable file cleanup, preference tombstones and model safeguards. | [G1–G5](docs/archive/0.1.0.md#observed-gaps). File removal feedback is covered in 0.1.7.                                           |
+| [0.1.2](#research)              | `917a0ca` connected live search, public reads and stored tool events.                                | [E09](docs/e2e/local-chat.md#e09-model-setup), [E13–E16](docs/e2e/research.md) and an opt-in live check.                           |
+| [0.1.3](#conversation-recovery) | `081f172` separated the composer and timeline views and scoped drafts to threads.                    | [G6](docs/archive/0.1.0.md#findings-from-code-inspection), [E08–E12](docs/e2e/local-chat.md) and E16 across branches.              |
+| [0.1.4](#bot-context)           | `e3c6cc3` budgeted attachment text against the selected model window.                                | [E15](docs/e2e/research.md#e15-revoking-a-bot-grant) and [E17](docs/e2e/later.md#e17-personal-data) across two Bots.               |
+| [0.1.5](#scheduled-runs)        | `5ea77a9` addressed startup order, occurrence claims, cancellation and separate scheduled grants.    | [G7](docs/archive/0.1.0.md#findings-from-code-inspection) and [E18](docs/e2e/later.md#e18-scheduled-runs) with a controlled clock. |
+| [0.1.6](#accounts-and-sync)     | `a890305` added durable, account-scoped preference replay and conflict tests.                        | [E19–E20](docs/e2e/later.md#e19-account-access) in two isolated packaged profiles.                                                 |
+
+### Next patches
+
+| Target                                                    | User outcome                                                                          | Prerequisite and decisive check                                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [0.1.7](docs/plans/0.1.7.md)                              | Understand sign-out failures, confirm deletion and retry file cleanup.                | Reproduce failures first. Run E17, E19 and E20 across restart and close [candidate acceptance](#repeatable-acceptance). |
+| [0.1.8](docs/plans/0.1.8.md)                              | Work in a conversation sidebar, a dedicated chat area and a settings view.            | Preserve the 0.1.7 controls through small extractions. Then test window sizes, keyboard navigation and a running chat.  |
+| [0.1.9](docs/plans/0.1.9.md)                              | Read formatted answers and resume a draft or interrupted stream safely.               | Use the extracted chat state. E10–E12 and E16 must preserve request counts, branch, scroll and event order.             |
+| [0.1.10](docs/plans/0.1.10-0.1.15.md#model-management)    | Discover models, test a connection, choose defaults and inspect usage.                | Freeze run inputs first. E09 and E12 must distinguish a settings change from a new generation.                          |
+| [0.1.11](docs/plans/0.1.10-0.1.15.md#research-controls)   | Choose approval scope and inspect tools and sources per answer.                       | Use model capabilities and ordered replay. E13–E16 must preserve consent, order and zero dispatch on denial.            |
+| [0.1.12](docs/plans/0.1.10-0.1.15.md#bot-workspaces)      | Manage each Bot's model, memory and files and preview included context.               | Reuse cleanup and grant checks. Compare the preview and actual request for two Bots in E15 and E17.                     |
+| [0.1.13](docs/plans/0.1.10-0.1.15.md#scheduled-work)      | Inspect a notification, recover after sleep and retry a failed occurrence explicitly. | Separate scheduled permissions from chat. E18 must show one automatic start per due key.                                |
+| [0.1.14](docs/plans/0.1.10-0.1.15.md#account-devices)     | Review devices, revoke a session and reconcile the opted-in theme.                    | Build on safe sign-out. Verify E06 and E19–E20 with two packaged profiles and an isolated API.                          |
+| [0.1.15](docs/plans/0.1.10-0.1.15.md#release-and-updates) | Check patch order and build a signed local Next package.                              | Verify both manifests, bundle identity, architecture, signature and DMG checksum.                                       |
+
+Each target includes its own [release checks](#closing-a-patch). Pull a fix forward when it blocks an applicable journey. A later feature target cannot waive a current regression. The phase numbers in the engineering guides remain historical references.
 
 ## Research
 
@@ -31,13 +46,16 @@ Each patch includes its own tests and [release checks](#closing-a-patch). The ta
 
 ## Conversation recovery
 
-- [ ] Scope drafts, scroll position, selected Bot, branch and run subscriptions to the conversation. Keep an idempotency key for retries of the same intent only. Exercise identical text in two conversations.
-- [ ] Rebuild the visible timeline from the selected answer. Handle duplicate and missing events, rapid switching, Stop and a lost acknowledgment. Reopen the same branch with the API and provider offline.
-- [ ] Split the [chat panel](apps/desktop/src/features/chat/LocalConversationsPanel.tsx) along these boundaries. Cover the composer, answer actions and tool timeline with interaction tests before moving them. Keep persistence and cancellation in Go.
+- [x] Keep in-memory drafts and pending send IDs separate for identical text in two conversations. Extract the composer and tool timeline views.
+- [x] Extract [workspace features](docs/plans/0.1.8.md) from the panel. Check model, Bot, approval, schedule and keyboard interactions.
+- [x] Save drafts only in the local Next profile. Restore branch reading position during navigation and reconcile duplicate events and ambiguous acknowledgments. See [0.1.9](docs/plans/0.1.9.md).
+- [x] Discover models without generating an answer. Keep measured usage tied to the original run and flag partial totals after replay.
+- [ ] Interrupt the native bridge during edit and regeneration. Check reconnection and provider request counts in the packaged WebView.
 
 ## Bot context
 
-- [ ] Show the selected Bot, attachment scope, included text and any omitted content. Budget the selected content against the actual model window. Test a marker beyond byte 1024, an oversized file and a smaller model.
+- [x] Budget text against the selected model window. Exercise a marker beyond byte 1024 and UTF-8 truncation with a smaller model.
+- [x] Show the selected Bot, attachment scope, included text and omitted content in the [context preview](docs/plans/0.1.10-0.1.15.md#bot-workspaces).
 - [ ] Check memory, search, attachment and grant isolation across two Bots. After removal, verify the next request, derived data and restored history against the [retention policy](docs/storage.md#data-lifecycle).
 - [ ] Keep extensions disabled by default. Run a fixture through the same policy and cancellation path before considering third-party execution.
 
@@ -46,13 +64,16 @@ Each patch includes its own tests and [release checks](#closing-a-patch). The ta
 - [x] Load saved providers before the first scheduler tick. Offer separate scheduled grants and revocation. An interactive grant alone must produce a blocked occurrence with a reason.
 - [x] Distinguish a duplicate occurrence from a storage error. Preserve the due occurrence on a failed claim, reconcile interrupted runs and avoid replaying an uncertain external effect.
 - [x] Cancel a running occurrence from its history without pausing the schedule. Validate ownership and persist the terminal state before closing the database.
-- [ ] Connect notifications to occurrence history. Test pause, missed runs, sleep, time zone changes and restart. Execution stops with the desktop process.
+- [x] Link explicit retries to eligible failed occurrences. Reject a second retry of the same failure.
+- [ ] Verify notification navigation, pause, missed runs, sleep, time zone changes and restart on macOS. Execution stops with the desktop process.
 
 ## Accounts and sync
 
-- [ ] Exercise packaged sign-in, expiry, revocation and offline sign-out recovery. Preserve local history and ignore stale account responses.
+- [x] Separate [local credential removal and server revocation](docs/plans/0.1.7.md#sign-out). Block session restoration during pending cleanup.
+- [x] Test login sessions, revocation and theme conflicts with two Go clients and a disposable PostgreSQL API.
+- [ ] Exercise packaged sign-in, expiry and offline recovery. Preserve local history and ignore stale account responses.
 - [x] Extend the deletion rule from `0.1.1` to a per-account offline queue with stable operation IDs. Present both versions on conflict. Apply the confirmed theme only to the opted-in profile.
-- [ ] Run the two-profile replay matrix against an isolated API. Verify that conversations, files, provider credentials and tool grants stay local.
+- [ ] Run the two-profile replay matrix with packaged clients against an isolated API. Verify that conversations, files, provider credentials and tool grants stay local.
 
 ## Repeatable acceptance
 
@@ -67,4 +88,4 @@ Each patch includes its own tests and [release checks](#closing-a-patch). The ta
 2. Run `bun run check`, the affected regression cases and all applicable [acceptance checks](docs/e2e.md#decision). Record each surface independently. A missing required result keeps the candidate open.
 3. Archive the implemented scope, revision, evidence, limitations and deferred case IDs under `docs/archive/<version>.md`. Link it here, carry unresolved work forward and mark a release published only with release evidence.
 
-A background daemon, hosted runs, conversation sync and shipping a Pi worker require separate product decisions. Revisit the [architecture](ARCHITECTURE.md#what-would-change-this-design) when a concrete use case justifies them.
+A background daemon, hosted runs, conversation sync, a bundled Pi worker, third-party extension execution, an MCP marketplace and multi-agent orchestration require separate product decisions. Revisit the [architecture](ARCHITECTURE.md#what-would-change-this-design) when a concrete use case justifies them.

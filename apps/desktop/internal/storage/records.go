@@ -92,6 +92,7 @@ const (
 type RunEventKind string
 
 const (
+	EventUsage            RunEventKind = "run.usage"
 	EventRunStarted       RunEventKind = "run.started"
 	EventMessageAppended  RunEventKind = "message.appended"
 	EventToolRequested    RunEventKind = "tool.requested"
@@ -277,6 +278,8 @@ type Schedule struct {
 
 // ScheduleOccurrence records one deduplicated scheduled execution attempt.
 type ScheduleOccurrence struct {
+	RetryOf      string           `json:"retryOf,omitempty"`
+	Retried      bool             `json:"retried,omitempty"`
 	ID           string           `json:"id"`
 	ScheduleID   string           `json:"scheduleId"`
 	ScheduledFor time.Time        `json:"scheduledFor"`

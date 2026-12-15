@@ -65,6 +65,8 @@ type DeleteSyncedPreferencesInput struct {
 // Client talks to Better Auth over HTTP while storing session cookies in
 // provider.CredentialStore rather than SQLite or WebView localStorage.
 type Client struct {
+	profile    string
+	blocked    map[string]bool
 	creds      provider.CredentialStore
 	httpClient *http.Client
 }
@@ -74,7 +76,9 @@ func NewClient(creds provider.CredentialStore, httpClient *http.Client) *Client 
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 15 * time.Second}
 	}
-	return &Client{creds: creds, httpClient: httpClient}
+	transport := *httpClient
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{creds: creds, httpClient: &transport, blocked: make(map[string]bool)}
 }
 
 // ValidateBaseURL accepts only HTTPS origins or local loopback HTTP origins.
@@ -95,7 +99,7 @@ func ValidateBaseURL(raw string) (string, error) {
 	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback) {
 		return "", apperr.New(apperr.CodeInvalidCredentials, "account.insecure_base_url")
 	}
-	return u.Scheme + "://" + u.Host, nil
+	return u.Scheme + "://" + strings.ToLower(u.Host), nil
 }
 
 func cookieRef(origin string) string {
@@ -128,7 +132,7 @@ func (c *Client) saveCookies(ctx context.Context, origin string, resp *http.Resp
 }
 
 func (c *Client) loadCookies(ctx context.Context, origin string) string {
-	if c.creds == nil {
+	if c.pending(origin) || c.creds == nil {
 		return ""
 	}
 	cookie, err := c.creds.Get(ctx, cookieRef(origin))
@@ -223,6 +227,9 @@ func (c *Client) SignIn(ctx context.Context, in SignInInput) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	if c.pending(origin) {
+		return User{}, cleanupError()
+	}
 	email := strings.TrimSpace(in.Email)
 	if email == "" || in.Password == "" {
 		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.missing_credentials")
@@ -257,6 +264,9 @@ func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
 		return User{}, err
 	}
 	name := strings.TrimSpace(in.Name)
+	if c.pending(origin) {
+		return User{}, cleanupError()
+	}
 	email := strings.TrimSpace(in.Email)
 	if name == "" || email == "" || len(in.Password) < 8 {
 		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.invalid_sign_up")
@@ -283,22 +293,6 @@ func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
 		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
 	}
 	return *env.User, nil
-}
-
-// SignOut revokes the active session on the server and removes the stored cookie locally.
-func (c *Client) SignOut(ctx context.Context, baseURL string) error {
-	origin, err := ValidateBaseURL(baseURL)
-	if err != nil {
-		return err
-	}
-	cookie := c.loadCookies(ctx, origin)
-	if cookie != "" {
-		_, _, _ = c.doJSON(ctx, http.MethodPost, origin, "/api/auth/sign-out", map[string]any{}, cookie)
-	}
-	if c.creds != nil {
-		_ = c.creds.Delete(ctx, cookieRef(origin))
-	}
-	return nil
 }
 
 // GetSyncedPreferences reads the authenticated user's synced non-sensitive preferences.

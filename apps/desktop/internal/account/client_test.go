@@ -96,7 +96,7 @@ func TestAccountClientSignUpSessionRenewalAndSignOut(t *testing.T) {
 		t.Fatalf("expected renewed cookie persisted, got %q (err=%v)", stored, err)
 	}
 
-	if err := client.SignOut(ctx, srv.URL); err != nil {
+	if result, err := client.SignOut(ctx, srv.URL); err != nil || !result.LocalRemoved || !result.RemoteRevoked {
 		t.Fatalf("SignOut failed: %v", err)
 	}
 	if has, _ := creds.Has(ctx, cookieRef(srv.URL)); has {

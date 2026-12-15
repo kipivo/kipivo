@@ -5,11 +5,18 @@ package provider
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os/exec"
 	"strings"
 
 	"kipivo.local/desktop/internal/apperr"
 )
+
+// security(1) exits with the low byte of errSecItemNotFound (-25300).
+func missingItem(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 44
+}
 
 // KeychainCredentialStore persists provider secrets in the macOS Keychain
 // using the system `security` CLI so raw API keys never enter SQLite.
@@ -63,7 +70,9 @@ func (k *KeychainCredentialStore) Delete(ctx context.Context, ref string) error 
 		return nil
 	}
 	cmd := exec.CommandContext(ctx, "security", "delete-generic-password", "-s", k.service, "-a", ref)
-	_ = cmd.Run()
+	if err := cmd.Run(); err != nil && !missingItem(err) {
+		return apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_delete_failed")
+	}
 	return nil
 }
 
@@ -74,6 +83,9 @@ func (k *KeychainCredentialStore) Has(ctx context.Context, ref string) (bool, er
 	}
 	cmd := exec.CommandContext(ctx, "security", "find-generic-password", "-s", k.service, "-a", ref)
 	if err := cmd.Run(); err != nil {
+		if !missingItem(err) {
+			return false, apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_check_failed")
+		}
 		return false, nil
 	}
 	return true, nil

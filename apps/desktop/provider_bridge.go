@@ -182,8 +182,12 @@ func (p *Providers) DeleteProvider(id string) error {
 		return apperr.New(apperr.CodeProviderUnavailable, "provider.reserved_id")
 	}
 	ctx := context.Background()
-	if rec, err := p.store.Providers().Get(ctx, id); err == nil {
-		_ = p.creds.Delete(ctx, rec.CredentialRef)
+	rec, err := p.store.Providers().Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := p.creds.Delete(ctx, rec.CredentialRef); err != nil {
+		return err
 	}
 	if err := p.store.Providers().Delete(ctx, id); err != nil {
 		return err

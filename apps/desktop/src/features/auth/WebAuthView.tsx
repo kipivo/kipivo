@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
+import { SessionList } from "./SessionList";
 import { PreferencePanel } from "./PreferencePanel";
 import { Account } from "../../mygo.gen";
 import { getWebAuthClient, normalizeAuthError, type AuthUser } from "./client";
@@ -10,11 +11,25 @@ type AuthMode = "sign-in" | "sign-up";
 
 const DEFAULT_DESKTOP_API_URL = "http://127.0.0.1:3001";
 
-export function WebAuthView() {
+export function WebAuthView({ onBack }: { onBack?: () => void } = {}) {
   const native = isMyGo();
   const [mode, setMode] = useState<AuthMode>("sign-in");
   const [apiUrl, setApiUrl] = useState(DEFAULT_DESKTOP_API_URL);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [cleanup, setCleanup] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function retryCleanup() {
+    setSubmitting(true);
+    try {
+      await Account.retryCredentialCleanup(apiUrl);
+      setCleanup(false);
+      setNotice("本机凭据已清除。请在其他已登录设备检查服务器会话。");
+    } catch {
+      setNotice("本机凭据仍未清除，请检查系统钥匙串权限。");
+    } finally {
+      setSubmitting(false);
+    }
+  }
   const [checking, setChecking] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [name, setName] = useState("");
@@ -30,6 +45,13 @@ export function WebAuthView() {
     let active = true;
     const loadSession = async (): Promise<AuthUser | null> => {
       if (native) {
+        const pending = await Account.cleanupPending(apiUrl);
+        if (!active) return null;
+        setCleanup(pending);
+        if (pending) {
+          setNotice("上次退出未完成，本机凭据待清除，已暂停同步。");
+          return null;
+        }
         const u = await Account.session(apiUrl);
         return u ? { id: u.id, name: u.name, email: u.email } : null;
       }
@@ -57,6 +79,8 @@ export function WebAuthView() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (cleanup || submitting || checking) return;
+    setNotice("");
     setErrorMessage(null);
     setSubmitting(true);
     try {
@@ -118,8 +142,19 @@ export function WebAuthView() {
     setSubmitting(true);
     try {
       if (native) {
-        await Account.signOut(apiUrl.trim());
+        const result = await Account.signOut(apiUrl.trim());
         setUser(null);
+        setCleanup(!result.localRemoved);
+        setNotice(
+          (result.localRemoved
+            ? "已从本机退出。"
+            : result.restartBlocked
+              ? "本机凭据待清除，已暂停登录和同步。"
+              : "退出失败，重启后可能仍会登录。") +
+            (result.remoteRevoked
+              ? "服务器会话已注销。"
+              : "服务器会话未确认注销，请在其他设备检查。"),
+        );
         return;
       }
       const auth = getWebAuthClient();
@@ -149,6 +184,17 @@ export function WebAuthView() {
         aria-label="账号认证"
         className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker"
       >
+        {notice && <output className="mb-3 block text-xs text-secondary">{notice}</output>}
+        {cleanup && (
+          <button
+            type="button"
+            disabled={submitting}
+            className="mb-3 text-xs text-accent"
+            onClick={() => void retryCleanup()}
+          >
+            重试清除本机凭据
+          </button>
+        )}
         {checking ? (
           <p className="text-center text-xs text-secondary">正在检查登录状态…</p>
         ) : user ? (
@@ -158,6 +204,7 @@ export function WebAuthView() {
               <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
               <p className="text-xs text-secondary">{user.email}</p>
             </div>
+            {native && <SessionList key={apiUrl + user.id} baseUrl={apiUrl} owner={user.id} />}
             <PreferencePanel
               key={JSON.stringify([apiUrl, user.id])}
               baseUrl={apiUrl.trim()}
@@ -173,6 +220,7 @@ export function WebAuthView() {
             <div className="flex items-center justify-between gap-2 pt-1">
               <Link
                 to="/"
+                onClick={onBack}
                 className="rounded-xl border border-line px-3 py-1.5 text-xs text-secondary hover:text-ink"
               >
                 返回首页
@@ -223,7 +271,13 @@ export function WebAuthView() {
                   type="url"
                   required
                   value={apiUrl}
-                  onChange={(event) => setApiUrl(event.target.value)}
+                  disabled={submitting}
+                  onChange={(event) => {
+                    setNotice("");
+                    setCleanup(false);
+                    setApiUrl(event.target.value);
+                    setErrorMessage(null);
+                  }}
                   placeholder={DEFAULT_DESKTOP_API_URL}
                   className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
@@ -280,7 +334,7 @@ export function WebAuthView() {
 
             <button
               type="submit"
-              disabled={submitting || checking}
+              disabled={submitting || checking || cleanup}
               className="w-full rounded-xl bg-ink py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
             >
               {submitting
@@ -293,7 +347,7 @@ export function WebAuthView() {
             </button>
 
             <div className="pt-1 text-center">
-              <Link to="/" className="text-xs text-secondary hover:text-ink">
+              <Link to="/" onClick={onBack} className="text-xs text-secondary hover:text-ink">
                 返回首页
               </Link>
             </div>

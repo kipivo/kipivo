@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  clearConversationPendingSend,
+  matchesAcceptedDraft,
   createConversationDraftStore,
   getConversationDraft,
-  resolveSendRequestId,
   setConversationDraft,
 } from "../conversation-state";
+
+import { prepareIntent } from "../intent";
 
 describe("conversation-state (0.1.3 G6)", () => {
   it("isolates drafts per conversation when switching back and forth", () => {
@@ -19,42 +20,26 @@ describe("conversation-state (0.1.3 G6)", () => {
   });
 
   it("keeps text typed while the previous send was being accepted", () => {
-    const { nextStore } = resolveSendRequestId(
-      createConversationDraftStore(),
-      "a",
-      "first",
-      () => "req",
-    );
-    const changed = setConversationDraft(nextStore, "a", "new text");
-    const accepted = clearConversationPendingSend(changed, "a");
-    expect(getConversationDraft(accepted, "a")).toBe("new text");
-    expect(accepted.pendingRequests["a"]).toBeUndefined();
+    expect(matchesAcceptedDraft("new text", "first")).toBe(false);
+    expect(matchesAcceptedDraft(" first ", "first")).toBe(true);
+    expect(matchesAcceptedDraft(undefined, "first")).toBe(false);
   });
 
-  it("reuses requestId for retries in the same conversation but issues distinct IDs for identical text in two conversations", () => {
-    let counter = 0;
-    const nextId = () => `req-${++counter}`;
-    let store = createConversationDraftStore();
-
-    const firstA = resolveSendRequestId(store, "conv-a", "Hello same text", nextId);
-    store = firstA.nextStore;
-    const retryA = resolveSendRequestId(store, "conv-a", "Hello same text", nextId);
-    store = retryA.nextStore;
-    expect(retryA.requestId).toBe(firstA.requestId);
-
-    // Identical text in conv-b MUST produce a brand-new idempotency key.
-    const firstB = resolveSendRequestId(store, "conv-b", "Hello same text", nextId);
-    store = firstB.nextStore;
-    expect(firstB.requestId).not.toBe(firstA.requestId);
-
-    // Editing the content in conv-a issues a new requestId.
-    const editedA = resolveSendRequestId(store, "conv-a", "Different text", nextId);
-    expect(editedA.requestId).not.toBe(firstA.requestId);
-
-    // Clearing conv-a leaves conv-b intact.
-    store = clearConversationPendingSend(store, "conv-a");
-    expect(getConversationDraft(store, "conv-a")).toBe("");
-    const retryB = resolveSendRequestId(store, "conv-b", "Hello same text", nextId);
-    expect(retryB.requestId).toBe(firstB.requestId);
+  it("reuses a send only for the same text in the same conversation", () => {
+    const input = {
+      conversationId: "conv-a",
+      content: "Hello same text",
+      intent: "send" as const,
+      providerId: "p",
+      modelId: "m",
+      expectedRevision: 1,
+    };
+    const firstA = prepareIntent(undefined, input);
+    const firstB = prepareIntent(firstA, { ...input, conversationId: "conv-b" });
+    const editedA = prepareIntent(firstA, { ...input, content: "Different text" });
+    expect(prepareIntent(firstA, input).clientRequestId).toBe(firstA.clientRequestId);
+    expect(firstB.clientRequestId).not.toBe(firstA.clientRequestId);
+    expect(editedA.clientRequestId).not.toBe(firstA.clientRequestId);
+    expect(prepareIntent(firstB, { ...input, conversationId: "conv-b" })).toBe(firstB);
   });
 });

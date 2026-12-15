@@ -1,0 +1,366 @@
+import { useState, useRef, useMemo } from "react";
+import { useAttachments } from "./useAttachments";
+import { isNotFoundError, type ConversationClient } from "./bridge";
+import { useCleanup } from "./useCleanup";
+import { useDrafts } from "./useDrafts";
+import { prepareIntent, sameIntent } from "./intent";
+import { applyRunEventsToTimeline } from "./tool-timeline";
+import { useRunSubscription } from "./useRunSubscription";
+import type { ConversationSnapshot, StartRunInput } from "./types";
+import { useConversationList } from "../conversations/useConversationList";
+
+type ReadingPosition = { top: number; follow: boolean; anchor?: string; offset?: number };
+
+export function useConversation(
+  gateway: ConversationClient,
+  selectedBotId: string,
+  selectBot: (id: string) => void,
+  providerId: string,
+  modelId: string,
+) {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ConversationSnapshot | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{
+    messageId: string;
+    mode: "question" | "answer";
+    text: string;
+  } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
+
+  const { state, items, reloadList, include, forget } = useConversationList(
+    gateway,
+    selected?.id,
+    selected?.activeRun?.status,
+    setErrorMessage,
+  );
+  const cleanup = useCleanup();
+  const drafts = useDrafts(setErrorMessage);
+  const activeRunId = selected?.activeRun?.id ?? null;
+  const selectedId = selected?.id ?? null;
+  const { attachments, handleAttachFile, handleDeleteAttachment } = useAttachments(
+    selectedId,
+    setBusy,
+    setErrorMessage,
+    cleanup.refresh,
+  );
+  const currentDraft = selectedId ? (drafts.drafts[selectedId] ?? "") : "";
+  const [draftVersion, increment] = useState(0);
+  const [webScope, setWebScope] = useState<"" | "search" | "web">("");
+  const pending = useRef(new Map<string, StartRunInput>());
+  const positions = useRef(new Map<string, ReadingPosition>());
+  const lock = useRef(false);
+  const toolTimeline = useMemo(
+    () => applyRunEventsToTimeline([], selected?.toolEvents ?? []),
+    [selected?.toolEvents],
+  );
+  useRunSubscription(gateway, selected, setSelected, setErrorMessage);
+  function leave() {
+    setSelected(null);
+    setEditing(null);
+    setWebScope("");
+  }
+  function openSnapshot(snap: ConversationSnapshot) {
+    selectBot(snap.botId);
+    setEditing(null);
+    setWebScope("");
+    setSelected(snap);
+    void drafts.restore(snap.id);
+  }
+  async function handleCreate() {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const created = await gateway.createConversation({
+        botId: selectedBotId || undefined,
+        title: "新对话",
+      });
+      const snap = await gateway.getConversation(created.id);
+      include(created);
+      openSnapshot(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "创建对话失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleOpen(id: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const snap = await gateway.getConversation(id);
+      openSnapshot(snap);
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        setSelected(null);
+
+        reloadList();
+        return;
+      }
+      setErrorMessage(error instanceof Error ? error.message : "无法打开对话");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleResolveApproval(
+    callId: string,
+    choice: "allow_once" | "allow_run" | "deny",
+    capabilities?: string[],
+  ) {
+    if (!activeRunId) return;
+    setResolvingCallId(callId);
+    setErrorMessage(null);
+    try {
+      await gateway.resolveToolApproval({
+        runId: activeRunId,
+        callId,
+        choice,
+        capabilities,
+      });
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "提交工具审批失败");
+    } finally {
+      setResolvingCallId(null);
+    }
+  }
+
+  async function submit(
+    intent: StartRunInput["intent"],
+    targetMessageId?: string,
+    content?: string,
+    override?: { providerId: string; modelId: string },
+  ) {
+    if (lock.current || busy || !selected || activeRunId || !(override?.modelId ?? modelId)) return;
+    const id = selected.id;
+    const input = {
+      intent,
+      conversationId: id,
+      expectedRevision: selected.selectionRevision,
+      providerId: override?.providerId ?? providerId,
+      modelId: override?.modelId ?? modelId,
+      targetMessageId,
+      content,
+      webScope,
+    };
+    const previous = pending.current.get(id);
+    if (previous && !sameIntent(previous, input)) {
+      if (!window.confirm("上一请求尚未确认，可能已经执行。确定以新的内容或模型发起另一次请求？"))
+        return;
+    }
+    const request = prepareIntent(previous, input);
+    pending.current.set(id, request);
+    lock.current = true;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await drafts.flush();
+      try {
+        await gateway.startRun(request);
+      } catch (error) {
+        const accepted = await gateway.acceptedRun?.(id, request.clientRequestId);
+        if (!accepted) throw error;
+      }
+      pending.current.delete(id);
+      if (intent === "send" && content) drafts.accepted(id, content);
+      setWebScope("");
+      setEditing(null);
+      setSelected(await gateway.getConversation(id));
+    } catch (cause) {
+      try {
+        const snap = await gateway.getConversation(id);
+        setSelected(snap);
+      } catch {
+        /* Leave the draft intact when the bridge is offline. */
+      }
+      const detail = String(cause);
+      if (
+        /STALE_SELECTION|RUN_BUSY|REQUEST_CONFLICT|UNSUPPORTED_CAPABILITY|PROVIDER_UNAVAILABLE|INVALID_CREDENTIALS|CONTEXT_OVERFLOW/.test(
+          detail,
+        )
+      ) {
+        pending.current.delete(id);
+        setErrorMessage(
+          /STALE_SELECTION/.test(detail)
+            ? "会话版本已更新，请检查后重新发送。"
+            : /RUN_BUSY/.test(detail)
+              ? "本对话正在生成，请等待完成。"
+              : "未能发送，请检查模型配置和上下文限制。",
+        );
+        return;
+      }
+      setErrorMessage(
+        pending.current.has(id)
+          ? "请求未确认，保留了输入。重试相同操作会复用请求编号。"
+          : "已接收，暂时无法读取回答，请重新打开对话。",
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function handleSend() {
+    if (currentDraft.trim()) return submit("send", undefined, currentDraft.trim());
+  }
+  function handleRegenerate(target: string, selection?: { providerId: string; modelId: string }) {
+    return submit("regenerate", target, undefined, selection);
+  }
+  async function handleCancel() {
+    if (!activeRunId || !selected) return;
+    setBusy(true);
+    try {
+      await gateway.cancelRun(activeRunId);
+      const snap = await gateway.getConversation(selected.id);
+      setSelected(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "停止失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSwitchSibling(targetMessageId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const snap = await gateway.selectBranch({
+        conversationId: selected.id,
+        targetMessageId,
+        mode: "restore_subtree",
+        expectedRevision: selected.selectionRevision,
+      });
+      setEditing(null);
+      setSelected(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "切换版本失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleSaveEdit() {
+    if (!selected || !editing) return;
+    const trimmed = editing.text.trim();
+    if (!trimmed) return;
+
+    if (editing.mode === "question") return submit("edit_send", editing.messageId, trimmed);
+    setBusy(true);
+    try {
+      setSelected(
+        await gateway.saveLocalAnswerEdit({
+          conversationId: selected.id,
+          messageId: editing.messageId,
+          content: trimmed,
+        }),
+      );
+      setEditing(null);
+    } catch {
+      setErrorMessage("保存修改失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleClearLocalEdit(messageId: string) {
+    if (!selected) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const snap = await gateway.saveLocalAnswerEdit({
+        conversationId: selected.id,
+        messageId,
+        content: null,
+      });
+      setSelected(snap);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "恢复原文失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCopy(messageId: string, text: string) {
+    setErrorMessage(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(messageId);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === messageId ? null : prev));
+      }, 1500);
+    } catch {
+      setErrorMessage("无法写入剪贴板");
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const item = items.find((item) => item.id === id);
+      if (
+        !item ||
+        !window.confirm(
+          "删除「" + item.title + "」的全部分支、草稿和不再使用的附件？导入的原始文件会保留。",
+        )
+      )
+        return;
+      await drafts.flush();
+      await gateway.deleteConversation(id);
+      drafts.remove(id);
+      for (const key of positions.current.keys()) {
+        if (key.startsWith(id + ".")) positions.current.delete(key);
+      }
+      pending.current.delete(id);
+      await cleanup.refresh();
+      forget(id);
+      if (selected?.id === id) leave();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "删除对话失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    state,
+    errorMessage,
+    items,
+    selected,
+    busy,
+    activeRunId,
+    editing,
+    setEditing,
+    copiedId,
+    positions,
+    attachments,
+    toolTimeline,
+    resolvingCallId,
+    cleanup,
+    webScope,
+    setWebScope,
+    currentDraft,
+    draftVersion,
+    leave,
+    handleCreate,
+    handleOpen,
+    handleDelete,
+    handleAttachFile,
+    handleDeleteAttachment,
+    handleResolveApproval,
+    handleSend,
+    handleRegenerate,
+    handleCancel,
+    handleSwitchSibling,
+    handleSaveEdit,
+    handleClearLocalEdit,
+    handleCopy,
+    reloadList,
+    changeDraft: (text: string) => {
+      if (selectedId) {
+        drafts.change(selectedId, text);
+        increment((n) => n + 1);
+      }
+    },
+  };
+}
+export type ConversationController = ReturnType<typeof useConversation>;

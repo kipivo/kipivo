@@ -1,7 +1,8 @@
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import type { Attachment } from "../../mygo.gen";
 
 interface MessageComposerProps {
+  controls?: ReactNode;
   draft: string;
   busy: boolean;
   activeRunId: string | null;
@@ -14,6 +15,7 @@ interface MessageComposerProps {
 }
 
 export function MessageComposer({
+  controls,
   draft,
   busy,
   activeRunId,
@@ -28,7 +30,7 @@ export function MessageComposer({
     <>
       <div className="flex flex-wrap items-center gap-1.5 pt-1">
         <label className="cursor-pointer rounded-lg border border-line px-2 py-0.5 text-[11px] text-secondary hover:text-ink">
-          + 文本附件
+          ＋ 附件
           <input
             type="file"
             accept=".txt,.md,.json,.csv,.ts,.tsx,.go,.py,.js"
@@ -74,7 +76,7 @@ export function MessageComposer({
           }}
           placeholder="输入消息…（Enter 发送，Shift+Enter 换行）"
           aria-label="消息输入框"
-          className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+          className="min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-sm leading-6 text-ink outline-none"
         />
         {activeRunId ? (
           <button
@@ -96,6 +98,7 @@ export function MessageComposer({
           </button>
         )}
       </div>
+      {controls}
     </>
   );
 }

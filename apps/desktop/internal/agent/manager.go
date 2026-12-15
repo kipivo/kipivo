@@ -23,6 +23,7 @@ const (
 // StartRunInput captures a user-initiated run request after bridge validation.
 // Trigger is always assigned by the caller boundary, never trusted from UI.
 type StartRunInput struct {
+	WebScope         string             `json:"webScope,omitempty"`
 	ClientRequestID  string             `json:"clientRequestId"`
 	ConversationID   string             `json:"conversationId"`
 	ExpectedRevision int64              `json:"expectedRevision"`

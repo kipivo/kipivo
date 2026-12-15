@@ -126,7 +126,7 @@ jobs:
         working-directory: apps/desktop
         run: go test -race -count=1 -timeout=120s ./...
       - run: bun run generate
-      - run: bun run --cwd apps/desktop build
+      - run: bun run package:mac
       - name: Check generated bindings, routes and app signature
         run: |
           git diff --exit-code -- apps/desktop/src/mygo.gen.ts apps/desktop/src/routeTree.gen.ts
@@ -134,6 +134,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: kipivo-next-macos
-          path: apps/desktop/build/darwin-*/*.dmg
+          path: |
+            apps/desktop/build/darwin-*/*.dmg
+            apps/desktop/build/darwin-*/*.dmg.sha256
           if-no-files-found: error
           retention-days: 7

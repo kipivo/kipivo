@@ -64,9 +64,18 @@ func (s *service) ListConversations(ctx context.Context, in ListInput) (ListResu
 	if err != nil {
 		return ListResult{}, err
 	}
+	active, err := s.store.Runs().ListActive(ctx)
+	if err != nil {
+		return ListResult{}, err
+	}
+	status := make(map[string]storage.RunStatus, len(active))
+	for _, run := range active {
+		status[run.ConversationID] = run.Status
+	}
 	summaries := make([]Summary, len(items))
 	for i, c := range items {
 		summaries[i] = Summary{
+			ActiveStatus:   status[c.ID],
 			ID:             c.ID,
 			BotID:          c.BotID,
 			Title:          c.Title,
@@ -82,7 +91,18 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
 	}
 
-	conv, err := s.store.Conversations().Get(ctx, id)
+	// Read the path, tool history and active cursor from a single database revision.
+	var snapshot Snapshot
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		var err error
+		snapshot, err = readSnapshot(ctx, tx, id)
+		return err
+	})
+	return snapshot, err
+}
+
+func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, error) {
+	conv, err := tx.Conversations().Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
@@ -90,7 +110,7 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 		return Snapshot{}, err
 	}
 
-	msgs, err := s.store.Messages().ListByConversation(ctx, id)
+	msgs, err := tx.Messages().ListByConversation(ctx, id)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -109,7 +129,7 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 
 	siblings := computeSiblings(msgs, selectedPath)
 
-	activeRun, err := s.store.Runs().FindActiveByConversation(ctx, id)
+	activeRun, err := tx.Runs().FindActiveByConversation(ctx, id)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -118,7 +138,7 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 	for i, m := range selectedPath {
 		pathIDs[i] = m.ID
 	}
-	unattached, err := s.store.Runs().ListUnattachedTerminalByInput(ctx, pathIDs)
+	unattached, err := tx.Runs().ListUnattachedTerminalByInput(ctx, pathIDs)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -148,12 +168,12 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 	}
 	var toolEvents []storage.RunEvent
 	for _, rid := range runOrder {
-		evs, evErr := s.store.Runs().ListEventsAfter(ctx, rid, 0)
+		evs, evErr := tx.Runs().ListEventsAfter(ctx, rid, 0)
 		if evErr != nil {
-			continue
+			return Snapshot{}, evErr
 		}
 		for _, ev := range evs {
-			if ev.Kind == storage.EventToolRequested || ev.Kind == storage.EventApprovalRequired || ev.Kind == storage.EventToolFinished {
+			if ev.Kind == storage.EventUsage || ev.Kind == storage.EventToolRequested || ev.Kind == storage.EventApprovalRequired || ev.Kind == storage.EventToolFinished {
 				toolEvents = append(toolEvents, ev)
 			}
 		}

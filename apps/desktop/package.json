@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "version": "0.1.0",
+  "version": "0.1.15",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,9 +18,13 @@
     "@kipivo/ui": "workspace:*",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-start": "1.170.1",
+    "highlight.js": "11.13.0",
+    "lucide-react": "1.92.0",
     "mygo-runtime": "1.0.0-beta.13",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",

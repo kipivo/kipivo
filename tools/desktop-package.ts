@@ -1,0 +1,74 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+
+export function patchNumber(version: string) {
+  if (!/^0\.1\.(0|[1-9]\d*)$/.test(version)) throw Error("Expected a numeric 0.1.x version");
+  const patch = Number(version.slice(4));
+  if (!Number.isSafeInteger(patch)) throw Error("Invalid patch number");
+  return patch;
+}
+export function verifyVersion(
+  version: string,
+  config: { version: string; identifier: string; name: string },
+  previous?: string,
+) {
+  const patch = patchNumber(version);
+  if (
+    config.version !== version ||
+    config.identifier !== "dev.kipivo.next" ||
+    config.name !== "Kipivo Next"
+  )
+    throw Error("Unexpected Next identity or mismatched desktop versions");
+  if (previous !== undefined && patch <= patchNumber(previous))
+    throw Error("The new patch must be newer");
+}
+
+if (import.meta.main) {
+  const dir = resolve(import.meta.dirname, "../apps/desktop");
+  const read = (name: string) => JSON.parse(readFileSync(resolve(dir, name), "utf8"));
+  const { version } = read("package.json");
+  const config = read("mygo.json");
+  verifyVersion(version, config, process.env.KIPIVO_PREVIOUS_VERSION);
+  console.log("Verified Kipivo Next", version);
+  if (process.argv.includes("--package")) {
+    if (process.platform !== "darwin") throw Error("macOS is required to sign the desktop package");
+    const arch = process.arch === "x64" ? "amd64" : "arm64";
+    const folder = resolve(dir, "build", "darwin-" + arch);
+    const app = resolve(folder, "Kipivo Next.app");
+    const plist = resolve(app, "Contents/Info.plist");
+    const image = "kipivo-next-" + version + "-" + arch + ".dmg";
+    const identity = process.env.KIPIVO_SIGNING_IDENTITY?.trim() || "-";
+    execFileSync("go", ["tool", "mygo", "build", "-sign", identity, "-skip-notarize"], {
+      cwd: dir,
+      stdio: "inherit",
+    });
+    const property = (key: string) =>
+      execFileSync("plutil", ["-extract", key, "raw", "-o", "-", plist], {
+        encoding: "utf8",
+      }).trim();
+    if (
+      property("CFBundleIdentifier") !== config.identifier ||
+      property("CFBundleShortVersionString") !== version
+    )
+      throw Error("Packaged identity or version differs from the source");
+    execFileSync("lipo", [
+      resolve(app, "Contents/MacOS", property("CFBundleExecutable")),
+      "-verify_arch",
+      process.arch === "x64" ? "x86_64" : "arm64",
+    ]);
+    execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "inherit" });
+    const file = resolve(folder, image);
+    execFileSync("hdiutil", ["verify", file], { stdio: "inherit" });
+    const digest = createHash("sha256").update(readFileSync(file)).digest("hex");
+    writeFileSync(file + ".sha256", digest + "  " + image + "\n");
+    console.log(
+      "Verified",
+      identity === "-" ? "ad hoc" : "identity-signed",
+      "app and disk image",
+      image,
+      digest,
+    );
+  }
+}

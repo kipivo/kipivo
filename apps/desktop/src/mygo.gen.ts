@@ -96,6 +96,14 @@ export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPP
 /** CompletionState tracks whether a message finished cleanly or stopped early. */
 export type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
 
+export interface ContextPreview {
+  instructions: string;
+  retained: number;
+  omitted: number;
+  estimatedTokens: number;
+  window: number;
+}
+
 /** Conversation holds metadata, selected leaf endpoint, and optimistic revision. */
 export interface Conversation {
   id: string;
@@ -143,6 +151,14 @@ export interface ListInput {
 export interface ListResult {
   items: Summary[];
   nextCursor?: string;
+}
+
+/** LoginSession is the public projection. Session tokens remain in Go. */
+export interface LoginSession {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  expiresAt: string;
 }
 
 /** Message represents one immutable node in a conversation message tree. */
@@ -204,16 +220,6 @@ export interface ModelSpec {
 
 /** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
 export type OccurrenceStatus = "pending" | "running" | "completed" | "blocked" | "failed" | "skipped" | "cancelled";
-
-/** PendingFileCleanup tracks an unlinked managed copy whose disk removal is pending or failed. */
-export interface PendingFileCleanup {
-  id: string;
-  storagePath: string;
-  attempts: number;
-  lastError?: string;
-  createdAt: string;
-  updatedAt: string;
-}
 
 /** PreferenceCommand carries the account the view expects. Go verifies ownership independently. */
 export interface PreferenceCommand {
@@ -292,7 +298,7 @@ export interface RunEvent {
 }
 
 /** RunEventKind identifies durable sequence-ordered events within a run. */
-export type RunEventKind = "run.started" | "message.appended" | "tool.requested" | "approval.required" | "tool.finished" | "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted";
+export type RunEventKind = "run.usage" | "run.started" | "message.appended" | "tool.requested" | "approval.required" | "tool.finished" | "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted";
 
 /** RunIntentKind distinguishes send, edit-and-send, and regenerate requests. */
 export type RunIntentKind = "send" | "edit_send" | "regenerate";
@@ -345,6 +351,8 @@ export interface Schedule {
 
 /** ScheduleOccurrence records one deduplicated scheduled execution attempt. */
 export interface ScheduleOccurrence {
+  retryOf?: string;
+  retried?: boolean;
   id: string;
   scheduleId: string;
   scheduledFor: string;
@@ -409,6 +417,12 @@ export interface SignInInput {
   password: string;
 }
 
+export interface SignOutResult {
+  localRemoved: boolean;
+  remoteRevoked: boolean;
+  restartBlocked: boolean;
+}
+
 /** SignUpInput holds email/password registration fields. */
 export interface SignUpInput {
   baseUrl?: string;
@@ -433,6 +447,7 @@ export interface Snapshot {
  * Trigger is always assigned by the caller boundary, never trusted from UI.
  */
 export interface StartRunInput {
+  webScope?: string;
   clientRequestId: string;
   conversationId: string;
   expectedRevision: number;
@@ -445,6 +460,7 @@ export interface StartRunInput {
 
 /** Summary is a lightweight item for conversation lists. */
 export interface Summary {
+  activeStatus?: RunStatus;
   id: string;
   botId: string;
   title: string;
@@ -491,6 +507,8 @@ export const Desktop = {
 
 /** Chat exposes local conversation and run operations over the MyGo bridge. */
 export const Chat = {
+  /** AcceptedRun checks a lost acknowledgment without starting work or contacting the provider. */
+  acceptedRun: bind<[string, string], string>("Chat.AcceptedRun", (conversationID: string, clientRequestID: string) => [conversationID, clientRequestID]),
   /** AddTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot. */
   addTextAttachment: bind<[AddTextAttachmentInput], Attachment>("Chat.AddTextAttachment", (in_: AddTextAttachmentInput) => [in_]),
   /** CancelRun requests cancellation of an active run and returns its status. */
@@ -510,14 +528,17 @@ export const Chat = {
   listAttachments: bind<[string], Attachment[]>("Chat.ListAttachments", (conversationID: string) => [conversationID]),
   /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
-  /** ListPendingFileCleanups returns managed copies awaiting disk cleanup or retry. */
-  listPendingFileCleanups: bind<[], PendingFileCleanup[]>("Chat.ListPendingFileCleanups", () => []),
   /** ListRunEvents replays committed run events strictly after afterSeq. */
   listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
+  loadDraft: bind<[string], string>("Chat.LoadDraft", (id: string) => [id]),
+  /** PendingFileCount exposes only profile-level cleanup state. */
+  pendingFileCount: bind<[], number>("Chat.PendingFileCount", () => []),
+  previewContext: bind<[string, string, string, string], ContextPreview>("Chat.PreviewContext", (id: string, providerID: string, modelID: string, draft: string) => [id, providerID, modelID, draft]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   /** RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies. */
   retryPendingFileCleanups: bind<[], number>("Chat.RetryPendingFileCleanups", () => []),
+  saveDraft: bind<[string, string], void>("Chat.SaveDraft", (id: string, content: string) => [id, content]),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
   /** SearchMessages performs local offline full-text search across stored messages. */
@@ -537,6 +558,8 @@ export const Providers = {
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
   /** InspectModel reads optional metadata on demand. The user reviews it before saving. */
   inspectModel: bind<[string, string], ModelHints>("Providers.InspectModel", (providerID: string, modelID: string) => [providerID, modelID]),
+  /** ListModels is an explicit authenticated connectivity check. It never generates text. */
+  listModels: bind<[string], string[]>("Providers.ListModels", (providerID: string) => [providerID]),
   /** ListProviders returns the built-in offline fixture plus all configured providers. */
   listProviders: bind<[], ProviderView[]>("Providers.ListProviders", () => []),
   /**
@@ -595,8 +618,12 @@ export const Schedules = {
   listOccurrences: bind<[string, number], ScheduleOccurrence[]>("Schedules.ListOccurrences", (scheduleID: string, limit: number) => [scheduleID, limit]),
   /** ListSchedules returns all configured local recurring tasks. */
   listSchedules: bind<[], Schedule[]>("Schedules.ListSchedules", () => []),
+  notificationsEnabled: bind<[], boolean>("Schedules.NotificationsEnabled", () => []),
+  retryOccurrence: bind<[string, string], void>("Schedules.RetryOccurrence", (scheduleID: string, occurrenceID: string) => [scheduleID, occurrenceID]),
+  setNotifications: bind<[boolean], boolean>("Schedules.SetNotifications", (enabled: boolean) => [enabled]),
   /** SetScheduleEnabled pauses or resumes a local schedule, recomputing nextRunAt when resumed. */
   setScheduleEnabled: bind<[string, boolean], Schedule>("Schedules.SetScheduleEnabled", (scheduleID: string, enabled: boolean) => [scheduleID, enabled]),
+  takeFocus: bind<[], string>("Schedules.TakeFocus", () => []),
 } as const;
 
 /**
@@ -604,9 +631,13 @@ export const Schedules = {
  * pick up a different user's cookie between the session check and dispatch.
  */
 export const Account = {
+  cleanupPending: bind<[string], boolean>("Account.CleanupPending", (baseURL: string) => [baseURL]),
+  /** LoginSessions re-resolves the target against the current owner's live session list. */
+  loginSessions: bind<[string, string, string], LoginSession[]>("Account.LoginSessions", (baseURL: string, owner: string, revokeID: string) => [baseURL, owner, revokeID]),
+  retryCredentialCleanup: bind<[string], void>("Account.RetryCredentialCleanup", (baseURL: string) => [baseURL]),
   session: bind<[string], User | null>("Account.Session", (baseURL: string) => [baseURL]),
   signIn: bind<[SignInInput], User>("Account.SignIn", (in_: SignInInput) => [in_]),
-  signOut: bind<[string], void>("Account.SignOut", (baseURL: string) => [baseURL]),
+  signOut: bind<[string], SignOutResult>("Account.SignOut", (baseURL: string) => [baseURL]),
   signUp: bind<[SignUpInput], User>("Account.SignUp", (in_: SignUpInput) => [in_]),
   /**
    * SyncPreferences persists mutations before dispatch. A refresh also retries
@@ -621,4 +652,5 @@ export const Account = {
 export const events = {
   /** ChatRunEvent streams committed run events from Go to all attached pages. */
   chatRunEvent: event<RunEvent>("chat:run-event"),
+  scheduleFocus: event<string>("schedule:focus"),
 } as const;

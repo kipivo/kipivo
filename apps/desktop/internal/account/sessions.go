@@ -1,0 +1,76 @@
+package account
+
+import (
+	"context"
+	"encoding/json"
+	"kipivo.local/desktop/internal/apperr"
+	"net/http"
+)
+
+// LoginSession is the public projection. Session tokens remain in Go.
+type LoginSession struct {
+	ID        string `json:"id"`
+	Current   bool   `json:"current"`
+	CreatedAt string `json:"createdAt"`
+	ExpiresAt string `json:"expiresAt"`
+}
+type sessionRow struct {
+	LoginSession
+	UserID string `json:"userId"`
+	Token  string `json:"token"`
+}
+
+func (c *Client) Sessions(ctx context.Context, base, owner, revokeID string) ([]LoginSession, error) {
+	origin, err := ValidateBaseURL(base)
+	if err != nil {
+		return nil, err
+	}
+	failed := apperr.New(apperr.CodeProviderUnavailable, "account.sessions_unavailable")
+	cookie := c.loadCookies(ctx, origin)
+	if cookie == "" || owner == "" {
+		return nil, failed
+	}
+	res, body, err := c.doJSON(ctx, http.MethodGet, origin, "/api/auth/get-session", nil, cookie)
+	var current struct {
+		Session sessionRow `json:"session"`
+	}
+	if err != nil || res.StatusCode != 200 || json.Unmarshal(body, &current) != nil || current.Session.ID == "" || current.Session.UserID != owner {
+		return nil, failed
+	}
+	c.saveCookies(ctx, origin, res)
+	cookie = c.loadCookies(ctx, origin)
+	if cookie == "" {
+		return nil, failed
+	}
+	res, body, err = c.doJSON(ctx, http.MethodGet, origin, "/api/auth/list-sessions", nil, cookie)
+	var rows []sessionRow
+	if err != nil || res.StatusCode != 200 || json.Unmarshal(body, &rows) != nil {
+		return nil, failed
+	}
+	list := make([]LoginSession, 0, len(rows))
+	var token string
+	for _, s := range rows {
+		if s.UserID != owner || s.ID == "" {
+			return nil, failed
+		}
+		s.Current = s.ID == current.Session.ID
+		if !s.Current && s.ID == revokeID {
+			token = s.Token
+			continue
+		}
+		list = append(list, s.LoginSession)
+	}
+	if revokeID != "" {
+		if token == "" {
+			return nil, failed
+		}
+		res, body, err = c.doJSON(ctx, http.MethodPost, origin, "/api/auth/revoke-session", map[string]string{"token": token}, cookie)
+		var ack struct {
+			Status bool `json:"status"`
+		}
+		if err != nil || res.StatusCode != 200 || json.Unmarshal(body, &ack) != nil || !ack.Status {
+			return nil, failed
+		}
+	}
+	return list, nil
+}

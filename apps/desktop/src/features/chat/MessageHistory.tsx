@@ -1,0 +1,290 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { AnswerActions } from "./AnswerActions";
+import { RetryModel, type Selection } from "./RetryModel";
+import type { ProviderView } from "../../mygo.gen";
+import { AnswerText } from "./AnswerText";
+import { ToolTimelineView } from "./ToolTimelineView";
+import { usageLabel } from "./usage";
+import type { ConversationController } from "./useConversation";
+import type { ConversationSnapshot } from "./types";
+
+export function MessageHistory({
+  chat,
+  selected,
+  providers,
+  selection,
+}: {
+  providers: ProviderView[];
+  selection: Selection;
+  chat: ConversationController;
+  selected: ConversationSnapshot;
+}) {
+  const {
+    busy,
+    editing,
+    setEditing,
+    activeRunId,
+    positions,
+    handleSwitchSibling,
+    handleSaveEdit,
+    handleRegenerate,
+    toolTimeline,
+    resolvingCallId,
+    handleResolveApproval,
+  } = chat;
+  const scroll = useRef<HTMLElement>(null);
+  const [retry, setRetry] = useState<string | null>(null);
+  const [following, setFollowing] = useState(true);
+  const key = selected.id + "." + (selected.activeLeafMessageId ?? "");
+  useLayoutEffect(() => {
+    const el = scroll.current!;
+    const pos = positions.current.get(key) ?? { top: 0, follow: true };
+    const restore = () => {
+      if (pos.follow) el.scrollTop = el.scrollHeight;
+      else {
+        const anchor = Array.from(el.querySelectorAll<HTMLElement>("[data-message]")).find(
+          (row) => row.dataset.message === pos.anchor,
+        );
+        el.scrollTop = anchor ? anchor.offsetTop - (pos.offset ?? 0) : pos.top;
+      }
+    };
+    restore();
+    const remember = () => {
+      pos.top = el.scrollTop;
+      pos.follow = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+      const anchor = Array.from(el.querySelectorAll<HTMLElement>("[data-message]")).find(
+        (row) => row.offsetTop + row.offsetHeight > el.scrollTop,
+      );
+      pos.anchor = anchor?.dataset.message;
+      pos.offset = (anchor?.offsetTop ?? 0) - el.scrollTop;
+      positions.current.set(key, pos);
+      setFollowing(pos.follow);
+    };
+    el.addEventListener("scroll", remember);
+    const observer = new ResizeObserver(() => {
+      restore();
+      setFollowing(pos.follow);
+    });
+    observer.observe(el.firstElementChild!);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", remember);
+    };
+  }, [key, positions]);
+  function tools(runId: string) {
+    return (
+      <ToolTimelineView
+        items={toolTimeline.filter((item) => item.runId === runId)}
+        activeRunId={activeRunId}
+        resolvingCallId={resolvingCallId}
+        onResolveApproval={handleResolveApproval}
+      />
+    );
+  }
+  return (
+    <div className="relative min-h-0 flex-1">
+      {retry && (
+        <RetryModel
+          providers={providers}
+          selection={selection}
+          close={() => setRetry(null)}
+          confirm={(value) => {
+            setRetry(null);
+            void handleRegenerate(retry, value);
+          }}
+        />
+      )}
+      <section
+        aria-label="消息历史"
+        ref={scroll}
+        className="relative h-full overflow-y-auto overscroll-contain px-4 [overflow-anchor:none]"
+      >
+        <div className="mx-auto max-w-3xl space-y-4 py-6">
+          {!selected.selectedPath.length && !activeRunId && (
+            <p className="py-12 text-center text-sm text-secondary">
+              在下方输入消息，开始这段对话。
+            </p>
+          )}
+          <ul className="space-y-6">
+            {selected.selectedPath.map((msg) => {
+              const rawText = msg.parts
+                .filter((part) => part.kind === "text")
+                .map((part) => part.content)
+                .join("");
+              const body = msg.localEdit ?? rawText;
+              const sibling = selected.siblings.find((s) => s.messageId === msg.id);
+              const isEditingThis = editing?.messageId === msg.id;
+              const failedRuns = (selected.unattachedTerminalRuns ?? []).filter(
+                (run) => run.inputMessageId === msg.id,
+              );
+
+              const rid = msg.producingRunId;
+              const sources = rid
+                ? toolTimeline
+                    .filter((item) => item.runId === rid)
+                    .flatMap((item) => item.sources ?? [])
+                : [];
+              return (
+                <li
+                  key={msg.id}
+                  data-message={msg.id}
+                  className={
+                    msg.role === "user"
+                      ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-hover px-4 py-2.5"
+                      : "min-w-0"
+                  }
+                >
+                  {rid && tools(rid)}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+                    <div className="flex items-center gap-2">
+                      <span>{msg.role === "user" ? "我" : "Kipivo"}</span>
+                      {msg.completionState === "interrupted" && (
+                        <span>生成中断，已保留部分内容</span>
+                      )}
+                      {msg.completionState === "failed" && <span>生成失败，已保留部分内容</span>}
+                      {msg.completionState === "cancelled" && <span>已停止</span>}
+                      {msg.localEdit ? (
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink">
+                          本地已编辑
+                        </span>
+                      ) : null}
+                    </div>
+                    {sibling && sibling.siblingIds.length > 1 ? (
+                      <div className="inline-flex items-center gap-1" aria-label="版本切换">
+                        <button
+                          type="button"
+                          disabled={busy || sibling.index <= 0}
+                          aria-label="上一版本"
+                          onClick={() =>
+                            void handleSwitchSibling(sibling.siblingIds[sibling.index - 1]!)
+                          }
+                          className="rounded px-1 hover:bg-surface hover:text-ink disabled:opacity-40"
+                        >
+                          ‹
+                        </button>
+                        <span>
+                          {sibling.index + 1}/{sibling.siblingIds.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy || sibling.index >= sibling.siblingIds.length - 1}
+                          aria-label="下一版本"
+                          onClick={() =>
+                            void handleSwitchSibling(sibling.siblingIds[sibling.index + 1]!)
+                          }
+                          className="rounded px-1 hover:bg-surface hover:text-ink disabled:opacity-40"
+                        >
+                          ›
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {isEditingThis ? (
+                    <div className="mt-2 space-y-6">
+                      <textarea
+                        rows={2}
+                        value={editing.text}
+                        onChange={(event) =>
+                          setEditing((prev) =>
+                            prev ? { ...prev, text: event.target.value } : null,
+                          )
+                        }
+                        aria-label={editing.mode === "answer" ? "本地编辑回答" : "编辑问题并重发"}
+                        className="w-full resize-none rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                      />
+                      <div className="flex justify-end gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setEditing(null)}
+                          className="rounded-md border border-line px-2 py-0.5 text-secondary hover:text-ink"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || editing.text.trim().length === 0}
+                          onClick={() => void handleSaveEdit()}
+                          className="rounded-md bg-ink px-2 py-0.5 font-medium text-canvas disabled:opacity-50"
+                        >
+                          {editing.mode === "answer" ? "保存" : "发送分支"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {msg.role === "assistant" ? (
+                        <AnswerText text={body} />
+                      ) : (
+                        <p className="my-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
+                          {body}
+                        </p>
+                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-secondary [&_button]:rounded-lg [&_button]:p-1.5 [&_button:hover]:bg-hover [&_button:disabled]:opacity-40">
+                        {msg.role === "assistant" ? (
+                          <AnswerActions
+                            chat={chat}
+                            msg={msg}
+                            body={body}
+                            retry={() => setRetry(msg.id)}
+                            sources={sources}
+                            usage={rid ? usageLabel(selected.toolEvents ?? [], rid) : ""}
+                          />
+                        ) : (
+                          <button
+                            disabled={busy || !!activeRunId}
+                            onClick={() =>
+                              setEditing({ messageId: msg.id, mode: "question", text: rawText })
+                            }
+                          >
+                            编辑重发
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {failedRuns.map((run) => (
+                    <div
+                      key={run.id}
+                      className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] text-secondary"
+                    >
+                      <span>上次生成未完成（{run.errorCode ?? run.status}）</span>
+                      <button
+                        type="button"
+                        disabled={busy || Boolean(activeRunId)}
+                        onClick={() => setRetry(msg.id)}
+                        className="font-medium text-accent hover:underline disabled:opacity-50"
+                      >
+                        重试
+                      </button>
+                    </div>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
+
+          {activeRunId && !selected.selectedPath.some((m) => m.producingRunId === activeRunId) && (
+            <div>
+              {tools(activeRunId)}
+              <output className="mt-3 text-xs text-secondary">等待回复…</output>
+            </div>
+          )}
+        </div>
+      </section>
+      {!following && (
+        <button
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-line bg-surface px-3 py-1 text-xs shadow"
+          onClick={() => {
+            const el = scroll.current!;
+            el.scrollTop = el.scrollHeight;
+          }}
+        >
+          跳至最新 ↓
+        </button>
+      )}
+    </div>
+  );
+}

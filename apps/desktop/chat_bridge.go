@@ -301,13 +301,17 @@ func (c *Chat) DeleteAttachment(conversationID string, attachmentID string) erro
 	return nil
 }
 
-// ListPendingFileCleanups returns managed copies awaiting disk cleanup or retry.
-func (c *Chat) ListPendingFileCleanups() ([]storage.PendingFileCleanup, error) {
+// PendingFileCount exposes only profile-level cleanup state.
+func (c *Chat) PendingFileCount() (int, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return store.Attachments().ListPendingCleanups(context.Background())
+	items, err := store.Attachments().ListPendingCleanups(context.Background())
+	if err != nil {
+		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
+	}
+	return len(items), nil
 }
 
 // RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies.
@@ -317,8 +321,52 @@ func (c *Chat) RetryPendingFileCleanups() (int, error) {
 		return 0, err
 	}
 	if c.dataDir == "" {
-		return 0, nil
+		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
 	}
-	_, remaining, err := sqlite.SweepPendingCleanups(context.Background(), store, c.dataDir, os.Remove)
-	return remaining, err
+	if _, _, err := sqlite.SweepPendingCleanups(context.Background(), store, c.dataDir, os.Remove); err != nil {
+		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
+	}
+	return c.PendingFileCount()
+}
+
+func (c *Chat) LoadDraft(id string) (string, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return "", err
+	}
+	return store.Conversations().Draft(context.Background(), strings.TrimSpace(id))
+}
+func (c *Chat) SaveDraft(id, content string) error {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return err
+	}
+	if len(content) > 1<<20 {
+		return apperr.New(apperr.CodeStorageUnavailable, "draft.too_large")
+	}
+	return store.Conversations().SaveDraft(context.Background(), strings.TrimSpace(id), content)
+}
+
+func (c *Chat) PreviewContext(id, providerID, modelID, draft string) (agent.ContextPreview, error) {
+	m, ok := c.runs.(*agent.Manager)
+	if !ok || len(draft) > 1<<20 {
+		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
+	}
+	return m.Preview(context.Background(), id, providerID, modelID, draft)
+}
+
+// AcceptedRun checks a lost acknowledgment without starting work or contacting the provider.
+func (c *Chat) AcceptedRun(conversationID, clientRequestID string) (string, error) {
+	_, store, err := c.readyRuns()
+	if err != nil {
+		return "", err
+	}
+	run, err := store.Runs().FindByClientRequest(context.Background(), strings.TrimSpace(clientRequestID))
+	if err != nil {
+		return "", err
+	}
+	if run == nil || run.ConversationID != strings.TrimSpace(conversationID) || run.Trigger != storage.TriggerInteractive {
+		return "", nil
+	}
+	return run.ID, nil
 }

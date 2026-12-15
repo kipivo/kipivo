@@ -245,9 +245,11 @@ func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, l
 		limit = 20
 	}
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at
-		FROM schedule_occurrences
-		WHERE schedule_id = ?
+		SELECT id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at,
+ COALESCE((SELECT original_id FROM schedule_retries WHERE attempt_id=o.id),''),
+ EXISTS(SELECT 1 FROM schedule_retries WHERE original_id=o.id)
+ FROM schedule_occurrences o
+ WHERE schedule_id = ?
 		ORDER BY scheduled_for DESC, id DESC
 		LIMIT ?
 	`, scheduleID, limit)
@@ -267,7 +269,7 @@ func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, l
 			createdRaw string
 			updatedRaw string
 		)
-		if err := rows.Scan(&o.ID, &o.ScheduleID, &schedRaw, &statusRaw, &runID, &errCode, &o.Reason, &createdRaw, &updatedRaw); err != nil {
+		if err := rows.Scan(&o.ID, &o.ScheduleID, &schedRaw, &statusRaw, &runID, &errCode, &o.Reason, &createdRaw, &updatedRaw, &o.RetryOf, &o.Retried); err != nil {
 			return nil, wrapStorageErr("storage.occurrence_scan_failed", err)
 		}
 		o.Status = storage.OccurrenceStatus(statusRaw)
@@ -291,4 +293,19 @@ func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, l
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// LinkRetry accepts only attempts known to have failed before a run was created.
+// The unique original ID prevents double-clicks and late clicks from replaying work.
+func (r *scheduleRepo) LinkRetry(ctx context.Context, scheduleID, originalID, attemptID string) error {
+	res, err := r.q.ExecContext(ctx, `INSERT OR IGNORE INTO schedule_retries(original_id,attempt_id)
+ SELECT id,? FROM schedule_occurrences WHERE schedule_id=? AND id=? AND status='failed'
+ AND run_id IS NULL AND reason IN ('start_failed','conversation_prepare_failed')`, attemptID, scheduleID, originalID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return apperr.New(apperr.CodeStaleSelection, "schedule.retry_unavailable")
+	}
+	return nil
 }

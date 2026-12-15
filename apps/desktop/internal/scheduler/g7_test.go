@@ -152,3 +152,42 @@ func TestG7FailedClaimPreservesNextRunAtAndRestartReconcilesInterruptedOccurrenc
 		t.Fatalf("occ_stuck not found in reconciled occurrences")
 	}
 }
+
+func TestManualRetryRequiresKnownFailureAndPreservesDueKey(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	bot, _ := db.Bots().EnsureDefault(ctx)
+	due := time.Now().UTC().Add(time.Hour)
+	sched := storage.Schedule{ID: "task", BotID: bot.ID, Name: "demo", CronExpr: "* * * * *", Timezone: "UTC", Prompt: "demo", ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Enabled: true, NextRunAt: due}
+	if err := db.Schedules().Create(ctx, sched); err != nil {
+		t.Fatal(err)
+	}
+	for i, reason := range []string{"start_failed", "run_failed"} {
+		if ok, err := db.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{ID: reason, ScheduleID: sched.ID, ScheduledFor: due.Add(time.Duration(i+1) * time.Minute), Status: storage.OccurrenceFailed, Reason: reason}); err != nil || !ok {
+			t.Fatal(err)
+		}
+	}
+	mgr := agent.NewManager(db, provider.NewFixtureAdapter(provider.FixtureProviderID))
+	svc := scheduler.NewService(db, chat.NewService(db), mgr)
+	count := 0
+	svc.OnResult = func(id string) { count++ }
+	if err := svc.Retry(ctx, sched.ID, "run_failed"); err == nil {
+		t.Fatal("retried uncertain outcome")
+	}
+	if err := svc.Retry(ctx, sched.ID, "start_failed"); err != nil {
+		t.Fatal(err)
+	}
+	svc.Wait()
+	if err := svc.Retry(ctx, sched.ID, "start_failed"); err == nil {
+		t.Fatal("duplicate retry")
+	}
+	rows, _ := db.Schedules().ListOccurrences(ctx, sched.ID, 10)
+	task, _ := db.Schedules().Get(ctx, sched.ID)
+	if len(rows) != 3 || count != 1 || !task.NextRunAt.Equal(due) {
+		t.Fatalf("unexpected retry results %d, %d", len(rows), count)
+	}
+}

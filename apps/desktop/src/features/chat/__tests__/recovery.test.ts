@@ -1,0 +1,55 @@
+import { expect, test } from "vitest";
+import { contiguousCursor } from "../useRunSubscription";
+import { prepareIntent } from "../intent";
+import type { RunEvent } from "../types";
+import { usageLabel } from "../usage";
+
+for (const intent of ["send", "edit_send", "regenerate"] as const) {
+  test(intent + " preserves an ambiguous acknowledgment but separates changed inputs", () => {
+    const input = {
+      conversationId: "a",
+      intent,
+      providerId: "p",
+      modelId: "m",
+      expectedRevision: 1,
+      content: "draft",
+    };
+    const first = prepareIntent(undefined, input);
+    expect(prepareIntent(first, { ...input, expectedRevision: 2 })).toBe(first);
+    for (const change of [
+      { providerId: "other" },
+      { modelId: "other" },
+      { conversationId: "b" },
+      { targetMessageId: "other" },
+      { webScope: "web" as const },
+    ]) {
+      expect(prepareIntent(first, { ...input, ...change }).clientRequestId).not.toBe(
+        first.clientRequestId,
+      );
+    }
+  });
+}
+function event(seq: number, runId = "a"): RunEvent {
+  return { seq, runId, createdAt: "", kind: "run.usage", payload: { input: 11, output: 5 } };
+}
+test("a gap cannot advance the contiguous cursor", () => {
+  expect(
+    contiguousCursor(12, [event(13), event(14), event(14), event(15), event(17, "b")], "a"),
+  ).toBe(15);
+  expect(contiguousCursor(15, [event(17)], "a")).toBeNull();
+  expect(contiguousCursor(15, [event(16), event(17)], "a")).toBe(17);
+});
+test("usage survives replay without counting a sibling or duplicate", () => {
+  expect(usageLabel([event(1), event(1), event(2), event(3, "b")], "a")).toBe(
+    "Token 22 入 / 10 出",
+  );
+  expect(usageLabel([event(1)], "c")).toBe("");
+});
+test("usage distinguishes a missing step or field from reported zero", () => {
+  const missing = { ...event(1), payload: { step: 1 } };
+  expect(usageLabel([missing], "a")).toBe("");
+  expect(usageLabel([missing, event(2)], "a")).toBe("部分用量 · Token 11 入 / 5 出");
+  expect(usageLabel([{ ...event(1), payload: { input: 0 } }], "a")).toBe(
+    "部分用量 · Token 0 入 / — 出",
+  );
+});

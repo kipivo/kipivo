@@ -1,0 +1,21 @@
+import type { StartRunInput } from "./types";
+
+export type NewIntent = Omit<StartRunInput, "clientRequestId">;
+export function sameIntent(a: NewIntent, b: NewIntent) {
+  return (
+    a.conversationId === b.conversationId &&
+    a.intent === b.intent &&
+    a.targetMessageId === b.targetMessageId &&
+    a.content?.trim() === b.content?.trim() &&
+    a.providerId === b.providerId &&
+    a.modelId === b.modelId &&
+    a.webScope === b.webScope
+  );
+}
+export function prepareIntent(
+  existing: StartRunInput | undefined,
+  input: NewIntent,
+): StartRunInput {
+  if (existing && sameIntent(existing, input)) return existing;
+  return { ...input, clientRequestId: crypto.randomUUID() };
+}

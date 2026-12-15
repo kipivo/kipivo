@@ -48,6 +48,9 @@ type BotRepository interface {
 
 // ConversationRepository manages conversation headers and cascade deletion.
 type ConversationRepository interface {
+	Draft(ctx context.Context, id string) (string, error)
+	SaveDraft(ctx context.Context, id, content string) error
+	ClearAcceptedDraft(ctx context.Context, id, content string) error
 	Create(ctx context.Context, conv Conversation) error
 	Get(ctx context.Context, id string) (Conversation, error)
 	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
@@ -87,6 +90,7 @@ type AttachmentRepository interface {
 
 // ScheduleRepository manages local recurring schedules and deduplicated occurrences.
 type ScheduleRepository interface {
+	LinkRetry(ctx context.Context, scheduleID, originalID, attemptID string) error
 	Create(ctx context.Context, s Schedule) error
 	Get(ctx context.Context, id string) (Schedule, error)
 	List(ctx context.Context) ([]Schedule, error)

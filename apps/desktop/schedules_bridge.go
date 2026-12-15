@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/egoist/mygo"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,9 +31,12 @@ type CreateScheduleInput struct {
 
 // Schedules exposes in-process local automation management over MyGo.
 type Schedules struct {
-	store   storage.Store
-	service *scheduler.Service
-	initErr error
+	notifications atomic.Bool
+	focusMu       sync.Mutex
+	focusID       string
+	store         storage.Store
+	service       *scheduler.Service
+	initErr       error
 }
 
 func (s *Schedules) ready() (storage.Store, *scheduler.Service, error) {
@@ -193,3 +199,40 @@ func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error
 	}
 	return svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID))
 }
+
+func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
+	_, svc, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return svc.Retry(context.Background(), scheduleID, occurrenceID)
+}
+
+var ScheduleFocusEvent = mygo.NewEvent[string]("schedule:focus")
+
+func (s *Schedules) SetNotifications(enabled bool) bool {
+	supported := enabled && mygo.NotificationsSupported()
+	s.notifications.Store(supported)
+	return supported
+}
+func (s *Schedules) notify(id string) {
+	if s.notifications.Load() {
+		n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo Next", Body: "定时任务已结束，点击查看执行记录。"})
+		_ = n.Show()
+	}
+}
+func (s *Schedules) selectOccurrence(id string) {
+	s.focusMu.Lock()
+	s.focusID = id
+	s.focusMu.Unlock()
+	_ = ScheduleFocusEvent.Broadcast(id)
+}
+func (s *Schedules) TakeFocus() string {
+	s.focusMu.Lock()
+	defer s.focusMu.Unlock()
+	id := s.focusID
+	s.focusID = ""
+	return id
+}
+
+func (s *Schedules) NotificationsEnabled() bool { return s.notifications.Load() }

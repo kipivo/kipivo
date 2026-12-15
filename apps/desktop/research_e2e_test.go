@@ -84,7 +84,7 @@ data: [DONE]
 			}
 			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Research complete."}}]}
 
-data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":33,"completion_tokens":8}}
 
 data: [DONE]
 
@@ -114,6 +114,10 @@ data: [DONE]
 	saved, err := providers.SaveProvider(SaveProviderInput{DisplayName: "Test", Endpoint: srv.URL, APIKey: "local-test"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	models, err := providers.ListModels(saved.ID)
+	if err != nil || len(models) != 1 || models[0] != "custom" {
+		t.Fatal("model discovery failed", err)
 	}
 	hints, err := providers.InspectModel(saved.ID, "custom")
 	if err != nil || hints.ContextWindow == nil || *hints.ContextWindow != 65536 || hints.MaxOutputTokens == nil || *hints.MaxOutputTokens != 2048 || hints.ToolCalls == nil || !*hints.ToolCalls {
@@ -146,6 +150,10 @@ data: [DONE]
 	for ev := range sub.Events() {
 		switch ev.Kind {
 		case storage.EventApprovalRequired:
+			list, err := bridge.ListConversations(chat.ListInput{})
+			if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != storage.RunStatusWaitingApproval {
+				t.Fatal("the conversation list did not reflect the pending decision")
+			}
 			approvals++
 			if approvals != 1 || probe.calls.Load() != 0 {
 				t.Fatal("unexpected dispatch or approval")
@@ -159,6 +167,10 @@ data: [DONE]
 	}
 	if !done || approvals != 1 {
 		t.Fatal("expected one approved and completed run")
+	}
+	list, err := bridge.ListConversations(chat.ListInput{})
+	if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != "" {
+		t.Fatal("the conversation list still reports work after completion")
 	}
 	if err := mgr.Shutdown(ctx); err != nil {
 		t.Fatal(err)
@@ -182,7 +194,21 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	var order string
+	var steps []struct {
+		Step          int
+		Input, Output *int
+	}
 	for _, e := range snap.ToolEvents {
+		if e.Kind == storage.EventUsage {
+			var u struct {
+				Step          int
+				Input, Output *int
+			}
+			if err := json.Unmarshal(e.Payload, &u); err != nil {
+				t.Fatal(err)
+			}
+			steps = append(steps, u)
+		}
 		if e.Kind != storage.EventToolFinished {
 			continue
 		}
@@ -197,6 +223,10 @@ data: [DONE]
 			t.Errorf("tool %s returned status %s, code %s, sources %d", result.CallID, result.Status, result.ErrorCode, len(result.Sources))
 		}
 		order += result.CallID
+	}
+	if len(steps) != 2 || steps[0].Step != 1 || steps[0].Input != nil || steps[0].Output != nil ||
+		steps[1].Step != 2 || steps[1].Input == nil || *steps[1].Input != 33 || steps[1].Output == nil || *steps[1].Output != 8 {
+		t.Fatal("missing, duplicate or fabricated usage on reopen")
 	}
 	if order != "sp" || probe.calls.Load() != 2 || requests.Load() != 2 || fixture.TotalDispatches() != 0 {
 		t.Fatal("unexpected provider or tool activity on reopen")

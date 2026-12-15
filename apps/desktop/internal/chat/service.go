@@ -32,10 +32,11 @@ type ListInput struct {
 
 // Summary is a lightweight item for conversation lists.
 type Summary struct {
-	ID             string    `json:"id"`
-	BotID          string    `json:"botId"`
-	Title          string    `json:"title"`
-	LastActivityAt time.Time `json:"lastActivityAt"`
+	ActiveStatus   storage.RunStatus `json:"activeStatus,omitempty"`
+	ID             string            `json:"id"`
+	BotID          string            `json:"botId"`
+	Title          string            `json:"title"`
+	LastActivityAt time.Time         `json:"lastActivityAt"`
 }
 
 // ListResult returns a bounded page of conversation summaries.

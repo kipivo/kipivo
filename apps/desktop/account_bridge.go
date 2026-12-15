@@ -61,11 +61,22 @@ func (a *Account) SignUp(in account.SignUpInput) (account.User, error) {
 	return user, err
 }
 
-func (a *Account) SignOut(baseURL string) error {
+func (a *Account) SignOut(baseURL string) (account.SignOutResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.active = ""
 	return a.client.SignOut(context.Background(), baseURL)
+}
+
+func (a *Account) CleanupPending(baseURL string) (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.client.CleanupPending(baseURL)
+}
+func (a *Account) RetryCredentialCleanup(baseURL string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.client.RetryCleanup(context.Background(), baseURL)
 }
 
 // PreferenceCommand carries the account the view expects. Go verifies ownership independently.
@@ -189,4 +200,14 @@ func (a *Account) SyncPreferences(in PreferenceCommand) (PreferenceResult, error
 	}
 	out.Confirmed = &pref
 	return out, nil
+}
+
+// LoginSessions re-resolves the target against the current owner's live session list.
+func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.LoginSession, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.active == "" || a.active != preferenceOwner(baseURL, owner) {
+		return nil, apperr.New(apperr.CodeInvalidCredentials, "account.session_changed")
+	}
+	return a.client.Sessions(context.Background(), baseURL, owner, revokeID)
 }

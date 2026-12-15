@@ -66,55 +66,96 @@ type ModelHints struct {
 	ToolCalls       *bool `json:"toolCalls,omitempty"`
 }
 
-// InspectModel reads optional metadata on demand. The user reviews it before saving.
-func (p *Providers) InspectModel(providerID, modelID string) (ModelHints, error) {
+type modelCatalog struct {
+	Data []struct {
+		ID            string   `json:"id"`
+		Window        *int     `json:"context_length"`
+		ContextWindow *int     `json:"context_window"`
+		Output        *int     `json:"max_output_tokens"`
+		Parameters    []string `json:"supported_parameters"`
+		Capabilities  struct {
+			Tools *bool `json:"tool_calls"`
+		} `json:"capabilities"`
+	} `json:"data"`
+}
+
+func (p *Providers) catalog(providerID string) (modelCatalog, error) {
+	var catalog modelCatalog
 	if err := p.ready(); err != nil {
-		return ModelHints{}, err
+		return catalog, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	rec, err := p.store.Providers().Get(ctx, providerID)
 	if err != nil {
-		return ModelHints{}, apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
+		return catalog, apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
 	}
 	endpoint, err := validateProviderEndpoint(rec.Endpoint)
 	if err != nil {
-		return ModelHints{}, err
+		return catalog, err
 	}
 	key, err := p.creds.Get(ctx, rec.CredentialRef)
 	if err != nil {
-		return ModelHints{}, apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
+		return catalog, apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/models", nil)
 	if err != nil {
-		return ModelHints{}, apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_endpoint")
+		return catalog, apperr.New(apperr.CodeProviderUnavailable, "provider.invalid_endpoint")
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	unavailable := apperr.New(apperr.CodeProviderUnavailable, "provider.metadata_unavailable")
 	if err != nil {
-		return ModelHints{}, unavailable
+		return catalog, unavailable
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ModelHints{}, unavailable
+	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+		return catalog, apperr.New(apperr.CodeInvalidCredentials, "provider.authentication_failed")
 	}
-	var catalog struct {
-		Data []struct {
-			ID            string   `json:"id"`
-			Window        *int     `json:"context_length"`
-			ContextWindow *int     `json:"context_window"`
-			Output        *int     `json:"max_output_tokens"`
-			Parameters    []string `json:"supported_parameters"`
-			Capabilities  struct {
-				Tools *bool `json:"tool_calls"`
-			} `json:"capabilities"`
-		} `json:"data"`
+	if resp.StatusCode == 404 || resp.StatusCode == 405 {
+		return catalog, apperr.New(apperr.CodeUnsupportedCapability, "provider.discovery_unsupported")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return catalog, unavailable
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&catalog) != nil {
-		return ModelHints{}, unavailable
+		return catalog, unavailable
 	}
+
+	return catalog, nil
+}
+
+// ListModels is an explicit authenticated connectivity check. It never generates text.
+func (p *Providers) ListModels(providerID string) ([]string, error) {
+	catalog, err := p.catalog(providerID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	seen := map[string]bool{}
+	for _, row := range catalog.Data {
+		id := strings.TrimSpace(row.ID)
+		if id != "" && len(id) <= 512 && !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+		if len(ids) >= 500 {
+			break
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+// InspectModel reads optional metadata on demand. The user reviews it before saving.
+func (p *Providers) InspectModel(providerID, modelID string) (ModelHints, error) {
+
+	catalog, err := p.catalog(providerID)
+	if err != nil {
+		return ModelHints{}, err
+	}
+	unavailable := apperr.New(apperr.CodeProviderUnavailable, "provider.metadata_unavailable")
 	for _, m := range catalog.Data {
 		if m.ID != strings.TrimSpace(modelID) {
 			continue

@@ -24,6 +24,7 @@ import type {
 } from "./types";
 
 export interface ConversationClient {
+  acceptedRun?(conversationId: string, requestId: string): Promise<string>;
   createConversation(input?: { botId?: string; title?: string }): Promise<ConversationSummary>;
   listConversations(input?: {
     cursor?: string;
@@ -50,6 +51,7 @@ export interface ConversationClient {
 }
 
 export interface MyGoChatBindings {
+  acceptedRun?(conversationId: string, requestId: string): Promise<string>;
   createConversation(input: CreateInput): Promise<Conversation>;
   listConversations(input: ListInput): Promise<ListResult>;
   getConversation(conversationId: string): Promise<Snapshot>;
@@ -145,6 +147,7 @@ export function createMyGoConversationClient(
     deleteConversation(conversationId) {
       return bindings.deleteConversation(conversationId);
     },
+    acceptedRun: bindings.acceptedRun,
     startRun(input) {
       return bindings.startRun(input);
     },

@@ -69,6 +69,7 @@ export type RunStatus =
   | "interrupted";
 
 export type RunEventKind =
+  | "run.usage"
   | "run.started"
   | "message.appended"
   | "tool.requested"
@@ -100,6 +101,7 @@ export interface RunEvent {
 }
 
 export interface ConversationSummary {
+  activeStatus?: RunStatus;
   id: string;
   botId: string;
   title: string;
@@ -131,6 +133,7 @@ export type BranchSelectionMode = "restore_subtree" | "exact_endpoint";
 export type RunIntentKind = "send" | "edit_send" | "regenerate";
 
 export interface StartRunInput {
+  webScope?: "search" | "web" | "";
   clientRequestId: string;
   conversationId: string;
   expectedRevision: number;

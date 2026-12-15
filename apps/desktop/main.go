@@ -103,7 +103,7 @@ func main() {
 	}
 
 	creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
-	accountBridge := &Account{client: account.NewClient(creds, nil)}
+	accountBridge := &Account{client: account.NewProfileClient(creds, dataDir)}
 	chatBridge := &Chat{}
 	providerBridge := &Providers{}
 	permissionsBridge := &Permissions{}
@@ -164,6 +164,7 @@ func main() {
 		botsBridge.evaluator = evaluator
 		schedulesBridge.store = store
 		schedulesBridge.service = schedSvc
+		schedSvc.OnResult = schedulesBridge.notify
 		// Load saved providers and reconcile interrupted occurrences BEFORE starting the scheduler (0.1.5 G7).
 		if err := providerBridge.loadSaved(context.Background()); err != nil {
 			log.Printf("load saved providers: %v", err)
@@ -237,6 +238,12 @@ func main() {
 		schedulesBridge,
 		accountBridge,
 	)
+	mygo.App.OnNotificationClick(func(id string) {
+		if strings.HasPrefix(id, "occ_") {
+			schedulesBridge.selectOccurrence(id)
+			openMainWindow()
+		}
+	})
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
 		openMainWindow()
 	})

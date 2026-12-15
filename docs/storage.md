@@ -10,7 +10,7 @@ One desktop process coordinates writes. Multiple windows use the same services. 
 
 ## Logical records
 
-This is a model for migrations as each feature lands. Physical names, driver, and indexes are open until the first storage change.
+SQLite schema version 7 includes `conversation_drafts` and `schedule_retries`. A draft belongs to one local conversation. Its text is saved by default and excluded from cloud sync. Clearing the composer deletes the row. Accepting an interactive send removes the matching draft in the run transaction. Deleting the conversation cascades to its draft. A retry links a new attempt to the original failure without changing the next automatic due key.
 
 | Record                     | Essential data and invariant                                                                                                                                                                              | First phase |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |

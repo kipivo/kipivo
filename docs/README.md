@@ -2,11 +2,20 @@
 
 [Run Kipivo](../README.md#local-development) · [Architecture](../ARCHITECTURE.md) · [Roadmap](../ROADMAP.md) · [Decisions](adr/README.md)
 
-Start with the [current verification record](verification/0.1.x.md) for tested behavior, the [0.1.0 implementation archive](archive/0.1.0.md) for the original baseline and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
+Start with the [0.1.15 candidate record](verification/0.1.15.md) for tested behavior, the [0.1.0 implementation archive](archive/0.1.0.md) for the original baseline and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
 
 ## Delivery plans
 
-The [0.1.1 checklist](plans/0.1.1.md) covers shutdown, managed copies, preference deletion and accurate model controls. The following guides retain the original phase and case IDs so older reviews and tests still resolve. Use the roadmap for scheduling.
+Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies and status. The [0.1.1 checklist](plans/0.1.1.md) preserves the original reliability requirements.
+
+| Target        | Implementation plan                                                                 | First check                                                                          |
+| ------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 0.1.7         | [Sign-out, deletion and release acceptance](plans/0.1.7.md)                         | Reproduce credential deletion and file cleanup failures in isolated stores.          |
+| 0.1.8         | [Desktop refactoring and workspace layout](plans/0.1.8.md)                          | Record existing behavior before moving a component or effect.                        |
+| 0.1.9         | [Conversation recovery and rendering](plans/0.1.9.md)                               | Hold an acknowledgment and deliver a gap in an active run.                           |
+| 0.1.10–0.1.15 | [Models, research, Bots, schedules, accounts and packaging](plans/0.1.10-0.1.15.md) | Review the prerequisite and release decision for each feature before implementation. |
+
+The following guides retain the original phase and case IDs so older reviews and tests still resolve.
 
 | Scope                   | Design and implementation references                                                                                         | Checks                                                                                                                | User journeys                                 |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |

@@ -22,9 +22,20 @@ These entry points exist today. The expected outcomes below are acceptance targe
 - In `定时`, open `最近记录` and select `取消本次执行` on the active occurrence. The scheduler checks the occurrence and run IDs together. A stale cancellation leaves other runs and future scheduled times unchanged.
 - In `账号登录`, `待同步` means an update was saved on this device. Use `重试同步` to retry. After a conflict choose `保留云端` or `使用本机更改`. Only `应用云端主题` changes the current window's appearance.
 
+## Recovery controls
+
+These [0.1.7 targets](plans/0.1.7.md) extend existing controls. Confirm destructive actions against the item the user selected. Keep recovery available from an empty workspace.
+
+| Entry and action                  | Expected feedback                                                                                | Failure or recovery                                                                                                                  | Journey                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Account · Sign out                | Report local credential removal separately from server revocation. Keep local history available. | Show unconfirmed server status when offline. If local cleanup fails, suspend session restoration and sync, then offer a local retry. | [E19](e2e/later.md#e19-account-access), [E20](e2e/later.md#e20-sync-isolation) |
+| History · Delete conversation     | Identify the thread, all branches and affected managed copies. Confirm or cancel.                | Cancel leaves the draft and selection intact. If work is active, explain how to stop it before retrying.                             | [E17](e2e/later.md#e17-personal-data)                                          |
+| Attachments · Remove managed copy | Explain that the imported source stays intact. Remove the record only after confirmation.        | On a database error keep the record visible. If disk cleanup remains, keep a separate warning after the record disappears.           | [E17](e2e/later.md#e17-personal-data)                                          |
+| Workspace · Retry file cleanup    | Display the profile-wide outstanding count and disable repeat clicks while retrying.             | A failed status check remains visible. Retry never repeats conversation deletion or reveals storage paths.                           | [E17](e2e/later.md#e17-personal-data)                                          |
+
 ## Proposed chat controls
 
-The remaining sections describe target behavior. The desktop supports a default Bot and named Bots. Drafts are scoped to each conversation while the chat view remains mounted. Restoring the viewport is still an acceptance target. Draft survival across full quit requires a separate persistence decision.
+The desktop supports the default Bot and named Bots. [Drafts](plans/0.1.9.md#drafts-and-reading-position) persist locally by default across restarts. Accepting a send clears its matching draft. Deleting the conversation clears its draft. Reading positions are local to the open workspace and branch.
 
 | Entry and action                                  | Expected feedback and state change                                                                                                                                | Failure or recovery                                                                                                   | Journey                                                                                            |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |

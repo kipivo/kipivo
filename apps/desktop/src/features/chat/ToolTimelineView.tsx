@@ -50,8 +50,32 @@ export function ToolTimelineView({
                         : "执行中"}
             </span>
           </div>
+          {item.status === "waiting_approval" && item.runId === activeRunId && (
+            <p className="mt-1 text-xs text-secondary">
+              本轮许可涵盖搜索与公开网页读取，结果将返回模型。
+              {item.expiresAt && " 截止 " + new Date(item.expiresAt).toLocaleTimeString()}
+            </p>
+          )}
+          {item.finishedAt && item.requestedAt && (
+            <span className="text-secondary">
+              {Math.max(
+                0,
+                new Date(item.finishedAt).getTime() - new Date(item.requestedAt).getTime(),
+              )}{" "}
+              ms
+            </span>
+          )}
+          {item.content && (
+            <details>
+              <summary className="cursor-pointer text-secondary">执行详情</summary>
+              <p className="max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">
+                {item.content.slice(0, 4000)}
+                {item.content.length > 4000 ? "…" : ""}
+              </p>
+            </details>
+          )}
           {item.displaySummary ? (
-            <p className="mt-1 truncate text-[11px] text-secondary">
+            <p className="mt-1 wrap-anywhere text-[11px] text-secondary">
               {item.displaySummary}
               {item.destination ? ` · ${item.destination}` : ""}
             </p>
@@ -98,7 +122,7 @@ export function ToolTimelineView({
           ) : null}
           {item.sources && item.sources.length > 0 ? (
             <ul className="mt-1.5 space-y-0.5 text-[11px]">
-              {item.sources.map((src) => (
+              {item.sources.slice(0, 5).map((src) => (
                 <li key={src.id} className="truncate text-accent">
                   <a
                     href={src.url}

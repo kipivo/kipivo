@@ -21,6 +21,9 @@ export interface ToolTimelineItem {
   capability?: string;
   displaySummary?: string;
   destination?: string;
+  expiresAt?: string;
+  requestedAt?: string;
+  finishedAt?: string;
   status: ToolStatus;
   suggestedCapabilities?: string[];
   content?: string;
@@ -28,7 +31,7 @@ export interface ToolTimelineItem {
   errorCode?: string;
 }
 
-function parsePayload(raw: unknown): Record<string, unknown> | null {
+export function parsePayload(raw: unknown): Record<string, unknown> | null {
   if (!raw) return null;
   if (typeof raw === "string") {
     try {
@@ -65,6 +68,13 @@ function asSources(v: unknown): ToolSource[] | undefined {
     const rec = item as Record<string, unknown>;
     const url = asString(rec.url);
     if (!url) continue;
+    try {
+      const target = new URL(url);
+      if (!["http:", "https:"].includes(target.protocol) || target.username || target.password)
+        continue;
+    } catch {
+      continue;
+    }
     out.push({
       id: asString(rec.id) ?? url,
       title: asString(rec.title) ?? url,
@@ -125,6 +135,7 @@ export function applyRunEventsToTimeline(
         displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
         destination: asString(data?.destination) ?? existing?.destination,
         status: existing?.status ?? "requested",
+        requestedAt: ev.createdAt,
         suggestedCapabilities: existing?.suggestedCapabilities,
         content: existing?.content,
         sources: existing?.sources,
@@ -143,6 +154,8 @@ export function applyRunEventsToTimeline(
         displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
         destination: asString(data?.destination) ?? existing?.destination,
         status: "waiting_approval",
+        expiresAt: asString(data?.expiresAt),
+        requestedAt: existing?.requestedAt ?? ev.createdAt,
         suggestedCapabilities:
           asStringArray(data?.suggestedCapabilities) ?? existing?.suggestedCapabilities,
         content: existing?.content,
@@ -160,6 +173,8 @@ export function applyRunEventsToTimeline(
         displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
         destination: asString(data?.destination) ?? existing?.destination,
         status: asToolStatus(data?.status),
+        requestedAt: existing?.requestedAt,
+        finishedAt: ev.createdAt,
         suggestedCapabilities: undefined,
         content: asString(data?.content) ?? existing?.content,
         sources: asSources(data?.sources) ?? existing?.sources,

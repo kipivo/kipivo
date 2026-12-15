@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -343,6 +341,9 @@ func requestFingerprint(in StartRunInput) string {
 		strings.TrimSpace(in.ProviderID),
 		strings.TrimSpace(in.ModelID),
 	}
+	if in.WebScope != "" {
+		parts = append(parts, in.WebScope)
+	}
 	for _, p := range parts {
 		h.Write([]byte(p))
 		h.Write([]byte{0})
@@ -375,6 +376,9 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		in.Trigger = storage.TriggerInteractive
 	}
 
+	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
+		return "", apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
+	}
 	adapter, ok := m.getAdapter(providerID)
 	if !ok {
 		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
@@ -575,10 +579,15 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		if err := tx.Runs().Create(ctx, runRecord); err != nil {
 			return err
 		}
+		if in.Trigger == storage.TriggerInteractive && in.Intent == IntentSend {
+			if err := tx.Conversations().ClearAcceptedDraft(ctx, convID, strings.TrimSpace(in.Content)); err != nil {
+				return err
+			}
+		}
 		startPayload, _ := json.Marshal(map[string]any{
 			"conversationId":    convID,
 			"inputMessageId":    inputMsgID,
-			"selectionRevision": convRevision,
+			"selectionRevision": convRevision, "webScope": in.WebScope,
 		})
 		if err := tx.Runs().AppendEvent(ctx, storage.RunEvent{
 			RunID:     runID,
@@ -621,6 +630,17 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 			delete(m.active, runID)
 			m.mu.Unlock()
 		}()
+		if in.WebScope != "" && modelSpec.Capabilities.ToolCalls {
+			_, eval, _, _ := m.getToolRuntime()
+			caps := []tools.Capability{tools.CapWebSearch}
+			if in.WebScope == "web" {
+				caps = append(caps, tools.CapFetchContent)
+			}
+			if eval == nil || eval.ResolveApproval(runCtx, permissions.ResolveInput{RunID: runID, BotID: runRecord.BotID, Trigger: storage.TriggerInteractive, Capabilities: caps, Choice: permissions.ChoiceAllowRun}) != nil {
+				m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
+				return
+			}
+		}
 		m.executeRun(runCtx, ar, runRecord, botRecord, adapter, modelSpec)
 	}()
 
@@ -656,92 +676,8 @@ func (m *Manager) executeRun(
 		return
 	}
 
-	reg, _, _, maxToolSteps := m.getToolRuntime()
-	var allowedTools []provider.ToolDefinition
-	if reg != nil && modelSpec.Capabilities.ToolCalls {
-		allowedTools = reg.Definitions()
-	}
-
-	effectiveBot := bot
-	var extraSections []string
-	if strings.TrimSpace(bot.Instructions) != "" {
-		extraSections = append(extraSections, strings.TrimSpace(bot.Instructions))
-	}
-	if mems, err := m.store.Memories().ListByBot(bg, bot.ID); err == nil && len(mems) > 0 {
-		var sb strings.Builder
-		sb.WriteString("Remembered workspace notes:")
-		for _, mem := range mems {
-			sb.WriteString("\n- ")
-			sb.WriteString(mem.Content)
-		}
-		extraSections = append(extraSections, sb.String())
-	}
-	if atts, err := m.store.Attachments().ListByConversation(bg, run.ConversationID); err == nil && len(atts) > 0 {
-		// Budget managed attachment content against the actual model window (0.1.4).
-		inputCapTokens := modelSpec.Capabilities.ContextWindow - modelSpec.Capabilities.MaxOutputTokens - defaultSafetyMarginTokens
-		if inputCapTokens < 64 {
-			inputCapTokens = modelSpec.Capabilities.ContextWindow - modelSpec.Capabilities.MaxOutputTokens
-		}
-		if inputCapTokens < 64 {
-			inputCapTokens = 64
-		}
-		// Reserve up to half of input token capacity (~2 bytes per token conservatively) for attachments.
-		totalAttachBudgetBytes := inputCapTokens * 2
-		matching := make([]storage.Attachment, 0, len(atts))
-		for _, att := range atts {
-			if att.BotID == bot.ID {
-				matching = append(matching, att)
-			}
-		}
-		if len(matching) > 0 {
-			perFileBudget := totalAttachBudgetBytes / len(matching)
-			if perFileBudget < 128 {
-				perFileBudget = 128
-			}
-			var sb strings.Builder
-			sb.WriteString("Attached workspace files:")
-			for _, att := range matching {
-				body := att.Excerpt
-				totalBytes := int(att.SizeBytes)
-				if att.StoragePath != "" {
-					if raw, readErr := os.ReadFile(att.StoragePath); readErr == nil {
-						body = strings.TrimSpace(string(raw))
-						totalBytes = len(body)
-					}
-				}
-				if totalBytes < len(body) {
-					totalBytes = len(body)
-				}
-				included, truncated, omitted := storage.TruncateUTF8(body, perFileBudget)
-				if !truncated && totalBytes > len(included) {
-					omitted = totalBytes - len(included)
-					truncated = omitted > 0
-				}
-				sb.WriteString("\n- ")
-				sb.WriteString(att.Name)
-				if truncated {
-					fmt.Fprintf(&sb, " [included: %d of %d bytes; %d bytes omitted]", len(included), totalBytes, omitted)
-				} else {
-					fmt.Fprintf(&sb, " [included: %d of %d bytes]", len(included), totalBytes)
-				}
-				if strings.TrimSpace(included) != "" {
-					sb.WriteString(": ")
-					sb.WriteString(included)
-				}
-			}
-			extraSections = append(extraSections, sb.String())
-		}
-	}
-	effectiveBot.Instructions = strings.Join(extraSections, "\n\n")
-
-	builder := &DefaultContextBuilder{Estimate: adapter.EstimateTokens}
-	req, err := builder.Build(runCtx, ContextInput{
-		RequestID:    run.ID,
-		Bot:          effectiveBot,
-		Model:        modelSpec,
-		Branch:       branch,
-		AllowedTools: allowedTools,
-	})
+	_, _, _, maxToolSteps := m.getToolRuntime()
+	req, err := m.buildRequest(runCtx, run.ID, run.ConversationID, bot, modelSpec, adapter, branch)
 	if err != nil {
 		code := apperr.CodeStorageUnavailable
 		var appErr *apperr.Error
@@ -886,6 +822,16 @@ func (m *Manager) executeRun(
 			return nil
 		})
 
+		// Missing usage in a multi-step run must not make the partial total look complete.
+		if outcome.Usage != nil || step > 1 || outcome.StopReason == "tool_calls" {
+			usage := map[string]any{"step": step}
+			if u := outcome.Usage; u != nil {
+				usage["input"], usage["output"], usage["estimated"] = u.InputTokens, u.OutputTokens, u.Estimated
+			}
+			if err := m.appendRunEvent(bg, ar, run.ID, &seq, storage.EventUsage, usage); err != nil && outcome.Err == nil {
+				outcome.Err = apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")
+			}
+		}
 		if runBlocked || outcome.Err != nil || outcome.StopReason != "tool_calls" || len(stepExchanges) == 0 {
 			break
 		}

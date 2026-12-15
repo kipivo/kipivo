@@ -514,3 +514,29 @@ test("synced non-sensitive preferences require auth, detect revision conflicts, 
     revision: 2,
   });
 });
+
+test("only the session owner can revoke another login from a trusted origin", async () => {
+  const identity = { email: crypto.randomUUID() + "@example.com", password: crypto.randomUUID() };
+  const first = cookies(await request("sign-up/email", { ...identity, name: "Devices" }));
+  const second = cookies(await request("sign-in/email", identity));
+  const other = await signUpUser("Separate");
+  const current = (await (await request("get-session", undefined, first)).json()) as {
+    session: { id: string };
+  };
+  const list = (await (await request("list-sessions", undefined, first)).json()) as {
+    id: string;
+    token: string;
+  }[];
+  expect(list.length).toBe(2);
+  const target = list.find((s) => s.id !== current.session.id)!;
+  const payload = { token: target.token };
+  expect((await request("list-sessions")).ok).toBe(false);
+  expect((await request("revoke-session", payload, first, "https://invalid.example")).ok).toBe(
+    false,
+  );
+  await request("revoke-session", payload, other.cookie);
+  expect((await rpcClient(second).me()).id).toBeDefined();
+  expect((await request("revoke-session", payload, first)).ok).toBe(true);
+  await expectUnauthorized(rpcClient(second));
+  expect((await rpcClient(first).me()).id).toBeDefined();
+});

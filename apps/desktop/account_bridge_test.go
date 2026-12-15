@@ -201,8 +201,34 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 	if r := sync(a, "refresh", 0, ""); r.Confirmed.Theme != "light" || r.Confirmed.Revision != 3 {
 		t.Fatal("rebased theme not visible")
 	}
+	sessions, err := a.LoginSessions(origin, user.ID, "")
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("expected two active sessions: %v", err)
+	}
+	var revoke string
+	for _, session := range sessions {
+		if session.Current {
+			if _, err := a.LoginSessions(origin, user.ID, session.ID); err == nil {
+				t.Fatal("could revoke current session via remote control")
+			}
+		} else {
+			revoke = session.ID
+		}
+	}
+	if revoke == "" {
+		t.Fatal("no second session")
+	}
+	if _, err := a.LoginSessions(origin, user.ID, revoke); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.Session(origin); err != nil || got != nil {
+		t.Fatal("remote session still valid")
+	}
+	if _, err := b.SignIn(account.SignInInput{BaseURL: origin, Email: email, Password: password}); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []*Account{a, b} {
-		if err := p.SignOut(origin); err != nil {
+		if result, err := p.SignOut(origin); err != nil || !result.LocalRemoved || !result.RemoteRevoked {
 			t.Fatal(err)
 		}
 		if u, err := p.Session(origin); u != nil || err != nil {

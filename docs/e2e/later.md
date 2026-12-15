@@ -11,7 +11,10 @@ Use two isolated Bots, a synthetic source file and a distinct memory marker. Fir
 1. Attach and remove the file before sending. Check the next fixture request excludes the contents. Add a managed copy explicitly and create a memory. Verify their owner and the search results.
 2. Switch Bots. Check that the second Bot has no access to the first Bot's managed data or settings. Try the same operation through a fixture extension and require the same policy decision.
 3. Cancel deletion once. Verify the record survives. Then confirm removal of the final references and reopen. Check search, derived summaries and the next model context. Deleted material must stay absent. The original source file remains intact.
-4. Simulate a failed removal. The interface must surface the failure without claiming success. Test backup retention separately under the [data lifecycle policy](../storage.md#data-lifecycle).
+4. Repeat cancellation and confirmation for both an attachment and a conversation with multiple branches. A cancelled action issues zero delete calls. A failed transaction leaves the record and copy intact. Test a shared copy before and after its last reference is removed.
+5. Deny file removal after a successful database commit. Observe an absent record, a pending warning, a durable queue entry and an intact managed copy. Restart offline with removal still blocked. Restore access and retry twice. Verify the queue drains and the original source survives. Repeat with an unrelated pending item and a failed status read using the [cleanup matrix](../plans/0.1.7.md#managed-files).
+
+Record injected failures separately from packaged behavior. Test backup retention separately under the [data lifecycle policy](../storage.md#data-lifecycle).
 
 ## E18 Scheduled runs
 
@@ -29,6 +32,10 @@ Use a packaged test profile and a separate HTTP test service. First prove local 
 1. Cancel the email/password flow before submission. If a callback-based method is available, cancel its callback separately. Check that the active profile and account remain unchanged. Sign in successfully. Verify the device identity and zero sync uploads.
 2. Exercise expiry and device revocation separately. A protected request using the former credential must fail. The UI offers reauthentication and local history remains readable.
 3. Sign out, reopen offline and recheck the same conversation. A previous account's late response cannot restore its session. Keep all credential values out of evidence.
+4. Repeat sign-out with the service offline and with HTTP 503. When credential removal succeeds, verify local sign-out and an unconfirmed server result. Verify that no later request reuses the old session.
+5. Independently deny credential removal with and without confirmed server revocation. Check the [sign-out matrix](../plans/0.1.7.md#sign-out) in a fresh client. Pending cleanup must prevent automatic session restoration and preference replay. Restore access, retry locally, sign in as another user and deliver a late result. That user's session and settings survive.
+
+Use an injected credential store for deterministic failures. Record the packaged OS credential check separately.
 
 ## E20 Sync isolation
 
