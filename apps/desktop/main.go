@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -101,6 +102,7 @@ type desktopApp struct {
 	account      *Account
 	stopWatching context.CancelFunc
 	cleanupOnce  sync.Once
+	confirmQuit  func(activeRuns, enabledSchedules int) bool
 
 	winMu   sync.Mutex
 	mainWin *mygo.Window
@@ -127,9 +129,57 @@ func newDesktopApp(dataDir string) *desktopApp {
 		account:      accountBridge,
 		stopWatching: stopWatching,
 	}
+	app.confirmQuit = app.confirmQuitDialog
 	accountBridge.focusWindow = app.focusMainWindow
 	go accountBridge.watchBackgroundSession(watchCtx)
 	return app
+}
+
+func formatQuitPrompt(activeRuns, enabledSchedules int) (message, detail string) {
+	switch {
+	case activeRuns > 0 && enabledSchedules > 0:
+		message = fmt.Sprintf("当前有 %d 个正在进行的任务和 %d 个已启用的定时任务。", activeRuns, enabledSchedules)
+	case activeRuns > 0:
+		message = fmt.Sprintf("当前有 %d 个正在进行的任务。", activeRuns)
+	default:
+		message = fmt.Sprintf("当前有 %d 个已启用的定时任务。", enabledSchedules)
+	}
+	detail = "退出后运行中的任务将被中断，定时任务将暂停直到下次打开 Kipivo。仅关闭窗口可继续在后台运行。"
+	return message, detail
+}
+
+func (a *desktopApp) confirmQuitDialog(activeRuns, enabledSchedules int) bool {
+	a.winMu.Lock()
+	parent := a.mainWin
+	a.winMu.Unlock()
+
+	message, detail := formatQuitPrompt(activeRuns, enabledSchedules)
+	res, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Parent:             parent,
+		Type:               mygo.MessageWarning,
+		Title:              "确认退出 Kipivo",
+		Message:            message,
+		Detail:             detail,
+		Buttons:            []string{"取消", "仍然退出"},
+		DefaultButton:      0,
+		CancelButton:       0,
+		DestructiveButtons: []int{1},
+	})
+	return err == nil && res.Button == 1
+}
+
+func (a *desktopApp) shouldAllowQuit(sessionEnding bool) bool {
+	if sessionEnding {
+		return true
+	}
+	activeRuns, enabledSchedules := a.account.activeWorkSummary()
+	if activeRuns == 0 && enabledSchedules == 0 {
+		return true
+	}
+	if a.confirmQuit == nil {
+		return true
+	}
+	return a.confirmQuit(activeRuns, enabledSchedules)
 }
 
 func (a *desktopApp) cleanup() {
@@ -209,6 +259,14 @@ func (a *desktopApp) bindAndRegister() {
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		if !hasVisibleWindows {
 			a.openMainWindow()
+		}
+	})
+	// Keep the process running when the last window closes so active runs,
+	// scheduled work and background session verification continue (ADR 0007).
+	mygo.App.OnWindowAllClosed(func() {})
+	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if !a.shouldAllowQuit(e.SessionEnding) {
+			e.PreventDefault()
 		}
 	})
 	mygo.App.OnWillQuit(func(_ *mygo.QuitEvent) {

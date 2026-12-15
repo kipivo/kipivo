@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"kipivo.local/kipivo/internal/account"
 	"kipivo.local/kipivo/internal/agent"
@@ -165,4 +166,30 @@ func (a *Account) selectNotification(raw string) bool {
 	}
 	a.host.schedules.selectOccurrence(id)
 	return true
+}
+
+// activeWorkSummary reports currently running interactive/scheduled runs and
+// enabled recurring schedules so OnBeforeQuit can warn before terminating them.
+func (a *Account) activeWorkSummary() (activeRuns int, enabledSchedules int) {
+	if a == nil {
+		return 0, 0
+	}
+	a.gate.RLock()
+	defer a.gate.RUnlock()
+	if a.host == nil || a.host.store == nil {
+		return 0, 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if runs, err := a.host.store.Runs().ListActive(ctx); err == nil {
+		activeRuns = len(runs)
+	}
+	if schedules, err := a.host.store.Schedules().List(ctx); err == nil {
+		for _, s := range schedules {
+			if s.Enabled {
+				enabledSchedules++
+			}
+		}
+	}
+	return activeRuns, enabledSchedules
 }

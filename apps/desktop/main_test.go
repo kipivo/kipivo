@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"kipivo.local/kipivo/internal/agent"
@@ -190,5 +192,107 @@ func TestPackagedAccountOrigin(t *testing.T) {
 	t.Setenv("KIPIVO_ACCOUNT_URL", "http://public.example.invalid")
 	if _, err := (&Account{baseURL: accountServiceURL()}).ServiceURL(); err == nil {
 		t.Fatal("insecure override accepted")
+	}
+}
+
+func TestShouldAllowQuitConfirmsActiveWork(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatalf("sqlite.Open: %v", err)
+	}
+	defer store.Close()
+
+	var (
+		prompted     int
+		lastRuns     int
+		lastScheds   int
+		confirmReply bool
+	)
+	app := &desktopApp{
+		account: &Account{host: &workspaceHost{store: store}},
+		confirmQuit: func(activeRuns, enabledSchedules int) bool {
+			prompted++
+			lastRuns = activeRuns
+			lastScheds = enabledSchedules
+			return confirmReply
+		},
+	}
+
+	// Idle workspace quits immediately without prompting.
+	if !app.shouldAllowQuit(false) || prompted != 0 {
+		t.Fatalf("expected idle quit without prompt, prompted=%d", prompted)
+	}
+
+	// Seed one active run and one enabled schedule.
+	svc := chat.NewService(store)
+	conv, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "Active"})
+	if err != nil {
+		t.Fatalf("CreateConversation: %v", err)
+	}
+	if err := store.Messages().Create(ctx, storage.Message{
+		ID:              "msg_quit_1",
+		ConversationID:  conv.ID,
+		Role:            storage.RoleUser,
+		Position:        1,
+		CompletionState: storage.CompletionComplete,
+		Parts:           []storage.MessagePart{{MessageID: "msg_quit_1", Ordinal: 0, Kind: storage.PartKindText, Content: "hi"}},
+	}); err != nil {
+		t.Fatalf("create message: %v", err)
+	}
+	if err := store.Runs().Create(ctx, storage.Run{
+		ID:                 "run_quit_1",
+		ConversationID:     conv.ID,
+		InputMessageID:     "msg_quit_1",
+		ClientRequestID:    "req_quit_1",
+		RequestFingerprint: "fp",
+		BotID:              conv.BotID,
+		BotRevision:        1,
+		Trigger:            storage.TriggerInteractive,
+		ProviderID:         provider.FixtureProviderID,
+		ModelID:            "demo",
+		Status:             storage.RunStatusRunning,
+	}); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	if err := store.Schedules().Create(ctx, storage.Schedule{
+		ID:           "sched_quit_1",
+		BotID:        conv.BotID,
+		Name:         "Hourly",
+		CronExpr:     "0 * * * *",
+		Timezone:     "UTC",
+		Prompt:       "ping",
+		ProviderID:   provider.FixtureProviderID,
+		ModelID:      "demo",
+		MissedPolicy: storage.MissedSkip,
+		Enabled:      true,
+		NextRunAt:    time.Now().UTC().Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("create schedule: %v", err)
+	}
+
+	// User cancels quit -> blocked.
+	confirmReply = false
+	if app.shouldAllowQuit(false) {
+		t.Fatal("expected quit to be prevented when user cancels")
+	}
+	if prompted != 1 || lastRuns != 1 || lastScheds != 1 {
+		t.Fatalf("unexpected prompt args: prompted=%d runs=%d scheds=%d", prompted, lastRuns, lastScheds)
+	}
+
+	// User confirms quit -> allowed.
+	confirmReply = true
+	if !app.shouldAllowQuit(false) || prompted != 2 {
+		t.Fatalf("expected quit allowed after confirmation, prompted=%d", prompted)
+	}
+
+	// OS session ending (logout/shutdown) must never show a dialog.
+	if !app.shouldAllowQuit(true) || prompted != 2 {
+		t.Fatalf("expected SessionEnding quit without prompt, prompted=%d", prompted)
+	}
+
+	msg, detail := formatQuitPrompt(1, 2)
+	if !strings.Contains(msg, "1 个正在进行的任务") || !strings.Contains(msg, "2 个已启用的定时任务") || !strings.Contains(detail, "关闭窗口") {
+		t.Fatalf("unexpected quit prompt copy: %q / %q", msg, detail)
 	}
 }
