@@ -1,0 +1,22 @@
+apps/desktop/internal/permissions/evaluator.go
+  h_f0766e80fd3864 1-339
+apps/desktop/internal/permissions/evaluator_test.go
+  h_f0766e80fd3864 1-183
+apps/desktop/internal/tools/registry.go
+  h_f0766e80fd3864 1-155
+apps/desktop/internal/tools/registry_test.go
+  h_f0766e80fd3864 1-63
+apps/desktop/internal/tools/ssrf.go
+  h_f0766e80fd3864 1-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bf3af027952603f8c06383336c9845d3aadc1294",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
