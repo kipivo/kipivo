@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -671,24 +672,60 @@ func (m *Manager) executeRun(
 		extraSections = append(extraSections, sb.String())
 	}
 	if atts, err := m.store.Attachments().ListByConversation(bg, run.ConversationID); err == nil && len(atts) > 0 {
-		var sb strings.Builder
-		sb.WriteString("Attached workspace files:")
+		// Budget managed attachment content against the actual model window (0.1.4).
+		inputCapTokens := modelSpec.Capabilities.ContextWindow - modelSpec.Capabilities.MaxOutputTokens - defaultSafetyMarginTokens
+		if inputCapTokens < 64 {
+			inputCapTokens = modelSpec.Capabilities.ContextWindow - modelSpec.Capabilities.MaxOutputTokens
+		}
+		if inputCapTokens < 64 {
+			inputCapTokens = 64
+		}
+		// Reserve up to half of input token capacity (~2 bytes per token conservatively) for attachments.
+		totalAttachBudgetBytes := inputCapTokens * 2
+		matching := make([]storage.Attachment, 0, len(atts))
 		for _, att := range atts {
-			if att.BotID != bot.ID {
-				continue
-			}
-			sb.WriteString("\n- ")
-			sb.WriteString(att.Name)
-			if int64(len(att.Excerpt)) < att.SizeBytes {
-				omitted := att.SizeBytes - int64(len(att.Excerpt))
-				fmt.Fprintf(&sb, " [excerpt: first %d of %d bytes; %d bytes omitted]", len(att.Excerpt), att.SizeBytes, omitted)
-			}
-			if strings.TrimSpace(att.Excerpt) != "" {
-				sb.WriteString(": ")
-				sb.WriteString(att.Excerpt)
+			if att.BotID == bot.ID {
+				matching = append(matching, att)
 			}
 		}
-		extraSections = append(extraSections, sb.String())
+		if len(matching) > 0 {
+			perFileBudget := totalAttachBudgetBytes / len(matching)
+			if perFileBudget < 128 {
+				perFileBudget = 128
+			}
+			var sb strings.Builder
+			sb.WriteString("Attached workspace files:")
+			for _, att := range matching {
+				body := att.Excerpt
+				totalBytes := int(att.SizeBytes)
+				if att.StoragePath != "" {
+					if raw, readErr := os.ReadFile(att.StoragePath); readErr == nil {
+						body = strings.TrimSpace(string(raw))
+						totalBytes = len(body)
+					}
+				}
+				if totalBytes < len(body) {
+					totalBytes = len(body)
+				}
+				included, truncated, omitted := storage.TruncateUTF8(body, perFileBudget)
+				if !truncated && totalBytes > len(included) {
+					omitted = totalBytes - len(included)
+					truncated = omitted > 0
+				}
+				sb.WriteString("\n- ")
+				sb.WriteString(att.Name)
+				if truncated {
+					fmt.Fprintf(&sb, " [included: %d of %d bytes; %d bytes omitted]", len(included), totalBytes, omitted)
+				} else {
+					fmt.Fprintf(&sb, " [included: %d of %d bytes]", len(included), totalBytes)
+				}
+				if strings.TrimSpace(included) != "" {
+					sb.WriteString(": ")
+					sb.WriteString(included)
+				}
+			}
+			extraSections = append(extraSections, sb.String())
+		}
 	}
 	effectiveBot.Instructions = strings.Join(extraSections, "\n\n")
 
