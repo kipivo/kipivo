@@ -27,6 +27,16 @@ During development, preview checks with `bun run agent:check --plan` and omit `-
 - The [root scripts](./package.json) use [Turborepo](./turbo.json) to coordinate workspace tasks. When adding tasks, check dependency order, cache inputs, and outputs. Keep caching disabled for development servers and locally signed builds.
 - Run Go commands in `apps/desktop`. Use `go tool mygo` to run the CLI pinned in [go.mod](./apps/desktop/go.mod). After changing Go dependencies, run `go mod tidy` and review both `go.mod` and `go.sum`. Check the `mygo-runtime` version when upgrading MyGo.
 
+## File naming
+
+Use these conventions for source files in apps, packages, tools and end-to-end tests. Run `bun run lint:names` to check names locally. Both `bun run lint` and CI run the [same check](./tools/check-file-names.ts).
+
+- Use kebab-case for directories, ordinary TypeScript modules, type files, scripts and stylesheets. Examples include `model-settings/`, `conversation-state.ts` and `theme.css`.
+- Name React component files after the component in PascalCase, such as `AppLayout.tsx`. Use camelCase starting with `use` for hooks, such as `useTheme.ts`. Use `index.ts` or `index.tsx` for a module's public exports.
+- Keep the source basename and casing in tests, such as `conversation-state.test.ts` or `useTheme.test.ts`. Keep `__tests__` directories and Playwright's `.spec.ts` suffix.
+- Use snake_case for Go files, including platform and test suffixes such as `keychain_darwin.go` and `account_bridge_test.go`.
+- Preserve TanStack Start's `src/router.tsx` and file routes under `src/routes/`. Keep generated `*.gen.ts`, Drizzle migrations and upstream skills under their existing naming conventions.
+
 ## Architecture and security
 
 - Go code in `apps/desktop` owns the window, native capabilities, and local business logic. Expose specific operations through `mygo.Bind`. Validate frontend input and access permissions in Go. Keep arbitrary command execution and unrestricted file access out of the page.

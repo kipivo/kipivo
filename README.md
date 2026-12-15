@@ -43,7 +43,8 @@ Bun manages workspaces and dependencies. Turborepo coordinates development, chec
 | Command              | Purpose                                                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------------------------- |
 | `bun run generate`   | Regenerate the TypeScript client from Go bindings.                                                        |
-| `bun run lint`       | Check code with Oxlint.                                                                                   |
+| `bun run lint`       | Check source names and run Oxlint.                                                                        |
+| `bun run lint:names` | Check [file naming conventions](./AGENTS.md#file-naming) for tracked and new source files.                |
 | `bun run format`     | Format files with Oxfmt.                                                                                  |
 | `bun run typecheck`  | Check TypeScript types across workspaces.                                                                 |
 | `bun run test`       | Run Vitest for the API and tools, plus Go tests and `go vet`, through Turbo.                              |

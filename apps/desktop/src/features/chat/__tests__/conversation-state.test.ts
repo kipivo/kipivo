@@ -5,9 +5,9 @@ import {
   getConversationDraft,
   resolveSendRequestId,
   setConversationDraft,
-} from "../conversationState";
+} from "../conversation-state";
 
-describe("conversationState (0.1.3 G6)", () => {
+describe("conversation-state (0.1.3 G6)", () => {
   it("isolates drafts per conversation when switching back and forth", () => {
     let store = createConversationDraftStore();
     store = setConversationDraft(store, "conv-a", "Draft for A");

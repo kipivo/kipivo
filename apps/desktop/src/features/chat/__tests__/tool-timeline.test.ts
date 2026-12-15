@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRunEventsToTimeline } from "../toolTimeline";
+import { applyRunEventsToTimeline } from "../tool-timeline";
 import type { RunEvent } from "../types";
 
 describe("applyRunEventsToTimeline", () => {

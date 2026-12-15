@@ -22,10 +22,10 @@ import {
   getConversationDraft,
   resolveSendRequestId,
   setConversationDraft,
-} from "./conversationState";
+} from "./conversation-state";
 import { ModelSettingsPanel } from "./ModelSettingsPanel";
 import { MessageComposer } from "./MessageComposer";
-import { applyRunEventsToTimeline, type ToolTimelineItem } from "./toolTimeline";
+import { applyRunEventsToTimeline, type ToolTimelineItem } from "./tool-timeline";
 import { ToolTimelineView } from "./ToolTimelineView";
 import type { ConversationSnapshot, ConversationSummary } from "./types";
 

@@ -1,4 +1,4 @@
-import type { ToolTimelineItem } from "./toolTimeline";
+import type { ToolTimelineItem } from "./tool-timeline";
 
 interface ToolTimelineViewProps {
   items: ToolTimelineItem[];
