@@ -168,6 +168,16 @@ func (a *Account) selectNotification(raw string) bool {
 	return true
 }
 
+// workspaceSignedIn reports whether a local account workspace is currently open.
+func (a *Account) workspaceSignedIn() bool {
+	if a == nil {
+		return false
+	}
+	a.gate.RLock()
+	defer a.gate.RUnlock()
+	return a.host != nil && a.host.owner != ""
+}
+
 // activeWorkSummary reports currently running interactive/scheduled runs and
 // enabled recurring schedules so OnBeforeQuit can warn before terminating them.
 func (a *Account) activeWorkSummary() (activeRuns int, enabledSchedules int) {

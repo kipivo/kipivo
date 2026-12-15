@@ -106,9 +106,12 @@ type desktopApp struct {
 
 	winMu   sync.Mutex
 	mainWin *mygo.Window
+
+	trayMu sync.Mutex
+	tray   *mygo.Tray
 }
 
-func newDesktopApp(dataDir string) *desktopApp {
+func newDesktopApp(ctx context.Context, dataDir string) (*desktopApp, context.Context) {
 	accountDir := ""
 	if dataDir != "" {
 		accountDir = filepath.Join(dataDir, "account")
@@ -122,7 +125,7 @@ func newDesktopApp(dataDir string) *desktopApp {
 		openBrowser: mygo.Shell.OpenExternal,
 	}
 
-	watchCtx, stopWatching := context.WithCancel(context.Background())
+	watchCtx, stopWatching := context.WithCancel(ctx)
 	app := &desktopApp{
 		dataDir:      dataDir,
 		workspace:    workspace,
@@ -132,7 +135,7 @@ func newDesktopApp(dataDir string) *desktopApp {
 	app.confirmQuit = app.confirmQuitDialog
 	accountBridge.focusWindow = app.focusMainWindow
 	go accountBridge.watchBackgroundSession(watchCtx)
-	return app
+	return app, watchCtx
 }
 
 func formatQuitPrompt(activeRuns, enabledSchedules int) (message, detail string) {
@@ -185,6 +188,7 @@ func (a *desktopApp) shouldAllowQuit(sessionEnding bool) bool {
 func (a *desktopApp) cleanup() {
 	a.cleanupOnce.Do(func() {
 		a.stopWatching()
+		a.destroyTray()
 		a.account.shutdown()
 	})
 }
@@ -237,7 +241,7 @@ func (a *desktopApp) openMainWindow() {
 	a.winMu.Unlock()
 }
 
-func (a *desktopApp) bindAndRegister() {
+func (a *desktopApp) bindAndRegister(watchCtx context.Context) {
 	mygo.Intercept(a.account.requireSession)
 	mygo.Bind(
 		Desktop{dataDir: a.dataDir, applyTheme: mygo.Theme.SetSource},
@@ -273,6 +277,7 @@ func (a *desktopApp) bindAndRegister() {
 		a.cleanup()
 	})
 	mygo.App.WhenReady(func() {
+		a.setupTray(watchCtx)
 		a.openMainWindow()
 	})
 }
@@ -289,9 +294,9 @@ func main() {
 		mygo.Theme.SetSource(loadNativeTheme(dataDir))
 	}
 
-	app := newDesktopApp(dataDir)
+	app, watchCtx := newDesktopApp(context.Background(), dataDir)
 	defer app.cleanup()
-	app.bindAndRegister()
+	app.bindAndRegister(watchCtx)
 
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
