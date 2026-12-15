@@ -1,0 +1,51 @@
+apps/desktop/internal/account/keychain_darwin_test.go
+  s_86a6026b5270c7::t_471285b33892e9 6,9,13-25,28-30,32-34,37
+apps/desktop/internal/provider/dedicated_keychain_darwin.go
+  s_2d9be4ebc2033e::t_b3e5d21685348c 108,110,113,117,123,125,131,133,135,140,147,151,165,167,174-175,184-235
+apps/desktop/internal/provider/dedicated_keychain_darwin_test.go
+  s_86a6026b5270c7::t_bb98f07d69d922 11,62-86
+apps/desktop/internal/provider/keychain_darwin.go
+  s_2d9be4ebc2033e::t_ba117b8eee97e2 13-14,29-39,45-47,49,57-59,61,69-71,73,81-83,85
+apps/desktop/internal/provider/openai.go
+  s_2d9be4ebc2033e::t_17e660bf1f068a 53-65
+apps/desktop/internal/provider/openai_test.go
+  s_86a6026b5270c7::t_c3e37dc4ac2248 162-196
+apps/desktop/internal/storage/sqlite/store_test.go
+  s_86a6026b5270c7::t_735f5fae8c2830 8,11,553-605
+apps/desktop/internal/storage/sqlite/workspace.go
+  s_86a6026b5270c7::t_b3fa7434a9421c 15-19,86,94,105,135-136
+apps/desktop/internal/tools/live.go
+  s_86a6026b5270c7::t_0eae89ac1d846f 13,17,127,165,177,226
+apps/desktop/internal/tools/live_test.go
+  s_86a6026b5270c7::t_d15e606b62e30f 13,125-178
+apps/desktop/internal/tools/ssrf.go
+  s_86a6026b5270c7::t_4b99c27d0c7161 63-81,94-95,131-142
+apps/desktop/provider_bridge.go
+  s_2d9be4ebc2033e::t_9ab8c3c48829d5 120-134,156-157,162-163,168,181-183
+apps/desktop/provider_bridge_test.go
+  s_86a6026b5270c7::t_2bd56ff05b6b3d 144-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "abe2d56a7a6cf1a6e4e2679d9a0d81fdbd0347d1",
+  "prompts": {},
+  "sessions": {
+    "s_2d9be4ebc2033e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a06-0195-74f0-ab38-bd675cfab6b3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
