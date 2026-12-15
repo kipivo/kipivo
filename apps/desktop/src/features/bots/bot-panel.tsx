@@ -1,4 +1,5 @@
 import { useState, useEffect, type Dispatch, type SetStateAction } from "react";
+import { formatAppError } from "../../lib/app-error";
 import { Bots, type BotView, type BotMemory } from "../../mygo.gen";
 export function BotPanel({
   currentBot,
@@ -55,7 +56,7 @@ export function BotPanel({
       setBotMemories((prev) => [created, ...prev]);
       setNewMemoryText("");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "保存记忆失败");
+      setErrorMessage(formatAppError(error, "保存记忆失败"));
     } finally {
       setBusy(false);
     }
@@ -63,14 +64,14 @@ export function BotPanel({
 
   async function handleDeleteMemory(memoryId: string) {
     if (!currentBot) return;
+    if (!window.confirm("删除这条记忆？此后的请求将不再使用它。")) return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      if (!window.confirm("删除这条记忆？此后的请求将不再使用它。")) return;
       await Bots.deleteMemory(currentBot.id, memoryId);
       setBotMemories((prev) => prev.filter((m) => m.id !== memoryId));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除记忆失败");
+      setErrorMessage(formatAppError(error, "删除记忆失败"));
     } finally {
       setBusy(false);
     }
@@ -98,7 +99,7 @@ export function BotPanel({
       });
       setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "保存 Bot 失败");
+      setErrorMessage(formatAppError(error, "保存 Bot 失败"));
     } finally {
       setBusy(false);
     }
@@ -121,17 +122,17 @@ export function BotPanel({
       setNewBotName("");
       setNewBotInstructions("");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "创建 Bot 失败");
+      setErrorMessage(formatAppError(error, "创建 Bot 失败"));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDeleteBot(botId: string) {
+    if (!window.confirm("删除此 Bot 及其记忆和定时任务？")) return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      if (!window.confirm("删除此 Bot 及其记忆和定时任务？")) return;
       await Bots.deleteBot(botId);
       const next = bots.filter((b) => b.id !== botId);
       setBots(next);
@@ -141,7 +142,7 @@ export function BotPanel({
         setEditBotInstructions(next[0].instructions);
       }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除 Bot 失败（请先清空其下对话）");
+      setErrorMessage(formatAppError(error, "删除 Bot 失败（请先清空其下对话）"));
     } finally {
       setBusy(false);
     }
@@ -181,7 +182,7 @@ export function BotPanel({
       setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
     } catch (error) {
       setBots(previous);
-      setErrorMessage(error instanceof Error ? error.message : "保存 Bot 权限失败");
+      setErrorMessage(formatAppError(error, "保存 Bot 权限失败"));
     } finally {
       setSavingPerm(null);
     }

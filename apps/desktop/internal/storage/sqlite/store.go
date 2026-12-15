@@ -273,3 +273,28 @@ func parseNullTime(ns sql.NullString) (*time.Time, error) {
 	}
 	return &t, nil
 }
+
+func nullString(s *string) sql.NullString {
+	if s == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *s, Valid: true}
+}
+
+func stringPtr(ns sql.NullString) *string {
+	if !ns.Valid {
+		return nil
+	}
+	v := ns.String
+	return &v
+}
+
+func wrapStorageErr(displayKey string, err error) error {
+	var appErr *apperr.Error
+	if errors.As(err, &appErr) {
+		return err
+	}
+	e := apperr.New(apperr.CodeStorageUnavailable, displayKey)
+	e.Cause = err
+	return e
+}

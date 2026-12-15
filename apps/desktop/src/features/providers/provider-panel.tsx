@@ -1,5 +1,6 @@
 import { toast } from "@kipivo/ui/toast";
 import { useState, type Dispatch, type SetStateAction } from "react";
+import { formatAppError } from "../../lib/app-error";
 import {
   Providers,
   type SaveProviderInput,
@@ -64,17 +65,17 @@ export function ProviderPanel({
   }
 
   async function handleDeleteProvider(id: string) {
+    if (!window.confirm("移除该模型服务及其凭据？历史回答会保留。")) return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      if (!window.confirm("移除该模型服务及其凭据？历史回答会保留。")) return;
       await Providers.deleteProvider(id);
       const list = await Providers.listProviders();
       setProviders(list);
       if (selectedProviderId === id) setResolvedModel(null);
       toast.success("模型服务已移除", { id: "provider" });
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除模型配置失败");
+      setErrorMessage(formatAppError(error, "删除模型配置失败"));
     } finally {
       setBusy(false);
     }
