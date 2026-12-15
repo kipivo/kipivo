@@ -1,0 +1,14 @@
+apps/desktop/src/features/chat/LocalConversationsPanel.tsx
+  h_f0766e80fd3864 28-33,184-299,371-381,384-421,423-530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "79f2d64714d340bda845b88342f4ff148e2b7d9e",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
