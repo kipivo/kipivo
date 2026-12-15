@@ -217,7 +217,7 @@ func (s *Schedules) SetNotifications(enabled bool) bool {
 }
 func (s *Schedules) notify(id string) {
 	if s.notifications.Load() {
-		n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo Next", Body: "定时任务已结束，点击查看执行记录。"})
+		n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo", Body: "定时任务已结束，点击查看执行记录。"})
 		_ = n.Show()
 	}
 }

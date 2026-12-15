@@ -4,11 +4,11 @@
 
 The [Go entry point](../apps/desktop/main.go) opens `/` and binds desktop, conversation, provider, Bot, permissions, schedule and account services. The [home view](../apps/desktop/src/features/home/home-view.tsx) shows build details and conversations under MyGo. Both the browser and desktop expose the [account screen](../apps/desktop/src/features/auth/auth-view.tsx). The [generated client](../apps/desktop/src/mygo.gen.ts) defines native operations.
 
-| Surface            | How to open it from the repository root                                  | What to verify                                                                               |
-| ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Browser            | `bun run dev:web`                                                        | The preview renders without MyGo. No native calls during prerender or module initialization. |
-| Native development | `bun run dev`                                                            | The window shows build information from Go. Check system, light and dark themes.             |
-| Packaged app       | `bun run build`, stop Vite, launch the Next app in `apps/desktop/build/` | The shell loads local HTML, scripts, styles and logo without a network connection or API.    |
+| Surface            | How to open it from the repository root                                    | What to verify                                                                               |
+| ------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Browser            | `bun run dev:web`                                                          | The preview renders without MyGo. No native calls during prerender or module initialization. |
+| Native development | `bun run dev`                                                              | The window shows build information from Go. Check system, light and dark themes.             |
+| Packaged app       | `bun run build`, stop Vite, launch the Kipivo app in `apps/desktop/build/` | The shell loads local HTML, scripts, styles and logo without a network connection or API.    |
 
 Run the two development modes separately. Both use the fixed Web port 5173, as does Vite preview. Vite rejects a busy port and conflicting `--port` values. The [launcher](../apps/desktop/scripts/dev.ts) starts MyGo after Vite acquires its own listener. The packaged UI uses embedded files from `dist/client`. [Vite](../apps/desktop/vite.config.ts) prerenders `/` and `/login`. Test direct opens and reloads for both routes with Vite stopped.
 

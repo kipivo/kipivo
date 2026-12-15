@@ -54,8 +54,39 @@ async function installBridge(page: Page) {
         if (!/^(Desktop|Account)\./.test(method)) workspaceCalls.push(method);
         const first = args[0];
         switch (method) {
-          case "Account.EmailCodesEnabled":
-            return localStorage.getItem("mail") === "1";
+          case "Account.AuthCapabilities":
+            return {
+              emailCodes: localStorage.getItem("mail") === "1",
+              providers: localStorage.getItem("social") ? ["google", "github"] : [],
+            };
+          case "Account.SocialLogin": {
+            if (localStorage.getItem("hold-oauth")) {
+              await new Promise<void>((_, reject) =>
+                Object.assign(window, {
+                  cancelSocial: () => reject(Error("account.oauth_cancelled")),
+                }),
+              );
+            }
+            if (args[1] === account.id) {
+              localStorage.setItem("linked", String(first));
+              return {};
+            }
+            if (args[1] !== "") throw Error("wrong owner");
+            localStorage.removeItem("signed-out");
+            return { ...account, workspaceId: "one" };
+          }
+          case "Account.CancelSocialLogin":
+            Reflect.get(window, "cancelSocial")?.();
+            return;
+          case "Account.UnlinkLoginMethod":
+            if (first !== account.id || args[1] !== "link-id") throw Error("wrong link");
+            localStorage.removeItem("linked");
+            return;
+          case "Account.LoginMethods": {
+            if (first !== account.id) throw Error("wrong owner");
+            const provider = localStorage.getItem("linked");
+            return { password: true, accounts: provider ? [{ id: "link-id", provider }] : [] };
+          }
           case "Account.EmailCode": {
             const action = first as { action: string; code?: string };
             if (action.action === "reset" || action.action === "verify") {
@@ -280,12 +311,18 @@ async function installBridge(page: Page) {
             return "http://127.0.0.1:3001";
           case "Account.SignIn":
           case "Account.SignUp":
+            if (localStorage.getItem("deny-credential"))
+              throw Error("STORAGE_UNAVAILABLE: account.session_save_failed");
+            if (method === "Account.SignUp" && localStorage.getItem("duplicate"))
+              throw Error("INVALID_CREDENTIALS: account.email_in_use");
             if (method === "Account.SignUp" && localStorage.getItem("mail"))
               throw Error("account.verify_email");
             if (localStorage.getItem("reject-login")) throw Error("account.invalid_credentials");
             localStorage.removeItem("signed-out");
             return account;
           case "Account.Session":
+            if (localStorage.getItem("locked-keychain"))
+              throw Error("STORAGE_UNAVAILABLE: account.session_read_failed");
             if (localStorage.getItem("offline")) throw Error("account.service_unavailable");
             if (localStorage.getItem("hold-session")) {
               await new Promise<void>((resolve) =>
@@ -348,7 +385,7 @@ test("E01/E04 browser preview persists appearance without the bridge", async ({ 
     [480, 440],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByRole("heading", { name: "Kipivo Next" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Kipivo", exact: true })).toBeVisible();
     await expect(page.getByRole("radio")).toHaveCount(3);
     await expect(page.locator('button[type="submit"]')).toBeInViewport();
     expect(
@@ -434,6 +471,23 @@ test("E19 an unavailable service cannot unlock a cold start, retry restores a va
   await page.evaluate(() => localStorage.removeItem("offline"));
   await page.getByText("重新检查登录状态").click();
   await expect(page.getByLabel("本地对话")).toBeVisible();
+});
+
+test("E19 a denied Keychain read keeps the workspace closed until retry", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("locked-keychain", "1"));
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("解锁钥匙串");
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("locked-keychain"));
+  await page.getByRole("button", { name: "重新检查登录状态", exact: true }).click();
+  await expect(page.getByLabel("本地对话")).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("locked-keychain", "1");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("alert")).toContainText("解锁钥匙串");
 });
 
 test("E19 a revoked session closes the workspace on focus", async ({ page }) => {
@@ -758,9 +812,13 @@ test("E09 first launch configures a model without sending a prompt and keeps def
   await page.getByLabel("模型服务端点").fill("https://provider.example.invalid/v1");
   await page.getByLabel("API 密钥").fill(crypto.randomUUID());
   await page.getByText("保存并继续").click();
+  const feedback = page.getByLabel("操作提示");
+  await expect(feedback).toContainText("模型服务已保存");
   await page.getByText("测试连接并获取模型").click();
   await page.getByLabel("服务模型列表").selectOption("other");
   await page.getByText("设为默认并开始对话").click();
+  await expect(feedback).toContainText("已保存应用默认模型");
+  await expect(feedback.locator("[data-sonner-toast]")).toHaveCount(1);
   await expect(page.getByLabel("消息输入框")).toBeEnabled();
   await expect(page.getByRole("button", { name: "other", exact: true })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
@@ -838,4 +896,176 @@ test("E19 browser verification uses the same-origin OTP endpoints and requires a
     "email-otp/request-password-reset",
     "email-otp/reset-password",
   ]);
+});
+
+test("E19 toast distinguishes saved accounts from failed local sessions without exposing credentials", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("signed-out", "1");
+    localStorage.setItem("deny-credential", "1");
+  });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "注册", exact: true }).click();
+  await page.getByLabel("昵称").fill("Test");
+  const email = "test@example.invalid";
+  await page.getByLabel("邮箱").fill(email);
+  const password = crypto.randomUUID();
+  await page.getByLabel("密码").fill(password);
+  const submit = page.locator('button[type="submit"]');
+  await submit.click();
+  const feedback = page.getByLabel("操作提示");
+  await expect(feedback).toContainText("账号已创建，尚未登录");
+  await expect(feedback).not.toContainText(email);
+  await expect(feedback).not.toContainText(password);
+  await expect(page.getByLabel("昵称")).toHaveCount(0);
+  await expect(page.getByLabel("邮箱")).toHaveValue(email);
+  await expect(page.getByLabel("密码")).toHaveValue("");
+  await expect(page.getByRole("alert")).toContainText("钥匙串");
+  await expect(page.locator("[data-sonner-toast]")).toHaveCSS("opacity", "1");
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/toast.png" });
+  await page.getByRole("button", { name: "关闭提示" }).click();
+  await expect(feedback.getByText("账号已创建，尚未登录")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("钥匙串");
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("deny-credential"));
+  await page.getByLabel("密码").fill(password);
+  await submit.click();
+  await expect(page).toHaveURL("/");
+  await expect(feedback).toContainText("已登录");
+});
+
+test("E19 repeated registration returns to login and keeps the address", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("signed-out", "1");
+    localStorage.setItem("duplicate", "1");
+  });
+  await page.setViewportSize({ width: 480, height: 440 });
+  await page.goto("/login");
+  await page.getByRole("radio", { name: "深色" }).check({ force: true });
+  await page.getByRole("button", { name: "注册", exact: true }).click();
+  await page.getByLabel("昵称").fill("Test");
+  await page.getByLabel("邮箱").fill("test@example.invalid");
+  await page.getByLabel("密码").fill(crypto.randomUUID());
+  await page.locator('button[type="submit"]').click();
+  await expect(page.getByLabel("操作提示")).toContainText("该邮箱已注册");
+  await expect(page.getByLabel("邮箱")).toHaveValue("test@example.invalid");
+  await expect(page.getByLabel("昵称")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "关闭提示" })).toBeInViewport();
+  await expect(page.locator("[data-sonner-toast]")).toHaveCSS("opacity", "1");
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/toast-dark.png" });
+  await expect(page.getByText("该邮箱已注册")).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole("alert")).toContainText("使用已有账号");
+});
+
+test("E19 native OAuth can cancel, retry, link and confirm unlink", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("social", "1");
+    localStorage.setItem("signed-out", "1");
+    localStorage.setItem("hold-oauth", "1");
+  });
+  await page.setViewportSize({ width: 1000, height: 680 });
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Kipivo");
+  await expect(page.getByRole("heading", { name: "Kipivo", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "使用 GitHub 登录" })).toBeVisible();
+  await expect(page.locator('button[type="submit"]')).toBeInViewport();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await expect(page.getByLabel("密码")).toBeDisabled();
+  await page.getByRole("button", { name: "取消授权" }).click();
+  await expect(page.getByRole("alert")).toContainText("已取消授权");
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("hold-oauth"));
+  await page.getByRole("button", { name: "使用 GitHub 登录" }).click();
+  await expect(page.getByLabel("本地对话")).toBeVisible();
+  await page.getByText("账号设置").click();
+  await page.getByRole("button", { name: "绑定 Google", exact: true }).click();
+  const unlink = page.getByRole("button", { name: "解绑 Google" });
+  page.once("dialog", (d) => d.dismiss());
+  await unlink.click();
+  await expect(unlink).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await unlink.click();
+  await expect(page.getByRole("button", { name: "绑定 Google", exact: true })).toBeVisible();
+});
+
+for (const outcome of ["removed", "missing", "last"] as const) {
+  test(`E19 web unlink (${outcome}) discards stale controls and retries only the list`, async ({
+    page,
+  }) => {
+    const user = { id: "one", name: "Test", email: "one@example.invalid" };
+    const google = { id: "link-id", provider: "google" };
+    let writes = 0;
+    let retry = false;
+    await page.route("**/api/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/get-session"))
+        return route.fulfill({ json: { user, session: { userId: user.id } } });
+      if (path.endsWith("/capabilities"))
+        return route.fulfill({ json: { providers: ["google"], emailCodes: false } });
+      if (path.endsWith("/methods/unlink")) {
+        expect(route.request().postDataJSON()).toEqual({ id: google.id });
+        writes++;
+        return outcome === "removed"
+          ? route.fulfill({ json: { removed: true } })
+          : route.fulfill({ status: 409, json: { error: outcome } });
+      }
+      if (path.endsWith("/methods")) {
+        if (writes && !retry) return route.fulfill({ status: 503, json: {} });
+        const last = retry && outcome === "last";
+        return route.fulfill({
+          json: { password: !last, accounts: !retry || last ? [google] : [] },
+        });
+      }
+      return route.fulfill({ json: { synced: false, theme: "system", revision: 0 } });
+    });
+    await page.goto("/login");
+    const panel = page.getByRole("region", { name: "登录方式" });
+    const unlink = panel.getByRole("button", { name: "解绑 Google" });
+    page.once("dialog", (dialog) => dialog.accept());
+    await unlink.click();
+    const messages = {
+      removed: "暂时无法获取登录方式",
+      missing: "登录方式已变更",
+      last: "保留至少一种",
+    };
+    await expect(panel.getByRole("alert")).toContainText(messages[outcome]);
+    if (outcome === "removed")
+      await expect(page.getByText("已解除绑定", { exact: true })).toBeVisible();
+    await expect(unlink).toHaveCount(0);
+    retry = true;
+    await panel.getByRole("button", { name: "刷新登录方式" }).click();
+    if (outcome === "last") await expect(panel.getByText("唯一登录方式")).toBeVisible();
+    else
+      await expect(panel.getByRole("button", { name: "绑定 Google", exact: true })).toBeVisible();
+    expect(writes).toBe(1);
+  });
+}
+
+test("E19 web only offers configured providers and preserves the recovery path", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/capabilities"))
+      return route.fulfill({ json: { providers: ["github"], emailCodes: false } });
+    if (path.endsWith("/sign-in/social")) {
+      const input = route.request().postDataJSON();
+      expect(input.provider).toBe("github");
+      expect(input.callbackURL).toBe("http://127.0.0.1:5173/");
+      return route.fulfill({
+        json: { url: input.errorCallbackURL + "&error=account_not_linked", redirect: true },
+      });
+    }
+    return route.fulfill({ json: null });
+  });
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "使用 GitHub 登录" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toHaveCount(0);
+  await page.getByRole("button", { name: "使用 GitHub 登录" }).click();
+  await expect(page.getByRole("alert")).toContainText("原方式登录");
+  await expect(page.getByLabel("邮箱")).toBeEnabled();
 });

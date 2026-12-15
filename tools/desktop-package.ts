@@ -18,9 +18,9 @@ export function verifyVersion(
   if (
     config.version !== version ||
     config.identifier !== "dev.kipivo.next" ||
-    config.name !== "Kipivo Next"
+    config.name !== "Kipivo"
   )
-    throw Error("Unexpected Next identity or mismatched desktop versions");
+    throw Error("Unexpected Kipivo identity or mismatched desktop versions");
   if (previous !== undefined && patch <= patchNumber(previous))
     throw Error("The new patch must be newer");
 }
@@ -31,14 +31,14 @@ if (import.meta.main) {
   const { version } = read("package.json");
   const config = read("mygo.json");
   verifyVersion(version, config, process.env.KIPIVO_PREVIOUS_VERSION);
-  console.log("Verified Kipivo Next", version);
+  console.log("Verified Kipivo", version);
   if (process.argv.includes("--package")) {
     if (process.platform !== "darwin") throw Error("macOS is required to sign the desktop package");
     const arch = process.arch === "x64" ? "amd64" : "arm64";
     const folder = resolve(dir, "build", "darwin-" + arch);
-    const app = resolve(folder, "Kipivo Next.app");
+    const app = resolve(folder, config.name + ".app");
     const plist = resolve(app, "Contents/Info.plist");
-    const image = "kipivo-next-" + version + "-" + arch + ".dmg";
+    const image = "kipivo-" + version + "-" + arch + ".dmg";
     const identity = process.env.KIPIVO_SIGNING_IDENTITY?.trim() || "-";
     execFileSync("go", ["tool", "mygo", "build", "-sign", identity, "-skip-notarize"], {
       cwd: dir,
@@ -49,6 +49,8 @@ if (import.meta.main) {
         encoding: "utf8",
       }).trim();
     if (
+      property("CFBundleName") !== config.name ||
+      property("CFBundleDisplayName") !== config.name ||
       property("CFBundleIdentifier") !== config.identifier ||
       property("CFBundleShortVersionString") !== version
     )

@@ -7,3 +7,8 @@ package provider
 func NewOSCredentialStore(_ string) CredentialStore {
 	return NewMemoryCredentialStore()
 }
+
+// CredentialStoreFactory selects the platform store for all services in a profile.
+func CredentialStoreFactory(_ string) func(string) CredentialStore {
+	return NewOSCredentialStore
+}

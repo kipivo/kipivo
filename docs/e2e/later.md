@@ -37,6 +37,12 @@ Use a packaged test profile and a separate HTTP test service. First prove the lo
 
 6. Repeat with Resend and SMTP separately. Require verification before the first login. Use an isolated inbox to verify the code once, reject reuse and reset the password. Verify that the previous session no longer opens a workspace. Repeat without a mail provider and check that registration still creates a session.
 7. In the same OS profile, switch from A to B and then back. Only A can see its conversations, drafts, managed files, providers, grants and scheduled runs. Verify the old scheduler stops and an A notification cannot open a B record.
+8. Reject the local credential write after a successful registration. The toast confirms account creation. The form returns to sign-in with the email retained, the password cleared and persistent recovery guidance. Dismissing the toast must leave the guidance visible and the workspace locked. Test an explicit duplicate registration separately. Neither toast may include account details.
+
+9. Enable [Google and GitHub](../api.md#google-and-github-sign-in) one at a time, together and with neither configured. Check the visible buttons. Sign in on the web and desktop. Cancel the browser, deny consent, expire a ticket and replay a successful callback. No failure may unlock a workspace. Check a subsequent successful attempt.
+10. Try an existing email before linking. Verify the original identity and explicitly bind a provider with a verified matching address. Sign out and sign in through the new method. Confirm the same workspace opens. Reject a mismatched email, a revoked initiating session and removal of the last usable method. Try concurrent removals.
+11. Deny a read from the default macOS Keychain. Expect unlock guidance and a locked workspace. A missing item on first launch should show the sign-in form without a warning.
+12. After a successful unlink, fail the next login-methods read. Check that the confirmation remains accurate and stale controls disappear. Retry the read and verify a single unlink request. Distinguish an already removed method from the last usable method.
 
 Use an injected credential store for deterministic failures. Record the packaged OS credential check separately.
 

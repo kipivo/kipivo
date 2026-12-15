@@ -1,8 +1,8 @@
-# Kipivo Next engineering guides
+# Kipivo engineering guides
 
 [Run Kipivo](../README.md#local-development) · [Architecture](../ARCHITECTURE.md) · [Roadmap](../ROADMAP.md) · [Decisions](adr/README.md)
 
-Start with the [0.1.18 candidate record](verification/0.1.18.md) for tested behavior, the [0.1.0 implementation archive](archive/0.1.0.md) for the original baseline and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
+Start with the [0.1.23 candidate record](verification/0.1.23.md) for tested behavior, the [0.1.0 implementation archive](archive/0.1.0.md) for the original baseline and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
 
 ## Delivery plans
 
@@ -15,6 +15,8 @@ Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies a
 | 0.1.9         | [Conversation recovery and rendering](plans/0.1.9.md)                               | Hold an acknowledgment and deliver a gap in an active run.                           |
 | 0.1.10–0.1.15 | [Models, research, Bots, schedules, accounts and packaging](plans/0.1.10-0.1.15.md) | Review the prerequisite and release decision for each feature before implementation. |
 | 0.1.16–0.1.18 | [Workspaces, email recovery and onboarding](verification/0.1.18.md)                 | Start with two accounts and an isolated mail receiver.                               |
+| 0.1.19        | [Dedicated Keychain and sign-in recovery](verification/0.1.19.md)                   | Test access denial, retry and sign-out with a disposable keychain.                   |
+| 0.1.20–0.1.23 | [Google, GitHub and desktop sign-in](verification/0.1.23.md)                        | Check web redirects, desktop cancellation and safe linking.                          |
 
 The following guides retain the original phase and case IDs so older reviews and tests still resolve.
 

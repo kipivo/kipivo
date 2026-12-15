@@ -1,10 +1,10 @@
-# Kipivo Next
+# Kipivo
 
-Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a separate local workspace for each account and service origin. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
+Kipivo is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a separate local workspace for each account and service origin. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
 
 ## Project direction
 
-The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. The [0.1.18 candidate record](./docs/verification/0.1.18.md) covers account isolation, email verification and first launch. Configured models can use live search and page reads after you save their [capabilities](./docs/providers.md#model-settings) and authorize tool access. Native theme updates can queue offline and reconcile on the account screen.
+The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. The [0.1.23 candidate](./docs/verification/0.1.23.md) adds [Google and GitHub sign-in](./docs/api.md#google-and-github-sign-in). The [0.1.19 candidate record](./docs/verification/0.1.19.md) covers the optional dedicated macOS keychain and sign-in recovery. The [0.1.18 candidate record](./docs/verification/0.1.18.md) covers account isolation, email verification and first launch. Configured models can use live search and page reads after you save their [capabilities](./docs/providers.md#model-settings) and authorize tool access. Native theme updates can queue offline and reconcile on the account screen.
 
 - [Roadmap](./ROADMAP.md) tracks upcoming `0.1.x` patches. [Delivery plans](./docs/README.md#delivery-plans) link changes to checks and user journeys.
 - [Architecture](./ARCHITECTURE.md) maps the current code and proposed ownership boundaries.
@@ -147,8 +147,8 @@ echo 'feat(desktop): add a system theme option' | bun run commitlint
 
 ## Desktop releases
 
-MyGo embeds only `apps/desktop/dist/client`. The production window loads prerendered HTML and static assets from `mygo://localhost/`. It runs without Bun, Node.js, or a local HTTP server. Expose native capabilities through Go bindings and avoid dependencies on TanStack Start endpoints that require a persistent server.
+MyGo embeds only `apps/desktop/dist/client`. The production window loads prerendered HTML and static assets from `mygo://localhost/`. It starts without Bun, Node.js or a local HTTP server. During an OAuth attempt Go briefly listens on a private loopback port. Expose native capabilities through Go bindings and avoid dependencies on TanStack Start endpoints that require a persistent server.
 
-Builds go to `apps/desktop/build/<platform>-<architecture>/`. On Apple Silicon, the build produces `Kipivo Next.app` and a DMG. Run `bun run version:check` to validate the two desktop manifests and Next identity. Set `KIPIVO_PREVIOUS_VERSION` to enforce a strictly newer patch. For example, a transition from `0.1.9` to `0.1.10` passes.
+Builds go to `apps/desktop/build/<platform>-<architecture>/`. On Apple Silicon, the build produces `Kipivo.app` and a DMG. Run `bun run version:check` to validate the two desktop manifests and the app identity. Set `KIPIVO_PREVIOUS_VERSION` to enforce a strictly newer patch. For example, a transition from `0.1.9` to `0.1.10` passes.
 
-Run `bun run package:mac` on macOS to build, verify the app and disk image, then write a `.dmg.sha256` sidecar. The default is ad hoc signing. Set `KIPIVO_SIGNING_IDENTITY` to select an available signing identity. Packaging skips notarization and leaves installations untouched. From the artifact directory, run `shasum -a 256 -c kipivo-next-0.1.15-arm64.dmg.sha256` for the current Apple Silicon candidate.
+Run `bun run package:mac` on macOS to build, verify the app and disk image, then write a `.dmg.sha256` sidecar. The default is ad hoc signing. Set `KIPIVO_SIGNING_IDENTITY` to select an available signing identity. Packaging skips notarization and leaves installations untouched. From the artifact directory, run `shasum -a 256 -c kipivo-0.1.23-arm64.dmg.sha256` for the current Apple Silicon candidate.

@@ -24,38 +24,72 @@ function authOrigin(value: string | undefined) {
   return url.origin;
 }
 
-export function allowedOrigins(value: string | undefined) {
+export function allowedOrigins(value: string | undefined): [string, ...string[]] {
   const origin = authOrigin(value);
   return origin === "http://127.0.0.1:3001" ? [origin, "http://127.0.0.1:5173"] : [origin];
 }
 
 export type { SendCode };
 
+export type SocialProvider = "google" | "github";
+export type SocialProviders = Partial<
+  Record<SocialProvider, { clientId: string; clientSecret: string }>
+>;
+
+// Kipivo uses providers for identity only. Discard their API tokens before persistence.
+const discardTokens = async () => ({
+  data: { accessToken: null, refreshToken: null, idToken: null },
+});
+
 export function createAuth(
   db: Database,
   baseURL: string | undefined,
   secret: string | undefined,
   sendCode?: SendCode,
+  socialProviders: SocialProviders = {},
 ) {
   if (!secret || secret.trim().length < 32) {
     throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters");
   }
   const origin = authOrigin(baseURL);
   return betterAuth({
-    appName: "Kipivo Next",
+    appName: "Kipivo",
     baseURL: origin,
     // Vite forwards the browser's original Origin header to the loopback API.
     trustedOrigins: allowedOrigins(origin),
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
+    socialProviders,
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: [],
+        disableImplicitLinking: true,
+        allowDifferentEmails: false,
+        allowUnlinkingAll: false,
+      },
+    },
+    user: {
+      validateUserInfo({ user, source }) {
+        if (source.method === "oauth" && user.emailVerified !== true)
+          return { error: "email_not_verified" };
+      },
+    },
+    databaseHooks: {
+      account: { create: { before: discardTokens }, update: { before: discardTokens } },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: !!sendCode,
       revokeSessionsOnPasswordReset: true,
     },
-    // Keep password sign-in as the only login method. OTPs are for account
-    // verification and password recovery, never a second login endpoint.
+    // OTPs are only for verification/recovery. Unlinking goes through our
+    // serialized last-method check and provider tokens are never exposed.
     disabledPaths: [
+      "/unlink-account",
+      "/get-access-token",
+      "/refresh-token",
+      "/account-info",
       "/sign-in/email-otp",
       "/forget-password/email-otp",
       "/email-otp/check-verification-otp",
@@ -85,3 +119,4 @@ export function createAuth(
     telemetry: { enabled: false },
   });
 }
+export { desktopOAuth } from "./desktop";

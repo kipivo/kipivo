@@ -113,7 +113,7 @@ func TestEmailActionsAreBoundToHostAndNeverUnlock(t *testing.T) {
 	}))
 	defer s.Close()
 	a := &Account{client: account.NewClient(provider.NewMemoryCredentialStore(), s.Client()), baseURL: s.URL}
-	if enabled, err := a.EmailCodesEnabled(); !enabled || err != nil {
+	if features, err := a.AuthCapabilities(); !features.EmailCodes || err != nil {
 		t.Fatal(err)
 	}
 	in := account.EmailCodeInput{Email: "test@example.invalid", Code: "123456", Password: "example-pass"}

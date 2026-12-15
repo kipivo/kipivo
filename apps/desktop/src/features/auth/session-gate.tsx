@@ -10,8 +10,10 @@ import {
 } from "react";
 import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
+import { socialError, startWebOAuth, type Provider } from "./social";
 import { Account } from "../../mygo.gen";
-import { getWebAuthClient, normalizeAuthError, type AuthUser } from "./client";
+import { toast } from "@kipivo/ui/toast";
+import { credentialHint, getWebAuthClient, loginFeedback, type AuthUser } from "./client";
 
 export function SessionLoading() {
   return (
@@ -40,6 +42,7 @@ function useSessionController() {
   const [checking, setChecking] = useState(true);
   const [cleanup, setCleanup] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingProvider, setPendingProvider] = useState<Provider | null>(null);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -52,6 +55,13 @@ function useSessionController() {
         const url = native ? await Account.serviceURL() : window.location.origin;
         if (!active) return;
         setApiUrl(url);
+        if (!native && attempt === 0) {
+          const query = new URLSearchParams(window.location.search);
+          if (query.get("oauth") === "failed") {
+            setErrorMessage(socialError(query.get("error")));
+            void navigate({ to: "/login", replace: true, search: {} });
+          }
+        }
         if (native && (await Account.cleanupPending(url))) {
           if (!active) return;
           setCleanup(true);
@@ -63,8 +73,9 @@ function useSessionController() {
           setUser(restored);
           if (attempt > 0) void navigate({ to: "/", replace: true });
         }
-      } catch {
-        if (active) setErrorMessage("暂时无法验证登录状态，请检查账号服务后重试。");
+      } catch (error) {
+        if (active)
+          setErrorMessage(credentialHint(error) ?? "暂时无法验证登录状态，请检查账号服务后重试。");
       } finally {
         if (active) setChecking(false);
       }
@@ -75,10 +86,11 @@ function useSessionController() {
     };
   }, [attempt, native, navigate]);
 
-  const expire = useCallback(() => {
+  const expire = useCallback((reason = "登录已失效，请重新登录。") => {
+    toast.dismiss("auth");
     generation.current++;
     setUser(null);
-    setErrorMessage("登录已失效，请重新登录。");
+    setErrorMessage(reason);
   }, []);
 
   // A live session can keep working through a transient outage. Only a
@@ -94,8 +106,10 @@ function useSessionController() {
       try {
         const current = await readUser(native, apiUrl);
         if (active && version === generation.current && current?.id !== user?.id) expire();
-      } catch {
-        // Recheck on the next focus or reconnect.
+      } catch (error) {
+        // Losing credential access locks the workspace. Network failures can retry.
+        const hint = credentialHint(error);
+        if (active && version === generation.current && hint) expire(hint);
       } finally {
         pending = false;
       }
@@ -133,6 +147,30 @@ function useSessionController() {
     }
   }
 
+  async function socialLogin(provider: Provider) {
+    if (user || checking || cleanup || submitting || !apiUrl) return;
+    setSubmitting(true);
+    setPendingProvider(provider);
+    setErrorMessage("");
+    setNotice("");
+    try {
+      if (!native) {
+        await startWebOAuth(provider, false);
+        return;
+      }
+      const verified = await Account.socialLogin(provider, "");
+      if (!verified?.id || !verified.workspaceId) throw Error("account.session_unconfirmed");
+      setUser(verified);
+      toast.success("已登录", { id: "auth" });
+      await navigate({ to: "/", replace: true });
+    } catch (error) {
+      setErrorMessage(socialError(error));
+    } finally {
+      setPendingProvider(null);
+      setSubmitting(false);
+    }
+  }
+
   async function login({ name, email, password }: Credentials) {
     if (cleanup || submitting || checking || !apiUrl) return;
     setNotice("");
@@ -158,16 +196,18 @@ function useSessionController() {
         verified = await readUser(false, apiUrl);
         if (verified?.id !== result.data?.user?.id) verified = null;
       }
-      if (!verified?.id) {
-        setErrorMessage("未能确认登录会话，请重新登录。");
-        return;
-      }
+      if (!verified?.id) throw new Error("account.session_unconfirmed");
       setUser(verified);
+      toast.success(name === undefined ? "已登录" : "账号已创建，已登录", { id: "auth" });
       await navigate({ to: "/", replace: true });
     } catch (error) {
       if (String(error).includes("account.verify_email"))
         return name === undefined ? "verify" : "sent";
-      setErrorMessage(normalizeAuthError(error));
+      const feedback = loginFeedback(error, name !== undefined);
+      setErrorMessage(feedback.hint);
+      if (feedback.title) toast.warning(feedback.title, { id: "auth", duration: 5000 });
+      else toast.dismiss("auth");
+      if (feedback.showLogin) return "login";
     } finally {
       setSubmitting(false);
     }
@@ -176,6 +216,7 @@ function useSessionController() {
   async function signOut() {
     if (submitting) return;
     generation.current++;
+    toast.dismiss();
     setSubmitting(true);
     setErrorMessage("");
     setUser(null);
@@ -183,6 +224,10 @@ function useSessionController() {
       if (native) {
         const result = await Account.signOut(apiUrl);
         setCleanup(!result.localRemoved);
+        if (result.localRemoved && result.remoteRevoked) {
+          toast.success("已退出登录", { id: "auth" });
+          return;
+        }
         setNotice(
           (result.localRemoved
             ? "已从本机退出。"
@@ -196,6 +241,7 @@ function useSessionController() {
       } else {
         const res = await getWebAuthClient().signOut();
         if (res.error) throw res.error;
+        toast.success("已退出登录", { id: "auth" });
       }
     } catch {
       setErrorMessage("未能确认退出，重新打开时可能仍会登录。");
@@ -215,6 +261,8 @@ function useSessionController() {
     errorMessage,
     setErrorMessage,
     login,
+    pendingProvider,
+    socialLogin,
     signOut,
     expire,
     retry,

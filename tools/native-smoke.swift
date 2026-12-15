@@ -1,4 +1,4 @@
-// Run on a logged-in Mac with no other Next instance or development server.
+// Run on a logged-in Mac with no other Kipivo instance or development server.
 // This checks window creation and shutdown. It cannot assess visual quality.
 import AppKit
 import Foundation
@@ -33,7 +33,7 @@ func smoke() throws {
     let id = "dev.kipivo.next"
     let fileManager = FileManager.default
     let root = URL(fileURLWithPath: fileManager.currentDirectoryPath)
-    let app = root.appendingPathComponent("apps/desktop/build/darwin-\(CommandLine.arguments.dropFirst().first ?? "arm64")/Kipivo Next.app")
+    let app = root.appendingPathComponent("apps/desktop/build/darwin-\(CommandLine.arguments.dropFirst().first ?? "arm64")/Kipivo.app")
     guard let bundle = Bundle(url: app), bundle.bundleIdentifier == id,
           let executable = bundle.executableURL else { throw SmokeFailure.unexpectedArtifact }
     guard NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else {

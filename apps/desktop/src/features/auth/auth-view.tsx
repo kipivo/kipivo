@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { KipivoIcon } from "@kipivo/ui";
+import { toast } from "@kipivo/ui/toast";
 import { DesktopVersion } from "../home/desktop-version";
-import { EmailCodeForm, useEmailCodes } from "./email-code-form";
+import { EmailCodeForm } from "./email-code-form";
+import { useAuthCapabilities } from "./social";
+import { LoginMethodsPanel, SocialButtons } from "./social-controls";
 import { SessionList } from "./session-list";
 import { PreferencePanel } from "./preference-panel";
 import { useSession } from "./session-gate";
@@ -20,6 +23,8 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
     errorMessage,
     setErrorMessage,
     login,
+    pendingProvider,
+    socialLogin,
     signOut,
     expire,
     retry,
@@ -30,19 +35,18 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const emailCodes = useEmailCodes(native, !!apiUrl && !user && !cleanup);
+  const { emailCodes, providers } = useAuthCapabilities(native, !!apiUrl && !cleanup);
   const [recovery, setRecovery] = useState<"verify" | "sent" | "reset" | null>(null);
-  const [confirmation, setConfirmation] = useState("");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting || cleanup || !apiUrl) return;
-    setConfirmation("");
     void login({
       name: mode === "sign-up" ? name.trim() : undefined,
       email: email.trim(),
       password,
     }).then((result) => {
+      if (result === "login") setMode("sign-in");
       if (result === "verify" || result === "sent") setRecovery(result);
     });
     setPassword("");
@@ -50,16 +54,16 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
 
   return (
     <div className="w-full max-w-sm">
-      <div className="mb-5 text-center [@media(max-height:560px)]:mb-2 [@media(max-height:560px)]:flex [@media(max-height:560px)]:items-center [@media(max-height:560px)]:justify-center [@media(max-height:560px)]:gap-2">
+      <div className="mb-5 text-center [@media(max-height:740px)]:mb-2 [@media(max-height:740px)]:flex [@media(max-height:740px)]:items-center [@media(max-height:740px)]:justify-center [@media(max-height:740px)]:gap-2">
         <KipivoIcon
           size={64}
-          className="mx-auto block [@media(max-height:560px)]:mx-0 [@media(max-height:560px)]:size-8"
+          className="mx-auto block [@media(max-height:740px)]:mx-0 [@media(max-height:740px)]:size-8"
         />
-        <h1 className="mt-3 text-2xl font-[680] tracking-[-0.04em] text-ink [@media(max-height:560px)]:mt-0 [@media(max-height:560px)]:text-lg">
-          Kipivo <span className="font-[420] text-secondary">Next</span>
+        <h1 className="mt-3 text-2xl font-[680] tracking-[-0.04em] text-ink [@media(max-height:740px)]:mt-0 [@media(max-height:740px)]:text-lg">
+          Kipivo
         </h1>
         {!user && (
-          <p className="mt-2 text-sm text-secondary [@media(max-height:560px)]:hidden">
+          <p className="mt-2 text-sm text-secondary [@media(max-height:740px)]:hidden">
             登录后进入工作区
           </p>
         )}
@@ -67,7 +71,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
 
       <section
         aria-label="账号认证"
-        className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker [@media(max-height:560px)]:p-3"
+        className="rounded-2xl border border-line bg-surface p-5 text-left shadow-picker [@media(max-height:740px)]:p-3"
       >
         {notice && <output className="mb-3 block text-xs text-secondary">{notice}</output>}
         {cleanup && (
@@ -87,6 +91,14 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
               <p className="mt-1 text-sm font-semibold text-ink">{user.name}</p>
               <p className="text-xs text-secondary">{user.email}</p>
             </div>
+            {providers.length > 0 && (
+              <LoginMethodsPanel
+                key={user.id}
+                providers={providers}
+                native={native}
+                owner={user.id}
+              />
+            )}
             {native && <SessionList key={apiUrl + user.id} baseUrl={apiUrl} owner={user.id} />}
             <PreferencePanel
               key={JSON.stringify([apiUrl, user.id])}
@@ -130,11 +142,21 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
               setRecovery(null);
               setPassword("");
               setErrorMessage("");
-              setConfirmation(message ?? "");
+              if (message) toast.success(message, { id: "auth" });
             }}
           />
         ) : (
           <form onSubmit={handleSubmit}>
+            <SocialButtons
+              providers={providers}
+              native={native}
+              disabled={submitting}
+              pending={pendingProvider}
+              start={(provider) => {
+                setPassword("");
+                void socialLogin(provider);
+              }}
+            />
             <fieldset disabled={submitting || cleanup} className="min-w-0 space-y-3">
               <div className="flex rounded-xl border border-line bg-hover p-0.5 text-xs">
                 <button
@@ -163,7 +185,6 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
                 </button>
               </div>
 
-              {confirmation && <output className="text-xs text-secondary">{confirmation}</output>}
               {mode === "sign-up" ? (
                 <label className="block space-y-1">
                   <span className="text-xs text-secondary">昵称</span>
@@ -217,7 +238,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
                 disabled={submitting || cleanup || !apiUrl}
                 className="w-full rounded-xl bg-ink py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
               >
-                {submitting
+                {submitting && !pendingProvider
                   ? mode === "sign-up"
                     ? "注册中…"
                     : "登录中…"
@@ -263,7 +284,7 @@ export function AuthView({ onBack }: { onBack?: () => void } = {}) {
         )}
       </section>
       {!user && (
-        <div className="mt-4 space-y-1 text-center text-xs text-secondary [@media(max-height:560px)]:mt-2">
+        <div className="mt-4 space-y-1 text-center text-xs text-secondary [@media(max-height:740px)]:mt-2">
           {native && apiUrl && <p className="wrap-anywhere">账号服务 · {apiUrl}</p>}
           {native ? <DesktopVersion /> : <span>浏览器预览</span>}
         </div>

@@ -1,35 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Account } from "../../mygo.gen";
 import { getWebAuthClient } from "./client";
 
 type Purpose = "verify" | "reset";
 const inputClass =
   "mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-accent";
-
-export function useEmailCodes(native: boolean, enabled: boolean) {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    const request = native
-      ? Account.emailCodesEnabled()
-      : getWebAuthClient()
-          .$fetch<{ emailCodes: boolean }>("/capabilities")
-          .then((r) => r.data?.emailCodes === true);
-    void request.then(
-      (value) => {
-        if (active) setAvailable(value);
-      },
-      () => {
-        if (active) setAvailable(false);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [native, enabled]);
-  return available;
-}
 
 async function submitCode(
   native: boolean,

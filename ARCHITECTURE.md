@@ -1,4 +1,4 @@
-# Kipivo Next architecture
+# Kipivo architecture
 
 Kipivo keeps conversation history and execution on the desktop. A configured model endpoint receives selected context. A separate account service handles identity and optional theme preferences.
 

@@ -542,7 +542,7 @@ func TestOpenAIMultiStepToolLoopSendsToolsApprovesAndReturnsToolResult(t *testin
 			return
 		}
 		frames := []string{
-			`data: {"choices":[{"delta":{"content":"Based on search: Kipivo Next is ready."}}]}`,
+			`data: {"choices":[{"delta":{"content":"Based on search: Kipivo is ready."}}]}`,
 			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`,
 			`data: [DONE]`,
 		}
@@ -626,7 +626,7 @@ func TestOpenAIMultiStepToolLoopSendsToolsApprovesAndReturnsToolResult(t *testin
 		t.Fatalf("get snapshot: %v", err)
 	}
 	last := snap.SelectedPath[len(snap.SelectedPath)-1]
-	if last.Role != storage.RoleAssistant || len(last.Parts) == 0 || !strings.Contains(last.Parts[0].Content, "Kipivo Next is ready") {
+	if last.Role != storage.RoleAssistant || len(last.Parts) == 0 || !strings.Contains(last.Parts[0].Content, "Kipivo is ready") {
 		t.Fatalf("expected synthesized assistant message, got %+v", last)
 	}
 	_ = store

@@ -1,4 +1,4 @@
-import { allowedOrigins, createAuth, type SendCode } from "@kipivo/auth/server";
+import { createAuth, type SendCode, type SocialProviders } from "@kipivo/auth/server";
 import {
   deleteUserPreference,
   getUserPreference,
@@ -8,6 +8,7 @@ import {
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
 import { z } from "zod";
+import { authRoutes } from "./routes/auth";
 import { router } from "./rpc";
 
 const rpcPrefix = "/api/rpc";
@@ -26,21 +27,21 @@ export function createApi(
   baseURL: string | undefined,
   secret: string | undefined,
   sendCode?: SendCode,
+  social: SocialProviders = {},
 ) {
-  const auth = createAuth(db, baseURL, secret, sendCode);
+  const auth = createAuth(db, baseURL, secret, sendCode, social);
   const rpc = new RPCHandler(router);
   const app = new Hono();
 
   app.get("/api/health", (c) => c.json({ ok: true }));
-  app.get("/api/auth/capabilities", (c) => c.json({ emailCodes: !!sendCode }));
-  // Recovery starts before there is a cookie. Check the request origin even
-  // when the auth library has no existing session to validate.
-  const origins = new Set(allowedOrigins(baseURL));
-  app.all("/api/auth/*", async (c) => {
-    if (c.req.method === "POST" && !origins.has(c.req.header("origin") ?? ""))
-      return c.json({ error: "INVALID_ORIGIN" }, 403);
-    return auth.handler(c.req.raw);
-  });
+  app.route(
+    "/api/auth",
+    authRoutes(db, auth, {
+      baseURL,
+      emailCodes: !!sendCode,
+      providers: Object.keys(social),
+    }),
+  );
 
   app.get("/api/sync/preferences", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });

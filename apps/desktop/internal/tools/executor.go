@@ -201,7 +201,7 @@ func (b *BoundedHTTPFetcher) Execute(ctx context.Context, call ValidatedCall, sp
 	if err != nil {
 		return ToolResult{}, apperr.New(apperr.CodeToolDenied, "tools.invalid_url")
 	}
-	req.Header.Set("User-Agent", "Kipivo-Next/0.1")
+	req.Header.Set("User-Agent", "Kipivo/0.1")
 
 	resp, err := client.Do(req)
 	if err != nil {

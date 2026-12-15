@@ -6,6 +6,8 @@ import {
 } from "@voidmix/drizzle/pg";
 import { postgresUrl } from "./env";
 
+export { loginMethods, removeLoginMethod } from "./login-methods";
+
 export type Database = PgDatabaseHandle;
 export type OpenDatabaseOptions = Omit<CreatePgClientOptions, "url">;
 export const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));

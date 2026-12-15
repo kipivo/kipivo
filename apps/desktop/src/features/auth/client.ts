@@ -28,32 +28,70 @@ export function getWebAuthClient(origin?: string) {
   return cachedClient;
 }
 
+function errorMessage(error: unknown) {
+  if (typeof error === "string") return error.trim();
+  return error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof error.message === "string"
+    ? error.message.trim()
+    : "";
+}
+
+export function credentialHint(error: unknown): string | undefined {
+  const message = errorMessage(error);
+  if (message.includes("account.session_read_failed")) {
+    return "无法读取登录凭据，请在 macOS 中解锁钥匙串后重新检查登录状态。";
+  }
+  if (message.includes("account.session_save_failed")) {
+    return "无法保存登录凭据，请检查系统钥匙串权限后重新登录。";
+  }
+}
+
 export function normalizeAuthError(error: unknown): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message?: unknown }).message ?? "").trim();
-    if (message) {
-      if (
-        /account\.service_unavailable|failed to fetch|networkerror|load failed|fetch/i.test(message)
-      ) {
-        return "无法连接账号服务，请检查网络和服务地址";
-      }
-      if (/account\.session_unconfirmed/i.test(message)) {
-        return "未能确认登录会话，请检查系统钥匙串权限后重新登录。";
-      }
-      if (/account\.invalid_credentials/i.test(message)) {
-        return "邮箱或密码不正确";
-      }
-      if (/account\.sign_up_rejected/i.test(message)) {
-        return "注册未通过，该邮箱可能已存在或密码不符合要求";
-      }
-      if (/account\.invalid_base_url|account\.insecure_base_url/i.test(message)) {
-        return "账号服务地址必须是 HTTPS 或本机回环 HTTP 源";
-      }
-      if (/invalid origin|cross-site|csrf|forbidden/i.test(message)) {
-        return "来源校验未通过，请确认 BETTER_AUTH_URL 与当前访问源一致";
-      }
-      return message;
+  const message = errorMessage(error);
+  if (message) {
+    if (
+      /account\.service_unavailable|failed to fetch|networkerror|load failed|fetch/i.test(message)
+    ) {
+      return "无法连接账号服务，请检查网络和服务地址";
+    }
+    const hint = credentialHint(error);
+    if (hint) return hint;
+    if (/account\.session_unconfirmed/i.test(message)) {
+      return "未能确认登录会话，请重新登录。";
+    }
+    if (/account\.invalid_credentials|invalid email or password/i.test(message)) {
+      return "邮箱或密码不正确";
+    }
+    if (/account\.sign_up_rejected/i.test(message)) {
+      return "注册未通过，请检查邮箱和密码后重试。";
+    }
+    if (/account\.invalid_base_url|account\.insecure_base_url/i.test(message)) {
+      return "账号服务地址必须是 HTTPS 或本机回环 HTTP 源";
+    }
+    if (/invalid origin|cross-site|csrf|forbidden/i.test(message)) {
+      return "来源校验未通过，请确认 BETTER_AUTH_URL 与当前访问源一致";
     }
   }
   return "操作失败，请稍后重试";
+}
+
+export function loginFeedback(error: unknown, signingUp: boolean) {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  const message = errorMessage(error);
+  if (
+    signingUp &&
+    (code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" || message.includes("account.email_in_use"))
+  ) {
+    return { title: "该邮箱已注册", hint: "请使用已有账号的密码登录。", showLogin: true };
+  }
+  if (credentialHint(error) || message.includes("account.session_unconfirmed")) {
+    return {
+      title: signingUp ? "账号已创建，尚未登录" : "未能完成登录",
+      hint: normalizeAuthError(error),
+      showLogin: signingUp,
+    };
+  }
+  return { title: null, hint: normalizeAuthError(error), showLogin: false };
 }

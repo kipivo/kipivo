@@ -16,17 +16,6 @@ type EmailCodeInput struct {
 	Password string `json:"password,omitempty"`
 }
 
-func (c *Client) EmailCodesEnabled(ctx context.Context, origin string) (bool, error) {
-	res, data, err := c.doJSON(ctx, http.MethodGet, origin, "/api/auth/capabilities", nil, "")
-	if err != nil {
-		return false, err
-	}
-	var features struct {
-		EmailCodes bool `json:"emailCodes"`
-	}
-	return res.StatusCode == 200 && json.Unmarshal(data, &features) == nil && features.EmailCodes, nil
-}
-
 // Recovery and verification never send or store a session cookie.
 func (c *Client) EmailCode(ctx context.Context, origin string, in EmailCodeInput) error {
 	invalid := apperr.New(apperr.CodeInvalidCredentials, "account.invalid_email_code")

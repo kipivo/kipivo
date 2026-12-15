@@ -1,3 +1,4 @@
+import { toast } from "@kipivo/ui/toast";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   Providers,
@@ -35,7 +36,6 @@ export function ProviderPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
   const providerAvailable = providers.some((p) => p.id === selectedProviderId);
   const effectiveModel = providerAvailable ? modelId.trim() : "";
   const chosen = providers.find(
@@ -53,6 +53,7 @@ export function ProviderPanel({
       setModelId("");
       setAdding(false);
       if (!saved.hasCredential) setErrorMessage("服务已保存，请先检查系统钥匙串权限。");
+      else toast.success("模型服务已保存", { id: "provider" });
       return true;
     } catch {
       setErrorMessage("保存失败，请检查服务地址和系统钥匙串权限。");
@@ -71,6 +72,7 @@ export function ProviderPanel({
       const list = await Providers.listProviders();
       setProviders(list);
       if (selectedProviderId === id) setResolvedModel(null);
+      toast.success("模型服务已移除", { id: "provider" });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "删除模型配置失败");
     } finally {
@@ -168,9 +170,9 @@ export function ProviderPanel({
                   try {
                     onDefault();
                     if (onStart) onStart();
-                    else setNotice("已保存应用默认模型");
+                    toast.success("已保存应用默认模型", { id: "provider" });
                   } catch {
-                    setNotice("无法保存默认模型");
+                    toast.error("无法保存默认模型", { id: "provider" });
                   }
                 }}
               >
@@ -182,7 +184,6 @@ export function ProviderPanel({
                 添加其他服务
               </button>
             )}
-            {notice}
             {!onStart && currentModel && selectedProviderId !== DEFAULT_PROVIDER_ID && (
               <ModelSettingsPanel
                 key={JSON.stringify([selectedProviderId, effectiveModel])}

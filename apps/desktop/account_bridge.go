@@ -15,14 +15,17 @@ import (
 // Account serializes credential changes and replay so a pending write cannot
 // pick up a different user's cookie between the session check and dispatch.
 type Account struct {
-	mu      sync.Mutex
-	gate    sync.RWMutex
-	host    *workspaceHost
-	stopped bool
-	client  *account.Client
-	queue   *account.OfflineSyncQueue
-	baseURL string
-	active  atomic.Pointer[string]
+	mu          sync.Mutex
+	gate        sync.RWMutex
+	host        *workspaceHost
+	stopped     bool
+	client      *account.Client
+	queue       *account.OfflineSyncQueue
+	baseURL     string
+	active      atomic.Pointer[string]
+	social      *socialAttempt
+	openBrowser func(string) error
+	focusWindow func()
 }
 
 func preferenceOwner(baseURL, userID string) string {
@@ -68,6 +71,10 @@ func (a *Account) Session(baseURL string) (*account.User, error) {
 func (a *Account) restore(baseURL, expectedID string) (*account.User, error) {
 	user, err := a.client.Session(context.Background(), baseURL)
 	if err != nil {
+		var failure *apperr.Error
+		if errors.As(err, &failure) && failure.Code == apperr.CodeStorageUnavailable {
+			a.deactivate()
+		}
 		return nil, err
 	}
 	if user == nil || user.ID == "" || (expectedID != "" && user.ID != expectedID) {
@@ -285,15 +292,6 @@ func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.Logi
 		return nil, apperr.New(apperr.CodeInvalidCredentials, "account.session_changed")
 	}
 	return a.client.Sessions(context.Background(), baseURL, owner, revokeID)
-}
-
-// EmailCodesEnabled reads only the host's configured account service.
-func (a *Account) EmailCodesEnabled() (bool, error) {
-	origin, err := a.ServiceURL()
-	if err != nil {
-		return false, err
-	}
-	return a.client.EmailCodesEnabled(context.Background(), origin)
 }
 
 func (a *Account) EmailCode(in account.EmailCodeInput) error {

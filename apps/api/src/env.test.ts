@@ -1,56 +1,98 @@
-import { emailPreset } from "@kipivo/email/env";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, type Database } from "@kipivo/db";
 import { openTestDatabase, readTestDatabaseUrl, type TestDatabaseClient } from "@kipivo/db/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { apiEnv, loadApiEnv } from "./env";
 import viteConfig, { loadApiServeEnv } from "../vite.config";
 
 const database = "postgres://localhost/kipivo_test";
 
 beforeEach(() => {
   vi.resetModules();
-  for (const key of Object.keys(emailPreset.server)) vi.stubEnv(key, undefined);
+  for (const key of Object.keys(apiEnv.server)) vi.stubEnv(key, undefined);
   vi.stubEnv("DATABASE_URL", database);
   vi.stubEnv("BETTER_AUTH_URL", "http://127.0.0.1:3001");
   vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
-  vi.stubEnv("PORT", undefined);
-  vi.stubEnv("NITRO_PORT", undefined);
-  vi.stubEnv("NITRO_UNIX_SOCKET", undefined);
 });
 
 afterEach(() => vi.unstubAllEnvs());
 
-test("uses port 3001 with or without matching server settings", async () => {
-  expect((await import("./env")).apiEnv.PORT).toBe(3001);
+test("Vite can discover required and optional inherited keys before loading values", () => {
+  vi.stubEnv("DATABASE_URL", undefined);
+  vi.stubEnv("BETTER_AUTH_SECRET", undefined);
+  const keys = Object.keys(apiEnv.server);
+  expect(keys).toEqual(
+    expect.arrayContaining([
+      "DATABASE_URL",
+      "BETTER_AUTH_SECRET",
+      "NITRO_UNIX_SOCKET",
+      "SMTP_PORT",
+      "GOOGLE_CLIENT_SECRET",
+    ]),
+  );
+  expect(keys).not.toContain("TEST_DATABASE_URL");
+  expect(loadApiEnv).toThrow("DATABASE_URL");
+});
+
+test("presets load without credentials and envs reads the current values on each call", async () => {
+  vi.stubEnv("BETTER_AUTH_SECRET", undefined);
+  const { envs, loadApiEnv, apiEnv } = await import("./env");
+  expect(apiEnv.server).toHaveProperty("BETTER_AUTH_SECRET");
+  expect(envs).toThrow("BETTER_AUTH_SECRET");
+  vi.stubEnv("BETTER_AUTH_SECRET", crypto.randomUUID());
+  const first = envs();
+  expect(first.DATABASE_URL).toBe(database);
+  expect(first.PORT).toBe(3001);
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3001");
+  expect(envs().BETTER_AUTH_URL).toBe("http://localhost:3001");
+  expect(first.BETTER_AUTH_URL).toBe("http://127.0.0.1:3001");
+  expect(() => loadApiEnv({})).toThrow("DATABASE_URL");
+});
+
+test("the server keeps one startup snapshot while package readers validate only their own fields", async () => {
+  const { apiEnv: startup } = await import("./runtime");
+  vi.stubEnv("BETTER_AUTH_SECRET", undefined);
+  const { envs: dbEnvs } = await import("@kipivo/db/env");
+  const { envs: listenerEnvs } = await import("./port");
+  const { envs: socialEnvs } = await import("./social-env");
+  expect(Object.keys(dbEnvs())).toEqual(["DATABASE_URL"]);
+  expect(listenerEnvs().PORT).toBe(3001);
+  vi.stubEnv("GOOGLE_CLIENT_ID", "example");
+  expect(socialEnvs().GOOGLE_CLIENT_ID).toBe("example");
+  expect((await import("./runtime")).apiEnv === startup).toBe(true);
+});
+
+test("uses port 3001 with or without matching server settings", () => {
+  expect(loadApiEnv().apiEnv.PORT).toBe(3001);
   vi.stubEnv("PORT", "3001");
   vi.stubEnv("NITRO_PORT", "3001");
-  vi.resetModules();
-  expect((await import("./env")).apiEnv.PORT).toBe(3001);
+  expect(loadApiEnv().apiEnv.PORT).toBe(3001);
 });
 
 test.each([
   ["PORT", "4010"],
   ["PORT", "0"],
+  ["PORT", ""],
+  ["NITRO_UNIX_SOCKET", "  "],
   ["PORT", "3001abc"],
   ["NITRO_PORT", "4010"],
   ["NITRO_UNIX_SOCKET", "/tmp/kipivo.sock"],
-] as const)("rejects conflicting listener setting %s=%s", async (key, value) => {
+] as const)("rejects conflicting listener setting %s=%s", (key, value) => {
   vi.stubEnv(key, value);
-  await expect(import("./env")).rejects.toThrow(key);
+  expect(loadApiEnv).toThrow(key);
 });
 
-test("reports invalid server settings without exposing credentials", async () => {
+test("reports invalid server settings without exposing credentials", () => {
   const marker = crypto.randomUUID().slice(0, 16);
   vi.stubEnv("DATABASE_URL", `https://user:${marker}@example.com/db`);
   vi.stubEnv("BETTER_AUTH_SECRET", marker);
   vi.stubEnv("BETTER_AUTH_URL", undefined);
-  const result = import("./env");
-  await expect(result).rejects.toThrow("DATABASE_URL");
-  await expect(result).rejects.toThrow("BETTER_AUTH_SECRET");
-  await expect(result).rejects.toThrow("BETTER_AUTH_URL");
-  await expect(result).rejects.not.toThrow(marker);
+  expect(loadApiEnv).toThrow("DATABASE_URL");
+  expect(loadApiEnv).toThrow("BETTER_AUTH_SECRET");
+  expect(loadApiEnv).toThrow("BETTER_AUTH_URL");
+  expect(loadApiEnv).not.toThrow(marker);
 });
 
 test("only an explicit, dedicated PostgreSQL URL enables external database tests", () => {
@@ -230,6 +272,7 @@ test("API Vite config pins preview loopback and filters serve environment keys w
     expect(message).toContain("BETTER_AUTH_URL");
     expect(message).toContain("BETTER_AUTH_SECRET");
     expect(message).not.toContain(marker);
+    expect(badEnv.SMTP_HOST).toBeUndefined();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -241,7 +284,7 @@ test("API Vite config pins preview loopback and filters serve environment keys w
   expect(resolved.preview).toEqual({ host: "127.0.0.1", cors: false });
 });
 
-test("only the API loads Resend settings and rejects invalid values without logging the key", async () => {
+test("only the API loads Resend settings and rejects invalid values without logging the key", () => {
   const key = crypto.randomUUID();
   const from = "accounts@example.invalid";
   const dir = mkdtempSync(join(tmpdir(), "kipivo-resend-env-"));
@@ -273,8 +316,60 @@ test("only the API loads Resend settings and rejects invalid values without logg
   }
   vi.stubEnv("RESEND_API_KEY", key);
   vi.stubEnv("RESEND_FROM", from);
-  const { apiEnv, emailEnv } = await import("./env");
+  const { apiEnv, emailEnv } = loadApiEnv();
   expect(emailEnv.provider === "resend" && emailEnv.apiKey === key).toBe(true);
   expect(emailEnv.provider !== "disabled" && emailEnv.from).toBe(from);
   expect("RESEND_API_KEY" in apiEnv).toBe(false);
+});
+
+test("the shared presets isolate mail and OAuth secrets and validate explicit inputs", () => {
+  const base = {
+    DATABASE_URL: database,
+    BETTER_AUTH_URL: "http://127.0.0.1:3001",
+    BETTER_AUTH_SECRET: crypto.randomUUID(),
+  };
+  const key = crypto.randomUUID();
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", key);
+  expect(loadApiEnv(base).socialProviders).toEqual({});
+  expect(() => loadApiEnv({ ...base, GOOGLE_CLIENT_SECRET: key })).toThrow("GOOGLE_CLIENT_ID");
+
+  const { apiEnv, emailEnv, socialProviders } = loadApiEnv({
+    ...base,
+    GITHUB_CLIENT_ID: "github",
+    GITHUB_CLIENT_SECRET: key,
+    SMTP_HOST: "smtp.example.invalid",
+    SMTP_FROM: "accounts@example.invalid",
+    SMTP_PORT: "465",
+    SMTP_USER: "test",
+    SMTP_PASSWORD: crypto.randomUUID(),
+  });
+  expect(apiEnv.PORT).toBe(3001);
+  expect("SMTP_PASSWORD" in apiEnv || "GITHUB_CLIENT_SECRET" in apiEnv).toBe(false);
+  expect(emailEnv.provider === "smtp" && emailEnv.port === 465).toBe(true);
+  expect(socialProviders.github?.clientSecret === key).toBe(true);
+  expect(socialProviders.google).toBeUndefined();
+});
+
+test("Vite loads only complete, server-side OAuth pairs from the workspace env", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kipivo-social-"));
+  const key = crypto.randomUUID();
+  try {
+    writeFileSync(
+      join(dir, ".env"),
+      [
+        "GOOGLE_CLIENT_ID=foo",
+        "GOOGLE_CLIENT_SECRET=" + key,
+        "GOOGLE_CLIENT_SECRET_EXTRA=skip",
+      ].join("\n"),
+    );
+    const runtime: Record<string, string | undefined> = {};
+    loadApiServeEnv("development", dir, runtime);
+    expect(runtime.GOOGLE_CLIENT_SECRET === key).toBe(true);
+    expect(runtime.GOOGLE_CLIENT_SECRET_EXTRA).toBeUndefined();
+    expect(() => loadApiServeEnv("development", dir, { GITHUB_CLIENT_SECRET: key })).toThrow(
+      "GITHUB_CLIENT_ID",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

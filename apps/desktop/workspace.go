@@ -127,6 +127,7 @@ func (a *Account) closeLocked() {
 }
 
 func (a *Account) deactivate() {
+	a.cancelSocialLocked()
 	a.active.Store(nil)
 	a.gate.Lock()
 	defer a.gate.Unlock()
@@ -143,6 +144,7 @@ func (a *Account) shutdown() {
 // Closing the window locks the UI, but is not a sign-out on macOS.
 func (a *Account) lockWindow() {
 	a.mu.Lock()
+	a.cancelSocialLocked()
 	defer a.mu.Unlock()
 	a.active.Store(nil)
 }

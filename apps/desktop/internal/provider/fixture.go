@@ -59,7 +59,7 @@ func NewFixtureAdapter(id string, opts ...FixtureOption) *FixtureAdapter {
 	}
 	f := &FixtureAdapter{
 		id:     id,
-		chunks: []string{"已收到你的问题。", "这是 Kipivo Next 的本地确定性回复，", "重开应用后可在离线状态下恢复。"},
+		chunks: []string{"已收到你的问题。", "这是 Kipivo 的本地确定性回复，", "重开应用后可在离线状态下恢复。"},
 		modelSpecs: map[string]ModelSpec{
 			FixtureModelID: {
 				ProviderID:         id,

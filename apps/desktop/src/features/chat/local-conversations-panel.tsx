@@ -111,7 +111,7 @@ export function LocalConversationsPanel({
         <div className="flex items-center gap-2 border-t border-line px-4 py-3 text-xs text-secondary">
           <KipivoIcon size={22} />
           <span className="truncate">
-            Kipivo Next
+            Kipivo
             <br />
             <DesktopVersion />
           </span>
@@ -180,9 +180,7 @@ export function LocalConversationsPanel({
         {!selected ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-5">
             <KipivoIcon size={64} />
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Kipivo <span className="font-normal text-secondary">Next</span>
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Kipivo</h1>
             {guide ? (
               <div className="flex max-w-sm flex-col items-center gap-3 text-center">
                 <p className="text-sm text-secondary">连接你的模型服务，开始第一段对话。</p>

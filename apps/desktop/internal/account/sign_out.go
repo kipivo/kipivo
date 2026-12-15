@@ -81,7 +81,8 @@ func (c *Client) SignOut(ctx context.Context, base string) (SignOutResult, error
 	if err != nil {
 		return result, err
 	}
-	cookie := c.loadCookies(ctx, origin)
+	// A refused read must not prevent the local cleanup attempt.
+	cookie, _ := c.loadCookies(ctx, origin)
 	c.blocked[origin] = true
 	if c.profile != "" && os.MkdirAll(c.profile, 0700) == nil {
 		result.RestartBlocked = os.WriteFile(c.marker(origin), nil, 0600) == nil

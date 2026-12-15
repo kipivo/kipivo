@@ -133,7 +133,7 @@ jobs:
           codesign --verify --deep --strict apps/desktop/build/darwin-*/*.app
       - uses: actions/upload-artifact@v7
         with:
-          name: kipivo-next-macos
+          name: kipivo-macos
           path: |
             apps/desktop/build/darwin-*/*.dmg
             apps/desktop/build/darwin-*/*.dmg.sha256

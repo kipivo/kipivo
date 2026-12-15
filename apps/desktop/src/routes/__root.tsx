@@ -1,3 +1,4 @@
+import { Toaster } from "@kipivo/ui/toast";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import styles from "../styles.css?url";
@@ -8,7 +9,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Kipivo Next" },
+      { title: "Kipivo" },
     ],
     links: [{ rel: "stylesheet", href: styles }],
   }),
@@ -25,6 +26,7 @@ function Document({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <Toaster />
         <Scripts />
       </body>
     </html>

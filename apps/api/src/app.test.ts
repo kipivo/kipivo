@@ -1,4 +1,5 @@
-import { afterAll, expect, test } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import { afterAll, expect, test, vi } from "vitest";
 import { openDatabase, type Database } from "@kipivo/db";
 import * as schema from "@kipivo/db/schema";
 import { eq, openTestDatabase } from "@kipivo/db/testing";
@@ -563,7 +564,10 @@ test("only the session owner can revoke another login from a trusted origin", as
 });
 
 test("mail is opt-in, signup verifies the address and password reset revokes old sessions", async () => {
-  expect(await (await request("capabilities")).json()).toEqual({ emailCodes: false });
+  expect(await (await request("capabilities")).json()).toEqual({
+    emailCodes: false,
+    providers: [],
+  });
   const sent = new Map<string, string>();
   const mailApi = createApi(client.db, origin, secret, async (email, code, kind) => {
     sent.set(kind + email, code);
@@ -572,7 +576,7 @@ test("mail is opt-in, signup verifies the address and password reset revokes old
   const password = crypto.randomUUID();
   const call = (path: string, body?: object, cookie = "") =>
     request(path, body, cookie, origin, mailApi);
-  expect(await (await call("capabilities")).json()).toEqual({ emailCodes: true });
+  expect(await (await call("capabilities")).json()).toEqual({ emailCodes: true, providers: [] });
   const signup = await call("sign-up/email", { email, name: "Mail test", password });
   expect(signup.ok).toBe(true);
   expect(cookies(signup)).toBe("");
@@ -602,4 +606,266 @@ test("mail is opt-in, signup verifies the address and password reset revokes old
   expect((await (await call("get-session", undefined, cookie)).json()) === null).toBe(true);
   expect((await call("sign-in/email", { email, password })).ok).toBe(false);
   expect((await call("sign-in/email", { email, password: updated })).ok).toBe(true);
+});
+
+// The provider network is replaced, but redirects, signed state, database writes,
+// session cookies and the desktop exchange all run through the real handler.
+function socialFixture() {
+  const id = crypto.randomUUID();
+  const email = id + "@example.invalid";
+  const providerConfig = { clientId: crypto.randomUUID(), clientSecret: crypto.randomUUID() };
+  const handler = createApi(client.db, origin, secret, undefined, {
+    google: providerConfig,
+    github: providerConfig,
+  });
+  const call = (path: string, body?: object, cookie = "", from = origin) =>
+    request(path, body, cookie, from, handler);
+  const access = crypto.randomUUID();
+  const profile = { email, verified: true };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === "https://github.com/login/oauth/access_token")
+      return Response.json({ access_token: access, token_type: "bearer" });
+    if (url === "https://api.github.com/user")
+      return Response.json({ id, login: "test", email: null });
+    if (url === "https://api.github.com/user/emails")
+      return Response.json([{ ...profile, primary: true }]);
+    if (url === "https://oauth2.googleapis.com/token") {
+      const payload = Buffer.from(
+        JSON.stringify({
+          sub: id,
+          name: "Test",
+          email: profile.email,
+          email_verified: profile.verified,
+        }),
+      ).toString("base64url");
+      return Response.json({
+        access_token: access,
+        id_token: "e30." + payload + ".test",
+        token_type: "bearer",
+      });
+    }
+    throw Error("unexpected provider request");
+  });
+  async function web(provider: string, cookie = "") {
+    const callbackURL = origin + "/login";
+    const begin = await call(
+      cookie ? "link-social" : "sign-in/social",
+      { provider, callbackURL, errorCallbackURL: callbackURL, disableRedirect: true },
+      cookie,
+    );
+    expect(begin.status).toBe(200);
+    const url = new URL((await begin.json()).url);
+    expect(url.searchParams.get("redirect_uri")).toBe(origin + "/api/auth/callback/" + provider);
+    const state = url.searchParams.get("state");
+    return call(
+      "callback/" + provider + "?state=" + state + "&code=" + crypto.randomUUID(),
+      undefined,
+      cookies(begin),
+    );
+  }
+  async function native(provider: string, cookie = "", cancel = false) {
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const started = await call(
+      "desktop/start",
+      { port: 51234, challenge, provider, link: !!cookie },
+      cookie,
+    );
+    expect(started.status).toBe(200);
+    const url = new URL((await started.json()).url);
+    expect(url.hostname).toBe(provider === "github" ? "github.com" : "accounts.google.com");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    const state = url.searchParams.get("state");
+    const code = crypto.randomUUID();
+    const back = await call(
+      "callback/" +
+        provider +
+        "?state=" +
+        state +
+        (cancel ? "&error=access_denied" : "&code=" + code),
+    );
+    expect(back.status).toBe(302);
+    const local = new URL(back.headers.get("location")!);
+    expect(local.origin + local.pathname).toBe("http://127.0.0.1:51234/oauth/callback");
+    expect(local.searchParams.get("state") === state).toBe(true);
+    expect(
+      local.href.includes(code) || local.href.includes(access) || back.headers.has("set-cookie"),
+    ).toBe(false);
+    const ticket = local.searchParams.get("ticket");
+    const redeem = (v = verifier, session = cookies(started)) =>
+      call("desktop/exchange", { ticket, verifier: v }, session);
+    return { redeem, cancelled: local.searchParams.get("error") === "cancelled" && !ticket };
+  }
+  return { call, web, native, email, profile, access };
+}
+
+test("OAuth capabilities list only enabled providers and keep credentials server-only", async () => {
+  const handler = createApi(client.db, origin, secret, undefined, {
+    github: { clientId: crypto.randomUUID(), clientSecret: crypto.randomUUID() },
+  });
+  const response = await request("capabilities", undefined, "", origin, handler);
+  expect(await response.json()).toEqual({ emailCodes: false, providers: ["github"] });
+  const input = { provider: "github", port: 5174, challenge: "x".repeat(43), link: false };
+  expect((await request("desktop/start", input)).status).toBe(400);
+  expect(
+    (await request("desktop/start", input, "", "https://example.invalid", handler)).status,
+  ).toBe(403);
+  for (const invalid of [
+    { port: 80 },
+    { port: 65536 },
+    { challenge: "bad" },
+    { provider: "other" },
+    { url: "https://example.invalid" },
+  ]) {
+    expect(
+      (await request("desktop/start", { ...input, ...invalid }, "", origin, handler)).status,
+    ).toBe(400);
+  }
+  expect((await request("methods")).status).toBe(401);
+});
+
+test.each([
+  ["desktop/start", "unavailable"],
+  ["desktop/exchange", "invalid_exchange"],
+  ["methods/unlink", "invalid_account"],
+] as const)("POST %s checks the origin before validating its payload", async (path, error) => {
+  const blocked = await request(path, {}, "", "https://example.invalid");
+  expect(blocked.status).toBe(403);
+  expect(await blocked.json()).toEqual({ error: "INVALID_ORIGIN" });
+
+  const invalid = await request(path, {});
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toEqual({ error });
+});
+
+test("desktop sign-in requires the verifier and state cookie, consumes once, and revokes normally", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { call, native, email, access } = socialFixture();
+  const flow = await native("github");
+  expect((await flow.redeem(randomBytes(32).toString("base64url"))).status).toBe(400);
+  const results = await Promise.all([flow.redeem(), flow.redeem()]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  const signed = results.find((r) => r.ok)!;
+  const cookie = cookies(signed);
+  const body = await signed.json();
+  expect(Object.keys(body)).toEqual(["user"]);
+  expect(body.user.email === email && !!cookie && !cookie.includes(access)).toBe(true);
+  expect(
+    (await (await call("get-session", undefined, cookie)).json()).user.id === body.user.id,
+  ).toBe(true);
+  const rows = await client.db
+    .select()
+    .from(schema.account)
+    .where(eq(schema.account.userId, body.user.id));
+  expect(
+    rows.length === 1 && rows.every((r) => !r.accessToken && !r.refreshToken && !r.idToken),
+  ).toBe(true);
+  expect((await call("sign-out", {}, cookie)).ok).toBe(true);
+  expect((await call("methods", undefined, cookie)).status).toBe(401);
+  expect((await (await native("google")).redeem(undefined, "")).ok).toBe(false);
+  expect((await native("google", "", true)).cancelled).toBe(true);
+});
+
+test("web email collisions require explicit linking and desktop link keeps the original account", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { call, web, native, email, profile } = socialFixture();
+  const signup = await call("sign-up/email", {
+    email,
+    name: "Example",
+    password: crypto.randomUUID(),
+  });
+  const existing = cookies(signup);
+  const owner = (await signup.json()).user.id;
+  const collision = await web("github");
+  expect(new URL(collision.headers.get("location")!).searchParams.get("error")).toBe(
+    "account_not_linked",
+  );
+  profile.email = "other-" + email;
+  expect((await (await native("github", existing)).redeem()).ok).toBe(false);
+  profile.email = email;
+  const linked = await (await native("github", existing)).redeem();
+  expect(linked.status).toBe(200);
+  expect(linked.headers.has("set-cookie")).toBe(false);
+  const methods = await (await call("methods", undefined, existing)).json();
+  expect(methods.password).toBe(true);
+  expect(methods.accounts.map((a: { provider: string }) => a.provider)).toEqual(["github"]);
+  const back = await web("github");
+  const session = await (await call("get-session", undefined, cookies(back))).json();
+  expect(session.user.id === owner).toBe(true);
+  const id = methods.accounts[0].id;
+  expect((await call("methods/unlink", { id }, existing, "https://example.invalid")).status).toBe(
+    403,
+  );
+  expect((await call("methods/unlink", { id }, existing)).ok).toBe(true);
+});
+
+test("Google and GitHub verify email and simultaneous unlinks leave a usable login", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { web, call, profile } = socialFixture();
+  profile.verified = false;
+  const denied = await web("github");
+  expect(new URL(denied.headers.get("location")!).searchParams.has("error")).toBe(true);
+  profile.verified = true;
+  const first = await web("google");
+  const cookie = cookies(first);
+  expect(first.headers.get("location") === origin + "/login").toBe(true);
+  expect((await web("github", cookie)).headers.get("location") === origin + "/login").toBe(true);
+  const methods = async () =>
+    (await (await call("methods", undefined, cookie)).json()).accounts as { id: string }[];
+  const accounts = await methods();
+  expect(accounts.length).toBe(2);
+  expect((await call("unlink-account", { accountId: accounts[0]!.id }, cookie)).ok).toBe(false);
+  const results = await Promise.all(
+    accounts.map(({ id }) => call("methods/unlink", { id }, cookie)),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await methods()).length).toBe(1);
+});
+
+test("a revoked initiating session cannot complete an in-flight provider link", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { call, native, email } = socialFixture();
+  const password = crypto.randomUUID();
+  const response = await call("sign-up/email", { email, password, name: "Example" });
+  const original = cookies(response);
+  const pending = await native("google", original);
+  expect((await call("sign-out", {}, original)).ok).toBe(true);
+  expect((await pending.redeem()).ok).toBe(false);
+  const fresh = cookies(await call("sign-in/email", { email, password }));
+  const methods = await (await call("methods", undefined, fresh)).json();
+  expect(methods.accounts).toHaveLength(0);
+});
+
+test("a desktop ticket expires independently of the provider session", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  const { native } = socialFixture();
+  const pending = await native("google");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 61_000);
+  const response = await pending.redeem();
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toBe("expired");
+  expect(response.headers.has("set-cookie")).toBe(false);
 });

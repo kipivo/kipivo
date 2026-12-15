@@ -10,7 +10,7 @@ The Bun service can run independently of the desktop. See [database and authenti
 | [Runtime environment](../apps/api/src/env.ts)                                   | Validates PostgreSQL and auth settings. The [listener](../apps/api/src/port.ts) is fixed to TCP port 3001.                                                                                   |
 | [Startup](../apps/api/src/index.ts) and [shutdown](../apps/api/src/database.ts) | Check the database at startup, close on failure and release the client on shutdown. The server defaults to loopback.                                                                         |
 | `GET /api/health`                                                               | Returns `{"ok":true}` while serving requests. It does not query the database on each call.                                                                                                   |
-| `/api/auth/*`                                                                   | Better Auth handles account creation, email/password login, sessions and sign-out.                                                                                                           |
+| `/api/auth/*`                                                                   | Better Auth handles account creation, password and OAuth sign-in, sessions and sign-out.                                                                                                     |
 | `POST /api/rpc/*`                                                               | The oRPC handler receives Better Auth and request headers. [The router](../apps/api/src/rpc.ts) exposes `me()`.                                                                              |
 | `GET`, `PUT` and `DELETE /api/sync/preferences`                                 | The [preference store](../packages/db/src/preferences.ts) reads, writes and clears a theme for the signed-in user. See [deletion and replay](plans/0.1.1.md#preference-deletion-and-replay). |
 
@@ -30,7 +30,24 @@ Use [E05–E07](e2e/foundation.md#e05-http-routing) for HTTP and launcher accept
 | Built Bun service         | Use the runtime environment. The local start script also loads the root file.                                                       | Apply the same listener and API validation as development.                                                |
 | Build and in-memory tests | No live database or auth credentials required                                                                                       | Build succeeds with server settings absent. No credentials enter client assets.                           |
 
-Use one server-only loader for both Vite serve modes, and set `preview: { host: "127.0.0.1", cors: false }` to match `server` so Vite preview binds IPv4 loopback deterministically instead of `localhost` (`::1` on macOS). Copy only the exact [listener keys](../apps/api/src/port.ts), `DATABASE_URL`, `BETTER_AUTH_URL` and `BETTER_AUTH_SECRET`. Vite's prefix matching needs an exact-name filter. Keep `TEST_DATABASE_URL` confined to tests. Report invalid key names without values. Exercise [E07](e2e/foundation.md#e07-launcher-matrix) with a clean process environment so an inherited variable cannot hide a missing file.
+Each package exports a named preset and a zero-argument `envs()` reader. The [database package](../packages/db/src/env.ts) exports `databaseEnv` and uses `envs()` for migrations. The [API](../apps/api/src/env.ts) imports the presets and composes them with `extends`.
+
+```ts
+export const apiEnv = definePreset({
+  id: "api",
+  extends: [databaseEnv, listenerEnv, emailEnv, socialEnv],
+  server: {
+    BETTER_AUTH_URL: z.url(),
+    BETTER_AUTH_SECRET: z.string().refine((value) => value.trim().length >= 32),
+  },
+});
+
+export const envs = () => createEnv(apiEnv);
+```
+
+Importing a preset reads no credentials. Each call to `envs()` returns the current validated fields, such as `envs().DATABASE_URL`. The [server runtime](../apps/api/src/runtime.ts) shares one startup snapshot after checking listener settings, mail configuration and OAuth pairs.
+
+Vite uses `Object.keys(apiEnv.server)` to discover inherited keys. Vite reads the workspace environment by mode, gives existing process values priority and filters prefix matches to exact server keys from those presets. It validates the combined values before copying any missing keys to the process. The build skips runtime validation. Keep `TEST_DATABASE_URL` confined to tests and report invalid keys without values. Exercise [E07](e2e/foundation.md#e07-launcher-matrix) with a clean process environment so an inherited variable cannot hide a missing file.
 
 ## Registration transaction
 
@@ -79,7 +96,7 @@ Choose production values from measured request and upstream deadlines. Because `
 
 ## Email verification and recovery
 
-The API imports [`@kipivo/email/env`](../packages/email/src/env.ts) to validate server settings with `@voidmix/env`. [Vite](../apps/api/vite.config.ts) uses the preset's keys to load the root `.env` during development. Both development and the [Bun server](../apps/api/src/index.ts) call `loadEmailEnv`. The API passes the validated settings to [`createMailer`](../packages/email/src/index.ts) and gives Better Auth only the resulting callback.
+The API imports [`@kipivo/email/env`](../packages/email/src/env.ts) to validate server settings with `@voidmix/env`. [Vite](../apps/api/vite.config.ts) uses the preset's keys to load the root `.env` during development. During startup, `loadApiEnv()` calls `envs()` and passes the validated mail fields to `resolveEmailEnv`. The API passes the validated settings to [`createMailer`](../packages/email/src/index.ts) and gives Better Auth only the resulting callback.
 
 Choose one delivery provider in the API environment and restart the API. See [.env.example](../.env.example). Leave all `RESEND_*` and `SMTP_*` settings unset to keep password registration and login without email codes. Incomplete or mixed configuration fails startup.
 
@@ -90,7 +107,7 @@ Choose one delivery provider in the API environment and restart the API. See [.e
 
 Keep the Resend key in the API environment. The API sends the recipient address and code to the configured provider. The client receives the same capability flag for either provider. If delivery fails, the API does not automatically switch providers or send a second message. A Resend message ID confirms acceptance. Check the recipient inbox to verify delivery.
 
-`GET /api/auth/capabilities` exposes only `emailCodes`. When enabled, [Better Auth](../packages/auth/src/server.ts) requires a verified address. Sign-up sends a six-digit code. Existing unverified accounts can request a code on the login page. Enter it within five minutes, then sign in. Password recovery uses a separate code and invalidates previous sessions on success. Verify delivery with a test mailbox before enabling email codes in production. Delivery errors use a generic log entry. Keep addresses, credentials and codes out of logs.
+`GET /api/auth/capabilities` returns `emailCodes` and enabled provider names. When email codes are enabled, [Better Auth](../packages/auth/src/server.ts) requires a verified address. Sign-up sends a six-digit code. Existing unverified accounts can request a code on the login page. Enter it within five minutes, then sign in. Password recovery uses a separate code and invalidates previous sessions on success. Verify delivery with a test mailbox before enabling email codes in production. Delivery errors use a generic log entry. Keep addresses, credentials and codes out of logs.
 
 Both desktop and browser requests to auth POST endpoints must carry the configured origin or the paired Vite origin in development. The server stores hashed codes and limits verification attempts to three. Tests inject an in-memory sender.
 
@@ -98,7 +115,29 @@ Both desktop and browser requests to auth POST endpoints must carry the configur
 
 The [account screen](../apps/desktop/src/features/auth/auth-view.tsx) supports email and password. Browser requests use the same-origin development proxy. Native requests use the [Go account client](../apps/desktop/internal/account/client.go), which stores the session credential in the macOS Keychain. [E19](e2e/later.md#e19-account-access) covers the remaining packaged session and revocation checks. Keep origin and CSRF checks enabled.
 
-For a future OAuth flow, evaluate the system browser with Authorization Code and PKCE, a registered redirect, verified state, and single-use callback handling. Follow [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252). Select the callback transport and device credential mechanism during that experiment. Today's email/password service has no third-party OAuth provider configured.
+## Google and GitHub sign-in
+
+The [auth router](../apps/api/src/routes/auth/index.ts) checks POST origins before dispatching to [desktop OAuth](../apps/api/src/routes/auth/desktop-oauth.ts), [login methods](../apps/api/src/routes/auth/login-methods.ts) or Better Auth. Desktop and browser flows share the provider callback URL. Keep the Better Auth handler last so browser callbacks without a desktop marker reach it.
+
+Use [Google Cloud credentials](https://console.cloud.google.com/apis/credentials) to register a **Web application** and [GitHub developer settings](https://github.com/settings/applications/new) to register an **OAuth App**. Better Auth on the account service is the registered client for both the desktop and the web app. Register the exact callback for each environment.
+
+| Provider                                                     | Server environment                            | Local callback                                   |
+| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------ |
+| [Google](https://better-auth.com/docs/authentication/google) | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | `http://127.0.0.1:3001/api/auth/callback/google` |
+| [GitHub](https://better-auth.com/docs/authentication/github) | `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | `http://127.0.0.1:3001/api/auth/callback/github` |
+
+For production use the HTTPS origin in `BETTER_AUTH_URL` in place of `http://127.0.0.1:3001`. Use separate development and production credentials. Keep callback matching exact. The temporary desktop port is only for the final handoff.
+
+Configure either pair or both in the API environment. For local development use the root `.env` and restart `bun run dev:api`. A separately installed service reads its own environment. The [server loader](../apps/api/src/social-env.ts) rejects partial pairs. Do not set a `VITE_` prefix. Check `GET /api/auth/capabilities` after restart. Missing providers stay hidden, and a service with neither pair still supports email. The [Google icon](https://developers.google.com/identity/branding-guidelines) and [GitHub mark](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) ship locally with the UI.
+
+### Login and handoff
+
+- Web sign-in and linking use the Better Auth client with the current web origin. A successful sign-in returns to `/`. Linking returns to `/login` with the account panel visible. Provider errors map to local messages. The API checks trusted origins on POST, including requests without a session.
+- On desktop [Go](../apps/desktop/internal/account/browser.go) binds `127.0.0.1` on a temporary port and sends an S256 challenge to `POST /api/auth/desktop/start`. Better Auth creates its own provider PKCE challenge and signed state cookie. Go keeps the cookie and the local verifier in memory. Only the expected provider HTTPS authorization URL with the configured redirect is opened in the system browser. See [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252).
+- The [API](../packages/auth/src/desktop.ts) distinguishes a desktop callback by a five-minute single-use state record. For that flow it encrypts the provider callback and redirects only an opaque ticket and state to the loopback listener. `POST /api/auth/desktop/exchange` consumes the ticket under its PKCE challenge within 60 seconds. Better Auth then validates the original state cookie and exchanges the provider code. A successful login returns a Kipivo session to Go for Keychain storage and verification. The WebView receives the user projection only. Do not log query strings, cookies, provider payloads or authorization URLs.
+- An existing address requires explicit linking from the original account. The provider must confirm the same email. The account hook discards provider tokens. `GET /api/auth/methods` returns display metadata and opaque link IDs. `POST /api/auth/methods/unlink` requires a fresh session. The [database transaction](../packages/db/src/login-methods.ts) locks the owner row before counting usable methods, so concurrent unlinks cannot remove the last one. The default unlink endpoint is disabled.
+
+See [the 0.1.23 evidence](verification/0.1.23.md) and [E19](e2e/later.md#e19-account-access) for repeatable checks.
 
 ## Optional theme sync
 

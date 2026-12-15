@@ -83,7 +83,7 @@ func (l *LiveWebExecutor) executeSearch(ctx context.Context, call ValidatedCall,
 	if err != nil {
 		return ToolResult{}, apperr.New(apperr.CodeToolDenied, "tools.invalid_url")
 	}
-	req.Header.Set("User-Agent", "Kipivo-Next/0.1")
+	req.Header.Set("User-Agent", "Kipivo/0.1")
 
 	resp, err := l.clientFor(spec).Do(req)
 	if err != nil {
@@ -141,7 +141,7 @@ func (l *LiveWebExecutor) executeFetch(ctx context.Context, call ValidatedCall, 
 	if err != nil {
 		return ToolResult{}, apperr.New(apperr.CodeToolDenied, "tools.invalid_url")
 	}
-	req.Header.Set("User-Agent", "Kipivo-Next/0.1")
+	req.Header.Set("User-Agent", "Kipivo/0.1")
 
 	resp, err := l.clientFor(spec).Do(req)
 	if err != nil {

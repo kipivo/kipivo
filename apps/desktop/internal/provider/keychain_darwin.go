@@ -55,7 +55,10 @@ func (k *KeychainCredentialStore) Get(ctx context.Context, ref string) (string, 
 	cmd := exec.CommandContext(ctx, "security", "find-generic-password", "-s", k.service, "-a", ref, "-w")
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		return "", apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
+		if missingItem(err) {
+			return "", apperr.New(apperr.CodeInvalidCredentials, "provider.missing_credentials")
+		}
+		return "", apperr.New(apperr.CodeStorageUnavailable, "provider.keychain_read_failed")
 	}
 	secret := strings.TrimRight(out.String(), "\r\n")
 	if secret == "" {

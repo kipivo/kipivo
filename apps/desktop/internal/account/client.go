@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -124,24 +125,33 @@ func extractCookieHeader(resp *http.Response) string {
 	return strings.Join(pairs, "; ")
 }
 
-func (c *Client) saveCookies(ctx context.Context, origin string, resp *http.Response) {
-	if c.creds == nil {
-		return
+func (c *Client) saveCookies(ctx context.Context, origin string, resp *http.Response, required bool) error {
+	header := extractCookieHeader(resp)
+	if header == "" {
+		if required {
+			return apperr.New(apperr.CodeInvalidCredentials, "account.session_unconfirmed")
+		}
+		return nil
 	}
-	if header := extractCookieHeader(resp); header != "" {
-		_ = c.creds.Put(ctx, cookieRef(origin), header)
+	if c.creds == nil || c.creds.Put(ctx, cookieRef(origin), header) != nil {
+		return apperr.New(apperr.CodeStorageUnavailable, "account.session_save_failed")
 	}
+	return nil
 }
 
-func (c *Client) loadCookies(ctx context.Context, origin string) string {
+func (c *Client) loadCookies(ctx context.Context, origin string) (string, error) {
 	if c.pending(origin) || c.creds == nil {
-		return ""
+		return "", nil
 	}
 	cookie, err := c.creds.Get(ctx, cookieRef(origin))
 	if err != nil {
-		return ""
+		var failure *apperr.Error
+		if errors.As(err, &failure) && failure.Code == apperr.CodeInvalidCredentials {
+			return "", nil
+		}
+		return "", apperr.New(apperr.CodeStorageUnavailable, "account.session_read_failed")
 	}
-	return strings.TrimSpace(cookie)
+	return strings.TrimSpace(cookie), nil
 }
 
 type authUserEnvelope struct {
@@ -162,7 +172,7 @@ func (c *Client) doJSON(ctx context.Context, method, origin, path string, body a
 		return nil, nil, apperr.New(apperr.CodeProviderUnavailable, "account.request_invalid")
 	}
 	req.Header.Set("Origin", origin)
-	req.Header.Set("User-Agent", "KipivoNext/"+runtime.GOOS)
+	req.Header.Set("User-Agent", "Kipivo/"+runtime.GOOS)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -189,7 +199,10 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	cookie := c.loadCookies(ctx, origin)
+	cookie, err := c.loadCookies(ctx, origin)
+	if err != nil {
+		return nil, err
+	}
 	if cookie == "" {
 		return nil, nil
 	}
@@ -208,8 +221,6 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 		return nil, apperr.New(apperr.CodeProviderUnavailable, "account.session_check_failed")
 	}
 
-	c.saveCookies(ctx, origin, resp)
-
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		if c.creds != nil {
@@ -220,6 +231,9 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 	var env authUserEnvelope
 	if err := json.Unmarshal(trimmed, &env); err != nil {
 		return nil, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	if err := c.saveCookies(ctx, origin, resp, false); err != nil {
+		return nil, err
 	}
 	return env.User, nil
 }
@@ -258,10 +272,17 @@ func (c *Client) SignIn(ctx context.Context, in SignInInput) (User, error) {
 		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.sign_in_failed")
 	}
 
-	c.saveCookies(ctx, origin, resp)
+	return c.acceptSession(ctx, origin, resp, data)
+}
+
+// A new login must never be confirmed with a cookie left over from an earlier session.
+func (c *Client) acceptSession(ctx context.Context, origin string, resp *http.Response, data []byte) (User, error) {
 	var env authUserEnvelope
-	if err := json.Unmarshal(data, &env); err != nil || env.User == nil {
+	if err := json.Unmarshal(data, &env); err != nil || env.User == nil || env.User.ID == "" {
 		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	if err := c.saveCookies(ctx, origin, resp, true); err != nil {
+		return User{}, err
 	}
 	return *env.User, nil
 }
@@ -290,6 +311,10 @@ func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
 		return User{}, err
 	}
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusConflict || resp.StatusCode == http.StatusUnprocessableEntity {
+		var failure struct{ Code string }
+		if json.Unmarshal(data, &failure) == nil && failure.Code == "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" {
+			return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.email_in_use")
+		}
 		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.sign_up_rejected")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -300,12 +325,7 @@ func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
 	if json.Unmarshal(data, &signup) == nil && string(signup.Token) == "null" {
 		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.verify_email")
 	}
-	c.saveCookies(ctx, origin, resp)
-	var env authUserEnvelope
-	if err := json.Unmarshal(data, &env); err != nil || env.User == nil {
-		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
-	}
-	return *env.User, nil
+	return c.acceptSession(ctx, origin, resp, data)
 }
 
 // GetSyncedPreferences reads the authenticated user's synced non-sensitive preferences.
@@ -314,7 +334,10 @@ func (c *Client) GetSyncedPreferences(ctx context.Context, baseURL string) (Sync
 	if err != nil {
 		return SyncedPreferences{}, err
 	}
-	cookie := c.loadCookies(ctx, origin)
+	cookie, err := c.loadCookies(ctx, origin)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
 	if cookie == "" {
 		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 	}
@@ -341,7 +364,10 @@ func (c *Client) PutSyncedPreferences(ctx context.Context, in UpdateSyncedPrefer
 	if err != nil {
 		return SyncedPreferences{}, err
 	}
-	cookie := c.loadCookies(ctx, origin)
+	cookie, err := c.loadCookies(ctx, origin)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
 	if cookie == "" {
 		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 	}
@@ -375,7 +401,10 @@ func (c *Client) DeleteSyncedPreferences(ctx context.Context, in DeleteSyncedPre
 	if err != nil {
 		return SyncedPreferences{}, err
 	}
-	cookie := c.loadCookies(ctx, origin)
+	cookie, err := c.loadCookies(ctx, origin)
+	if err != nil {
+		return SyncedPreferences{}, err
+	}
 	if cookie == "" {
 		return SyncedPreferences{}, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 	}

@@ -1,6 +1,6 @@
 import { openDatabase, type OpenDatabaseOptions } from "@kipivo/db";
 import { definePlugin } from "nitro";
-import { apiEnv } from "./env";
+import { apiEnv } from "./runtime";
 
 export const apiDatabaseOptions = {
   postgresOptions: {

@@ -3,12 +3,23 @@ package account
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"kipivo.local/desktop/internal/provider"
 )
+
+func TestDeviceLabelRecognizesCurrentAndLegacyDesktopSessions(t *testing.T) {
+	for os, platform := range map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"} {
+		for _, prefix := range []string{"Kipivo/", "KipivoNext/"} {
+			if got := deviceLabel(prefix + os); got != "Kipivo · "+platform {
+				t.Errorf("deviceLabel(%q) = %q", prefix+os, got)
+			}
+		}
+	}
+}
 
 func TestValidateBaseURL(t *testing.T) {
 	if got, err := ValidateBaseURL(""); err != nil || got != DefaultBaseURL {
@@ -217,5 +228,62 @@ func TestSyncedPreferencesConflictAndDelete(t *testing.T) {
 	})
 	if err != nil || !reenabled.Synced || reenabled.Theme != "light" || reenabled.Revision != 3 {
 		t.Fatalf("expected light at revision 3, got %+v err=%v", reenabled, err)
+	}
+}
+
+type refusingCredentials struct{ provider.CredentialStore }
+
+func (refusingCredentials) Put(context.Context, string, string) error {
+	return errors.New("private credential store details")
+}
+
+func TestAccountRegistrationFeedback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     string
+		expected string
+	}{
+		{"duplicate", 422, `{"code":"USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"}`, "INVALID_CREDENTIALS: account.email_in_use"},
+		{"other rejection", 422, `{"code":"FAILED_TO_CREATE_USER"}`, "INVALID_CREDENTIALS: account.sign_up_rejected"},
+		{"verification pending", 200, `{"token":null,"user":{"id":"one"}}`, "INVALID_CREDENTIALS: account.verify_email"},
+		{"credential write denied", 200, `{"user":{"id":"one"}}`, "STORAGE_UNAVAILABLE: account.session_save_failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == http.StatusOK {
+					http.SetCookie(w, &http.Cookie{Name: "session", Value: "synthetic"})
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			c := NewClient(refusingCredentials{provider.NewMemoryCredentialStore()}, srv.Client())
+			user, err := c.SignUp(context.Background(), SignUpInput{BaseURL: srv.URL, Name: "Test", Email: "test@example.invalid", Password: "test-only"})
+			if err == nil || err.Error() != tc.expected || user.ID != "" {
+				t.Fatal("unexpected sign-up result or unredacted error")
+			}
+		})
+	}
+}
+
+type unreadableCredentials struct{ provider.CredentialStore }
+
+func (unreadableCredentials) Get(context.Context, string) (string, error) {
+	return "", errors.New("private error")
+}
+
+func TestSessionDistinguishesMissingFromDenied(t *testing.T) {
+	store := provider.NewMemoryCredentialStore()
+	c := NewClient(store, nil)
+	if user, err := c.Session(t.Context(), DefaultBaseURL); err != nil || user != nil {
+		t.Fatal("no saved session on first launch")
+	}
+	c.creds = unreadableCredentials{store}
+	if user, err := c.Session(t.Context(), DefaultBaseURL); user != nil || err == nil || err.Error() != "STORAGE_UNAVAILABLE: account.session_read_failed" {
+		t.Fatal("read denial not redacted")
+	}
+	if result, err := c.SignOut(t.Context(), DefaultBaseURL); err != nil || !result.LocalRemoved || result.RemoteRevoked {
+		t.Fatal("local cleanup must remain available")
 	}
 }

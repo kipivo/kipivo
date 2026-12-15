@@ -8,7 +8,7 @@ These cases exercise existing surfaces. The [regression matrix](../verification.
 
 **W** · Open the home page without MyGo or the API. Reload at 1000 × 680 and 480 × 440.
 
-A decoded logo, the Kipivo Next heading, browser preview status and three appearance choices are visible. Expect a same-origin session check, a usable login form at `/login` and no workspace data. Verify no horizontal overflow or uncaught errors.
+A decoded logo, the Kipivo heading, browser preview status and three appearance choices are visible. Expect a same-origin session check, a usable login form at `/login` and no workspace data. Verify no horizontal overflow or uncaught errors.
 
 Navigate through the appearance group by keyboard. Check its accessible name and focus, then reload with storage unavailable. A failed preference read still allows a choice in this window.
 

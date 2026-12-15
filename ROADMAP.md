@@ -1,10 +1,10 @@
-# Kipivo Next roadmap
+# Kipivo roadmap
 
 [0.1.0 archive](docs/archive/0.1.0.md) · [Integration checks](docs/verification/0.1.x.md) · [User journeys](docs/e2e.md) · [Delivery plans](docs/README.md#delivery-plans)
 
-**Current candidate · 2026-12-15** — Both Next desktop manifests read `0.1.18`. The working tree adds separate account workspaces, email verification and recovery through Resend or SMTP, and a guided model setup. The [candidate record](docs/verification/0.1.18.md) distinguishes automated evidence from remaining native checks. The [previous record](docs/verification/0.1.15.md) covers the earlier shared profile. No release has been published.
+**Current candidate · 2026-12-15** — Next desktop is at `0.1.23`. This [candidate](docs/verification/0.1.23.md) combines four OAuth milestones and keeps [Keychain recovery](docs/verification/0.1.19.md). No release has been published.
 
-**Next up** — Test the packaged WebView with two disposable accounts, including Keychain denial, switching profiles during a run, notification routing and sleep recovery. Validate delivery through the deployment's selected mail provider before enabling it for users.
+**Next up** — Validate real Google and GitHub consent on web and macOS with separately registered test clients. Check sleep, notification routing and switching profiles during a run. Verify mail delivery with the deployment provider before enabling recovery.
 
 ## Patch sequence
 
@@ -37,6 +37,11 @@ Stay on `0.1.x`, including the transition from `0.1.9` to `0.1.10`. These number
 | [0.1.16](docs/adr/0007-account-workspaces.md)             | Start each account with its own local workspace.                                      | Sign out, switch users or service origins, then return to the first account. Check drafts, attachments, Bots, grants, keys and schedules. |
 | [0.1.17](docs/api.md#email-verification-and-recovery)     | Verify email, recover a password and identify other logins.                           | Exercise Resend, SMTP and password-only mode and verify that resetting a password revokes existing sessions.                              |
 | [0.1.18](docs/providers.md#first-launch)                  | Connect a provider and open the first conversation.                                   | Discover or enter a model, save a profile default, start a conversation and count zero generations before Send.                           |
+| [0.1.19](docs/verification/0.1.19.md)                     | Recover from a Keychain refusal without creating another account.                     | Confirm session restoration across launches, profile isolation and refusal handling on macOS.                                             |
+| [0.1.20](docs/api.md#google-and-github-sign-in)           | Enable Google and GitHub independently.                                               | Reject partial settings and expose only provider names and the email-code flag.                                                           |
+| [0.1.21](docs/verification/0.1.23.md)                     | Sign in on the web with an existing provider.                                         | Check callback origin, recovery and verified email collision behavior.                                                                    |
+| [0.1.22](docs/api.md#login-and-handoff)                   | Use the system browser from the desktop.                                              | Cancel, retry and verify the PKCE handoff and Keychain session.                                                                           |
+| [0.1.23](docs/verification/0.1.23.md)                     | Link another sign-in method to the same workspace.                                    | Prove identity continuity and protect the last usable method during concurrent removals.                                                  |
 
 Each target includes its own [release checks](#closing-a-patch). Pull a fix forward when it blocks an applicable journey. A later feature target cannot waive a current regression. The phase numbers in the engineering guides remain historical references.
 

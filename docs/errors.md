@@ -2,6 +2,10 @@
 
 **Error contract · D5.** Normalize failures at the Go boundary. Use stable codes for control flow, localized text for people and an opaque reference for diagnostics. The existing [account API](api.md) retains its HTTP and oRPC errors.
 
+## Desktop feedback
+
+Mount one [toaster](../packages/ui/src/toast.tsx) in the root document so feedback survives navigation. Use a stable toast ID for each operation. Keep recovery instructions beside the affected controls after the toast closes. Use localized messages without user input, credentials or raw service errors. See [E19](e2e/later.md#e19-account-access) for registration outcomes.
+
 ## Error contract
 
 A client-visible failure contains `code`, a safe display key, a suggested action and an optional `runId` or `requestId`. It can include a validated retry delay. Limit details to an allowlist of structured values. Keep raw provider bodies, headers, database exceptions, credentials, file paths and prompt content out of the response.

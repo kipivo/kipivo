@@ -31,6 +31,11 @@ export interface Attachment {
   createdAt: string;
 }
 
+export interface AuthCapabilities {
+  emailCodes: boolean;
+  providers: string[];
+}
+
 /** BotMemory is an explicit user-managed memory note strictly isolated to one Bot. */
 export interface BotMemory {
   id: string;
@@ -148,6 +153,11 @@ export interface EmailCodeInput {
   password?: string;
 }
 
+export interface LinkedAccount {
+  id: string;
+  provider: string;
+}
+
 /** ListInput pages conversation summaries ordered by last activity. */
 export interface ListInput {
   cursor?: string;
@@ -158,6 +168,11 @@ export interface ListInput {
 export interface ListResult {
   items: Summary[];
   nextCursor?: string;
+}
+
+export interface LoginMethods {
+  password: boolean;
+  accounts: LinkedAccount[];
 }
 
 /** LoginSession is the public projection. Session tokens remain in Go. */
@@ -640,10 +655,12 @@ export const Schedules = {
  * pick up a different user's cookie between the session check and dispatch.
  */
 export const Account = {
+  /** AuthCapabilities reads the configured service only, never a page-supplied URL. */
+  authCapabilities: bind<[], AuthCapabilities>("Account.AuthCapabilities", () => []),
+  cancelSocialLogin: bind<[], void>("Account.CancelSocialLogin", () => []),
   cleanupPending: bind<[string], boolean>("Account.CleanupPending", (baseURL: string) => [baseURL]),
   emailCode: bind<[EmailCodeInput], void>("Account.EmailCode", (in_: EmailCodeInput) => [in_]),
-  /** EmailCodesEnabled reads only the host's configured account service. */
-  emailCodesEnabled: bind<[], boolean>("Account.EmailCodesEnabled", () => []),
+  loginMethods: bind<[string], LoginMethods>("Account.LoginMethods", (owner: string) => [owner]),
   /** LoginSessions re-resolves the target against the current owner's live session list. */
   loginSessions: bind<[string, string, string], LoginSession[]>("Account.LoginSessions", (baseURL: string, owner: string, revokeID: string) => [baseURL, owner, revokeID]),
   retryCredentialCleanup: bind<[string], void>("Account.RetryCredentialCleanup", (baseURL: string) => [baseURL]),
@@ -657,10 +674,16 @@ export const Account = {
   signOut: bind<[string], SignOutResult>("Account.SignOut", (baseURL: string) => [baseURL]),
   signUp: bind<[SignUpInput], User>("Account.SignUp", (in_: SignUpInput) => [in_]),
   /**
+   * SocialLogin uses an empty owner for sign-in. Linking requires the active
+   * account and uses its existing session without changing the workspace.
+   */
+  socialLogin: bind<[string, string], User>("Account.SocialLogin", (provider: string, owner: string) => [provider, owner]),
+  /**
    * SyncPreferences persists mutations before dispatch. A refresh also retries
    * the signed-in profile's pending operation after a restart or reconnection.
    */
   syncPreferences: bind<[PreferenceCommand], PreferenceResult>("Account.SyncPreferences", (in_: PreferenceCommand) => [in_]),
+  unlinkLoginMethod: bind<[string, string], void>("Account.UnlinkLoginMethod", (owner: string, id: string) => [owner, id]),
 } as const;
 
 // ---- Events ----

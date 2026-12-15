@@ -27,11 +27,11 @@ type sessionRow struct {
 // Only return a coarse device label. The raw user agent is client supplied.
 func deviceLabel(agent string) string {
 	switch agent {
-	case "KipivoNext/darwin":
+	case "Kipivo/darwin", "KipivoNext/darwin":
 		return "Kipivo · macOS"
-	case "KipivoNext/windows":
+	case "Kipivo/windows", "KipivoNext/windows":
 		return "Kipivo · Windows"
-	case "KipivoNext/linux":
+	case "Kipivo/linux", "KipivoNext/linux":
 		return "Kipivo · Linux"
 	}
 	if strings.HasPrefix(agent, "Mozilla/") {
@@ -46,7 +46,10 @@ func (c *Client) Sessions(ctx context.Context, base, owner, revokeID string) ([]
 		return nil, err
 	}
 	failed := apperr.New(apperr.CodeProviderUnavailable, "account.sessions_unavailable")
-	cookie := c.loadCookies(ctx, origin)
+	cookie, err := c.loadCookies(ctx, origin)
+	if err != nil {
+		return nil, err
+	}
 	if cookie == "" || owner == "" {
 		return nil, failed
 	}
@@ -57,8 +60,13 @@ func (c *Client) Sessions(ctx context.Context, base, owner, revokeID string) ([]
 	if err != nil || res.StatusCode != 200 || json.Unmarshal(body, &current) != nil || current.Session.ID == "" || current.Session.UserID != owner {
 		return nil, failed
 	}
-	c.saveCookies(ctx, origin, res)
-	cookie = c.loadCookies(ctx, origin)
+	if err := c.saveCookies(ctx, origin, res, false); err != nil {
+		return nil, err
+	}
+	cookie, err = c.loadCookies(ctx, origin)
+	if err != nil {
+		return nil, err
+	}
 	if cookie == "" {
 		return nil, failed
 	}

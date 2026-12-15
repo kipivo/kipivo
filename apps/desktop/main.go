@@ -99,11 +99,13 @@ func main() {
 	if dataDir != "" {
 		accountDir = filepath.Join(dataDir, "account")
 	}
-	workspace := &workspaceHost{root: dataDir, credentials: provider.NewOSCredentialStore}
+	credentials := provider.CredentialStoreFactory(dataDir)
+	workspace := &workspaceHost{root: dataDir, credentials: credentials}
 	accountBridge := &Account{
-		client:  account.NewProfileClient(provider.NewOSCredentialStore(sqlite.AppIdentifier+".account"), accountDir),
-		baseURL: os.Getenv("KIPIVO_ACCOUNT_URL"),
-		host:    workspace,
+		client:      account.NewProfileClient(credentials(sqlite.AppIdentifier+".account"), accountDir),
+		baseURL:     os.Getenv("KIPIVO_ACCOUNT_URL"),
+		host:        workspace,
+		openBrowser: mygo.Shell.OpenExternal,
 	}
 	mygo.Intercept(accountBridge.requireSession)
 	cleanup := accountBridge.shutdown
@@ -113,6 +115,14 @@ func main() {
 		winMu   sync.Mutex
 		mainWin *mygo.Window
 	)
+	accountBridge.focusWindow = func() {
+		winMu.Lock()
+		w := mainWin
+		winMu.Unlock()
+		if w != nil {
+			w.Focus()
+		}
+	}
 	openMainWindow := func() {
 		winMu.Lock()
 		existing := mainWin
@@ -123,7 +133,7 @@ func main() {
 			return
 		}
 		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: "Kipivo Next",
+			Title: "Kipivo",
 			URL:   "/",
 			Width: 1000, Height: 680,
 			MinWidth: 480, MinHeight: 440,

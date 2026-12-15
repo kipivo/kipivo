@@ -1,6 +1,6 @@
 import { defineEnv, EnvError } from "@voidmix/env";
 import { afterEach, expect, test, vi } from "vitest";
-import { emailPreset, loadEmailEnv } from "./env";
+import { emailEnv, envs, loadEmailEnv } from "./env";
 
 const settings = {
   RESEND_API_KEY: crypto.randomUUID(),
@@ -18,8 +18,21 @@ test("explicit input never falls back to credentials in the host process", () =>
   expect(loadEmailEnv(smtp).provider).toBe("smtp");
 });
 
+test("the email preset defers validation until envs is called", () => {
+  for (const key of Object.keys(emailEnv.server)) vi.stubEnv(key, undefined);
+  vi.stubEnv("RESEND_API_KEY", settings.RESEND_API_KEY);
+  expect(Object.keys(emailEnv.server)).toContain("RESEND_FROM");
+  expect(envs().RESEND_FROM).toBeUndefined();
+  expect(() => loadEmailEnv()).toThrow("RESEND_FROM");
+  vi.stubEnv("RESEND_FROM", settings.RESEND_FROM);
+  expect(envs().RESEND_FROM).toBe(settings.RESEND_FROM);
+  expect(loadEmailEnv().provider).toBe("resend");
+  vi.stubEnv("SMTP_PORT", "invalid");
+  expect(envs).toThrow("SMTP_PORT");
+});
+
 test("the preset keeps provider credentials server-only", () => {
-  const client = defineEnv({ extends: [emailPreset], isServer: false, runtimeEnv: settings });
+  const client = defineEnv({ extends: [emailEnv], isServer: false, runtimeEnv: settings });
   expect(Object.keys(client)).toEqual([]);
   expect(() => client.RESEND_API_KEY).toThrow(EnvError);
   expect(() => client.SMTP_PASSWORD).toThrow(EnvError);

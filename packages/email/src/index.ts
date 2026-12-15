@@ -18,7 +18,7 @@ function resendDelivery(apiKey: string, from: string): Deliver {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "User-Agent": "Kipivo-Next",
+        "User-Agent": "Kipivo",
       },
       body: JSON.stringify({ from, to: [to], subject, text }),
       redirect: "error",

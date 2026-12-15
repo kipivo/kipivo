@@ -1,6 +1,6 @@
-import { defineEnv, definePreset, env, EnvError, z } from "@voidmix/env";
+import { createEnv, defineEnv, definePreset, env, EnvError, type InferEnv, z } from "@voidmix/env";
 
-export const emailPreset = definePreset({
+export const emailEnv = definePreset({
   id: "email",
   server: {
     RESEND_API_KEY: z.string().trim().regex(/^\S+$/).optional(),
@@ -13,8 +13,14 @@ export const emailPreset = definePreset({
   },
 });
 
-// Resolve credentials only after the host has loaded its environment.
+export const envs = () => createEnv(emailEnv);
+
 export function loadEmailEnv(runtimeEnv?: Record<string, string | undefined>) {
+  const settings = runtimeEnv ? defineEnv({ ...emailEnv, runtimeEnv }) : envs();
+  return resolveEmailEnv(settings);
+}
+
+export function resolveEmailEnv(settings: Omit<InferEnv<typeof emailEnv>, "_schema">) {
   const {
     RESEND_API_KEY: apiKey,
     RESEND_FROM: resendFrom,
@@ -23,7 +29,7 @@ export function loadEmailEnv(runtimeEnv?: Record<string, string | undefined>) {
     SMTP_FROM: from,
     SMTP_USER: user,
     SMTP_PASSWORD: pass,
-  } = defineEnv({ extends: [emailPreset], runtimeEnv });
+  } = settings;
 
   const smtp = [host, port, from, user, pass].some((value) => value !== undefined);
   if (apiKey || resendFrom) {
@@ -48,4 +54,4 @@ export function loadEmailEnv(runtimeEnv?: Record<string, string | undefined>) {
   } as const;
 }
 
-export type EmailEnv = ReturnType<typeof loadEmailEnv>;
+export type EmailEnv = ReturnType<typeof resolveEmailEnv>;
