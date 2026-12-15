@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 export function KipivoIcon({ size = 96, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -44,29 +42,19 @@ const themes = [
   { value: "dark", label: "深色", path: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" },
 ] as const;
 
-type Theme = (typeof themes)[number]["value"];
+export type Theme = (typeof themes)[number]["value"];
 
-export function ThemePicker() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      const stored = localStorage.getItem("kipivo.theme");
-      return themes.find((item) => item.value === stored)?.value ?? "system";
-    } catch {
-      return "system";
-    }
-  });
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+export function resolveTheme(value: unknown): Theme {
+  return value === "light" || value === "dark" || value === "system" ? value : "system";
+}
 
-  function select(value: Theme) {
-    setTheme(value);
-    try {
-      localStorage.setItem("kipivo.theme", value);
-    } catch {
-      // The selection still applies for this window.
-    }
-  }
+export function ThemePicker({
+  value: selected,
+  onChange,
+}: {
+  value: Theme;
+  onChange: (theme: Theme) => void;
+}) {
   return (
     <fieldset
       className="mx-0.5 inline-flex gap-0.5 rounded-full border border-line bg-hover p-[3px]"
@@ -83,8 +71,8 @@ export function ThemePicker() {
             type="radio"
             name="appearance"
             aria-label={label}
-            checked={theme === value}
-            onChange={() => select(value)}
+            checked={selected === value}
+            onChange={() => onChange(value)}
           />
           <svg
             width="17"

@@ -1,0 +1,18 @@
+import { ClientOnly } from "@tanstack/react-router";
+import { isMyGo } from "mygo-runtime";
+import { KipivoIcon } from "@kipivo/ui";
+import { DesktopVersion } from "./DesktopVersion";
+
+export function HomeView() {
+  return (
+    <div className="-translate-y-2.5 text-center">
+      <KipivoIcon size={108} className="mx-auto block" />
+      <h1 className="mt-[22px] mb-2 text-[36px] leading-[1.12] font-[680] tracking-[-0.05em]">
+        Kipivo <span className="font-[420] text-secondary">Next</span>
+      </h1>
+      <output className="m-0 text-sm leading-[1.65] text-secondary">
+        <ClientOnly fallback="正在启动…">{isMyGo() ? <DesktopVersion /> : "浏览器预览"}</ClientOnly>
+      </output>
+    </div>
+  );
+}

@@ -1,0 +1,71 @@
+package storage
+
+import "context"
+
+// Store owns the local database lifecycle, exclusive writer lock, and
+// transactional boundaries. Concrete SQLite implementations live behind this
+// interface so higher layers remain testable without CGO or disk I/O.
+type Store interface {
+	Bots() BotRepository
+	Conversations() ConversationRepository
+	Messages() MessageRepository
+	Runs() RunRepository
+	Providers() ProviderRepository
+	// WithinTx executes fn inside a single atomic write transaction.
+	WithinTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	Close() error
+}
+
+// Tx exposes the same repository boundaries scoped to one active transaction.
+type Tx interface {
+	Bots() BotRepository
+	Conversations() ConversationRepository
+	Messages() MessageRepository
+	Runs() RunRepository
+	Providers() ProviderRepository
+}
+
+// BotRepository manages the profile's default Bot and later named Bots.
+type BotRepository interface {
+	EnsureDefault(ctx context.Context) (Bot, error)
+	Get(ctx context.Context, id string) (Bot, error)
+}
+
+// ConversationRepository manages conversation headers and cascade deletion.
+type ConversationRepository interface {
+	Create(ctx context.Context, conv Conversation) error
+	Get(ctx context.Context, id string) (Conversation, error)
+	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
+	UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (newRevision int64, err error)
+	Delete(ctx context.Context, id string) error
+}
+
+// MessageRepository manages the immutable parent-linked message tree.
+type MessageRepository interface {
+	Create(ctx context.Context, msg Message) error
+	Get(ctx context.Context, id string) (Message, error)
+	ListByConversation(ctx context.Context, conversationID string) ([]Message, error)
+	UpdateLastSelectedChild(ctx context.Context, messageID string, childID string) error
+	SetLocalEdit(ctx context.Context, conversationID string, messageID string, content *string) error
+	AppendPart(ctx context.Context, part MessagePart) error
+}
+
+// RunRepository manages durable runs, request deduplication, and event logs.
+type RunRepository interface {
+	Create(ctx context.Context, run Run) error
+	Get(ctx context.Context, id string) (Run, error)
+	FindByClientRequest(ctx context.Context, clientRequestID string) (*Run, error)
+	FindActiveByConversation(ctx context.Context, conversationID string) (*Run, error)
+	ListUnattachedTerminalByInput(ctx context.Context, inputMessageIDs []string) ([]Run, error)
+	UpdateStatus(ctx context.Context, runID string, from RunStatus, to RunStatus, errCode *string) error
+	AppendEvent(ctx context.Context, event RunEvent) error
+	ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
+}
+
+// ProviderRepository manages configured providers without storing raw secrets.
+type ProviderRepository interface {
+	Upsert(ctx context.Context, record ProviderRecord) error
+	Get(ctx context.Context, id string) (ProviderRecord, error)
+	List(ctx context.Context) ([]ProviderRecord, error)
+	Delete(ctx context.Context, id string) error
+}

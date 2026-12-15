@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "go tool mygo dev",
+    "dev": "bun scripts/dev.ts",
     "dev:web": "vite",
     "generate": "go tool mygo generate",
     "typecheck": "tsc --noEmit",
     "build:web": "vite build",
     "build": "go tool mygo build",
-    "test": "go test ./... && go vet ./..."
+    "test": "go test ./... && go vet ./... && vitest run --root ../.. --project desktop"
   },
   "dependencies": {
     "@kipivo/ui": "workspace:*",

@@ -22,4 +22,7 @@ export default defineConfig(({ isPreview }) => ({
     host: "127.0.0.1",
     watch: { ignored: ["**/.mygo/**", "**/build/**", "**/dist/**"] },
   },
+  preview: {
+    host: "127.0.0.1",
+  },
 }));
