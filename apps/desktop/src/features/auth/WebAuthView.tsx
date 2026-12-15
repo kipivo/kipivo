@@ -1,12 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { isMyGo } from "mygo-runtime";
 import { KipivoIcon } from "@kipivo/ui";
+import { Account } from "../../mygo.gen";
 import { getWebAuthClient, normalizeAuthError, type AuthUser } from "./client";
 
 type AuthMode = "sign-in" | "sign-up";
 
+const DEFAULT_DESKTOP_API_URL = "http://127.0.0.1:3001";
+
 export function WebAuthView() {
+  const native = isMyGo();
   const [mode, setMode] = useState<AuthMode>("sign-in");
+  const [apiUrl, setApiUrl] = useState(DEFAULT_DESKTOP_API_URL);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -17,31 +23,57 @@ export function WebAuthView() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve()
-      .then(() => getWebAuthClient().getSession())
-      .then(
-        (res) => {
-          if (!active) return;
-          const u = res.data?.user;
-          setUser(u ? { id: u.id, name: u.name, email: u.email } : null);
-          setChecking(false);
-        },
-        (error: unknown) => {
-          if (!active) return;
-          setErrorMessage(normalizeAuthError(error));
-          setChecking(false);
-        },
-      );
+    const loadSession = async (): Promise<AuthUser | null> => {
+      if (native) {
+        const u = await Account.session(apiUrl);
+        return u ? { id: u.id, name: u.name, email: u.email } : null;
+      }
+      const res = await getWebAuthClient().getSession();
+      const u = res.data?.user;
+      return u ? { id: u.id, name: u.name, email: u.email } : null;
+    };
+
+    loadSession().then(
+      (loaded) => {
+        if (!active) return;
+        setUser(loaded);
+        setChecking(false);
+      },
+      (error: unknown) => {
+        if (!active) return;
+        setErrorMessage(normalizeAuthError(error));
+        setChecking(false);
+      },
+    );
     return () => {
       active = false;
     };
-  }, []);
+  }, [apiUrl, native]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setErrorMessage(null);
     setSubmitting(true);
     try {
+      if (native) {
+        const u =
+          mode === "sign-up"
+            ? await Account.signUp({
+                baseUrl: apiUrl.trim(),
+                name: name.trim(),
+                email: email.trim(),
+                password,
+              })
+            : await Account.signIn({
+                baseUrl: apiUrl.trim(),
+                email: email.trim(),
+                password,
+              });
+        setUser({ id: u.id, name: u.name, email: u.email });
+        setPassword("");
+        return;
+      }
+
       const auth = getWebAuthClient();
       if (mode === "sign-up") {
         const res = await auth.signUp.email({
@@ -80,6 +112,11 @@ export function WebAuthView() {
     setErrorMessage(null);
     setSubmitting(true);
     try {
+      if (native) {
+        await Account.signOut(apiUrl.trim());
+        setUser(null);
+        return;
+      }
       const auth = getWebAuthClient();
       const res = await auth.signOut();
       if (res.error) {
@@ -166,6 +203,20 @@ export function WebAuthView() {
                 注册
               </button>
             </div>
+
+            {native ? (
+              <label className="block space-y-1">
+                <span className="text-xs text-secondary">账号服务地址</span>
+                <input
+                  type="url"
+                  required
+                  value={apiUrl}
+                  onChange={(event) => setApiUrl(event.target.value)}
+                  placeholder={DEFAULT_DESKTOP_API_URL}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+            ) : null}
 
             {mode === "sign-up" ? (
               <label className="block space-y-1">

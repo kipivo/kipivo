@@ -13,17 +13,13 @@ export function HomeView() {
       </h1>
       <output className="m-0 text-sm leading-[1.65] text-secondary">
         <ClientOnly fallback="正在启动…">
-          {isMyGo() ? (
-            <DesktopVersion />
-          ) : (
-            <span className="inline-flex items-center gap-2">
-              <span>浏览器预览</span>
-              <span aria-hidden="true">·</span>
-              <Link to="/login" className="text-ink underline underline-offset-4 hover:text-accent">
-                账号登录
-              </Link>
-            </span>
-          )}
+          <span className="inline-flex items-center gap-2">
+            <span>{isMyGo() ? <DesktopVersion /> : "浏览器预览"}</span>
+            <span aria-hidden="true">·</span>
+            <Link to="/login" className="text-ink underline underline-offset-4 hover:text-accent">
+              账号登录
+            </Link>
+          </span>
         </ClientOnly>
       </output>
       <ClientOnly>{isMyGo() ? <LocalConversationsPanel /> : null}</ClientOnly>

@@ -1,0 +1,281 @@
+// Package account implements the desktop Go HTTP client for the Kipivo
+// Better Auth API, keeping session cookies inside Go and the OS credential store.
+package account
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/provider"
+)
+
+// DefaultBaseURL is the local loopback Kipivo API origin for development.
+const DefaultBaseURL = "http://127.0.0.1:3001"
+
+// User is the public account identity returned across the desktop bridge.
+type User struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// SignInInput holds email/password sign-in credentials.
+type SignInInput struct {
+	BaseURL  string `json:"baseUrl,omitempty"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// SignUpInput holds email/password registration fields.
+type SignUpInput struct {
+	BaseURL  string `json:"baseUrl,omitempty"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// Client talks to Better Auth over HTTP while storing session cookies in
+// provider.CredentialStore rather than SQLite or WebView localStorage.
+type Client struct {
+	creds      provider.CredentialStore
+	httpClient *http.Client
+}
+
+// NewClient constructs an account HTTP client backed by creds.
+func NewClient(creds provider.CredentialStore, httpClient *http.Client) *Client {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	return &Client{creds: creds, httpClient: httpClient}
+}
+
+// ValidateBaseURL accepts only HTTPS origins or local loopback HTTP origins.
+func ValidateBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		trimmed = DefaultBaseURL
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", apperr.New(apperr.CodeInvalidCredentials, "account.invalid_base_url")
+	}
+	if u.Path != "" && u.Path != "/" {
+		return "", apperr.New(apperr.CodeInvalidCredentials, "account.invalid_base_url")
+	}
+	host := u.Hostname()
+	isLoopback := host == "127.0.0.1" || host == "localhost" || host == "::1"
+	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback) {
+		return "", apperr.New(apperr.CodeInvalidCredentials, "account.insecure_base_url")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+func cookieRef(origin string) string {
+	return "account/session/" + origin
+}
+
+func extractCookieHeader(resp *http.Response) string {
+	rawCookies := resp.Header.Values("Set-Cookie")
+	if len(rawCookies) == 0 {
+		return ""
+	}
+	pairs := make([]string, 0, len(rawCookies))
+	for _, raw := range rawCookies {
+		pair, _, _ := strings.Cut(raw, ";")
+		pair = strings.TrimSpace(pair)
+		if pair != "" {
+			pairs = append(pairs, pair)
+		}
+	}
+	return strings.Join(pairs, "; ")
+}
+
+func (c *Client) saveCookies(ctx context.Context, origin string, resp *http.Response) {
+	if c.creds == nil {
+		return
+	}
+	if header := extractCookieHeader(resp); header != "" {
+		_ = c.creds.Put(ctx, cookieRef(origin), header)
+	}
+}
+
+func (c *Client) loadCookies(ctx context.Context, origin string) string {
+	if c.creds == nil {
+		return ""
+	}
+	cookie, err := c.creds.Get(ctx, cookieRef(origin))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cookie)
+}
+
+type authUserEnvelope struct {
+	User *User `json:"user"`
+}
+
+func (c *Client) doJSON(ctx context.Context, method, origin, path string, body any, cookie string) (*http.Response, []byte, error) {
+	var bodyReader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, nil, apperr.New(apperr.CodeProviderUnavailable, "account.encode_failed")
+		}
+		bodyReader = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, origin+path, bodyReader)
+	if err != nil {
+		return nil, nil, apperr.New(apperr.CodeProviderUnavailable, "account.request_invalid")
+	}
+	req.Header.Set("Origin", origin)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, nil, apperr.New(apperr.CodeProviderUnavailable, "account.service_unavailable")
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return resp, nil, apperr.New(apperr.CodeProviderUnavailable, "account.read_failed")
+	}
+	return resp, data, nil
+}
+
+// Session checks the active account session and updates any renewed session cookie.
+func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
+	origin, err := ValidateBaseURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	cookie := c.loadCookies(ctx, origin)
+	if cookie == "" {
+		return nil, nil
+	}
+
+	resp, data, err := c.doJSON(ctx, http.MethodGet, origin, "/api/auth/get-session", nil, cookie)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		if c.creds != nil {
+			_ = c.creds.Delete(ctx, cookieRef(origin))
+		}
+		return nil, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, apperr.New(apperr.CodeProviderUnavailable, "account.session_check_failed")
+	}
+
+	c.saveCookies(ctx, origin, resp)
+
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		if c.creds != nil {
+			_ = c.creds.Delete(ctx, cookieRef(origin))
+		}
+		return nil, nil
+	}
+	var env authUserEnvelope
+	if err := json.Unmarshal(trimmed, &env); err != nil {
+		return nil, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return env.User, nil
+}
+
+// SignIn authenticates with email and password and stores the session cookie in OS credentials.
+func (c *Client) SignIn(ctx context.Context, in SignInInput) (User, error) {
+	origin, err := ValidateBaseURL(in.BaseURL)
+	if err != nil {
+		return User{}, err
+	}
+	email := strings.TrimSpace(in.Email)
+	if email == "" || in.Password == "" {
+		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.missing_credentials")
+	}
+
+	resp, data, err := c.doJSON(ctx, http.MethodPost, origin, "/api/auth/sign-in/email", map[string]string{
+		"email":    email,
+		"password": in.Password,
+	}, "")
+	if err != nil {
+		return User{}, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.invalid_credentials")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.sign_in_failed")
+	}
+
+	c.saveCookies(ctx, origin, resp)
+	var env authUserEnvelope
+	if err := json.Unmarshal(data, &env); err != nil || env.User == nil {
+		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return *env.User, nil
+}
+
+// SignUp registers a new account and stores the initial session cookie in OS credentials.
+func (c *Client) SignUp(ctx context.Context, in SignUpInput) (User, error) {
+	origin, err := ValidateBaseURL(in.BaseURL)
+	if err != nil {
+		return User{}, err
+	}
+	name := strings.TrimSpace(in.Name)
+	email := strings.TrimSpace(in.Email)
+	if name == "" || email == "" || len(in.Password) < 8 {
+		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.invalid_sign_up")
+	}
+
+	resp, data, err := c.doJSON(ctx, http.MethodPost, origin, "/api/auth/sign-up/email", map[string]string{
+		"name":     name,
+		"email":    email,
+		"password": in.Password,
+	}, "")
+	if err != nil {
+		return User{}, err
+	}
+	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusConflict || resp.StatusCode == http.StatusUnprocessableEntity {
+		return User{}, apperr.New(apperr.CodeInvalidCredentials, "account.sign_up_rejected")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.sign_up_failed")
+	}
+
+	c.saveCookies(ctx, origin, resp)
+	var env authUserEnvelope
+	if err := json.Unmarshal(data, &env); err != nil || env.User == nil {
+		return User{}, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	return *env.User, nil
+}
+
+// SignOut revokes the active session on the server and removes the stored cookie locally.
+func (c *Client) SignOut(ctx context.Context, baseURL string) error {
+	origin, err := ValidateBaseURL(baseURL)
+	if err != nil {
+		return err
+	}
+	cookie := c.loadCookies(ctx, origin)
+	if cookie != "" {
+		_, _, _ = c.doJSON(ctx, http.MethodPost, origin, "/api/auth/sign-out", map[string]any{}, cookie)
+	}
+	if c.creds != nil {
+		_ = c.creds.Delete(ctx, cookieRef(origin))
+	}
+	return nil
+}

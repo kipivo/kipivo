@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"kipivo.local/desktop/internal/account"
 	"kipivo.local/desktop/internal/agent"
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/provider"
@@ -98,6 +99,8 @@ func main() {
 		mygo.Theme.SetSource(loadNativeTheme(dataDir))
 	}
 
+	creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
+	accountBridge := &Account{client: account.NewClient(creds, nil)}
 	chatBridge := &Chat{}
 	providerBridge := &Providers{}
 	var closeStore func() error
@@ -108,7 +111,6 @@ func main() {
 		chatBridge.initErr = err
 		providerBridge.initErr = err
 	} else {
-		creds := provider.NewOSCredentialStore(sqlite.AppIdentifier)
 		runMgr := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
 		runMgr.SetEventSink(func(ev storage.RunEvent) {
 			_ = ChatRunEvent.Broadcast(ev)
@@ -179,7 +181,12 @@ func main() {
 		winMu.Unlock()
 	}
 
-	mygo.Bind(Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource}, chatBridge, providerBridge)
+	mygo.Bind(
+		Desktop{dataDir: dataDir, applyTheme: mygo.Theme.SetSource},
+		chatBridge,
+		providerBridge,
+		accountBridge,
+	)
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
 		openMainWindow()
 	})

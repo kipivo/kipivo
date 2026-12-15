@@ -31,8 +31,19 @@ export function normalizeAuthError(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) {
     const message = String((error as { message?: unknown }).message ?? "").trim();
     if (message) {
-      if (/failed to fetch|networkerror|load failed|fetch/i.test(message)) {
+      if (
+        /account\.service_unavailable|failed to fetch|networkerror|load failed|fetch/i.test(message)
+      ) {
         return "无法连接账号服务，请确认 API（127.0.0.1:3001）已启动";
+      }
+      if (/account\.invalid_credentials/i.test(message)) {
+        return "邮箱或密码不正确";
+      }
+      if (/account\.sign_up_rejected/i.test(message)) {
+        return "注册未通过，该邮箱可能已存在或密码不符合要求";
+      }
+      if (/account\.invalid_base_url|account\.insecure_base_url/i.test(message)) {
+        return "账号服务地址必须是 HTTPS 或本机回环 HTTP 源";
       }
       if (/invalid origin|cross-site|csrf|forbidden/i.test(message)) {
         return "来源校验未通过，请确认 BETTER_AUTH_URL 与当前访问源一致";

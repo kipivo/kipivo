@@ -170,6 +170,21 @@ export interface SiblingInfo {
   index: number;
 }
 
+/** SignInInput holds email/password sign-in credentials. */
+export interface SignInInput {
+  baseUrl?: string;
+  email: string;
+  password: string;
+}
+
+/** SignUpInput holds email/password registration fields. */
+export interface SignUpInput {
+  baseUrl?: string;
+  name: string;
+  email: string;
+  password: string;
+}
+
 /** Snapshot is the atomic view of a conversation's selected path and active state. */
 export interface Snapshot {
   conversation: Conversation;
@@ -201,6 +216,13 @@ export interface Summary {
   botId: string;
   title: string;
   lastActivityAt: string;
+}
+
+/** User is the public account identity returned across the desktop bridge. */
+export interface User {
+  id: string;
+  name: string;
+  email: string;
 }
 
 // ---- Services ----
@@ -251,6 +273,24 @@ export const Providers = {
    * API key in the OS credential store rather than SQLite.
    */
   saveProvider: bind<[SaveProviderInput], ProviderView>("Providers.SaveProvider", (in_: SaveProviderInput) => [in_]),
+} as const;
+
+/**
+ * Account exposes Go-managed Better Auth sign-in, sign-up, session, and sign-out
+ * over the MyGo bridge so session cookies remain in Go and the OS credential store.
+ */
+export const Account = {
+  /**
+   * Session checks the active session against baseURL (defaults to local API) and
+   * returns the authenticated user or null when signed out.
+   */
+  session: bind<[string], User | null>("Account.Session", (baseURL: string) => [baseURL]),
+  /** SignIn signs into the configured Kipivo API with email and password. */
+  signIn: bind<[SignInInput], User>("Account.SignIn", (in_: SignInInput) => [in_]),
+  /** SignOut revokes the active session on the server and clears the local credential. */
+  signOut: bind<[string], void>("Account.SignOut", (baseURL: string) => [baseURL]),
+  /** SignUp creates an account on the configured Kipivo API with name, email, and password. */
+  signUp: bind<[SignUpInput], User>("Account.SignUp", (in_: SignUpInput) => [in_]),
 } as const;
 
 // ---- Events ----
