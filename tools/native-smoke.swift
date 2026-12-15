@@ -1,10 +1,9 @@
-// Run on a logged-in Mac with no other Kipivo instance or development server.
-// This checks window creation and shutdown. It cannot assess visual quality.
+// Check the packaged window and session lookup with an isolated home and Keychain stub.
 import AppKit
 import Foundation
 
 enum SmokeFailure: Error {
-    case otherInstance, unexpectedArtifact, windowTimeout, quitTimeout, failedExit, unexpectedWorkspace
+    case otherInstance, unexpectedArtifact, windowTimeout, quitTimeout, failedExit, unexpectedWorkspace, sessionLookup
 }
 
 func visibleWindow(_ pid: pid_t) -> Bool {
@@ -30,7 +29,7 @@ func waitUntil(_ seconds: Double, _ check: () -> Bool) -> Bool {
 }
 
 func smoke() throws {
-    let id = "dev.kipivo.next"
+    let id = "com.kipivo.desktop"
     let fileManager = FileManager.default
     let root = URL(fileURLWithPath: fileManager.currentDirectoryPath)
     let app = root.appendingPathComponent("apps/desktop/build/darwin-\(CommandLine.arguments.dropFirst().first ?? "arm64")/Kipivo.app")
@@ -42,11 +41,23 @@ func smoke() throws {
     let home = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fileManager.createDirectory(at: home, withIntermediateDirectories: false)
     defer { try? fileManager.removeItem(at: home) }
+    // HOME alone doesn't isolate the login keychain. Only acknowledge the
+    // expected session lookup and simulate errSecItemNotFound.
+    let stub = """
+    #!/bin/sh
+    [ "$1" = find-generic-password ] && [ "$2" = -s ] && [ "$3" = "\(id).account" ] || exit 1
+    : > "$HOME/session-checked"
+    exit 44
+    """
+    let security = home.appendingPathComponent("security")
+    try stub.write(to: security, atomically: true, encoding: .utf8)
+    try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: security.path)
+    let checked = home.appendingPathComponent("session-checked")
     for attempt in 1...2 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         process.arguments = ["-p", "(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))", executable.path]
-        process.environment = ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "PATH": "/usr/bin:/bin"]
+        process.environment = ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "PATH": home.path]
         let start = ProcessInfo.processInfo.systemUptime
         try process.run()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
@@ -56,6 +67,9 @@ func smoke() throws {
             throw SmokeFailure.windowTimeout
         }
         let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        guard waitUntil(8, { fileManager.fileExists(atPath: checked.path) }) else {
+            throw SmokeFailure.sessionLookup
+        }
         let data = home.appendingPathComponent("Library/Application Support/\(id)")
         guard !fileManager.fileExists(atPath: data.appendingPathComponent("kipivo.db").path),
               !fileManager.fileExists(atPath: data.appendingPathComponent("profiles").path) else {
@@ -63,7 +77,8 @@ func smoke() throws {
         }
         guard app.terminate(), waitUntil(8, { !process.isRunning }) else { throw SmokeFailure.quitTimeout }
         guard process.terminationReason == .exit && process.terminationStatus == 0 else { throw SmokeFailure.failedExit }
-        print("Launch \(attempt) showed a window in \(elapsed) ms and quit cleanly.")
+        try fileManager.removeItem(at: checked)
+        print("Launch \(attempt) showed a window in \(elapsed) ms, checked the session and quit cleanly.")
     }
 }
 

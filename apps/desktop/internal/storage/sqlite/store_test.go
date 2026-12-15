@@ -349,7 +349,7 @@ func TestConversationListPaginationAndProviderCRUD(t *testing.T) {
 		ID:            "openai_default",
 		DisplayName:   "OpenAI",
 		Endpoint:      "https://api.openai.com/v1",
-		CredentialRef: "keychain:dev.kipivo.next/provider/openai_default",
+		CredentialRef: "keychain:com.kipivo.desktop/provider/openai_default",
 	}
 	if err := store.Providers().Upsert(ctx, prov); err != nil {
 		t.Fatalf("Upsert provider failed: %v", err)

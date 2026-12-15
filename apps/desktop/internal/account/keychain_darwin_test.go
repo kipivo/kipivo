@@ -14,7 +14,7 @@ func TestDefaultKeychainReadErrors(t *testing.T) {
 	// Substitute security(1) so the test never queries the user's login keychain.
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	store := provider.CredentialStoreFactory(dir)("dev.kipivo.next.test")
+	store := provider.CredentialStoreFactory(dir)("com.kipivo.desktop.test")
 	client := NewClient(store, nil)
 	for _, tc := range []struct {
 		name, exit string

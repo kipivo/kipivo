@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -11,8 +14,36 @@ import (
 	"kipivo.local/desktop/internal/apperr"
 	"kipivo.local/desktop/internal/chat"
 	"kipivo.local/desktop/internal/provider"
+	"kipivo.local/desktop/internal/storage"
 	"kipivo.local/desktop/internal/storage/sqlite"
 )
+
+func TestDesktopStorageMatchesBundle(t *testing.T) {
+	raw, err := os.ReadFile("mygo.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config.Identifier != storage.DesktopIdentifier {
+		t.Fatal("bundle and Keychain service prefix differ")
+	}
+	home := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(key, home)
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir, err := storage.ResolveDataDir(); err != nil || dir != filepath.Join(base, config.Identifier) {
+		t.Fatalf("unexpected desktop data directory %q: %v", dir, err)
+	}
+}
 
 func TestDesktopInfo(t *testing.T) {
 	mygo.App.SetVersion("1.2.3")

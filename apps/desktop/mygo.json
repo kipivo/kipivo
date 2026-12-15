@@ -1,6 +1,6 @@
 {
   "name": "Kipivo",
-  "identifier": "dev.kipivo.next",
+  "identifier": "com.kipivo.desktop",
   "version": "0.1.23",
   "devUrl": "http://127.0.0.1:5173",
   "devCommand": "bun run dev:web",

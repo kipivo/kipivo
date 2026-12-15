@@ -25,14 +25,14 @@ func TestValidateBaseURL(t *testing.T) {
 	if got, err := ValidateBaseURL(""); err != nil || got != DefaultBaseURL {
 		t.Fatalf("expected default baseURL, got %q (err=%v)", got, err)
 	}
-	if got, err := ValidateBaseURL("https://api.kipivo.dev/"); err != nil || got != "https://api.kipivo.dev" {
+	if got, err := ValidateBaseURL("https://api.kipivo.com/"); err != nil || got != "https://api.kipivo.com" {
 		t.Fatalf("expected https origin, got %q (err=%v)", got, err)
 	}
 	for _, invalid := range []string{
 		"http://example.com",
-		"https://api.kipivo.dev/api",
-		"https://user:pass@api.kipivo.dev",
-		"https://api.kipivo.dev?foo=1",
+		"https://api.kipivo.com/api",
+		"https://user:pass@api.kipivo.com",
+		"https://api.kipivo.com?foo=1",
 	} {
 		if _, err := ValidateBaseURL(invalid); err == nil {
 			t.Fatalf("expected %q to be rejected", invalid)

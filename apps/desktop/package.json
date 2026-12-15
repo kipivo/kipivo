@@ -2,6 +2,7 @@
   "name": "desktop",
   "version": "0.1.23",
   "private": true,
+  "homepage": "https://kipivo.com",
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",

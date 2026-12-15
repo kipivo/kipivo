@@ -5,7 +5,7 @@ import { loginFeedback, normalizeAuthError, resolveWebAuthOrigin } from "../clie
 describe("web auth client helpers", () => {
   test("resolveWebAuthOrigin accepts HTTP/HTTPS origins and rejects custom schemes", () => {
     expect(resolveWebAuthOrigin("http://127.0.0.1:5173/login")).toBe("http://127.0.0.1:5173");
-    expect(resolveWebAuthOrigin("https://app.kipivo.dev/login")).toBe("https://app.kipivo.dev");
+    expect(resolveWebAuthOrigin("https://app.kipivo.com/login")).toBe("https://app.kipivo.com");
     expect(() => resolveWebAuthOrigin("mygo://localhost/")).toThrow();
     expect(() => resolveWebAuthOrigin("")).toThrow();
   });

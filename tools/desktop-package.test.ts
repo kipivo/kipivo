@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { patchNumber, verifyVersion } from "./desktop-package";
 test("patch order is numeric and stays on the 0.1 series", () => {
-  const app = { identifier: "dev.kipivo.next", name: "Kipivo", version: "0.1.10" };
+  const app = { identifier: "com.kipivo.desktop", name: "Kipivo", version: "0.1.10" };
   verifyVersion("0.1.10", app, "0.1.9");
   expect(() => verifyVersion("0.1.10", app, "0.1.11")).toThrow();
   expect(() => verifyVersion("0.1.10", { ...app, identifier: "wrong" })).toThrow();

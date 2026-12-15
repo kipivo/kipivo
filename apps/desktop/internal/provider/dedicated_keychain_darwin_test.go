@@ -26,7 +26,7 @@ func TestDedicatedKeychainSelection(t *testing.T) {
 	factory := CredentialStoreFactory(root)
 	ctx := t.Context()
 	for _, scope := range []string{"account", "provider.owner"} {
-		s, ok := factory("dev.kipivo.next.fixture." + scope).(*dedicatedKeychain)
+		s, ok := factory("com.kipivo.desktop.fixture." + scope).(*dedicatedKeychain)
 		if !ok || s.path != filepath.Join(dir, dedicatedFilename) {
 			t.Fatal("missing file switched backends")
 		}
@@ -64,7 +64,7 @@ func TestDedicatedKeychainRoundTrip(t *testing.T) {
 	if os.Getenv("KIPIVO_TEST_MAC_KEYCHAIN") != "1" {
 		t.Skip("requires a local macOS Keychain session")
 	}
-	root := filepath.Join(t.TempDir(), "Application Support", "dev.kipivo.next")
+	root := filepath.Join(t.TempDir(), "Application Support", "com.kipivo.desktop")
 	dir := filepath.Join(root, "credentials")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestDedicatedKeychainRoundTrip(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, dedicatedFilename), 0600); err != nil {
 		t.Fatal(err)
 	}
-	service := "dev.kipivo.next.fixture." + rand.Text()
+	service := "com.kipivo.desktop.fixture." + rand.Text()
 	store, ok := factory(service).(*dedicatedKeychain)
 	if !ok {
 		t.Fatal("unexpected platform store")

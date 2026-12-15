@@ -1,6 +1,6 @@
 # Kipivo
 
-Kipivo is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a separate local workspace for each account and service origin. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The app uses `dev.kipivo.next` so it can run alongside Canary.
+Kipivo is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a separate local workspace for each account and service origin. Use a local fixture or configure an OpenAI-compatible endpoint. A verified login unlocks the workspace. Local history stays on this device and remains usable during a temporary outage in an already verified session. The product domain is `kipivo.com`. The [desktop app](./apps/desktop/mygo.json) is named `Kipivo` and uses the bundle identifier `com.kipivo.desktop`.
 
 ## Project direction
 

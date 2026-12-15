@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"kipivo.local/desktop/internal/apperr"
+	"kipivo.local/desktop/internal/storage"
 )
 
 // security(1) exits with the low byte of errSecItemNotFound (-25300).
@@ -29,7 +30,7 @@ var _ CredentialStore = (*KeychainCredentialStore)(nil)
 // NewOSCredentialStore constructs the platform credential store scoped to service.
 func NewOSCredentialStore(service string) CredentialStore {
 	if strings.TrimSpace(service) == "" {
-		service = "dev.kipivo.next"
+		service = storage.DesktopIdentifier
 	}
 	return &KeychainCredentialStore{service: service}
 }

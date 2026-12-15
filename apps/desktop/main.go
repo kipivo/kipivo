@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"kipivo.local/desktop/internal/account"
 	"kipivo.local/desktop/internal/provider"
-	"kipivo.local/desktop/internal/storage/sqlite"
+	"kipivo.local/desktop/internal/storage"
 )
 
 const themeFileName = "theme"
@@ -88,7 +88,7 @@ func main() {
 		return
 	}
 
-	dataDir, dataDirErr := sqlite.ResolveDataDir(sqlite.AppIdentifier)
+	dataDir, dataDirErr := storage.ResolveDataDir()
 	if dataDirErr == nil {
 		// Apply saved theme before App.Run so the initial native window chrome and
 		// background match the user's preference from the very first frame.
@@ -102,7 +102,7 @@ func main() {
 	credentials := provider.CredentialStoreFactory(dataDir)
 	workspace := &workspaceHost{root: dataDir, credentials: credentials}
 	accountBridge := &Account{
-		client:      account.NewProfileClient(credentials(sqlite.AppIdentifier+".account"), accountDir),
+		client:      account.NewProfileClient(credentials(storage.DesktopIdentifier+".account"), accountDir),
 		baseURL:     os.Getenv("KIPIVO_ACCOUNT_URL"),
 		host:        workspace,
 		openBrowser: mygo.Shell.OpenExternal,

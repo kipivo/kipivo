@@ -1,6 +1,6 @@
 # Kipivo Next contributor guide
 
-This guide applies to the entire Kipivo Next workspace. Before starting, use `git status -sb` and `git worktree list` to confirm the target checkout. Preserve existing changes. Next and Canary have separate commit histories, app identifiers, and data directories. Keep `dev.kipivo.next` for Next. Do not overwrite the Canary installation or read or write its user data.
+This guide applies to the entire Kipivo Next workspace. Before starting, use `git status -sb` and `git worktree list` to confirm the target checkout. Preserve existing changes. Next and Canary have separate commit histories, app identifiers, and data directories. Use `com.kipivo.desktop` for the Kipivo desktop bundle, local workspace root and Keychain service prefix. Do not overwrite the Canary installation or read or write its user data.
 
 ## Choosing a skill
 

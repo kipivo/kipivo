@@ -17,7 +17,7 @@ export function verifyVersion(
   const patch = patchNumber(version);
   if (
     config.version !== version ||
-    config.identifier !== "dev.kipivo.next" ||
+    config.identifier !== "com.kipivo.desktop" ||
     config.name !== "Kipivo"
   )
     throw Error("Unexpected Kipivo identity or mismatched desktop versions");

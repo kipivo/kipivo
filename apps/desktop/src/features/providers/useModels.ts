@@ -11,7 +11,7 @@ function readDefault(defaultKey: string) {
   }
 }
 export function useModels(botRef: string, workspaceId: string) {
-  const defaultKey = "kipivo.next.default-model." + workspaceId;
+  const defaultKey = "com.kipivo.desktop.default-model." + workspaceId;
   const [providers, setProviders] = useState<ProviderView[]>([
     {
       id: DEFAULT_PROVIDER_ID,

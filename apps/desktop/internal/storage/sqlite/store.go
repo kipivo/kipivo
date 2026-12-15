@@ -15,25 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const (
-	// AppIdentifier scopes the Next data directory separately from Canary.
-	AppIdentifier = "dev.kipivo.next"
-	dbFileName    = "kipivo.db"
-)
-
-// ResolveDataDir returns the OS application-data directory scoped to Next.
-func ResolveDataDir(identifier string) (string, error) {
-	if identifier == "" {
-		identifier = AppIdentifier
-	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		e := apperr.New(apperr.CodeStorageUnavailable, "storage.config_dir_unavailable")
-		e.Cause = err
-		return "", e
-	}
-	return filepath.Join(base, identifier), nil
-}
+const dbFileName = "kipivo.db"
 
 type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)

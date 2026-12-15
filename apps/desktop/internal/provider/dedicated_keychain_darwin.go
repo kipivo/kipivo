@@ -15,7 +15,7 @@ import (
 	"kipivo.local/desktop/internal/apperr"
 )
 
-const dedicatedFilename = "kipivo-next.keychain"
+const dedicatedFilename = "kipivo.keychain"
 
 // CredentialStoreFactory selects one backend at startup. The private directory
 // opts this installation in even when its keychain is temporarily unavailable.

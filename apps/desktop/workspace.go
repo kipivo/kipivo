@@ -72,7 +72,7 @@ func (a *Account) activate(owner string) error {
 		sched := scheduler.NewService(store, chatSvc, runs)
 		h.store = store
 		h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir}
-		h.providers = Providers{store: store, creds: h.credentials(sqlite.AppIdentifier + ".provider." + owner), runs: runs}
+		h.providers = Providers{store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
 		h.permissions = Permissions{store: store, grants: grants, evaluator: policy}
 		h.bots = Bots{store: store, grants: grants, evaluator: policy}
 		h.schedules.store = store
