@@ -1,5 +1,12 @@
 {
   "skills": {
+    "golang-patterns": {
+      "commit": "98f77d1ca4f7c0a4bbfa6272f980d4cedf9804c5",
+      "computedHash": "e3bbc199e6f2019880f160e09a2791507fdf2c6f68aed657912759b712cf7b71",
+      "skillPath": "skills/golang-patterns/SKILL.md",
+      "source": "affaan-m/ecc",
+      "sourceType": "github"
+    },
     "supabase-postgres-best-practices": {
       "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",

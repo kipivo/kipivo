@@ -15,6 +15,7 @@ Consult upstream skills as needed. Give the repository's technology choices and 
 - For routing and hydration, prefer the docs bundled with the installed packages. Under `apps/desktop/node_modules/@tanstack/`, read `react-router/skills/react-router/SKILL.md` or `react-start/skills/react-start/SKILL.md` as appropriate.
 - For PostgreSQL indexes, queries, and lock contention, consult [`$supabase-postgres-best-practices`](./.agents/skills/supabase-postgres-best-practices/SKILL.md). Keep the existing Voidmix Drizzle and PostgreSQL migration workflow.
 - For workspace task dependencies, filtering, and caching, consult [`$turborepo`](./.agents/skills/turborepo/SKILL.md). Use `node_modules/turbo/docs/README.md` to locate documentation for the installed version.
+- For Go idioms, error handling, concurrency, and testing in `apps/desktop`, consult [`$golang-patterns`](./.agents/skills/golang-patterns/SKILL.md). Keep MyGo bridge boundaries and local SQLite/Keychain security conventions from [`$kipivo-desktop`](./.agents/skills/kipivo-desktop/SKILL.md).
 
 [skills-lock.json](./skills-lock.json) records upstream sources and versions. List project skills with `bunx skills list`. Restore missing skills with `bunx skills install --frozen-lockfile -a codex`. Keep upstream files intact and put project conventions in this guide or the project-owned skills.
 
