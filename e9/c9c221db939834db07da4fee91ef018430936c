@@ -1,0 +1,23 @@
+.agents/skills/golang-patterns/SKILL.md
+  s_86a6026b5270c7::t_c7495fe22ed9c5 1-681
+AGENTS.md
+  s_86a6026b5270c7::t_45573032c7ff74 18
+skills-lock.json
+  s_86a6026b5270c7::t_c2708dd3361dd0 3-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e9c9c221db939834db07da4fee91ef018430936c",
+  "prompts": {},
+  "sessions": {
+    "s_86a6026b5270c7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ad-cc4e-7693-a12d-4a062cb6d7a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
