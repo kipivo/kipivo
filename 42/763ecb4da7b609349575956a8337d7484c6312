@@ -1,0 +1,18 @@
+.cursor/skills
+  h_f0766e80fd3864 1
+.oxfmtrc.json
+  h_f0766e80fd3864 15
+.oxlintrc.json
+  h_f0766e80fd3864 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "42763ecb4da7b609349575956a8337d7484c6312",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
