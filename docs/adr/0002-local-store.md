@@ -1,10 +1,10 @@
 # 0002 — Local history under one Go writer
 
-**Proposed for phase 1.** See the [storage model](../storage.md).
+**Adopted.** See the [SQLite store](../../apps/desktop/internal/storage/sqlite/store.go). See the [storage model](../storage.md).
 
 ## Context
 
-A user needs to reopen conversations offline and recover a partial answer after a crash. Several windows may show the same work. The API database currently stores account state only.
+A user needs to reopen conversations offline and recover a partial answer after a crash. Several windows may show the same work. The API database holds identity and theme preferences.
 
 ## Decision
 

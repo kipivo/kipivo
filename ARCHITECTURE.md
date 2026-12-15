@@ -1,65 +1,51 @@
 # Kipivo Next architecture
 
-Kipivo is designed for a person working on one computer. The first product milestone is a conversation the user can open again without a network connection or a Kipivo account. A remote model or web tool still needs connectivity. This assumption drives the placement of the database, execution loop, and permissions.
+Kipivo keeps conversation history and execution on the desktop. A configured model endpoint receives selected context. A separate account service handles identity and optional theme preferences.
 
 ## What runs today
 
 ```mermaid
 flowchart LR
-  subgraph Desktop["Desktop process and WebView"]
-    View["React · static home page"] <-->|"MyGo binding"| Go["Go · Desktop.Info"]
+  subgraph Desktop["Next desktop"]
+    View["React · home and login"] <-->|"MyGo"| Bridge["Go bindings"]
+    Bridge --> Chat["Chat, Bots and files"]
+    Bridge --> Runs["Run manager"]
+    Bridge --> Timer["Scheduler"]
+    Timer --> Runs
+    Chat --> DB[("SQLite")]
+    Runs --> DB
+    Runs --> Context["Context builder"]
+    Context --> Model["Provider adapter"]
+    Runs --> Policy["Tool policy"]
+    Policy --> DB
+    Policy --> Fixture["Fixture web executor"]
+    Bridge --> Account["Account client"]
+    Account --> Keys["macOS Keychain"]
+    Model --> Keys
   end
-  subgraph Server["Separate Bun service"]
-    HTTP["Nitro + Hono"] --> Auth["Better Auth"]
-    HTTP --> RPC["oRPC · me"]
-    RPC --> Auth
-    Auth --> PG[("PostgreSQL")]
-  end
+  Model -.-> Endpoint["Configured model endpoint"]
+  Account -.-> HTTP["Nitro + Hono"]
+  HTTP --> Auth["Better Auth and oRPC"]
+  HTTP --> Pref["Theme preferences"]
+  Auth --> PG[("PostgreSQL")]
+  Pref --> PG
 ```
 
-The packaged desktop starts independently. The API has no desktop caller yet. The two applications share the repository and build tooling. They can ship independently.
+The [home view](apps/desktop/src/features/home/HomeView.tsx) mounts local chat only under MyGo. [Vite](apps/desktop/vite.config.ts) prerenders `/` and `/login`. The [account view](apps/desktop/src/features/auth/WebAuthView.tsx) uses the Go client for native requests and same-origin HTTP in the browser.
 
-| Entry point                                                                                       | Ownership today                                                       |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| [Go main](apps/desktop/main.go) and [MyGo config](apps/desktop/mygo.json)                         | Window lifecycle, application identity, exported build information    |
-| [Desktop route](apps/desktop/src/routes/index.tsx) and [Vite config](apps/desktop/vite.config.ts) | Static home, native feature detection, browser preview                |
-| [Shared UI](packages/ui/src/index.tsx) and [theme](packages/ui/src/theme.css)                     | Brand asset, theme picker, design tokens and current theme preference |
-| [Nitro entry](apps/api/src/index.ts) and [database plugin](apps/api/src/database.ts)              | Server startup, database health check, shutdown                       |
-| [Hono app](apps/api/src/app.ts) and [oRPC router](apps/api/src/rpc.ts)                            | HTTP dispatch, authenticated account lookup                           |
-| [Auth server](packages/auth/src/server.ts) and [schema](packages/db/src/schema.ts)                | Account policy, database adapter, PostgreSQL identity tables          |
-
-The [December review](docs/review-2026-12-14.md) records the reproduced failures and follow-up inspection. [Phase 0.1](ROADMAP.md#phase-01--foundation-fixes) assigns the fixes to the existing components. The launcher owns the development listener, the Bun API owns request and response headers, Better Auth owns registration transactions, and the database package owns connection settings and test isolation. These changes leave packaged startup independent of the API.
+| Entry point                                                                                                        | Responsibility                                                          |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| [Desktop entry](apps/desktop/main.go) and [MyGo config](apps/desktop/mygo.json)                                    | Window lifecycle, service wiring, application identity and shutdown     |
+| [Chat bridge](apps/desktop/chat_bridge.go) and [SQLite](apps/desktop/internal/storage/sqlite/store.go)             | Conversations, managed text copies, local queries and transactions      |
+| [Run manager](apps/desktop/internal/agent/runner.go) and [scheduler](apps/desktop/internal/scheduler/scheduler.go) | Interactive and scheduled runs, events, tool decisions and cancellation |
+| [Provider settings](apps/desktop/provider_bridge.go) and [adapter](apps/desktop/internal/provider/openai.go)       | Credential references, model capabilities and streaming requests        |
+| [Shared UI](packages/ui/src/index.tsx) and [theme](packages/ui/src/theme.css)                                      | Reusable controls, brand and theme tokens                               |
+| [Hono](apps/api/src/app.ts), [oRPC](apps/api/src/rpc.ts) and [auth](packages/auth/src/server.ts)                   | Authentication, account lookup and preference endpoints                 |
+| [Schema](packages/db/src/schema.ts) and [preferences](packages/db/src/preferences.ts)                              | Server-owned identities and a revisioned theme record per user          |
 
 ## Target topology
 
-The following diagram is a design for the [roadmap](ROADMAP.md). The local store, run manager, tools, and cloud connection are future work.
-
-```mermaid
-flowchart TB
-  subgraph Desktop["Desktop"]
-    UI["React views"] <-->|"Commands, snapshots, streams"| Bridge["MyGo bindings"]
-    Bridge --> Chat["Conversation service"]
-    Chat --> Runs["Go run manager"]
-    Timer["Scheduler"] --> Runs
-    Runs --> Engine["Agent engine"]
-    Engine --> Context["Context builder"]
-    Context --> Model["Provider adapter"]
-    Context --> Store
-    Runs --> Metrics["Local diagnostics"]
-    Engine --> Gate["Tool policy"]
-    Gate --> Tools["Tool adapters"]
-    Chat --> Store["Local repositories"]
-    Runs --> Store
-    Gate --> Store
-    Store --> DB[("SQLite")]
-    Model --> Keys["OS credential store"]
-    Sync["Opt-in sync adapter"] --> Chat
-  end
-  Model --> Endpoint["Selected model endpoint"]
-  Tools --> Resources["Approved resources"]
-  Sync -.-> API["Bun API"]
-  API --> PG[("PostgreSQL")]
-```
+The [0.1.0 archive](docs/archive/0.1.0.md#observed-gaps) identifies where the paths above stop. [Research](ROADMAP.md#research) needs verified model capabilities and live executors behind the existing policy. [Preference sync](ROADMAP.md#accounts-and-sync) needs deletion markers and account-scoped replay. Keep both separate from offline history.
 
 ### Ownership
 
@@ -76,24 +62,24 @@ Local operations should still work when account services are unavailable. A user
 
 ### From a selected answer to a provider request
 
-1. The [conversation service](docs/conversations.md) resolves the selected path and the default Bot. It commits the accepted input and run under one client request ID.
+1. The [conversation service](docs/conversations.md) exposes the selected path. Go commits the accepted input and run under one client request ID for the conversation's Bot.
 2. The [run manager](docs/runtime.md) snapshots the Bot revision, model and trigger. Each inference uses a [context builder](docs/context.md) that budgets one branch against the [model capabilities](docs/providers.md).
 3. The provider adapter emits typed changes. Only the manager can schedule another request. Every proposed tool passes through the [policy evaluator](docs/permissions.md#grant-identity), including work initiated by a scheduler.
 4. Go commits state before notifying views. Stable [errors](docs/errors.md) and [diagnostic fields](docs/observability.md) give the UI recovery choices and timing information without exposing raw provider traffic.
 
-The default Bot belongs to phase 1. Phase 2 adds scoped grants to it. Phase 3 adds named Bots and an editor. The [security guide](docs/security.md) describes how ownership and trust change at each boundary.
+Named Bots and the default Bot share the same policy evaluator. Interactive grants apply only to interactive calls. The [security guide](docs/security.md) describes how ownership and trust change at each boundary.
 
 ### Module boundaries
 
 Grow the desktop as one Go module. Add a directory when it contains its first working behavior.
 
 - Keep `main.go` responsible for wiring, startup, and shutdown. Bridge methods validate input, check access, and delegate to application services.
-- Start with `internal/chat` for conversation commands, `internal/storage` for SQLite, `internal/agent` for execution, and `internal/provider` for model traffic. Keep branch traversal in chat and request budgeting in the agent module. Keep MyGo types in the binding layer. Tests can use plain Go contexts and fake providers.
-- Add `internal/permissions` and `internal/tools` together. Every engine and scheduler submits proposed actions to the same policy code. There is one model loop per run.
+- Use `internal/chat` for conversation commands, `internal/storage` for SQLite, `internal/agent` for execution, and `internal/provider` for model traffic. Keep branch traversal in chat and request budgeting in the agent module. Keep MyGo types in the binding layer. Tests can use plain Go contexts and fake providers.
+- Keep `internal/permissions` and `internal/tools` separate from the provider adapters. Every engine and scheduler submits proposed actions to the same policy code. There is one model loop per run.
 - Place view-specific code under `apps/desktop/src/features`. Routes compose features. Shared UI accepts data and callbacks. Avoid importing the native client or server modules into `packages/ui`.
 - Keep web account requests in `apps/api`. Only server code imports `@kipivo/auth/server` or opens the PostgreSQL client. The desktop never gets a database URL or a server signing secret.
 
-Use generated MyGo types for local calls and the typed oRPC client for TypeScript API consumers. A future Go cloud client needs a documented transport and compatibility tests. A TypeScript type alone cannot define its wire format.
+Use generated MyGo types for local calls and the typed oRPC client for TypeScript API consumers. Keep the [native account client](apps/desktop/internal/account/client.go) compatible with the HTTP handlers through explicit transport tests. A TypeScript type alone cannot define its wire format.
 
 ## What would change this design?
 

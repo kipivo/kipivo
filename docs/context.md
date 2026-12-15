@@ -1,6 +1,6 @@
 # Building model context
 
-**Proposed · D3.** The local transcript preserves history. The Go context builder derives a bounded request for each model call, including follow-up calls after tools. Selecting a smaller model changes the derived request without changing stored messages.
+**Context contract · D3.** See the [implemented builder](../apps/desktop/internal/agent/context.go) and [remaining file and memory work](../ROADMAP.md#bot-context). The local transcript preserves history. The Go context builder derives a bounded request for each model call, including follow-up calls after tools. Selecting a smaller model changes the derived request without changing stored messages.
 
 ## Inputs
 

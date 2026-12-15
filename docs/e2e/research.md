@@ -2,7 +2,7 @@
 
 [Standard and fixtures](../e2e.md#environments-and-fixtures) · [Controls](../interactions.md#research-and-approvals) · [Phase 2 plan](../plans/research.md) · [T1–T7](../verification.md#phase-2--tools)
 
-**Planned.** S1 and S2 below identify fixture search calls. P1 identifies a page read. Use native development and repeat in the packaged app. Reset the fixture ledger and permissions between cases. Count actual tool invocations by call ID. A pending prompt with an already dispatched request fails immediately.
+**Research acceptance.** S1 and S2 below identify fixture search calls. P1 identifies a page read. Use native development and repeat in the packaged app. Reset the fixture ledger and permissions between cases. Count actual tool invocations by call ID. A pending prompt with an already dispatched request fails immediately.
 
 ## E13 One research turn
 

@@ -1,6 +1,6 @@
 # Local storage
 
-**Proposed.** The repository currently defines only the [PostgreSQL identity schema](../packages/db/src/schema.ts). This guide describes an independent desktop SQLite store. The cloud migration commands apply only to PostgreSQL.
+**Local storage contract.** The desktop uses a [Go-owned SQLite store](../apps/desktop/internal/storage/sqlite/store.go) with its own [schema](../apps/desktop/internal/storage/sqlite/schema.go). The cloud migration commands apply only to [PostgreSQL](../packages/db/src/schema.ts). The lifecycle requirements below include [unfinished file cleanup](plans/0.1.1.md#managed-files-and-text-excerpts).
 
 ## Location and ownership
 

@@ -1,6 +1,6 @@
 # Conversations and answer versions
 
-**Proposed for phase 1 · D1.** [ADR 0004](adr/0004-message-branches.md) explains the choice. The [local store](storage.md) owns the tree. React displays a selected path and lets the reader inspect other versions.
+**Branch contract · D1.** [ADR 0004](adr/0004-message-branches.md) explains the choice. The [local store](storage.md) owns the tree. React displays a selected path and lets the reader inspect other versions.
 
 ## Message tree
 

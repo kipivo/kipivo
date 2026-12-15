@@ -2,7 +2,7 @@
 
 [Standard and fixtures](../e2e.md#environments-and-fixtures) · [Controls](../interactions.md#proposed-chat-controls) · [Phase 1 plan](../plans/local-chat.md) · [C1–C11](../verification.md#phase-1--local-conversation)
 
-**Planned.** Exercise the native development window and repeat on the packaged app for release. Start each case with a separate test profile. Use the same profile through restarts within a case. The fixture records request IDs and invocation counts independently of the UI.
+**Local chat acceptance.** Exercise the native development window and repeat on the packaged app for release. Start each case with a separate test profile. Use the same profile through restarts within a case. The fixture records request IDs and invocation counts independently of the UI.
 
 ## E08 Local history
 

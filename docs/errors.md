@@ -1,6 +1,6 @@
 # Errors and recovery
 
-**Proposed · D5.** Normalize failures at the Go boundary. Use stable codes for control flow, localized text for people and an opaque reference for diagnostics. The existing [account API](api.md) retains its HTTP and oRPC errors.
+**Error contract · D5.** Normalize failures at the Go boundary. Use stable codes for control flow, localized text for people and an opaque reference for diagnostics. The existing [account API](api.md) retains its HTTP and oRPC errors.
 
 ## Error contract
 

@@ -1,6 +1,6 @@
 # Tool permissions
 
-**Proposed for phase 2.** Go decides whether a specific operation can proceed. The model proposes an action, the UI presents the decision, and the tool adapter accepts only a validated request. These rules apply to built-in tools and any later Pi, MCP, or scheduled adapters.
+**Policy contract.** The [evaluator](../apps/desktop/internal/permissions/evaluator.go) handles grants. [Live research](../ROADMAP.md#research) and [scheduled grant controls](../ROADMAP.md#scheduled-runs) remain in the patch plan. Go decides whether a specific operation can proceed. The model proposes an action, the UI presents the decision, and the tool adapter accepts only a validated request. These rules apply to built-in tools and any later Pi, MCP, or scheduled adapters.
 
 ## Mode and scope
 

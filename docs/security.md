@@ -1,6 +1,6 @@
 # Security boundaries
 
-This guide separates the [existing account service](api.md) from proposed controls for local chat. The [review](review-2026-12-14.md) records open risks in development startup, database isolation and authentication. The desktop currently exposes only build information through the native bridge.
+This guide defines required behavior for [local chat and accounts](../ARCHITECTURE.md#what-runs-today). The [December review](review-2026-12-14.md) covers an earlier snapshot. See the [0.1.0 archive](archive/0.1.0.md) for implemented boundaries, measured gaps and pending checks.
 
 ## Trust boundaries
 

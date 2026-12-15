@@ -1,113 +1,68 @@
 # Kipivo Next roadmap
 
-**Next work** — Stabilize the candidate tree and close **Track 0.1a** (desktop launcher, preview loopback binding, candidate build, and first-paint theme) so Phase 1 can start without waiting on the server. **Track 0.1b** (test database isolation, registration rollback, session renewal, database deadlines, and API preview) runs in parallel and gates API releases rather than offline desktop chat. The first product milestone remains a local conversation that reopens with the API stopped.
+[0.1.0 archive](docs/archive/0.1.0.md) · [Next patch](docs/plans/0.1.1.md) · [User journeys](docs/e2e.md) · [Engineering guides](docs/README.md)
 
-This plan tracks the `next` worktree. An unchecked item describes proposed work. Phases express dependencies and priorities, with no release dates implied.
+**Current baseline** — `0.1.0` at `da86797` on `next`. Local chat, model adapters, Bot workspaces, approvals, scheduled runs and optional account preferences have implementations. The [archive](docs/archive/0.1.0.md) records exactly what was exercised and which gaps remain.
 
-| Phase | Outcome                                                                                                    | Status               | Evidence required                                                          |
-| ----- | ---------------------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------- |
-| 0     | Offline shell and independent account API                                                                  | Implemented baseline | [Current checks](docs/verification.md#current-checks)                      |
-| 0.1a  | Desktop and build gate ([R6, R7, R3, R10](docs/plans/foundation.md#track-01a--desktop-and-build))          | Next (gates Phase 1) | [R3, R6, R7, R10](docs/verification.md#phase-01--regression-checks)        |
-| 0.1b  | API and PostgreSQL track ([R4→R2, R5, R1, R8, R9](docs/plans/foundation.md#track-01b--api-and-postgresql)) | Parallel (gates API) | [R1, R2, R4, R5, R8, R9](docs/verification.md#phase-01--regression-checks) |
-| 0.2   | Review the chat contracts before schema implementation                                                     | Drafted              | [D1–D5](docs/plans/contracts.md)                                           |
-| 1     | A conversation survives restart (depends on 0.1a and 0.2; independent of 0.1b)                             | Planned              | [C1–C11](docs/plans/local-chat.md)                                         |
-| 2     | The assistant can research with scoped consent                                                             | Planned              | [T1–T7](docs/plans/research.md)                                            |
-| 3     | Bots have distinct context and capabilities                                                                | Planned              | B1–B3                                                                      |
-| 4     | Scheduled runs follow explicit policies                                                                    | Planned              | S1–S3                                                                      |
-| 5     | Accounts and optional replication across devices (requires 0.1b)                                           | Exploratory          | A1–A3                                                                      |
+**Next target** — `0.1.1`. Make quitting predictable, finish local deletion, preserve cloud deletions and keep simulated research out of configured model sessions. Then connect real search and page reads in `0.1.2`.
 
-Scenario IDs refer to the [acceptance tests](docs/verification.md#planned-acceptance-tests). Each change should deliver observable behavior, cover the failure path, and leave the desktop usable offline. Close a phase when its scenarios pass on the applicable surfaces.
+## Patch sequence
 
-## End-to-end coverage
+Stay on `0.1.x`. Increment the numeric patch component for each release, including `0.1.9` → `0.1.10`. Only `0.1.0` is recorded as a source baseline. The following versions are proposed targets. The original phase and track numbers in the design guides are historical references.
 
-Use the [interaction catalog](docs/interactions.md) to locate each control and the [E2E standard](docs/e2e.md) to select surfaces and record outcomes. These IDs supplement the verification cases above. Require only the parts delivered by the phase under review. Record deferred variants explicitly and rerun the complete journey when its dependencies ship.
+| Target                              | User outcome                                                                          | Required evidence                                                                                                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [0.1.1](docs/plans/0.1.1.md) · Next | Stop or quit safely, delete data durably and see accurate tool and attachment limits. | [G1–G5](docs/archive/0.1.0.md#observed-gaps) regression cases, including replay after deletion and zero dispatch after expiry.                                                          |
+| [0.1.2](#research)                  | Complete one real research turn with a configured provider.                           | [E09](docs/e2e/local-chat.md#e09-model-setup), [E13–E16](docs/e2e/research.md) and one opt-in live transport check.                                                                     |
+| [0.1.3](#conversation-recovery)     | Switch conversations, resume work and inspect an older answer without losing state.   | [G6](docs/archive/0.1.0.md#findings-from-code-inspection), [E08–E12](docs/e2e/local-chat.md), [E16](docs/e2e/research.md#e16-tool-order-and-sources) after branch switches and restart. |
+| [0.1.4](#bot-context)               | Know which files, memories and instructions a Bot will use.                           | [E15](docs/e2e/research.md#e15-revoking-a-bot-grant) across named Bots and [E17](docs/e2e/later.md#e17-personal-data).                                                                  |
+| [0.1.5](#scheduled-runs)            | Grant, pause, cancel and inspect scheduled work independently of chat.                | [G7](docs/archive/0.1.0.md#findings-from-code-inspection), [E18](docs/e2e/later.md#e18-scheduled-runs) with a controlled clock, restarts and a failed claim.                            |
+| [0.1.6](#accounts-and-sync)         | Sign out, revoke access and reconcile one optional preference across two profiles.    | [E19–E20](docs/e2e/later.md#e19-account-access) with reversed, duplicate and late deliveries.                                                                                           |
+| [0.1.7](#repeatable-acceptance)     | Repeat the full supported workflow on a clean candidate.                              | [E01–E07](docs/e2e/foundation.md), all applicable [E08–E20](docs/e2e.md) and a recorded release decision.                                                                               |
 
-| Phase      | Journeys                     | Acceptance focus                                                                                          |
-| ---------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 0 and 0.1a | E01–E04, E07 (desktop/build) | Shell, native startup, offline package, theme first paint, desktop preview binding and candidate snapshot |
-| 0 and 0.1b | E05–E06, E07 (API)           | HTTP identity, registration rollback, session renewal, database deadlines, API preview and test isolation |
-| 0.2        | Design review                | D1–D5 are design checks. Future journeys remain unrun.                                                    |
-| 1          | E08–E12                      | Local history, provider setup, composition, interruption, branch isolation and answer actions             |
-| 2          | E13–E16                      | Scoped approval, denial, expiry, default Bot settings and chronological tool results                      |
-| 3          | E15, E17                     | Repeat grant isolation across named Bots. Exercise attachments, memory deletion and extension policy.     |
-| 4          | E18                          | Scheduled permissions, missed occurrences, cancellation and history                                       |
-| 5          | E19–E20                      | Packaged sign-in, revocation and two-device sync isolation                                                |
+Each patch includes its own tests and [release checks](#closing-a-patch). The table identifies the primary journeys for planning. Any earlier defect that affects a candidate stays visible until its regression passes.
 
-## Phase 0 — Foundation
+## Research
 
-- [x] Package a MyGo window with a prerendered React home page, native build details, a browser fallback, and theme selection.
-- [x] Serve Better Auth and authenticated `me()` requests through Hono and oRPC on Bun.
-- [x] Provide PostgreSQL migrations, in-memory tests, CI jobs, formatting, linting, and commit hooks.
+- [ ] Resolve capabilities for the saved provider and selected model. Show unsupported tools before sending. Verify the actual request emitted through the [provider bridge](apps/desktop/provider_bridge.go).
+- [ ] Connect a search service and a bounded public-page reader to the [Go runtime](apps/desktop/main.go). Keep fixtures selectable only for explicit test use. Distinguish offline, blocked, failed and empty results.
+- [ ] Exercise one-call, whole-turn and per-Bot decisions. Two searches and three reads need one explicit group approval. A follow-up asks again unless an active Bot grant covers it. Denied calls dispatch zero requests.
+- [ ] Persist call IDs, chronological tool outcomes and validated sources with the answer. Reopen the completed turn without dispatching again. Follow the [research contract](docs/plans/research.md).
 
-See the [current architecture](ARCHITECTURE.md#what-runs-today). The API login flow has only been integrated on the server side.
+## Conversation recovery
 
-## Phase 0.1 — Foundation fixes
+- [ ] Scope drafts, scroll position, selected Bot, branch and run subscriptions to the conversation. Keep an idempotency key for retries of the same intent only. Exercise identical text in two conversations.
+- [ ] Rebuild the visible timeline from the selected answer. Handle duplicate and missing events, rapid switching, Stop and a lost acknowledgment. Reopen the same branch with the API and provider offline.
+- [ ] Split the [chat panel](apps/desktop/src/features/chat/LocalConversationsPanel.tsx) along these boundaries. Cover the composer, answer actions and tool timeline with interaction tests before moving them. Keep persistence and cancellation in Go.
 
-The [foundation plan](docs/plans/foundation.md) splits the five P1 and five P2 findings into two independent tracks so server hardening does not block the offline desktop milestone. [R1–R3](docs/review-2026-12-14.md#reproduced-issues) were reproduced in an isolated copy. [R4–R10](docs/review-2026-12-14.md#worktree-review) came from static review. Runtime fixes remain open.
+## Bot context
 
-### Track 0.1a — Desktop and build gate (prerequisite for Phase 1)
+- [ ] Show the selected Bot, attachment scope, included text and any omitted content. Budget the selected content against the actual model window. Test a marker beyond byte 1024, an oversized file and a smaller model.
+- [ ] Check memory, search, attachment and grant isolation across two Bots. After removal, verify the next request, derived data and restored history against the [retention policy](docs/storage.md#data-lifecycle).
+- [ ] Keep extensions disabled by default. Run a fixture through the same policy and cancellation path before considering third-party execution.
 
-- [ ] **R7 & R6** — Assemble and verify the exact candidate tree, pin `preview.host` to `127.0.0.1` alongside `server.host`, and confirm native listener ownership in the desktop launcher.
-- [ ] **R3** — Apply the saved theme before first document paint (recording the pre-document native window background separately until Go-owned settings land in Phase 1).
-- [ ] **R10** — Review the [four acceptance counterexamples](docs/e2e.md#acceptance-design-check) against written assertions. Record future feature journeys separately.
+## Scheduled runs
 
-### Track 0.1b — API and PostgreSQL track (parallel; prerequisite for API releases and Phase 5)
+- [ ] Load saved providers before the first scheduler tick. Offer separate scheduled grants and revocation. An interactive grant alone must produce a blocked occurrence with a reason.
+- [ ] Distinguish a duplicate occurrence from a storage error. Preserve the due occurrence on a failed claim, reconcile interrupted runs and avoid replaying an uncertain external effect.
+- [ ] Connect cancellation and notifications to occurrence history. Test pause, missed runs, sleep, time zone changes and restart. Execution stops with the desktop process.
 
-- [ ] **R4 → R2** — Verify the PostgreSQL test target before enabling `api#test` Turbo passthrough.
-- [ ] **R5, R1 & R8** — Test atomic registration rollback, per-request RPC renewal cookie forwarding, and bounded pool/query/cancel waits on the verified fixture.
-- [ ] **R9** — Load root settings for API preview, pin `preview.host` to `127.0.0.1` with `preview.cors: false`, and reject conflicting overrides.
+## Accounts and sync
 
-## Phase 0.2 — Review the contracts
+- [ ] Exercise packaged sign-in, expiry, revocation and offline sign-out recovery. Preserve local history and ignore stale account responses.
+- [ ] Extend the deletion rule from `0.1.1` to a per-account offline queue with stable operation IDs. Present both versions on conflict. Apply the confirmed theme only to the opted-in profile.
+- [ ] Run the two-profile replay matrix against an isolated API. Verify that conversations, files, provider credentials and tool grants stay local.
 
-Use the [contract walkthrough](docs/plans/contracts.md) to trace one conversation through the five decisions. Add executable tests as each feature ships, starting with local conversations in phase 1.
+## Repeatable acceptance
 
-- [x] **D1** — Agree on [message branches](docs/conversations.md), selection after restart and regeneration from an earlier question.
-- [x] **D2** — Define a minimal [provider contract](docs/providers.md) and decide how unsupported features are surfaced.
-- [x] **D3** — Walk through [context selection](docs/context.md), counting and overflow for two model windows.
-- [x] **D4** — Confirm the [default Bot and grant boundaries](docs/permissions.md#grant-identity) for every trigger and scope against the [security model](docs/security.md).
-- [x] **D5** — Map [failure codes](docs/errors.md) to retry behavior and [redacted diagnostics](docs/observability.md).
+- [ ] Make the fixture provider, clock and isolated Next profiles repeatable across native development and packaged builds. Add an automated runner for supported cases and keep manual first-paint and OS checks explicit.
+- [ ] Exercise the [launcher matrix](docs/e2e/foundation.md#e07-launcher-matrix), [PostgreSQL faults](docs/verification/postgres.md) and [clean candidate build](docs/verification.md#candidate-snapshot). Compare cold start and artifact size against the archived baseline on the same architecture.
+- [ ] Record results by build, OS, case and surface. Keep unrun variants and known limits visible in the release decision.
 
-## Phase 1 — Persistent local chat
+## Closing a patch
 
-The [local chat plan](docs/plans/local-chat.md) breaks the first milestone into five independently verifiable changes. No SQLite driver or model provider has been selected.
+1. Set the same `0.1.x` version in [package.json](apps/desktop/package.json) and [mygo.json](apps/desktop/mygo.json) when preparing the candidate. Verify the reported version, generated files, bundle identifier and signature on that build.
+2. Run `bun run check`, the affected regression cases and all applicable [acceptance checks](docs/e2e.md#decision). Record each surface independently. A missing required result keeps the candidate open.
+3. Archive the implemented scope, revision, evidence, limitations and deferred case IDs under `docs/archive/<version>.md`. Link it here, carry unresolved work forward and mark a release published only with release evidence.
 
-- [x] **1.1–1.2** Open a Next-only profile, establish the default Bot and restore a fixture conversation offline.
-- [x] **1.3–1.4** Accept a send once, stream through reload and cancellation, then qualify a real provider.
-- [x] **1.5** Retain sibling answers, edit an earlier question and reopen the chosen path without a request.
-
-**Exit** — [E08–E12](docs/e2e/local-chat.md) pass in the packaged app. Reading history works with the account service and provider stopped.
-
-## Phase 2 — Research and approvals
-
-The [research plan](docs/plans/research.md) adds tools to the existing run manager. Start with a controlled adapter and one default Bot.
-
-- [x] **2.1–2.2** Validate proposals, enforce scoped decisions, persist separate search and page-read grants and handle revocation.
-- [x] **2.3–2.4** Bound web access, retain sources and render calls in request order with inline approvals.
-
-**Exit** — [E13–E16](docs/e2e/research.md) distinguish one call from a whole turn, preserve a denial across reload, and stop further automatic dispatch after revocation. Repeat the named Bot variant in phase 3.
-
-## Phase 3 — Personal workspaces
-
-- [x] Extend the default Bot into a multi-Bot editor with versioned instructions, model defaults and per-tool settings. Isolate Bot-level grants and context.
-- [x] Add managed attachments, local text search, and explicit controls for adding, inspecting, and deleting remembered information.
-- [x] Evaluate MCP tools, skill loading, and a Pi adapter separately. Use a fixture extension to test the same permission and cancellation path before enabling third-party execution.
-
-**Exit** — Changing Bots leaves prior history intact. A new Bot cannot inherit another Bot's files, grants, or model context. Optional integrations need a measured benefit and can be left disabled.
-
-## Phase 4 — Automation
-
-- [x] Start with schedules while the desktop process is running. Store the time zone, next occurrence, missed-run policy, and unique occurrence ID.
-- [x] Use the same run manager with a separate scheduled policy. A missing decision blocks the task and produces a visible reason.
-- [x] Add run history, notifications, cancellation, and deduplication across sleep, wake, and restart.
-
-**Exit** — Each due occurrence creates at most one run. A user can tell whether it ran, was skipped, or needs attention. Only evaluate a daemon when execution after full quit is a product requirement.
-
-## Phase 5 — Optional account services
-
-- [x] Validate packaged desktop sign-in, logout, expiry, and device revocation against the [account boundary](docs/api.md#desktop-sign-in-proposal).
-- [x] Specify the synchronized record types, consent, conflict behavior, encryption, retention, and deletion. Trial one non-sensitive preference before conversation history.
-- [x] Test offline edits on two devices, simultaneous changes, deletion, interrupted sync, and account switching.
-
-**Exit** — A user can inspect what leaves the device, revoke a device, and keep using local history offline. Hosted runs, paid model access, billing, and collaboration each need a separate product decision before implementation.
-
-If unattended cloud execution or team collaboration becomes the first customer requirement, revisit [ADR 0001](docs/adr/0001-local-first.md) and this ordering before building a second execution service.
+A background daemon, hosted runs, conversation sync and shipping a Pi worker require separate product decisions. Revisit the [architecture](ARCHITECTURE.md#what-would-change-this-design) when a concrete use case justifies them.

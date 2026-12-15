@@ -2,13 +2,13 @@
 
 [Foundation plan](../plans/foundation.md) · [Regression matrix](../verification.md#phase-01--regression-checks) · [API design](../api.md) · [HTTP acceptance](../e2e/foundation.md#e05-http-routing)
 
-**Proposed checks.** The [current suite](../../apps/api/src/app.test.ts) covers the ordinary account flow. The fault scenarios below require additional test support. Use an isolated PostgreSQL instance with synthetic users and no access to development or production data. Keep the migration role and the test role separate where possible.
+The [API suite](../../apps/api/src/app.test.ts) covers sign-in, rollback, competing registrations and session renewal. [Environment tests](../../apps/api/src/env.test.ts) cover database selection and configured timeouts. Verify command parity and real pool faults separately. Use an isolated PostgreSQL instance with synthetic users and no access to development or production data. Keep the migration role and the test role separate where possible.
 
 ## R4 target validation
 
-The [test URL check](../../packages/db/src/testing.ts) currently examines only the path. Use a disposable instance and a role restricted to the test database. Verify the migration destination separately. The [migration command](../../packages/db/src/migrate.ts) reads `DATABASE_URL` independently of the test selector.
+The [test selector](../../packages/db/src/testing.ts) checks the URL and reads `current_database()` on the opened client. Use a disposable instance and a role restricted to the test database. Verify the migration destination separately. The [migration command](../../packages/db/src/migrate.ts) reads `DATABASE_URL` independently of the test selector.
 
-The proposed test setup applies these checks before [handler creation](../../apps/api/src/app.test.ts) or fixture writes.
+The test setup applies these checks before [handler creation](../../apps/api/src/app.test.ts) or fixture writes.
 
 | Input                                                                 | Required behavior                                                                                                                |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ Use a fake connection factory to assert zero connection attempts for rejected in
 
 ## R2 test command parity
 
-The root `bun run test` currently runs through [Turbo](../../turbo.json) and filters the selector. Both paths can report green tests while exercising different backends. The isolated experiment scoped the following proposed task to the API. Keep the test uncached and limit credential visibility to that task. See [Turbo environment handling](https://turborepo.com/docs/crafting-your-repository/using-environment-variables).
+The root `bun run test` forwards the selector to the uncached [API test task](../../turbo.json). Compare direct and root commands with the same selector. See [Turbo environment handling](https://turborepo.com/docs/crafting-your-repository/using-environment-variables).
 
 ```json
 {

@@ -1,8 +1,8 @@
 # Phase 2 · Web research with scoped consent
 
-[Roadmap](../../ROADMAP.md#phase-2--research-and-approvals) · [Controls](../interactions.md#research-and-approvals) · [T1–T7](../verification.md#phase-2--tools) · [E13–E16](../e2e/research.md)
+[Roadmap](../../ROADMAP.md#research) · [Controls](../interactions.md#research-and-approvals) · [T1–T7](../verification.md#phase-2--tools) · [E13–E16](../e2e/research.md)
 
-**Proposed.** A single answer can use two searches and three public page reads after one explicit turn decision. The user can inspect every call and follow a citation back to its source. Reuse the [phase 1 run manager](local-chat.md#13-own-the-run-in-go), default Bot and selected branch.
+**Live integration target.** [The baseline](../archive/0.1.0.md#observed-gaps) exercises the tool loop with fixtures. A single answer can use two searches and three public page reads after one explicit turn decision. The user can inspect every call and follow a citation back to its source. Reuse the [phase 1 run manager](local-chat.md#13-own-the-run-in-go), default Bot and selected branch.
 
 ## 2.1 Assemble proposals before dispatch
 

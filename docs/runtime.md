@@ -1,10 +1,10 @@
 # Run lifecycle and IPC
 
-**Proposed for phases 1 and 2.** The [generated client](../apps/desktop/src/mygo.gen.ts) currently exposes build information only. The names below describe the intended behavior. Generate the actual TypeScript API from Go when implementing it.
+**Run contract.** The [Go manager](../apps/desktop/internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `listRunEvents`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
 
 ## One turn, one owner
 
-The Go run manager owns a cancellable context for each active run. A view owns a separate context for its subscription. MyGo closes a [Channel](https://github.com/egoist/mygo/blob/v1.0.0-beta.13/channel.go) when its caller navigates away. Pass the channel's context only to the subscription. Otherwise refreshing the window could cancel a model request that the user wanted to keep running.
+The Go run manager owns a cancellable context for each active run. A view detaches its own subscription when it navigates away. Stop and [application quit](plans/0.1.1.md#shutdown-and-approval-expiry) have separate responsibilities.
 
 ```mermaid
 sequenceDiagram
@@ -32,7 +32,7 @@ sequenceDiagram
 
 ## Proposed bridge
 
-The table below covers the core conversation and run commands. Companion Phase 1 bindings under `internal/chat` and `internal/provider` cover provider configuration, credential status/removal and model capability queries.
+The table describes logical operations, including the internal watch contract. See the [chat bridge](../apps/desktop/chat_bridge.go) for UI commands and the [provider bridge](../apps/desktop/provider_bridge.go) for credential management.
 
 | Operation             | Input                                                                                                  | Result and behavior                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +43,7 @@ The table below covers the core conversation and run commands. Companion Phase 1
 | `SaveLocalAnswerEdit` | Conversation ID, assistant message ID and optional edited content (`null` to revert)                   | Persist or clear the local overlay on an assistant message without mutating generated parts or starting a run.                                             |
 | `DeleteConversation`  | Conversation ID                                                                                        | Require no active run (or explicit stop first) and cascade deletion under [data lifecycle rules](storage.md#data-lifecycle).                               |
 | `StartRun`            | Client request ID, conversation ID, selection revision, send, edit or regeneration intent and model    | Return a durable run ID promptly. Resolve the exact input branch in Go.                                                                                    |
-| `WatchRun`            | Run ID, exclusive `afterSeq` and typed MyGo channel                                                    | Missing committed events, then live updates until terminal state or detach                                                                                 |
+| `WatchRun`            | Run ID and exclusive `afterSeq` in Go                                                                  | Missing committed events, then live updates until terminal state or detach                                                                                 |
 | `CancelRun`           | Run ID                                                                                                 | Current state. Repeating a stop on a terminal run has no effect.                                                                                           |
 | `ResolveApproval`     | Approval ID, decision and requested scope                                                              | Accepted or stale. Go retrieves the original call and validates the scope.                                                                                 |
 

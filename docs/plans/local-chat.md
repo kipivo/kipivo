@@ -1,8 +1,8 @@
 # Phase 1 · A conversation that reopens offline
 
-[Roadmap](../../ROADMAP.md#phase-1--persistent-local-chat) · [Controls](../interactions.md#proposed-chat-controls) · [C1–C11](../verification.md#phase-1--local-conversation) · [E08–E12](../e2e/local-chat.md)
+[Roadmap](../../ROADMAP.md#conversation-recovery) · [Controls](../interactions.md#proposed-chat-controls) · [C1–C11](../verification.md#phase-1--local-conversation) · [E08–E12](../e2e/local-chat.md)
 
-**Proposed.** A user can create a conversation, send a question, stop or retry an answer and reopen the selected version after quitting. Account login, network tools, embeddings, plugins and sync stay outside this milestone.
+**Acceptance target.** A user can create a conversation, send a question, stop or retry an answer and reopen the selected version after quitting. Account login, network tools, embeddings, plugins and sync stay outside this milestone.
 
 ## First runnable example
 
@@ -12,7 +12,7 @@ This example exercises React → generated MyGo client → Go service → SQLite
 
 ## 1.1 Open the local store
 
-**Decision before migration.** Resolve the [contract questions](contracts.md) that affect the first schema. Compare concrete SQLite driver candidates using the existing Go toolchain and a disposable packaged build:
+**Implemented baseline.** [ADR 0002](../adr/0002-local-store.md) records the choice of `modernc.org/sqlite`. Revisit the [contract questions](contracts.md) when changing the schema. Use the following criteria for any driver replacement.
 
 - **Candidates to compare** — CGO-backed `github.com/mattn/go-sqlite3`, pure-Go `modernc.org/sqlite`, and WASM-backed `github.com/ncruces/go-sqlite3`.
 - **Hard selection criteria** — Cross-platform Go build/CI complexity (CGO vs CGO-free), built-in FTS5 support (required for phase 3 local search), transactional migration behavior, recovery from an interrupted upgrade, future path for at-rest encryption (such as SQLCipher or OS-level volume encryption), plus app/DMG size deltas and cold/warm startup samples using [comparable measurements](../observability.md#release-measurements). Record the choice in [ADR 0002](../adr/0002-local-store.md).

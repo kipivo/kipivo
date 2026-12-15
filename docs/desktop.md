@@ -2,7 +2,7 @@
 
 ## Current shell
 
-The [Go entry point](../apps/desktop/main.go) binds `Desktop.Info` and opens `/`. The [home route](../apps/desktop/src/routes/index.tsx) renders the identity and theme picker. The build details appear only when the native bridge is available. The [generated client](../apps/desktop/src/mygo.gen.ts) defines callable methods.
+The [Go entry point](../apps/desktop/main.go) opens `/` and binds desktop, conversation, provider, Bot, permissions, schedule and account services. The [home view](../apps/desktop/src/features/home/HomeView.tsx) shows build details and conversations under MyGo. Both the browser and desktop expose the [account screen](../apps/desktop/src/features/auth/WebAuthView.tsx). The [generated client](../apps/desktop/src/mygo.gen.ts) defines native operations.
 
 | Surface            | How to open it from the repository root                                  | What to verify                                                                               |
 | ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
@@ -10,17 +10,15 @@ The [Go entry point](../apps/desktop/main.go) binds `Desktop.Info` and opens `/`
 | Native development | `bun run dev`                                                            | The window shows build information from Go. Check system, light and dark themes.             |
 | Packaged app       | `bun run build`, stop Vite, launch the Next app in `apps/desktop/build/` | The shell loads local HTML, scripts, styles and logo without a network connection or API.    |
 
-Run the two development modes separately. Both use the fixed Web port 5173, as does Vite preview. Vite rejects a busy port and conflicting `--port` values. The native launcher can still accept an existing HTTP service as ready. Until R6 is resolved, start native development only with 5173 free. The packaged app uses no TCP listener for its UI. The [MyGo configuration](../apps/desktop/mygo.json) points at `dist/client` for packaging. [Vite](../apps/desktop/vite.config.ts) currently prerenders only `/`. Test direct opens and reloads inside the packaged window before relying on another route. A development server can mask missing static entry points.
+Run the two development modes separately. Both use the fixed Web port 5173, as does Vite preview. Vite rejects a busy port and conflicting `--port` values. The [launcher](../apps/desktop/scripts/dev.ts) starts MyGo after Vite acquires its own listener. The packaged UI uses embedded files from `dist/client`. [Vite](../apps/desktop/vite.config.ts) prerenders `/` and `/login`. Test direct opens and reloads for both routes with Vite stopped.
 
-The saved theme currently takes effect after hydration. Track the [first-paint correction](design-system.md#first-paint) separately from the existing picker and offline startup checks.
+Check the [native and document themes](design-system.md#first-paint) separately during startup.
 
 For the current shell, follow [E01–E04](e2e/foundation.md#e01-browser-home) and record each surface independently. The [interaction catalog](interactions.md) defines the user actions, keyboard behavior and recovery states for this shell and future features.
 
 ## Development launcher
 
-**R6 proposal.** Today [the desktop dev script](../apps/desktop/package.json) lets MyGo start Vite and wait for an HTTP response. Another process can answer that probe. Checking for a free port before launch also leaves a gap in which another server can bind.
-
-Have a Bun launcher in `apps/desktop` own the Vite server for the lifetime of native development. Keep `bun run dev` as the public command and `bun run dev:web` as the independent browser entry.
+The [Bun launcher](../apps/desktop/scripts/dev.ts) owns the Vite server for native development. Verify this sequence for R6.
 
 1. Read the loopback origin from [mygo.json](../apps/desktop/mygo.json). Start Vite with the existing project config and strict port. Wait for the server's own listen operation to succeed and check its bound address and port.
 2. Only then start `go tool mygo dev -skip-dev-command` in the desktop directory. The pinned MyGo CLI can reuse the running frontend without spawning a second Vite instance. Preserve binding generation, rebuilds and terminal input.
@@ -30,7 +28,7 @@ The [E07 matrix](e2e/foundation.md#e07-launcher-matrix) includes a responding HT
 
 ## Prerender and public preview
 
-**R7 candidate check.** TanStack Start renders the home page through an internal Vite preview on an ephemeral port. Keep the [desktop config](../apps/desktop/vite.config.ts) exception scoped to that internal preview. Pin `preview.host` to `127.0.0.1` alongside `server.host` so Vite preview binds IPv4 loopback deterministically rather than falling back to `localhost` (which can resolve to `::1` on macOS and bypass IPv4 busy-port checks). Ordinary dev and preview calls still reject port zero and other overrides. Keep the shared [guard](../tools/vite-port.ts) strict for both apps.
+**R7 candidate check.** TanStack Start renders the home and login pages through an internal Vite preview on an ephemeral port. Keep the [desktop config](../apps/desktop/vite.config.ts) exception scoped to that internal preview. Pin `preview.host` to `127.0.0.1` alongside `server.host` so Vite preview binds IPv4 loopback deterministically rather than falling back to `localhost` (which can resolve to `::1` on macOS and bypass IPv4 busy-port checks). Ordinary dev and preview calls still reject port zero and other overrides. Keep the shared [guard](../tools/vite-port.ts) strict for both apps.
 
 Check the [candidate snapshot](verification.md#candidate-snapshot) before relying on a successful local build. The staged version at review time lacked the exception. A passing browser launch alone cannot verify prerendering.
 

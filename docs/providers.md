@@ -1,6 +1,6 @@
 # Model providers
 
-**Proposed · D2.** Build one deterministic fixture adapter and one real streaming adapter first. [ADR 0005](adr/0005-provider-contract.md) records the boundary. Provider support remains unimplemented.
+**Provider contract · D2.** The desktop includes a [fixture](../apps/desktop/internal/provider/fixture.go) and an [OpenAI-compatible adapter](../apps/desktop/internal/provider/openai.go). The [saved provider path](../apps/desktop/provider_bridge.go) uses conservative defaults for custom models. See [ADR 0005](adr/0005-provider-contract.md) and the [research plan](../ROADMAP.md#research) for remaining qualification work.
 
 ## Responsibilities
 

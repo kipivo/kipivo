@@ -1,8 +1,8 @@
 # Phase 0.2 · Decisions before the first chat migration
 
-[Roadmap](../../ROADMAP.md#phase-02--review-the-contracts) · [Design checks](../verification.md#phase-02--design-checks) · [First implementation](local-chat.md)
+[Baseline](../archive/0.1.0.md) · [Design checks](../verification.md#phase-02--design-checks) · [First implementation](local-chat.md)
 
-**Proposed design exercise.** Use one small conversation to check the boundaries between storage, the run manager, the provider and the view. Each section identifies a decision the next implementation needs. A walkthrough can expose an inconsistent design before it becomes a schema constraint. It cannot establish runtime behavior.
+**Design reference.** The original phase number identifies this walkthrough. Use D1–D5 to review changes to storage, run ownership, providers and views. Verify runtime behavior separately through the linked tests and journeys.
 
 ## D1 Select a branch
 

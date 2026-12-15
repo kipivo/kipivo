@@ -2,7 +2,7 @@
 
 Use this guide to decide whether a user can complete a task on a particular build. The [interaction catalog](interactions.md) defines the controls and expected feedback. The [verification matrix](verification.md#planned-acceptance-tests) supplies edge cases and lower-level checks. The [roadmap](../ROADMAP.md) determines which features are in scope.
 
-**Status** — E01–E07 exercise existing surfaces. E08–E20 are specifications for planned features. Each ID describes a user journey. Automation coverage is tracked separately. There is currently no `test:e2e` command. The workspace check, compilation, signature check and in-process API tests alone cannot establish an E2E pass.
+**Status** — E01–E20 are acceptance requirements. The [0.1.0 archive](archive/0.1.0.md) separates implemented behavior from observed gaps. The [patch sequence](../ROADMAP.md#patch-sequence) assigns follow-up journeys. This repository has no `test:e2e` command. Record each actual attempt separately from builds, signatures and in-process tests.
 
 ## Acceptance rules
 
@@ -37,9 +37,9 @@ Stop release approval on data loss, cross-user or cross-Bot disclosure, unauthor
 
 Record both H variants when routing, authentication or startup changes. W and N share a port. Run them sequentially except during the explicit E07 contention test. P must open at `mygo://localhost/` with no dev server. Isolate network access for the test process or VM. Leave the user's connection, existing profiles, clipboard and installed applications untouched. Use the [Next identifier](../apps/desktop/mygo.json) to distinguish the artifact from Canary.
 
-For future chat tests, configure a deterministic text model that emits three distinct chunks and pauses after the first committed chunk. Add a second model with a smaller context and no tools. Have the fixture count calls by opaque ID and let the test release, fail or delay each response. For research, script two searches and three public page reads with stable source IDs. Substitute a controlled transport behind policy checks. Use a fake clock for expiry and scheduling. Record which fixtures were used.
+For chat tests, configure a deterministic text model that emits three distinct chunks and pauses after the first committed chunk. Add a second model with a smaller context and no tools. Have the fixture count calls by opaque ID and let the test release, fail or delay each response. For research, script two searches and three public page reads with stable source IDs. Substitute a controlled transport behind policy checks. Use a fake clock for expiry and scheduling. Record which fixtures were used.
 
-## Current journeys
+## Foundation journeys
 
 Use the [foundation procedures](e2e/foundation.md) with the [regression matrix](verification.md#phase-01--regression-checks). The last column identifies related checks. A journey and a regression test can have different results.
 
@@ -55,7 +55,7 @@ Use the [foundation procedures](e2e/foundation.md) with the [regression matrix](
 
 Desktop release smoke covers E03 and the P variant of E04. API release smoke covers the built H variant of E05 and E06. Include E07 when listener configuration changes. Record the [R1–R10 checks](verification.md#phase-01--regression-checks) separately. For example, a successful E06 does not exercise registration rollback or concurrent renewal. Design checks and builds cannot count as completed product journeys.
 
-## Planned journeys
+## Product journeys
 
 Start a journey when the feature enters scope. Use N during development and repeat on P for desktop acceptance. Record fault injection separately when it requires an instrumented build. For account cases, run the offline launch first, then connect only to the designated test service.
 

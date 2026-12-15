@@ -1,12 +1,12 @@
 # Kipivo Next
 
-Kipivo Next is a standalone desktop app. Its home screen shows the app version, operating system, and CPU architecture reported by Go. Choose a light or dark theme, or follow the system setting. The app uses the identifier `dev.kipivo.next` so it can run alongside Canary.
+Kipivo Next is a local-first desktop chat app. The Go process manages conversations, answer branches, Bots and scheduled runs in a Next-only profile. Use a local fixture or configure an OpenAI-compatible endpoint. Opening local history works independently of the account service. The app uses `dev.kipivo.next` so it can run alongside Canary.
 
 ## Project direction
 
-The next product milestone is a local conversation that survives a restart. [Phase 0.1](./ROADMAP.md#phase-01--foundation-fixes) splits ten findings from the [December reviews](./docs/review-2026-12-14.md) into two parallel tracks: **Track 0.1a** (desktop startup, candidate build, preview binding and first-paint theme) gates local chat, while **Track 0.1b** (PostgreSQL test isolation, registration rollback, session renewal, database deadlines and API preview) runs independently for the separate account API. Chat, model providers, tool approvals and sync are planned. The desktop app can start without the API.
+The [0.1.0 archive](./docs/archive/0.1.0.md) records the implemented features and validation limits. Research tools still use a fixture executor, and optional cloud preferences need stronger deletion handling. The [0.1.1 plan](./docs/plans/0.1.1.md) covers these gaps, shutdown and managed files.
 
-- [Roadmap](./ROADMAP.md) tracks milestone status. [Delivery plans](./docs/README.md#delivery-plans) break down foundation fixes, local chat and web research.
+- [Roadmap](./ROADMAP.md) tracks upcoming `0.1.x` patches. [Delivery plans](./docs/README.md#delivery-plans) link changes to checks and user journeys.
 - [Architecture](./ARCHITECTURE.md) maps the current code and proposed ownership boundaries.
 - [Engineering guides](./docs/README.md) cover desktop behavior, the API, message branches, context, providers, storage, security, diagnostics and verification.
 - [E2E acceptance](./docs/e2e.md) defines release evidence for each surface. [Feature interactions](./docs/interactions.md) maps controls to visible outcomes, recovery and journey IDs.
@@ -24,7 +24,7 @@ bun run dev
 
 The Go module pins the MyGo CLI. The first build downloads the Go dependencies, and `go tool mygo` runs the CLI without a global installation.
 
-MyGo starts Vite at `http://127.0.0.1:5173`. For a browser-only preview, run `bun run dev:web`. In a browser, the home screen shows a preview label and skips calls to the native bridge. Both commands use the fixed Web port from [MyGo](./apps/desktop/mygo.json). Stop the running server before switching modes. The [Vite port guard](./tools/vite-port.ts) rejects conflicting `--port` values for development and preview. Vite exits on a busy port. Until the [native launcher fix](./docs/desktop.md#development-launcher) lands, check that 5173 is free before running `bun run dev`. MyGo can mistake an existing HTTP server for this project's frontend.
+The [native launcher](./apps/desktop/scripts/dev.ts) starts Vite at `http://127.0.0.1:5173` and checks its listener before starting MyGo. For a browser preview, run `bun run dev:web` separately. The browser shows a preview label and omits native chat. Both commands use the fixed port from [MyGo](./apps/desktop/mygo.json). The [port guard](./tools/vite-port.ts) rejects conflicting values. Stop one mode before starting the other.
 
 ## Workspaces
 
@@ -76,7 +76,7 @@ Run `bun run check` before handing off work. To check just the tooling types, sc
 
 ## Database and authentication
 
-Desktop development and `bun run check` work without a running PostgreSQL server. The desktop home screen works offline and does not yet include a sign-in screen.
+Desktop development and `bun run check` work without a running PostgreSQL server. The desktop home screen works offline. The optional `/login` route uses the Go account bridge in MyGo and a same-origin API proxy in browser development.
 
 To develop the API, create an empty PostgreSQL database named `kipivo_next`. Copy [.env.example](./.env.example) to `.env` in the repository root and set `DATABASE_URL` for your local database account. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Store it in `.env` or a server-side secret manager.
 
@@ -107,7 +107,7 @@ The two Ubuntu jobs run in parallel. CI reads the Bun version from `package.json
 - **PostgreSQL** checks for missing migrations, applies migrations twice to a disposable PostgreSQL 17 database, and runs the authentication and oRPC tests. It starts the built Nitro server with Bun and checks the health endpoint and HTTP 401 for anonymous `me()` calls.
 - **macOS** starts after the workspace checks pass. It runs Go tests and `go vet`, regenerates MyGo bindings, builds the desktop app, and checks generated files and the app signature. GitHub retains the DMG for seven days.
 
-Use `bun run test` for the full suite or `bun run test:api` for the API alone. Vitest applies the same SQL migrations in memory by default. To test against PostgreSQL, first apply the migrations to an empty, dedicated `kipivo_test` database. Use a test-only role and verify the destination independently. Pass a URL without query parameters as `TEST_DATABASE_URL` to `bun run test:api`. The current path check alone cannot guarantee isolation. Use this direct command when PostgreSQL coverage matters. The current root `bun run test` filters that variable and can silently run the API suite in memory. See [test database selection](./docs/verification.md#database-selection). Use a disposable database because the tests create accounts with randomly generated credentials.
+Use `bun run test` for the full suite or `bun run test:api` for the API alone. Vitest applies the same SQL migrations in memory by default. To test against PostgreSQL, first apply the migrations to an empty, dedicated `kipivo_test` database. Use a test-only role and verify the destination independently. Pass a URL without query parameters as `TEST_DATABASE_URL` to `bun run test:api`. The test helper rejects query parameters and fragments and verifies the connected database name. Turbo passes the selector to `api#test`. See [test database selection](./docs/verification.md#database-selection). Use a disposable database because the tests create accounts with randomly generated credentials.
 
 ## Commit conventions
 

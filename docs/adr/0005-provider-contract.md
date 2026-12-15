@@ -1,6 +1,6 @@
 # 0005 — Normalize model capabilities at the adapter boundary
 
-**Proposed · D2.** Review before integrating the first real provider.
+**Adopted · D2.** The [adapter interface](../../apps/desktop/internal/provider/provider.go) defines the boundary. [Model setup](../../ROADMAP.md#research) still needs verified tool capabilities.
 
 ## Context
 
@@ -8,7 +8,7 @@ Models offered by one endpoint can have different input limits, streaming behavi
 
 ## Decision
 
-An adapter exposes a versioned capability description per endpoint and model, estimates input cost and emits normalized request events. The UI uses that description to explain available actions. Go validates each request. The run manager retains cancellation, persistence and authorization. See the [provider contract](../providers.md).
+An adapter exposes a versioned capability description per endpoint and model, estimates input cost and emits normalized request events. The UI should use that description to explain available actions. Go validates each request. The run manager retains cancellation, persistence and authorization. See the [provider contract](../providers.md).
 
 ## Alternatives and consequences
 

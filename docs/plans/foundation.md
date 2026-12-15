@@ -1,17 +1,12 @@
 # Phase 0.1 · Foundation fixes
 
-[Roadmap](../../ROADMAP.md#phase-01--foundation-fixes) · [Regression matrix](../verification.md#phase-01--regression-checks) · [E01–E07](../e2e/foundation.md)
+[Roadmap](../../ROADMAP.md#repeatable-acceptance) · [Regression matrix](../verification.md#phase-01--regression-checks) · [E01–E07](../e2e/foundation.md)
 
-**Goal.** A developer can start the intended app, run tests against the intended database and reproduce the candidate build from Git. Users can register, stay signed in and reopen the desktop with their chosen appearance. All runtime fixes below still need evidence.
-
-To avoid blocking offline desktop chat on server hardening, Phase 0.1 is split into two independent tracks:
-
-- **Track 0.1a (Desktop and build)** gates [Phase 1](local-chat.md) packaged work and needs no PostgreSQL server.
-- **Track 0.1b (API and PostgreSQL)** runs in parallel and gates API releases and [Phase 5](../../ROADMAP.md#phase-5--optional-account-services).
+**Historical plan.** The [0.1.0 archive](../archive/0.1.0.md) records the launcher, theme and API changes. Retain the two tracks below for regression testing. Track 0.1a covers the offline desktop. Track 0.1b covers the API and PostgreSQL independently. The [patch sequence](../../ROADMAP.md#patch-sequence) owns current priorities.
 
 ## Findings and priorities
 
-The [first review](../review-2026-12-14.md#reproduced-issues) reproduced R1–R3. The [follow-up](../review-2026-12-14.md#worktree-review) identified seven more risks by inspection. Current severity reflects the follow-up. R2 moved from P1 to P2 because the direct PostgreSQL test path still works. R4 covers the separate risk of writing to the wrong database.
+The [first review](../review-2026-12-14.md#reproduced-issues) reproduced R1–R3. The [follow-up](../review-2026-12-14.md#worktree-review) identified seven more risks by inspection. The recorded severity reflects the follow-up. R2 moved from P1 to P2 because the direct PostgreSQL test path still works. R4 covers the separate risk of writing to the wrong database.
 
 | ID  | Track | Severity | Work                                                                                       | Evidence to close                                                                 |
 | --- | ----- | -------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -52,12 +47,12 @@ Arrows show which inputs a check needs. R7 supplies the candidate for the packag
 
 ### Track 0.1a — Desktop and build
 
-| Change | Owner and smallest useful change                                                                                                                                                                                      | Evidence to collect                                                                                                                                                                        |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| R6     | The desktop development launcher owns the Vite listener and MyGo lifetime. Preserve browser-only development.                                                                                                         | An occupied port produces no window. A healthy native launch returns build details. Closing releases 5173.                                                                                 |
-| R7     | Assemble a clean commit/staged snapshot, pin `preview.host` to `127.0.0.1` alongside `server.host`, and build the exact candidate with fresh outputs.                                                                 | [Source tree identity](../verification.md#candidate-snapshot), prerendered HTML, loopback preview check, packaged app and [two offline launches](../e2e/foundation.md#e03-offline-package) |
-| R3     | The desktop head bootstrap sets the document theme before first paint. Shared UI displays the selected value. Pre-document native window background stays tracked separately until Go-owned settings land in Phase 1. | First and settled document frames on each [E04 surface](../e2e/foundation.md#e04-appearance), with the native window background recorded separately                                        |
-| R10    | Review the [four acceptance counterexamples](../e2e.md#acceptance-design-check) against written assertions before implementing the corresponding phases.                                                              | Written walkthrough identifying the failing assertion for each counterexample                                                                                                              |
+| Change | Owner and smallest useful change                                                                                                                                                      | Evidence to collect                                                                                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R6     | The desktop development launcher owns the Vite listener and MyGo lifetime. Preserve browser-only development.                                                                         | An occupied port produces no window. A healthy native launch returns build details. Closing releases 5173.                                                                                 |
+| R7     | Assemble a clean commit/staged snapshot, pin `preview.host` to `127.0.0.1` alongside `server.host`, and build the exact candidate with fresh outputs.                                 | [Source tree identity](../verification.md#candidate-snapshot), prerendered HTML, loopback preview check, packaged app and [two offline launches](../e2e/foundation.md#e03-offline-package) |
+| R3     | The desktop head bootstrap sets the document theme before first paint. Shared UI displays the selected value. Check the native background against the saved Go preference separately. | First and settled document frames on each [E04 surface](../e2e/foundation.md#e04-appearance), with the native window background recorded separately                                        |
+| R10    | Review the [four acceptance counterexamples](../e2e.md#acceptance-design-check) against written assertions before implementing the corresponding phases.                              | Written walkthrough identifying the failing assertion for each counterexample                                                                                                              |
 
 ### Track 0.1b — API and PostgreSQL
 

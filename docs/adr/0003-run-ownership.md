@@ -1,6 +1,6 @@
 # 0003 — Run ownership and replaceable execution
 
-**Proposed for phases 1 and 2.** See [runtime](../runtime.md) and [permissions](../permissions.md).
+**Adopted.** See the [run manager](../../apps/desktop/internal/agent/runner.go). See [runtime](../runtime.md) and [permissions](../permissions.md).
 
 ## Context
 
@@ -8,7 +8,7 @@ A user may change views, refresh, or approve multiple web calls while an answer 
 
 ## Decision
 
-A Go service owns the run, cancellation, persistence and policy. A view subscribes through a typed MyGo channel. Start with a Go engine and one streaming provider. Give the engine a cancellable context, a bounded request, an event sink and a controlled route to tool execution. Exactly one engine directs model iterations in a run.
+A Go service owns the run, cancellation, persistence and policy. A view subscribes to typed MyGo events and replays committed events by sequence. Start with a Go engine and one streaming provider. Give the engine a cancellable context, a bounded request, an event sink and a controlled route to tool execution. Exactly one engine directs model iterations in a run.
 
 ## Alternatives and consequences
 

@@ -1,6 +1,6 @@
 # 0004 — Preserve answer versions with parent links
 
-**Proposed · D1.** Review before the first local migration.
+**Adopted · D1.** See the [branch tests](../../apps/desktop/internal/chat/branch_test.go).
 
 ## Context
 
@@ -8,7 +8,7 @@ Changing models can produce several answers to the same question. Users need to 
 
 ## Decision
 
-Store an immutable parent link on each message and a selected endpoint on the conversation. Keep content versions separate. A regeneration creates a new run from the original input. A follow-up attaches to the selected answer. The [context builder](../context.md) traverses one path and includes only tool exchanges on that path.
+Store an immutable parent link on each message and a selected endpoint on the conversation. Keep content versions separate. A regeneration creates a new run from the original input. A follow-up attaches to the selected answer. The [context builder](../context.md) works from one path. Keep tool exchanges bound to that path when restoring sources.
 
 ## Alternatives and consequences
 

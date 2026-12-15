@@ -1,16 +1,12 @@
 # Desktop design system
 
-The [theme tokens](../packages/ui/src/theme.css), [brand icon and picker](../packages/ui/src/index.tsx), and [home layout](../apps/desktop/src/styles.css) exist today. Chat layouts and the theme startup correction below are proposed.
+The [theme tokens](../packages/ui/src/theme.css), [brand icon and picker](../packages/ui/src/index.tsx), and [home layout](../apps/desktop/src/styles.css) exist today. Use the layout and appearance checks below for desktop acceptance.
 
 ## First paint
 
-**R3 is open.** The [home route](../apps/desktop/src/routes/index.tsx) mounts the picker inside `ClientOnly`. The picker applies `data-theme` in a React effect. A saved preference opposite to the OS can produce a flash before hydration.
+**R3.** The [document head](../apps/desktop/src/routes/__root.tsx) runs the [local theme bootstrap](../apps/desktop/src/theme.ts) before hydration. It accepts `light`, `dark` or `system` from `kipivo.theme`. The picker and the initial document should agree when storage is missing, inaccessible or invalid.
 
-The desktop shell should restore `kipivo.theme` before the first visible paint. Use a minimal local bootstrap in the [document head](../apps/desktop/src/routes/__root.tsx) that accepts only `light`, `dark` or `system`. Missing, invalid or inaccessible storage should follow the OS. The same resolver should initialize the interactive picker. Keep the server render independent of browser storage and verify hydration without warnings.
-
-The desktop web app owns preference persistence in `localStorage` and updates the document. The reusable picker should receive a selected value and a change callback. Keep the current OS-following behavior for system mode.
-
-**Native window background scope.** [main.go](../apps/desktop/main.go) currently sets `BackgroundColor: "light-dark(#faf9f7, #171615)"`, which always follows the OS appearance before the WebView paints the HTML document. **R3** eliminates the HTML/CSS first-paint flash via the head bootstrap and records the pre-document native window background separately as a known limitation when the saved preference opposes the OS theme. Eliminating that pre-document native window mismatch requires persisting the theme preference in Go for `mygo.NewWindow` and is deferred until Go-owned local settings land in Phase 1.
+[Go](../apps/desktop/main.go) reads the native preference before starting MyGo. `Desktop.SetTheme` persists changes for the next window. Measure the native background before document paint and the first document frame separately, especially when the saved choice differs from the OS.
 
 ### First-paint acceptance
 
@@ -35,7 +31,7 @@ A failed preference write keeps the user's choice for the current window. Reopen
 
 Keep shared components in `@kipivo/ui` and native actions in desktop features. Use semantic Tailwind tokens so both palettes stay consistent. Keep the home page's decorative layout scoped to that screen when additional routes arrive.
 
-Use the [interaction catalog](interactions.md#proposed-chat-controls) for focus, input method, menu and cancellation behavior. Validate the results with the [E2E journeys](e2e.md#planned-journeys).
+Use the [interaction catalog](interactions.md#proposed-chat-controls) for focus, input method, menu and cancellation behavior. Validate the results with the [E2E journeys](e2e.md#product-journeys).
 
 ## Conversation layout
 

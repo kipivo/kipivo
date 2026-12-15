@@ -2,7 +2,7 @@
 
 [Standard and fixtures](../e2e.md#environments-and-fixtures) · [Current controls](../interactions.md#available-today) · [Foundation plan](../plans/foundation.md) · [Record results](../e2e.md#result-record)
 
-These cases exercise existing surfaces. The [regression matrix](../verification.md#phase-01--regression-checks) identifies open issues. W is the browser, N native development, P the packaged app, H a live HTTP server and L a launcher.
+These cases exercise existing surfaces. The [regression matrix](../verification.md#phase-01--regression-checks) defines regression checks. W is the browser, N native development, P the packaged app, H a live HTTP server and L a launcher.
 
 ## E01 Browser home
 

@@ -2,20 +2,20 @@
 
 [Run Kipivo](../README.md#local-development) · [Architecture](../ARCHITECTURE.md) · [Roadmap](../ROADMAP.md) · [Decisions](adr/README.md)
 
-The packaged desktop currently displays build information and appearance controls. A separate API handles accounts. The next product milestone is one local conversation that reopens offline.
+Start with the [0.1.0 implementation archive](archive/0.1.0.md) for what works and the [0.1.x roadmap](../ROADMAP.md) for what remains. Source revisions, observed gaps and acceptance results have separate records.
 
 ## Delivery plans
 
-Pick the change, then follow its checks to the user-facing journey. The [roadmap](../ROADMAP.md) owns delivery status. The individual plans describe dependencies, implementation boundaries and evidence.
+The [0.1.1 checklist](plans/0.1.1.md) covers shutdown, managed copies, preference deletion and accurate model controls. The following guides retain the original phase and case IDs so older reviews and tests still resolve. Use the roadmap for scheduling.
 
-| Scope                       | Implementation                                                                | Verification                                                                                                          | User journeys                                          |
-| --------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Foundation · 0.1a (Desktop) | [Desktop and build gate](plans/foundation.md#track-01a--desktop-and-build)    | [R3, R6, R7, R10](verification.md#phase-01--regression-checks)                                                        | [E01–E04, E07 desktop](e2e/foundation.md)              |
-| Foundation · 0.1b (API)     | [API and PostgreSQL track](plans/foundation.md#track-01b--api-and-postgresql) | [R1, R2, R4, R5, R8, R9](verification.md#phase-01--regression-checks) · [PostgreSQL faults](verification/postgres.md) | [E05–E06, E07 API](e2e/foundation.md#e05-http-routing) |
-| Pre-schema review (0.2)     | [Walk through one conversation](plans/contracts.md)                           | [D1–D5](verification.md#phase-02--design-checks)                                                                      | Design review only                                     |
-| Local chat (Phase 1)        | [Store, send, recover and branch](plans/local-chat.md)                        | [C1–C11](verification.md#phase-1--local-conversation)                                                                 | [E08–E12](e2e/local-chat.md)                           |
-| Web research (Phase 2)      | [Authorize, dispatch and cite](plans/research.md)                             | [T1–T7](verification.md#phase-2--tools)                                                                               | [E13–E16](e2e/research.md)                             |
-| Later phases (Phases 3–5)   | [Bots, automation and accounts](../ROADMAP.md#phase-3--personal-workspaces)   | [Bot, schedule and account cases](verification.md#phases-3-through-5)                                                 | [E17–E20](e2e/later.md)                                |
+| Scope                   | Design and implementation references                                                                                         | Checks                                                                                                                | User journeys                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Desktop and build       | [Launcher, theme and packaging](plans/foundation.md#track-01a--desktop-and-build)                                            | [R3, R6, R7, R10](verification.md#phase-01--regression-checks)                                                        | [E01–E04, E07](e2e/foundation.md)             |
+| API and PostgreSQL      | [Foundation](plans/foundation.md#track-01b--api-and-postgresql)                                                              | [R1, R2, R4, R5, R8, R9](verification.md#phase-01--regression-checks) · [PostgreSQL faults](verification/postgres.md) | [E05–E07](e2e/foundation.md#e05-http-routing) |
+| Conversation contracts  | [Decision walkthrough](plans/contracts.md)                                                                                   | [D1–D5](verification.md#phase-02--design-checks)                                                                      | Design review only                            |
+| Local chat              | [Store, send, recover and branch](plans/local-chat.md) · [Recovery plan](../ROADMAP.md#conversation-recovery)                | [C1–C11](verification.md#phase-1--local-conversation)                                                                 | [E08–E12](e2e/local-chat.md)                  |
+| Web research            | [Authorize, dispatch and cite](plans/research.md) · [Live integration](../ROADMAP.md#research)                               | [T1–T7](verification.md#phase-2--tools)                                                                               | [E13–E16](e2e/research.md)                    |
+| Workspaces and services | [Bots](../ROADMAP.md#bot-context) · [Scheduling](../ROADMAP.md#scheduled-runs) · [Accounts](../ROADMAP.md#accounts-and-sync) | [B1–B3, S1–S3, A1–A3](verification.md#phases-3-through-5)                                                             | [E17–E20](e2e/later.md)                       |
 
 ## Design by responsibility
 
@@ -43,6 +43,6 @@ For a change to **Allow once**, start with the [visible decision](interactions.m
 
 ## Keeping the plan accurate
 
-The [roadmap](../ROADMAP.md) owns delivery status. Update it with the change that satisfies a milestone and link to tests or a reproducible manual check. For a new interaction, link the control to a journey and record what must remain unchanged on cancellation or failure. Keep the actual interface in generated bindings or server types. When the interface changes, update the corresponding guide and failure cases. A proposed operation in a guide is never proof that a client can call it today.
+The [roadmap](../ROADMAP.md) owns delivery status. When [closing a patch](../ROADMAP.md#closing-a-patch), preserve the earlier archive and add a dated record for the new revision. Link to tests or a reproducible manual check. For a new interaction, link the control to a journey and record what must remain unchanged on cancellation or failure. Keep the actual interface in generated bindings or server types. When the interface changes, update the corresponding guide and failure cases. A proposed operation in a guide is never proof that a client can call it today.
 
 Use the [contributor guide](../AGENTS.md) for workspace conventions and the [root commands](../README.md#common-commands) for local checks.

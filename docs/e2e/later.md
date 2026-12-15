@@ -1,8 +1,8 @@
 # Personal data, automation and account acceptance
 
-[Standard and fixtures](../e2e.md#environments-and-fixtures) · [Controls](../interactions.md#later-features) · [Roadmap](../../ROADMAP.md#phase-3--personal-workspaces) · [Bot, schedule and account checks](../verification.md#phases-3-through-5)
+[Standard and fixtures](../e2e.md#environments-and-fixtures) · [Controls](../interactions.md#later-features) · [Roadmap](../../ROADMAP.md#bot-context) · [Bot, schedule and account checks](../verification.md#phases-3-through-5)
 
-**Planned for phases 3–5.** Record each feature only when its prerequisites exist. Use a native test profile during development and a packaged build for release. Decisions on retention, scheduling and sync are still open. Where a required policy has no defined outcome, mark the applicable variant Blocked.
+**Workspaces, automation and accounts.** Record each feature only when its prerequisites exist. Use a native test profile during development and a packaged build for release. Decisions on retention, scheduling and sync are still open. Where a required policy has no defined outcome, mark the applicable variant Blocked.
 
 ## E17 Personal data
 
@@ -26,7 +26,7 @@ Use a fake clock and a schedule with a documented time zone and missed-run polic
 
 Use a packaged test profile and a separate HTTP test service. First prove local history opens offline. Enable connectivity only to the test service for account checks.
 
-1. Cancel a sign-in callback. Check that the active profile and account remain unchanged. Sign in successfully. Verify the device identity and zero sync uploads.
+1. Cancel the email/password flow before submission. If a callback-based method is available, cancel its callback separately. Check that the active profile and account remain unchanged. Sign in successfully. Verify the device identity and zero sync uploads.
 2. Exercise expiry and device revocation separately. A protected request using the former credential must fail. The UI offers reauthentication and local history remains readable.
 3. Sign out, reopen offline and recheck the same conversation. A previous account's late response cannot restore its session. Keep all credential values out of evidence.
 
