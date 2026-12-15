@@ -40,6 +40,24 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 		Label:    "状态：等待登录",
 		Disabled: true,
 	}
+	loginChecked := a.openAtLogin != nil && a.openAtLogin()
+	openAtLoginItem := &mygo.MenuItem{
+		ID:      "open_at_login",
+		Type:    mygo.MenuItemCheckbox,
+		Label:   "登录时自动启动",
+		Checked: loginChecked,
+		Click: func(item *mygo.MenuItem, _ *mygo.Window) {
+			if a.setOpenAtLogin == nil {
+				item.SetChecked(false)
+				return
+			}
+			desired := item.IsChecked()
+			if err := a.setOpenAtLogin(desired); err != nil {
+				log.Printf("set open-at-login failed: %v", err)
+				item.SetChecked(!desired)
+			}
+		},
+	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		statusItem,
 		mygo.Separator(),
@@ -50,6 +68,7 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 				a.openMainWindow()
 			},
 		},
+		openAtLoginItem,
 		mygo.Separator(),
 		{
 			ID:    "quit",
@@ -75,17 +94,27 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 	a.tray = tray
 	a.trayMu.Unlock()
 
-	var lastLabel, lastTooltip string
+	var (
+		lastLabel       string
+		lastTooltip     string
+		lastOpenAtLogin = loginChecked
+	)
 	refresh := func() {
 		signedIn := a.account.workspaceSignedIn()
 		activeRuns, enabledSchedules := a.account.activeWorkSummary()
 		label, tooltip := formatTrayStatus(signedIn, activeRuns, enabledSchedules)
-		if label == lastLabel && tooltip == lastTooltip {
-			return
+		if label != lastLabel || tooltip != lastTooltip {
+			lastLabel, lastTooltip = label, tooltip
+			statusItem.SetLabel(label)
+			tray.SetToolTip(tooltip)
 		}
-		lastLabel, lastTooltip = label, tooltip
-		statusItem.SetLabel(label)
-		tray.SetToolTip(tooltip)
+		if a.openAtLogin != nil {
+			currentLogin := a.openAtLogin()
+			if currentLogin != lastOpenAtLogin {
+				lastOpenAtLogin = currentLogin
+				openAtLoginItem.SetChecked(currentLogin)
+			}
+		}
 	}
 	refresh()
 

@@ -296,3 +296,31 @@ func TestShouldAllowQuitConfirmsActiveWork(t *testing.T) {
 		t.Fatalf("unexpected quit prompt copy: %q / %q", msg, detail)
 	}
 }
+
+func TestDesktopOpenAtLogin(t *testing.T) {
+	enabled := false
+	var failErr error
+	d := Desktop{
+		openAtLogin: func() bool { return enabled },
+		setOpenAtLogin: func(v bool) error {
+			if failErr != nil {
+				return failErr
+			}
+			enabled = v
+			return nil
+		},
+	}
+
+	if d.OpenAtLogin() {
+		t.Fatal("expected openAtLogin initially false")
+	}
+	got, err := d.SetOpenAtLogin(true)
+	if err != nil || !got || !d.OpenAtLogin() {
+		t.Fatalf("SetOpenAtLogin(true) = (%v, %v)", got, err)
+	}
+	failErr = errors.New("bundle required")
+	got, err = d.SetOpenAtLogin(false)
+	if err == nil || !got {
+		t.Fatalf("expected error preserving current state, got (%v, %v)", got, err)
+	}
+}

@@ -30,8 +30,10 @@ func accountServiceURL() string {
 }
 
 type Desktop struct {
-	dataDir    string
-	applyTheme func(mygo.ThemeSource)
+	dataDir        string
+	applyTheme     func(mygo.ThemeSource)
+	openAtLogin    func() bool
+	setOpenAtLogin func(bool) error
 }
 
 type BuildInfo struct {
@@ -96,13 +98,35 @@ func (d Desktop) SetTheme(theme string) (string, error) {
 	return string(source), nil
 }
 
+// OpenAtLogin reports whether Kipivo is configured to launch automatically at OS login.
+func (d Desktop) OpenAtLogin() bool {
+	if d.openAtLogin == nil {
+		return false
+	}
+	return d.openAtLogin()
+}
+
+// SetOpenAtLogin enables or disables launching Kipivo automatically at OS login.
+func (d Desktop) SetOpenAtLogin(enabled bool) (bool, error) {
+	if d.setOpenAtLogin == nil {
+		return false, nil
+	}
+	if err := d.setOpenAtLogin(enabled); err != nil {
+		return d.OpenAtLogin(), err
+	}
+	return d.OpenAtLogin(), nil
+}
+
 type desktopApp struct {
-	dataDir      string
-	workspace    *workspaceHost
-	account      *Account
-	stopWatching context.CancelFunc
-	cleanupOnce  sync.Once
-	confirmQuit  func(activeRuns, enabledSchedules int) bool
+	dataDir          string
+	workspace        *workspaceHost
+	account          *Account
+	stopWatching     context.CancelFunc
+	cleanupOnce      sync.Once
+	confirmQuit      func(activeRuns, enabledSchedules int) bool
+	wasOpenedAtLogin func() bool
+	openAtLogin      func() bool
+	setOpenAtLogin   func(bool) error
 
 	winMu   sync.Mutex
 	mainWin *mygo.Window
@@ -127,10 +151,13 @@ func newDesktopApp(ctx context.Context, dataDir string) (*desktopApp, context.Co
 
 	watchCtx, stopWatching := context.WithCancel(ctx)
 	app := &desktopApp{
-		dataDir:      dataDir,
-		workspace:    workspace,
-		account:      accountBridge,
-		stopWatching: stopWatching,
+		dataDir:          dataDir,
+		workspace:        workspace,
+		account:          accountBridge,
+		stopWatching:     stopWatching,
+		wasOpenedAtLogin: mygo.App.WasOpenedAtLogin,
+		openAtLogin:      mygo.App.OpenAtLogin,
+		setOpenAtLogin:   mygo.App.SetOpenAtLogin,
 	}
 	app.confirmQuit = app.confirmQuitDialog
 	accountBridge.focusWindow = app.focusMainWindow
@@ -244,7 +271,12 @@ func (a *desktopApp) openMainWindow() {
 func (a *desktopApp) bindAndRegister(watchCtx context.Context) {
 	mygo.Intercept(a.account.requireSession)
 	mygo.Bind(
-		Desktop{dataDir: a.dataDir, applyTheme: mygo.Theme.SetSource},
+		Desktop{
+			dataDir:        a.dataDir,
+			applyTheme:     mygo.Theme.SetSource,
+			openAtLogin:    a.openAtLogin,
+			setOpenAtLogin: a.setOpenAtLogin,
+		},
 		&a.workspace.chat,
 		&a.workspace.providers,
 		&a.workspace.permissions,
@@ -278,6 +310,12 @@ func (a *desktopApp) bindAndRegister(watchCtx context.Context) {
 	})
 	mygo.App.WhenReady(func() {
 		a.setupTray(watchCtx)
+		if a.wasOpenedAtLogin != nil && a.wasOpenedAtLogin() {
+			// Silent login-item launch: stay in the menu bar and verify the
+			// stored session in the background before starting scheduled work.
+			go a.account.activateAtLogin(watchCtx)
+			return
+		}
 		a.openMainWindow()
 	})
 }

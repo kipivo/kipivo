@@ -179,3 +179,26 @@ func TestBackgroundSessionWatcherStops(t *testing.T) {
 		t.Fatal("watcher survived cancellation")
 	}
 }
+
+func TestActivateAtLoginVerifiesSessionBeforeOpeningWorkspace(t *testing.T) {
+	// 1. Invalid / unavailable session must keep workspace locked.
+	aLocked := windowTestAccount(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	aLocked.activateAtLogin(context.Background())
+	if aLocked.workspaceSignedIn() || aLocked.active.Load() != nil {
+		t.Fatal("expected workspace to remain locked when login-item verification fails")
+	}
+
+	// 2. Server-verified session opens background workspace while keeping UI page gate locked.
+	aValid := windowTestAccount(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"user":{"id":"owner","email":"owner@example.invalid"}}`)
+	})
+	aValid.activateAtLogin(context.Background())
+	if !aValid.workspaceSignedIn() {
+		t.Fatal("expected background workspace to open after server session verification")
+	}
+	if aValid.active.Load() != nil {
+		t.Fatal("expected UI window gate to remain locked until a window opens")
+	}
+}

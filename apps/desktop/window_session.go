@@ -82,6 +82,26 @@ func (a *Account) checkBackgroundSession(ctx context.Context) {
 	}
 }
 
+// activateAtLogin verifies a saved session during silent login-item startup
+// and starts the profile's background scheduler only after server verification.
+// Any outage, Keychain refusal or missing session keeps the workspace locked.
+func (a *Account) activateAtLogin(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ctx.Err() != nil || a.stopped || a.host == nil || a.host.owner != "" {
+		return
+	}
+	origin, err := a.ServiceURL()
+	if err != nil {
+		return
+	}
+	user, err := a.client.Session(ctx, origin)
+	if ctx.Err() != nil || err != nil || user == nil {
+		return
+	}
+	_ = a.activateBackground(ctx, preferenceOwner(origin, user.ID))
+}
+
 func (a *Account) watchBackgroundSession(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()

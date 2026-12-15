@@ -547,6 +547,10 @@ export interface User {
 export const Desktop = {
   /** Info exposes only the build metadata shown in the About view. */
   info: bind<[], BuildInfo>("Desktop.Info", () => []),
+  /** OpenAtLogin reports whether Kipivo is configured to launch automatically at OS login. */
+  openAtLogin: bind<[], boolean>("Desktop.OpenAtLogin", () => []),
+  /** SetOpenAtLogin enables or disables launching Kipivo automatically at OS login. */
+  setOpenAtLogin: bind<[boolean], boolean>("Desktop.SetOpenAtLogin", (enabled: boolean) => [enabled]),
   /**
    * SetTheme persists the user's appearance preference for native window chrome and
    * updates the running app theme source immediately.
