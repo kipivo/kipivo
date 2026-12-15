@@ -14,7 +14,7 @@
     "@kipivo/db": "workspace:*",
     "@kipivo/email": "workspace:*",
     "@orpc/server": "2.0.0-beta.55",
-    "@voidmix/env": "0.1.0",
+    "@voidmix/env": "0.1.2",
     "hono": "5.0.3",
     "zod": "4.6.7"
   },

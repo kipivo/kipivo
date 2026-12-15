@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@voidmix/drizzle": "0.5.1",
-    "@voidmix/env": "0.1.0",
+    "@voidmix/env": "0.1.2",
     "drizzle-orm": "1.0.0-rc.6",
     "postgres": "4.3.0",
     "zod": "4.6.7"
