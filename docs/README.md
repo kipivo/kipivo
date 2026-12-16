@@ -6,7 +6,9 @@ Start with the [0.1.23 candidate record](verification/0.1.23.md) for tested beha
 
 ## Delivery plans
 
-**Plan execution** · [Durable plan tasks, artifacts and checkpoints](task-execution.md) · [Phases and acceptance cases](plans/task-execution.md) · [ADR 0010](adr/0010-durable-plan-tasks.md). See the [first implementation checks](verification/task-execution.md) for measured behavior and remaining release checks.
+**Plan execution** · [Durable plan tasks, artifacts and checkpoints](task-execution.md) · [Phases and acceptance cases](plans/task-execution.md) · [Local verification](verification/task-execution.md)
+
+**Task decisions** · [Resume](adr/0010-durable-plan-tasks.md) · [Replay after edits](adr/0011-plan-replay.md)
 
 Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies and status. The [0.1.1 checklist](plans/0.1.1.md) preserves the original reliability requirements.
 

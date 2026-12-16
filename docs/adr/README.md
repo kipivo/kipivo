@@ -14,6 +14,7 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0008](0008-pi-and-daemon.md)      | Run Pi in a Bun worker and support an optional desktop daemon        | Adopted |
 | [0009](0009-parallel-runs.md)      | Bound parallel model, plan and tool execution                        | Adopted |
 | [0010](0010-durable-plan-tasks.md) | Resume a plan from committed step results                            | Adopted |
+| [0011](0011-plan-replay.md)        | Replay affected steps after a plan edit                              | Adopted |
 
 The [0.1.0 archive](../archive/0.1.0.md) lists the original decisions through 0005. Adoption describes the architectural boundary. Each user journey still needs its own acceptance evidence.
 

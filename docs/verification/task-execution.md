@@ -2,9 +2,11 @@
 
 **2026-12-16 · Next · macOS 26.5.1 arm64 · Apple M5 Pro**
 
-[Decision](../adr/0010-durable-plan-tasks.md) · [Runtime contract](../task-execution.md) · [Acceptance cases](../plans/task-execution.md#acceptance-cases)
+[Resume decision](../adr/0010-durable-plan-tasks.md) · [Replay decision](../adr/0011-plan-replay.md) · [Runtime contract](../task-execution.md) · [Acceptance cases](../plans/task-execution.md#acceptance-cases)
 
-The candidate starts at `5e42152`. The design is `37db6d1`. The first five work packages are `b0d8e8a`, `4424819`, `f8ee2f8`, `8e15719` and `6d9ca4d`. The sixth adds the checks here, rollout switches, a second local settlement attempt and stricter dispatch checks. All runs used disposable Next profiles and synthetic model responses. The package retains the repository version 0.1.23. No release was published.
+## Original resume qualification
+
+The candidate starts at `5e42152`. The design is `37db6d1`. The first five work packages are `b0d8e8a`, `4424819`, `f8ee2f8`, `8e15719` and `6d9ca4d`. The sixth adds the checks here, rollout switches, a second local settlement attempt and stricter dispatch checks. The original qualification used disposable Next profiles and synthetic model responses. The package retains the repository version 0.1.23. No release was published.
 
 The root workspace check passed all 14 tasks. `go test -count=1 ./...` and `go vet ./...` passed. The race detector passed for the agent, SQLite and desktop packages. All 64 Playwright cases passed with the web sign-in test routed to a disposable in-memory PGlite API on a separate loopback port.
 
@@ -50,6 +52,23 @@ Run the [benchmark](../../internal/agent/task_benchmark_test.go) with `go test -
 
 Step timings cover one setup run per profile, so the upper percentile is the slowest of four or sixteen samples. Each includes the transaction, writer wait, call ledger, result and events. The DB size is measured after close and the WAL before close. The history fixture uses interrupted attempts with no graph. These measurements are local diagnostics.
 
+## Replay verification
+
+Replay landed in `561afff`. These local checks cover the `39d0b4a` checkout and the resume-kind correction. The earlier packaged and daemon evidence above covers the original resume path. See [R01–R08](../plans/task-execution.md#replay-qualification) for outstanding work.
+
+- **Changed inputs.** [Agent tests](../../internal/agent/task_replay_test.go) recorded `[0,1,1,0]` new calls after editing B and `[0,0,1,0]` after removing B and its dependency edge. A duplicate replay returned the same run. The new sibling resolved the revised plan. A changed goal failed preview.
+- **Mixed attempts.** A two-step plan initially ran A and D. The user changed D to B. B hit a rate limit during replay and succeeded on resume. Before the correction, the third attempt inherited `replay`. With the correction, `TestResumeAfterReplayRecordsResumeAttempt` passed ten consecutive runs. History retained `start → replay → resume`, the same revised plan and one call each for A and D. B had two calls including the rejected request. The fix applies to new attempts and leaves historical rows untouched.
+- **Storage.** The [v17 upgrade fixture](../../internal/storage/sqlite/tasks_test.go) retained a run link, artifact and checkpoint in v18, accepted a replay row and reported zero foreign key violations with enforcement enabled.
+- **Desktop.** The [Chat bridge](../../apps/desktop/task_bridge_test.go) rejected replay in a locked workspace and accepted the revised plan in the active workspace. All four [Plan history browser tests](../../e2e/desktop.spec.ts) passed against fixture bindings, including replay submission and delayed resume receipts.
+
+Reproduce the focused checks from the repository root with disposable fixtures.
+
+```sh
+go test -count=10 ./internal/agent -run '^TestResumeAfterReplayRecordsResumeAttempt$'
+go test -race -count=1 ./internal/agent ./internal/storage/sqlite ./apps/desktop -run 'Replay|Resume|TaskBridge|TaskSettlementFaults|TaskCancelDuringHandoff|TaskRecoveryRejectsLiveWorker'
+bun run playwright test -g 'Plan history'
+```
+
 ## Release limits
 
-Fault injection ran in Go. The daemon and packaged window covered representative paths. The entire fault matrix has yet to run independently on every transport. Cold filesystem performance, sustained provider load, live billing, Linux and signed distribution outside this machine remain unverified. The mock account service checked the desktop boundary only. No live account or model key was used. Keep continuation manual and restrict it to the original interactive text plan. See the [operational switches](../runtime.md#durable-plan-attempts) and [rollback notes](../plans/task-execution.md#rollout-and-rollback).
+Fault injection ran in Go. The daemon and packaged window covered representative paths from the original qualification. Replay across daemon reconnects and in a packaged window remains unverified. The entire fault matrix has yet to run independently on every transport. Cold filesystem performance, sustained provider load, Linux and signed distribution outside this machine remain unverified. The mock account service checked the desktop boundary only. Keep resume and replay manual and scoped to interactive text plans. See the [operational switches](../runtime.md#durable-plan-attempts) and [rollback notes](../plans/task-execution.md#rollout-and-rollback).

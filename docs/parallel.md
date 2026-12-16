@@ -46,10 +46,23 @@ stopped step. If all step results survived, **生成报告** assembles the answe
 locally. The new answer is a sibling of earlier answers. A draft stays intact.
 
 Only interactive text plans created with [durable tasks](task-execution.md)
-can resume. Keep the original plan, Bot and provider settings. To change the
-assignment, start a separate task. Deleting a conversation removes its saved
-results. Existing chats, scheduled runs, tools and Bot handoffs have no task
-continuation action.
+can resume. Keep the original plan, Bot and provider settings. Deleting a
+conversation removes its saved results. Ordinary chats, scheduled runs,
+tools and Bot handoffs have no task continuation action.
+
+## Replay an edited plan
+
+In the original conversation, save the revised steps with the same goal.
+Open **执行记录** and choose **按新版计划重放** on the latest attempt.
+Review which steps will be reused, the recipients of dependent results and
+the remaining budget. Choose **确认重放** to proceed. Saving or previewing
+an edit makes no model calls.
+
+If a recommendation uses both a cost estimate and a risk assessment,
+editing just the assessment reruns it and the recommendation. The previous
+report stays available. Use **预览续跑** if the revised attempt stops and
+the plan has not changed again. A new question or goal needs a new task.
+See [ADR 0011](adr/0011-plan-replay.md).
 
 ## Limits and failure handling
 

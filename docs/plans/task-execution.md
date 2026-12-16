@@ -1,24 +1,22 @@
 # Delivery plan for durable tasks, artifacts and checkpoints
 
-**Phases 0–3 implemented · 2026-12-16 · Next baseline `5e42152`** · [Architecture and schema](../task-execution.md) · [ADR 0010](../adr/0010-durable-plan-tasks.md) · [Current parallel tasks](../parallel.md)
+**Next · 2026-12-16 · Reviewed through `39d0b4a`** · [Architecture and schema](../task-execution.md) · [Local verification](../verification/task-execution.md) · [User guide](../parallel.md)
 
-A user should be able to reopen a text-only plan, inspect saved results and finish the missing steps without paying again for successful work. Before sending anything, show the recipients, remaining budget and any calls that could incur a second charge.
+A user can finish missing steps of a saved text plan or edit the plan and rerun only affected work.
 
-**Phases 0–3 form the first release.** The six work packages below describe the original delivery order. See the [verification record](../verification/task-execution.md) for scope, results and release limits. Phases 4–6 remain proposals.
-
-[Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Rollout and rollback](#rollout-and-rollback) · [Later phases](#later-phases)
+[Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Replay qualification](#replay-qualification) · [Later phases](#later-phases)
 
 ## Delivery order
 
-| Phase               | Work                                                                                 | Depends on                                          | Exit criterion                                                                |
-| ------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 0 · Baseline        | PR 1 establishes request counts and failure cases.                                   | Current code                                        | Reproduce partial success, stream loss, restart and cancellation.             |
-| 1 · Save results    | PRs 2–3 add local records, atomic step commits and read-only recovery.               | 0                                                   | A fast sibling remains readable after a crash. Reopening sends zero requests. |
-| 2 · Resume          | PR 4 adds preview, confirmation, deduplication, budget recovery and sibling answers. | 1                                                   | Go tests account for every new request and every reused result.               |
-| 3 · Desktop         | PRs 5–6 add bindings, controls and release evidence.                                 | Mock the phase 1 contract early. Integrate after 2. | Both the tray process and optional daemon pass the same cases.                |
-| 4 · Replay edits    | Compare plan versions and invalidate downstream results.                             | 3                                                   | Editing B reruns only B and C in the example below.                           |
-| 5 · Long-lived work | Publish independent artifacts, authorize references and support recurring work.      | 3, plus 4 for reuse across revisions                | Users can trace and revoke references. Each period has its own budget.        |
-| 6 · Tools           | Recover verified reads first, then evaluate external operations and handoffs.        | 3 and a separate decision on external effects       | Revoked access prevents dispatch. Unknown effects never replay automatically. |
+| Phase                          | Status                                    | Decision and exit criterion                                                                                                      |
+| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 0–1 · Baseline and persistence | Implemented                               | [ADR 0010](../adr/0010-durable-plan-tasks.md). A committed sibling result survives a crash. Startup sends zero requests.         |
+| 2–3 · Resume and desktop       | Implemented                               | Review missing work in the original conversation. Keep earlier answers, uncertain calls and cumulative spending across attempts. |
+| 4 · Replay edits               | Implemented with open qualification cases | [ADR 0011](../adr/0011-plan-replay.md). Editing B reruns B and C. Deleting B and removing its edge reruns only C.                |
+| 5 · Publish and schedule       | Proposed                                  | Decide retention and revocation before sharing a saved copy. Budget each occurrence independently.                               |
+| 6 · Tools and handoffs         | Proposed                                  | Decide how to prove an operation's outcome before recovering external effects.                                                   |
+
+The first six work packages below record the original scope against `5e42152`. The reliability fixes in `17b7d07` cover settlement failures, cancellation at worker handoff, history validation, budget checks and delayed receipts. Replay landed in `561afff`. The event refresh work in `39d0b4a` covers the schedule panel and automation inbox. Interactive task history still opens within a conversation.
 
 ## First six PRs
 
@@ -31,7 +29,7 @@ A user should be able to reopen a text-only plan, inspect saved results and fini
 
 ### PR 2 · Persist task identity
 
-- Append the [four proposed tables](../task-execution.md#sqlite-schema) to [schema.go](../../internal/storage/sqlite/schema.go). Advance `CurrentSchemaVersion`. Add `internal/storage/tasks.go` and `internal/storage/sqlite/tasks.go`. Expose the repository on both [Store and Tx](../../internal/storage/store.go) and update test doubles.
+- Append the [four task tables](../task-execution.md#sqlite-schema) to [schema.go](../../internal/storage/sqlite/schema.go). Advance `CurrentSchemaVersion`. Add `internal/storage/tasks.go` and `internal/storage/sqlite/tasks.go`. Expose the repository on both [Store and Tx](../../internal/storage/store.go) and update test doubles.
 - Create tasks only for interactive sends with `Work.Mode == "plan"`. Use [`runAdmitter.admit`](../../internal/agent/runner.go) and `loadWork`. Write the task and first attempt after the user message and run in the same transaction. Roll back everything on failure. Preserve request deduplication.
 - Implement list, attempt detail and paged artifact reads. Validate conversation ownership. Keep historical runs without task rows. Make the active-run check and conversation deletion atomic, including bulk deletion.
 - Exercise an empty store, a populated v16 profile, failed migration, second open, a newer unsupported version, read-only CLI status and deletion. Delete a referenced model call alone and verify rejection with the checkpoint and charge intact. Delete the conversation in a single statement and verify both cascades. Require zero rows from `PRAGMA foreign_key_check`.
@@ -55,7 +53,7 @@ A user should be able to reopen a text-only plan, inspect saved results and fini
 
 ### PR 5 · Expose the workflow on desktop
 
-- Add the [five Chat methods](../task-execution.md#desktop-contract) in [task_bridge.go](../../apps/desktop/task_bridge.go). Exercise the [session gate](../../apps/desktop/session_gate.go) and [daemon](../../apps/desktop/daemon.go), including direct RPC calls and oversized arguments. Run `bun run generate` from the root and inspect the generated diff.
+- Add the [five original Chat methods](../task-execution.md#desktop-contract) in [task_bridge.go](../../apps/desktop/task_bridge.go). Exercise the [session gate](../../apps/desktop/session_gate.go) and [daemon](../../apps/desktop/daemon.go), including direct RPC calls and oversized arguments. Run `bun run generate` from the root and inspect the generated diff.
 - Extend the [task panel](../../apps/desktop/src/features/chat/task-panel.tsx), [parallel dialog](../../apps/desktop/src/features/chat/parallel-dialog.tsx), [gateway](../../apps/desktop/src/features/chat/bridge.ts) and [call details](../../apps/desktop/src/features/chat/model-calls.tsx). Add `task-history.tsx`, `task-resume-dialog.tsx` and `useTaskDetail.ts` within the existing chat feature.
 - Show saved, reused, failed, blocked, uncertain and stopped work. Explain unavailable actions. Inspecting a previous version must leave the selection unchanged. Offer an explicit return to the task branch. Include attempts with no assistant message.
 - Drive task detail from the shared run subscription, with no separate polling timer. Disable repeated submissions and preserve the request ID after a lost response. Test late responses, sign-out, event gaps, terminal refresh, browser fallback, text pagination, keyboard confirmation and cancellation. Enforce all checks in Go.
@@ -123,17 +121,26 @@ Run `bun run dev:web` and `bun run dev` separately. Stop both before opening a l
 
 - **Correctness.** Pass T01–T19. Run T05, T08, T09 and T12 at least 20 times each with deterministic barriers. Require zero duplicate successful dispatches, unconfirmed retries, wrong recipients, orphaned artifacts or duplicate terminal events. Record OS, build, revision, fault point, counts and redacted states.
 - **Performance.** On the same machine compare an empty baseline, a normal four-step plan, 16 near-limit steps and 1,000 historical tasks. Measure p50 and p95 workspace open, first list page, T3 commit and preview latency plus database and WAL growth. Initial targets are 100 ms p95 for 20 headers and 50 ms p95 for a typical T3 commit. Validate these targets against hardware and cold and warm samples. Investigate body loading and transaction scope first.
-- **Enablement.** Qualify development builds first. Allow operators to disable task creation and resume independently while retaining reads and startup reconciliation. Suspend new resumes on duplicate dispatch, unauthorized access, double charging or inconsistent data.
+- **Enablement.** Qualify development builds first. Keep the [creation switch](../runtime.md#durable-plan-attempts) separate from the shared resume and replay switch. Preserve historical reads and startup reconciliation. Suspend both continuation actions on duplicate dispatch, unauthorized access, double charging or inconsistent data.
 - **Migration failure.** Roll back the transaction and preserve the old database and user version. After a successful upgrade, ship a compatible fix with new writes disabled if necessary. Older binaries reject higher schema versions. Never lower the version manually. Preserve the full current profile before restoring a backup and disclose which later data would be lost.
 - **Privacy.** Use synthetic profiles. Keep inputs, bodies, paths, keys and raw requests out of measurements.
 
+## Replay qualification
+
+[ADR 0011](../adr/0011-plan-replay.md) defines the operation. The [recorded checks](../verification/task-execution.md#replay-verification) use [Go fixtures](../../internal/agent/task_replay_test.go), [SQLite upgrades](../../internal/storage/sqlite/tasks_test.go), the [Chat bridge](../../apps/desktop/task_bridge_test.go) and [Playwright](../../e2e/desktop.spec.ts). The vectors retain the original step identities even after deletion.
+
+| Case                               | Status           | Required outcome                                                                                                                                                                |
+| ---------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R01 · Edit B                       | Verified locally | `[0,1,1,0]`. Keep A and D. Retry the same request ID without another call. Resolve the revised plan on the new sibling.                                                         |
+| R02 · Delete B                     | Verified locally | `[0,0,1,0]` after dropping B from C's dependencies. Keep the old B artifact tied to its original producer.                                                                      |
+| R03 · Change goal                  | Verified locally | Reject replay. Start a new task for the new goal.                                                                                                                               |
+| R04 · Upgrade v17                  | Verified locally | Preserve attempts, artifacts and checkpoints. Enable `replay` in v18 and verify foreign keys.                                                                                   |
+| R05 · Resume a rate-limited replay | Verified locally | Persist `start → replay → resume`. Keep the replay plan, retry only the missing work and retain the earlier attempt labels.                                                     |
+| R06 · Move, insert or check a step | Open             | Compare effective inputs, dependencies and routing. Recompute affected descendants even if a new response matches old text.                                                     |
+| R07 · Branch and restore           | Open             | Exercise older, sibling and unrelated same-goal revisions. Specify and verify the allowed parent chain before promising descendant-only replay.                                 |
+| R08 · Interrupt or race a replay   | Open             | Verify a second crash, competing confirmations, stale selection, uncertain calls, a deleted step with prior spending and exhausted budgets over the daemon and packaged client. |
+
 ## Later phases
-
-### Phase 4 · Replay affected steps
-
-Add `PreviewTaskReplay` and `ReplayTask` using the same confirmation and deduplication rules. Follow [plan ancestry](../../internal/storage/sqlite/context.go), map stable IDs, compare both graphs and account for removed edges, changed input positions and routing changes. Explain reuse, reruns, blocked steps, recipients and budget before confirmation.
-
-Test editing B, deleting B, inserting and moving steps, changing the goal, toggling completion, branching and restoring an old plan. Editing only B adds `[0,1,1,0]`. Each recomputed step creates a new version. Preserve historical references and the cumulative cap. Any later budget increase needs an explicit record of the approved increment.
 
 ### Phase 5 · Publish and schedule work
 
@@ -155,3 +162,7 @@ Write a separate ADR for operation IDs, argument digests, destinations, grant ge
 | Bot handoff                        | Inspect the [linked child run](../../internal/agent/delegation.go) and revalidate the pairing and disclosure. Require fresh approval for a new handoff. | Never recreate a completed child. Revoked pairing or denial stops dispatch.                |
 
 Qualify each operation class independently. Leave unsupported effects under manual review so the text-only release remains usable.
+
+### Knowledge retrieval and other boundaries
+
+After publication and revocation rules are defined, evaluate local search over explicitly approved versions. Test that deletion, revocation and account changes remove access to indexed excerpts before exposing them to another Bot. Decide indexing policy separately from retention. A mandatory daemon, remote access and encrypted sync each need their own ownership or trust decision.

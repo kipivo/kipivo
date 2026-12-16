@@ -56,8 +56,11 @@ Tie [grants](permissions.md#grant-identity) to a non-null trigger from the start
 
 ## Local plan results
 
-[Schema 17](task-execution.md#sqlite-schema) stores tasks, ordered attempts,
+[Schema 17](task-execution.md#sqlite-schema) introduced tasks, ordered attempts,
 step checkpoints and immutable artifacts in each account's SQLite database.
+Schema 18 rebuilds `task_runs` to add [replay](adr/0011-plan-replay.md).
+The upgrade preserves existing attempt kinds and verifies foreign keys.
+After an edit, one step can have results from several producing runs.
 Each successful step retains up to 128 KiB of UTF-8 text. A report references
 the original assistant message. Reused checkpoints reference the original
 artifact and add no charge. Deleting a referenced model call alone fails.

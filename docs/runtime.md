@@ -60,11 +60,14 @@ for each step before publishing the result to a dependent step. The task spans
 attempts. A run owns one attempt, its events and its model calls. Reopening the
 profile reconciles dispatched calls with no recorded outcome as uncertain.
 The user can [review the latest attempt](parallel.md#resume-an-interrupted-plan)
-before creating another run. The desktop and optional daemon use the same
+before creating another run. Resume finishes a pinned revision.
+[Replay](adr/0011-plan-replay.md) recomputes affected steps when the plan
+changes but the goal stays the same. Both actions share the original
+question and task budget. The desktop and optional daemon use the same
 [Chat methods](../apps/desktop/task_bridge.go) and session checks.
 
 Set `KIPIVO_DISABLE_PLAN_TASKS=1` on the owner process to suspend new plan
-tasks. Set `KIPIVO_DISABLE_TASK_RESUME=1` to suspend continuation independently.
+tasks. Set `KIPIVO_DISABLE_TASK_RESUME=1` to suspend both resume and replay.
 Restart the owner to apply a change. Both switches preserve historical reads,
 original receipts and startup reconciliation. They leave ordinary sends and
 regeneration available. See [ADR 0010](adr/0010-durable-plan-tasks.md).

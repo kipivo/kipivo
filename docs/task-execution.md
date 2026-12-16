@@ -1,10 +1,10 @@
 # Durable plan tasks, artifacts and checkpoints
 
-**First implementation · 2026-12-16 · Next baseline `5e42152`** · [ADR 0010](adr/0010-durable-plan-tasks.md) · [Delivery and acceptance](plans/task-execution.md) · [Current parallel behavior](parallel.md)
+**Next · 2026-12-16 · SQLite v18** · [ADR 0010 · Resume](adr/0010-durable-plan-tasks.md) · [ADR 0011 · Replay](adr/0011-plan-replay.md) · [Delivery and acceptance](plans/task-execution.md) · [Current parallel behavior](parallel.md)
 
-A task should retain completed work across a rate limit, process exit or failed report assembly. On return, the user can inspect the saved text, review exactly what each model will receive and choose whether to finish the missing steps. The [verification record](verification/task-execution.md) covers interactive text plans. Later replay, publication, schedules and external effects remain design work.
+A task should retain completed work across a rate limit, process exit or failed report assembly. On return, the user can inspect the saved text, review exactly what each model will receive and choose whether to finish the missing steps. The [verification record](verification/task-execution.md) covers interactive text plans. Users can also [replay an edited plan](#replay-across-revisions) within the same task. Independent publication, scheduled plan attempts and tool recovery remain proposals.
 
-[User experience](#user-experience) · [Current code](#current-code) · [Identity and state](#identity-and-state) · [SQLite schema](#sqlite-schema) · [Commit boundaries](#commit-boundaries) · [Resume algorithm](#resume-algorithm) · [Desktop contract](#desktop-contract) · [Data lifecycle](#data-lifecycle)
+[User experience](#user-experience) · [Current code](#current-code) · [Identity and state](#identity-and-state) · [SQLite schema](#sqlite-schema) · [Commit boundaries](#commit-boundaries) · [Resume algorithm](#resume-algorithm) · [Replay](#replay-across-revisions) · [Desktop contract](#desktop-contract) · [Data lifecycle](#data-lifecycle)
 
 ## User experience
 
@@ -28,9 +28,9 @@ Review before continuing
 
 The amounts are illustrative. The partial answer stays available. The next answer is a sibling under the same user input. If B may have reached the provider before the connection broke, identify B separately and explain that another request could incur a second charge. Require explicit confirmation for each uncertain call. Reopening or dismissing the review sends zero requests.
 
-- Continue within the same verified workspace, conversation, Bot, plan revision and recipient set. Saving a plan alone creates no task.
+- Keep the same verified workspace, conversation, question, Bot and recipient set. Resume uses the pinned plan. Replay requires a different effective plan key with the same goal. Saving a plan alone creates no task.
 - Reuse only complete, committed results. Never infer missing text, restore a partial stream or retry automatically.
-- Keep ordinary chat, regeneration, comparison, synthesis, assistance, routing, schedules and Bot handoffs on their current paths. [Later phases](plans/task-execution.md#later-phases) cover edits, independently retained work and tools.
+- Keep ordinary chat, regeneration, comparison, synthesis, assistance, routing, schedules and Bot handoffs on their current paths. [Later phases](plans/task-execution.md#later-phases) cover independently retained work, schedules and tools.
 
 ## Current code
 
@@ -98,10 +98,10 @@ Derive progress from the latest attempt, run state, step counts and report refer
 
 | Condition                                                                             | Display                            | Action                                                                            |
 | ------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
-| Active run                                                                            | Queued or running with saved count | Inspect or cancel. Reject another resume.                                         |
+| Active run                                                                            | Queued or running with saved count | Inspect or cancel. Reject another resume or replay.                               |
 | Cancelled run                                                                         | Stopped                            | Require explicit restart of stopped work, including shutdown cancellation.        |
 | Unresolved external outcome                                                           | Review required                    | Show the destination and link to the original call. Confirm each possible resend. |
-| Every step succeeded or was reused and a report committed with successful termination | Complete                           | Inspect versions. Repeated clicks create no new run.                              |
+| Every step succeeded or was reused and a report committed with successful termination | Complete                           | Inspect versions or preview an edited plan for replay.                            |
 | All results available without a successful report                                     | Ready to assemble                  | Build locally with zero model calls.                                              |
 | At least one successful or reused result                                              | Partially complete                 | Preview remaining work even when the run status is `completed`.                   |
 | Any other terminal outcome                                                            | Interrupted or failed              | Explain the cause and allow a fresh eligibility check.                            |
@@ -130,7 +130,9 @@ stateDiagram-v2
 
 [SQLite migration 17](../internal/storage/sqlite/schema.go) adds four local tables. Keep the per-account `kipivo.db` under `com.kipivo.desktop`. Use the existing [transactional migrations, WAL and foreign keys](../internal/storage/sqlite/store.go). Leave PostgreSQL, authentication, Keychain and the read-only CLI path unchanged.
 
-The migration runs on the first exclusive open of an older supported profile. The schema in the Go store is authoritative.
+Migration 18 rebuilds `task_runs` to admit `replay` alongside `start` and `resume` and recreates the plan index. It preserves existing rows, checkpoints and artifacts. The migration runner temporarily disables foreign key enforcement on its single connection, runs `foreign_key_check` inside the transaction and restores enforcement after the rebuild. The [upgrade test](../internal/storage/sqlite/tasks_test.go) opens a populated v17 profile.
+
+The following DDL shows the resulting v18 shape. The Go migrations are authoritative.
 
 ```sql
 CREATE TABLE tasks (
@@ -150,7 +152,7 @@ CREATE TABLE task_runs (
   task_id TEXT NOT NULL,
   conversation_id TEXT NOT NULL,
   attempt_no INTEGER NOT NULL CHECK (attempt_no >= 1),
-  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume')),
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume', 'replay')),
   plan_anchor TEXT NOT NULL,
   plan_revision INTEGER NOT NULL CHECK (plan_revision >= 1),
   selection_revision INTEGER NOT NULL,
@@ -238,15 +240,15 @@ Use the existing [`runWave`](../internal/agent/wave.go) owner. Each child owns i
 
 ### Write order
 
-| Boundary                | Atomic writes                                                                                                                                                                                                                                   | Outside the transaction                                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| T0 · Accept             | A fresh send inserts the user message, updates selection, clears its matching draft and creates the task. Both paths insert `runs`, `task_runs` and `run.started` at sequence 1. A resume also copies verified graph and checkpoint references. | Resolve models before admission and verify configuration identity inside the transaction. Transfer ownership to `launchRunWorker` after commit. |
-| T1 · Pin graph          | Write the validated graph and all pending rows once. For an inherited graph, compare without overwriting.                                                                                                                                       | Pi proposes the graph. Go verifies dependencies, routes, thresholds, instruction digests and policy version before dispatch.                    |
-| T2a · Prepare           | Assign `branch_id` to jobs that need execution and append `tool.requested`.                                                                                                                                                                     | Reserve in plan order and acquire capacity. A timeline proposal alone is insufficient evidence of dispatch.                                     |
-| T2b · Register dispatch | Check the running attempt, sources, recipient and remaining budget. Commit `StartCall`, `pending → dispatched`, request ID, input digest and reservation together.                                                                              | Children may each perform this short transaction without allocating event sequences. Send only after commit and a cancellation check.           |
-| T3 · Finish one step    | Commit the call outcome, budget settlement, any artifact, checkpoint state, applicable `run.usage`, `tool.finished` and `last_seq` together.                                                                                                    | Release model capacity first. Publish events and populate in-memory answers only after commit. Settle failed calls without a success artifact.  |
-| T4 · Append answer      | Reuse the message, position, selection and `message.appended` transaction in `appendAssistantDelta` with a selection guard.                                                                                                                     | Assemble verified results in plan order. Preserve the cancellation window after the final message and before terminal commit.                   |
-| T5 · Settle run         | Commit run status, message completion state and terminal event. Create a report reference only on successful termination with an answer. Include progress counts for partial reports.                                                           | Notify after commit. An accepted stop prevents publishing a successful report. Surface storage failure.                                         |
+| Boundary                | Atomic writes                                                                                                                                                                                                                                                                                   | Outside the transaction                                                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0 · Accept             | A fresh send inserts the user message, updates selection, clears its matching draft and creates the task. Every action inserts `runs`, `task_runs` and `run.started` at sequence 1. Resume and replay seed the reviewed graph and checkpoint references. Replay can also anchor a revised plan. | Resolve models before admission and verify configuration identity inside the transaction. Transfer ownership to `launchRunWorker` after commit. |
+| T1 · Pin graph          | Write the validated graph and all pending rows once. For an inherited graph, compare without overwriting.                                                                                                                                                                                       | Pi proposes the graph. Go verifies dependencies, routes, thresholds, instruction digests and policy version before dispatch.                    |
+| T2a · Prepare           | Assign `branch_id` to jobs that need execution and append `tool.requested`.                                                                                                                                                                                                                     | Reserve in plan order and acquire capacity. A timeline proposal alone is insufficient evidence of dispatch.                                     |
+| T2b · Register dispatch | Check the running attempt, sources, recipient and remaining budget. Commit `StartCall`, `pending → dispatched`, request ID, input digest and reservation together.                                                                                                                              | Children may each perform this short transaction without allocating event sequences. Send only after commit and a cancellation check.           |
+| T3 · Finish one step    | Commit the call outcome, budget settlement, any artifact, checkpoint state, applicable `run.usage`, `tool.finished` and `last_seq` together.                                                                                                                                                    | Release model capacity first. Publish events and populate in-memory answers only after commit. Settle failed calls without a success artifact.  |
+| T4 · Append answer      | Reuse the message, position, selection and `message.appended` transaction in `appendAssistantDelta` with a selection guard.                                                                                                                                                                     | Assemble verified results in plan order. Preserve the cancellation window after the final message and before terminal commit.                   |
+| T5 · Settle run         | Commit run status, message completion state and terminal event. Create a report reference only on successful termination with an answer. Include progress counts for partial reports.                                                                                                           | Notify after commit. An accepted stop prevents publishing a successful report. Surface storage failure.                                         |
 
 Three implementation changes protect those boundaries.
 
@@ -324,14 +326,13 @@ A client request ID deduplicates an operation. The input hash identifies a reusa
 artifactDigest = SHA256(result bytes used by dependents)
 inputHash = SHA256(encode(
   "plan-node/v1", taskID, inputMessageID, botID, botRevision,
-  stableStepID, semanticPolicyVersion, instructionDigest,
-  providerIdentity, modelID, capabilityRevision, counter, configuredOutputLimit,
-  hash(rendered task, goal, step, results and missing inputs),
-  orderedDependencies[(stableStepID, position, artifactDigest)]
+  stableStepID, semanticPolicyVersion, jobInstructions,
+  destinationFingerprint, modelSpec, SHA256(renderedInput),
+  orderedDirectDependencyIDs
 ))
 ```
 
-Exclude attempt IDs, wave numbers, prices, timestamps, display state and random request IDs. Check exact plan revision separately in the first release. Keep the actual budget-clamped output limit in the call snapshot. A changed remaining balance alone cannot invalidate a complete result. Reject truncated, empty, oversized or malformed responses and any plan response without a verified successful stop.
+Exclude attempt IDs, wave numbers, prices, timestamps, display state and random request IDs. The [input hash](../internal/agent/task_checkpoint.go) includes dependency positions and text through the rendered input. Verify each artifact digest separately. Resume checks exact plan identity. Replay compares effective inputs across revisions. Keep the actual budget-clamped output limit in the call snapshot. A changed remaining balance alone cannot invalidate a complete result. Reject truncated, empty, oversized or malformed responses and any plan response without a verified successful stop.
 
 Map positions from Pi to local step IDs through the pinned plan. Preserve positions in `workPlan.input` even when jobs are removed from a wave.
 
@@ -360,7 +361,7 @@ If a second attempt ends before an uncertain request is resent, follow the step'
 
 ### Budget and capacity
 
-For the first release, apply an optional `tokenLimit` to **the entire plan task across attempts**. Show this at first send and continuation. Zero remains unlimited. Other modes retain per-run limits. A new request ID cannot reset spending. If the budget runs out, allow reads and local assembly. New spending requires a deliberate new task.
+Apply an optional `tokenLimit` to **the entire plan task across starts, resumes and replays**. Show this at first send and continuation. Zero remains unlimited. Other modes retain per-run limits. A new request ID cannot reset spending. If the budget runs out, allow reads and local assembly. New spending requires a deliberate new task.
 
 | Point         | Accounting under a cap                                                                                                                                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -373,30 +374,38 @@ For the first release, apply an optional `tokenLimit` to **the entire plan task 
 
 For unlimited tasks, store a zero reservation and keep measured usage in `model_calls`. Display unknown usage explicitly. Keep reserved tokens separate from provider billing. Deduplicate by actual call ID and calculate estimated currency amounts only from reviewed prices and reliable usage. Keep global, provider and model limits in `callPool`. Release slots when the provider stream ends. Reuse, review and result commits require no model capacity.
 
-### Later replay across revisions
+## Replay across revisions
 
-Require a traceable descendant of the original plan and an explicit replay action. Compare stable step IDs, effective dependencies, instructions, routing, recipients and actual inputs. Invalidate changed steps and their transitive dependents, including changes caused by deleted edges, manual completion or renumbering. Start a new task for a changed goal or task input. Review any disclosure of earlier results to a new recipient separately.
+[Replay](../internal/agent/task_replay.go) shares resume's selection, configuration, budget, cancellation and admission checks. It also accepts a fully completed source attempt. Use the latest terminal attempt in the current task. The original input or a direct answer produced by this task must be selected.
 
-Editing only B recomputes B and C and retains A and D. Follow the reviewed execution set even if the new B happens to match its previous output. Migrate the `task_runs.kind` constraint before accepting `replay` and test upgrades from the first release.
+1. **Select the revision.** Read the effective saved plan through the selected branch. Require a different `(anchor, revision)` pair, the same goal and at least one unchecked step. Revision numbers are local to an anchor. The current implementation does not prove a complete parent chain between arbitrary revisions.
+2. **Compute the work.** Ask Pi for the edited graph and validate it in Go. Match the latest attempt's successful or reused checkpoints by stable step ID. Rebuild the input using verified direct dependencies. A missing predecessor, changed input hash or new step leaves the job pending. A corrupt artifact or invalid producer fails review. Removed and manually completed steps supply no text.
+3. **Confirm.** Include only pending steps in the list of possible resends and stopped steps. Retain charges from all attempts. Check that a budgeted task can afford at least one ready job when new calls are needed. Bind the plan, graph, recipients, reused digests, risks and spend to `replay-preview/v1`. Deduplicate with `replay/v1`, distinct from resume.
+4. **Commit.** Recheck the preview and confirmations in T0. If the edited plan has a different anchor from the original question, save a revision on that question with the edited version as its parent. Pin the resulting key on the `replay` attempt. A later `ResumeTask` pins the same key and writes `resume`. Both publish sibling answers under the same question.
+5. **Retain history.** A recomputed step produces a new artifact. [HistoryConsistent](../internal/storage/sqlite/tasks.go) verifies each original producer and checks the hash of any artifact still referenced by the latest attempt. After replay, a superseded or removed result can remain solely in history.
+
+In the [four-step example](#user-experience), editing B reruns B and C while preserving A and D. Deleting B and changing C to depend on A alone reruns only C. Once reviewed, C still reruns if a newly generated B happens to match its previous text. See [replay qualification](plans/task-execution.md#replay-qualification) for observed and pending cases.
 
 ## Desktop contract
 
 Expose narrow methods on [Chat](../apps/desktop/task_bridge.go) through the [session gate](../apps/desktop/session_gate.go) and optional [daemon forwarding](../apps/desktop/daemon.go). Exported methods can also be called over local RPC. Each operation checks ownership and arguments in Go. The caller cannot choose a trigger, write checkpoints, substitute results or supply SQL or file paths.
 
-| Chat method         | Inputs                                                                                                                | Output and limits                                                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ListTasks`         | `conversationId, before, limit`                                                                                       | Return headers ordered by creation time and ID descending. Default to 20, cap at 50. Include input ID, latest run, plan version, saved and total counts, status and eligibility. Include attempts without answers. |
-| `GetTask`           | `conversationId, taskId, runId?`                                                                                      | Default to the latest attempt. Read attempt number, neighboring attempts, steps, artifact headers, destinations, usage and `lastSeq` in one snapshot. Available while running.                                     |
-| `ReadTaskArtifact`  | `conversationId, taskId, artifactId, offset, limit`                                                                   | Verify ownership and digest. Return text, provenance and next byte offset. Default to 32 KiB, cap at 64 KiB. Split on UTF-8 boundaries and reject invalid offsets.                                                 |
-| `PreviewTaskResume` | `conversationId, taskId, sourceRunId, expectedRevision`                                                               | Return `previewHash`, reuse, planned and conditional work, recipients, risk items, remaining budget and blockers. No model traffic or grant changes.                                                               |
-| `ResumeTask`        | Preview identifiers, `previewHash, clientRequestId, acknowledgedCallIds, restartCancelledStepIds, restartStoppedTask` | Return `taskId, runId, attemptNo`. Resolve the original targets, budget, artifacts and trigger in Go.                                                                                                              |
+| Chat method         | Inputs                                                                                                                | Output and limits                                                                                                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ListTasks`         | `conversationId, before, limit`                                                                                       | Return headers ordered by creation time and ID descending. Default to 20, cap at 50. Include the input, latest run, revision, step counts, uncertainty count and report ID. Resolve eligibility during preview. |
+| `GetTask`           | `conversationId, taskId, runId?`                                                                                      | Default to the latest attempt. Read attempt number, kind, pinned plan key and goal, neighboring attempts, steps, artifact headers, destinations, usage and `lastSeq` in one snapshot. Available while running.  |
+| `ReadTaskArtifact`  | `conversationId, taskId, artifactId, offset, limit`                                                                   | Verify ownership and digest. Return text, provenance and next byte offset. Default to 32 KiB, cap at 64 KiB. Split on UTF-8 boundaries and reject invalid offsets.                                              |
+| `PreviewTaskResume` | `conversationId, taskId, sourceRunId, expectedRevision`                                                               | Return `previewHash`, reuse, planned and conditional work, recipients, risk items, remaining budget and blockers. No model traffic or grant changes.                                                            |
+| `ResumeTask`        | Preview identifiers, `previewHash, clientRequestId, acknowledgedCallIds, restartCancelledStepIds, restartStoppedTask` | Return `taskId, runId, attemptNo`. Resolve the original targets, budget, artifacts and trigger in Go.                                                                                                           |
+| `PreviewTaskReplay` | Same `TaskResumeSource` as `PreviewTaskResume`                                                                        | Return `TaskResumePreview` for the edited plan. A preview has no dispatch or selection side effects.                                                                                                            |
+| `ReplayTask`        | `ResumeTaskInput` with the replay preview hash and exact confirmations                                                | Return `taskId, runId, attemptNo`. Reuse the original question and budget, bind the edited plan and preserve earlier artifacts.                                                                                 |
 
 Use [existing error categories](../internal/apperr/apperr.go). On `RUN_BUSY` open the active run. On `STALE_SELECTION` refresh the branch. On `REQUEST_CONFLICT` distinguish a changed review from a reused request ID with different inputs. Use `CONTEXT_CHANGED` for invalidated sources or destinations and `CONTEXT_OVERFLOW` with `work.token_limit` for insufficient budget. Stop dispatch on `STORAGE_UNAVAILABLE`. Reveal no information about objects in another account.
 
 ### Go boundaries
 
-- Use `Tasks() TaskRepository` to both [`storage.Store` and `storage.Tx`](../internal/storage/store.go). Implement it in `internal/storage/sqlite/tasks.go`. Expose conditional operations such as `CreateAttempt`, `BindGraph`, `Dispatch`, `Finish`, `Reconcile` and `Artifact`. The service composes transactions. Repositories perform no network calls or nested transactions.
-- In `internal/agent` use `task_resume.go` for preview and admission, `task_checkpoint.go` for commits and recovery, and `task_artifact.go` for verified reads. Reuse `runAdmitter` checks, `runLaunch` lifetime and `runWave` ownership. The separate command preserves the existing `normalizeStartRunInput` restrictions on interactive work.
+- Expose `Tasks() TaskRepository` on both [`storage.Store` and `storage.Tx`](../internal/storage/store.go). Implement it in `internal/storage/sqlite/tasks.go`. Expose conditional operations such as `CreateAttempt`, `BindGraph`, `Dispatch`, `Finish`, `Reconcile` and `Artifact`. The service composes transactions. Repositories perform no network calls or nested transactions.
+- In `internal/agent` use `task_resume.go` and `task_replay.go` for preview and admission, `task_checkpoint.go` for commits and recovery, and `task_artifact.go` for verified reads. Reuse `runAdmitter` checks, `runLaunch` lifetime and `runWave` ownership. The separate command preserves the existing `normalizeStartRunInput` restrictions on interactive work.
 - Run `bun run generate` after changing bindings. Inspect `mygo.gen.ts` and update the gateway, types and doubles. Ship matching desktop and daemon versions. Show a version error when an older owner lacks the operation. Keep the CLI's scheduled permission scope unchanged.
 
 ### Views and events
