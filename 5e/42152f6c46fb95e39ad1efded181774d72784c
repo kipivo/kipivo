@@ -1,0 +1,52 @@
+apps/desktop/src/features/bots/delegation-card.tsx
+  h_f0766e80fd3864 3
+apps/desktop/src/features/bots/partner-picker.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/address-picker.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/answer-actions.tsx
+  h_f0766e80fd3864 1
+apps/desktop/src/features/chat/approval-picker.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/conversation-preview.tsx
+  h_f0766e80fd3864 1
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  h_f0766e80fd3864 3
+apps/desktop/src/features/chat/model-calls.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/parallel-dialog.tsx
+  h_f0766e80fd3864 11
+apps/desktop/src/features/chat/parallel-limits-row.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/parallel-target-card.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/task-panel.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/chat/workspace-header.tsx
+  h_f0766e80fd3864 10
+apps/desktop/src/features/conversations/conversation-sidebar.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/conversations/search-dialog.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/settings/settings-dialog.tsx
+  h_f0766e80fd3864 2
+apps/desktop/src/features/settings/workspace-settings-dialog.tsx
+  h_f0766e80fd3864 23
+bun.lock
+  h_f0766e80fd3864 116-117,280-283
+packages/ui/package.json
+  h_f0766e80fd3864 7,15-16
+packages/ui/src/icons.tsx
+  h_f0766e80fd3864 1-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5e42152f6c46fb95e39ad1efded181774d72784c",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
