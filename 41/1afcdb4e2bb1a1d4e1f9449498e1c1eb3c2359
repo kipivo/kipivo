@@ -1,75 +1,5 @@
-apps/desktop/src/features/cockpit/use-local-cockpit.tsx
-  s_d4677f991ef9c9::t_f82a4d95414c7f 60-61,69,118-120,123,168,174,178-196,263,283-285,292,307,331
-  s_d4677f991ef9c9::t_e6f6824879a417 121-122
-apps/desktop/src/features/settings/account-settings.tsx
-  s_d4677f991ef9c9::t_e44cfbca68de27 1-61
-  s_d4677f991ef9c9::t_dd9fa1d50b63f3 62-105
 apps/desktop/src/features/settings/settings-dialog.tsx
-  s_d4677f991ef9c9::t_e44cfbca68de27 1-155
-  s_d4677f991ef9c9::t_83e77d7eb105e2 167,175
-packages/i18n/src/desktop/zh.ts
-  s_d4677f991ef9c9::t_f82a4d95414c7f 27,46,88,98,243,268-270,293,299-301,314-315,327,329,332,335,339
-  s_d4677f991ef9c9::t_b10a5e5f4f150b 28-45
-apps/desktop/src-tauri/src/lib.rs
-  s_d4677f991ef9c9::t_a6d422faf8bd17 62-65,268
-  s_d4677f991ef9c9::t_87cc4f1f096aee 61
-apps/desktop/src/features/cockpit/cockpit-header.tsx
-  s_d4677f991ef9c9::t_e44cfbca68de27 5,13,25,27-33,35-37,39-52,54,56-57,59-69,72-74,80
-  s_d4677f991ef9c9::t_eecf89c1dbe99e 75-79,81-83,87-88,94,96,98,101-136,138-151
-apps/desktop/src/stores/cockpit-store.ts
-  s_d4677f991ef9c9::t_f82a4d95414c7f 21,27,56,64
-packages/i18n/src/desktop/en.ts
-  s_d4677f991ef9c9::t_f82a4d95414c7f 26,45,88,98-99,251,276-278,302,308-310,324-325,337,339,342,345,349
-  s_d4677f991ef9c9::t_ceb2e593cf416b 27-44
-apps/desktop/tests/stores.test.mjs
-  s_d4677f991ef9c9::t_f82a4d95414c7f 76-80,84
-apps/desktop/src/features/onboarding/desktop-sign-in.tsx
-  s_d4677f991ef9c9::t_a6d422faf8bd17 34-35,37-56,59-60,76-79,85-93,96,98-99,103,106-107,109-111,113-117,121,123,125-178,180-181,183,189-191,204,213,217-218,220-228,231-243,245-250,252-259,261,263-267,269,272-282,284-296,298-299,301-358,360-361,363
-  s_d4677f991ef9c9::t_ab845dbacb3a31 5,32-33,36,229-230,283,297
-apps/desktop/src/features/cockpit/run-chat.tsx
-  s_d4677f991ef9c9::t_f82a4d95414c7f 34,160,169
-apps/desktop/src-tauri/src/auth_flow.rs
-  s_d4677f991ef9c9::t_a6d422faf8bd17 69-75,91-98,126-128,135-137,150-156,230-250
-  s_d4677f991ef9c9::t_b50d71051156a4 251-252
-apps/desktop/src/features/cockpit/local-cockpit.tsx
-  s_d4677f991ef9c9::t_f82a4d95414c7f 18,64,78,109-110,112-113,121,160,275-278,280,282-284
-  s_d4677f991ef9c9::t_5e5d1b7cbfe8dc 111
-apps/desktop/src/features/onboarding/onboarding-gate.tsx
-  s_d4677f991ef9c9::t_f82a4d95414c7f 20-21
-apps/desktop/src/app.css
-  s_d4677f991ef9c9::t_37182cf2e3c9af 10-20
-apps/desktop/src/features/bot/bot-chat-footer.tsx
-  s_d4677f991ef9c9::t_ba8a2f3e8d3edd 141-221,223-264
-apps/desktop/src/features/bot/bot-history.tsx
-  s_d4677f991ef9c9::t_0bb6fe01b46b1a 129-150,152-164,166-167
-apps/desktop/src/features/bot/bot-pane.tsx
-  s_d4677f991ef9c9::t_9d4efabdee04e2 73,92,121,128
-apps/desktop/src/features/bot/bot-sidebar.tsx
-  s_d4677f991ef9c9::t_2a1b850d842310 23,25,29-30,37-60,69,89-106
-apps/desktop/src/features/bot/bot-workbench.tsx
-  s_d4677f991ef9c9::t_1df73e3532e11f 10,12,22,70-72,74-79
-apps/desktop/src/features/bot/use-workbench-events.ts
-  s_d4677f991ef9c9::t_6ae107a1d7fe90 46,106
-apps/desktop/src/features/bot/workbench-feeds.tsx
-  s_d4677f991ef9c9::t_489c3cc9b5cebe 113-115,125-140
-apps/desktop/src/features/bot/workbench-watch.tsx
-  s_d4677f991ef9c9::t_8c179b70066d01 19-20
-apps/desktop/src/features/cockpit/cockpit-sidebar.tsx
-  s_d4677f991ef9c9::t_d39c0c7406e1ab 3,13,23-28,36-38,61-63,69
-apps/desktop/src/features/onboarding/workspace-setup.tsx
-  s_d4677f991ef9c9::t_536311994d5492 3,7,132-141,143-168,170-171,173,177-188,190,210-213,216-238,240-259,261-281,284,308-309,350,363,371,386,393-399,407,415,423,425,429,434,444,456
-apps/desktop/src/features/settings/provider-settings.tsx
-  s_d4677f991ef9c9::t_a352484d683073 228-231,252
-apps/desktop/tests/composer/browser.mjs
-  s_d4677f991ef9c9::t_0ad9b03a2cf3d4 55,59-164,268,291,313,371-373,391,505,522-527,533,588,599-600
-apps/desktop/tests/composer/fixture.jsx
-  s_d4677f991ef9c9::t_0204e325c4bf8c 1-5,8,91,118,166-184,186-195,197,199-203,206-233,268,270-271,274-275
-docs/operations/bot-library.md
-  s_d4677f991ef9c9::t_ef04e8b9c49e7b 7
-docs/operations/bot-studio.md
-  s_d4677f991ef9c9::t_4200166024f7a8 7-9,20,110
-docs/operations/bot-workbench.md
-  s_d4677f991ef9c9::t_5c2c78c6f2face 3-7,38,72
+  s_3dcbf66d763c93::t_133dea9fd78752 5,11-17,19,21-22,26-28,30,32-33,35-43,46,62,68,88,95,98,103-105,108-112,115,126-127,134-143,167,175
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -77,10 +7,10 @@ docs/operations/bot-workbench.md
   "base_commit_sha": "411afcdb4e2bb1a1d4e1f9449498e1c1eb3c2359",
   "prompts": {},
   "sessions": {
-    "s_d4677f991ef9c9": {
+    "s_3dcbf66d763c93": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
+        "id": "01a273af-0154-7a22-b00b-ab2cbe8f1840",
         "model": "gpt-6.3-astra"
       },
       "human_author": "Zack <heyloyep@gmail.com>"
