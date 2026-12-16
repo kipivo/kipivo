@@ -5,6 +5,7 @@ packages/daemon/src/bot/chat-tools/scheduled-tasks.ts
   s_d4677f991ef9c9::t_983e446b478744 4,17,24
 AGENTS.md
   s_d4677f991ef9c9::t_41f354df9d92c4 21
+  s_c5811be47a57dd::t_636f15396b69f3 21
 tools/architecture-checks/run.mjs
   s_d4677f991ef9c9::t_41f354df9d92c4 95,100-101,266-267,271-272,276-277
   s_d4677f991ef9c9::t_9eeb92cc0fef93 96-99,268-270,273-275
@@ -33,6 +34,7 @@ tests/integration/bot.test.mjs
   s_d4677f991ef9c9::t_b4fe83a8e4ed43 1726-1727,2299,2302,2304,2313-2316,2323,2331,2343,2348-2349
 ARCHITECTURE.md
   s_d4677f991ef9c9::t_41f354df9d92c4 146
+  s_a31e19a981a790::t_40e64a7e71eb08 146
 docs/adr/ADR-002.md
   s_d4677f991ef9c9::t_41f354df9d92c4 5,14,21-22
 packages/storage/src/bot-store.test.ts
@@ -70,6 +72,22 @@ pnpm-lock.yaml
   "base_commit_sha": "4f5adbb6d7119c5178de3405757c66bcea3ed608",
   "prompts": {},
   "sessions": {
+    "s_a31e19a981a790": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a5b-34ab-7433-aab9-143627af84a8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c5811be47a57dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a21-c0da-7791-8b64-9117e6720879",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
     "s_d4677f991ef9c9": {
       "agent_id": {
         "tool": "codex",
