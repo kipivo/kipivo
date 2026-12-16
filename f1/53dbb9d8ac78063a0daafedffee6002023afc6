@@ -1,0 +1,132 @@
+internal/extensions/plugin_runtime.go
+  s_6ae48a55beb97b::t_af82afdfd76751 88
+docs/adr/0008-pi-and-daemon.md
+  s_6ae48a55beb97b::t_d9fb1978a87f4c 9,11,13-15
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 17,21
+  s_6ae48a55beb97b::t_7ff8edf8b674f1 16
+internal/agent/work_test.go
+  s_6ae48a55beb97b::t_689bcf161a8e30 6,348-430
+  s_6ae48a55beb97b::t_5ad6fb8d7e7291 431-458
+internal/piworker/README.md
+  s_6ae48a55beb97b::t_8d27881a7e8ed5 17-23,27-35
+  s_6ae48a55beb97b::t_d9fb1978a87f4c 1,3,5-16,24-26,36-37
+  s_6ae48a55beb97b::t_eafe70b58a6903 38-39
+internal/agent/active_run.go
+  s_6ae48a55beb97b::t_87c2fd671d4d2a 41-42,52-66,89
+docs/parallel.md
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 42-45
+internal/agent/address.go
+  s_6ae48a55beb97b::t_e09267f1591321 352,370-373,378-380
+turbo.json
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 27
+README.md
+  s_6ae48a55beb97b::t_d9fb1978a87f4c 44
+tools/pi-policy.ts
+  s_6ae48a55beb97b::t_8ec44029b147a5 224,236-237
+  s_6ae48a55beb97b::t_af82afdfd76751 232
+internal/agent/execute_test.go
+  s_6ae48a55beb97b::t_9d1177491abf71 1-106
+tools/pi-policy.test.ts
+  s_6ae48a55beb97b::t_af82afdfd76751 1,12
+tools/pi-parallel.test.ts
+  s_6ae48a55beb97b::t_ab0d48536383c2 70-76
+internal/piworker/standby_test.go
+  s_6ae48a55beb97b::t_424c81b8de08ec 174-206
+  s_6ae48a55beb97b::t_27e988c78b3803 1-173
+apps/desktop/workspace.go
+  s_6ae48a55beb97b::t_8ec44029b147a5 194-196
+internal/agent/model_calls.go
+  s_6ae48a55beb97b::t_e09267f1591321 52-58,60-62,64-72,75,110,118,123,128-153,159,173-181
+  s_6ae48a55beb97b::t_379a25c8314942 106-108
+internal/piworker/command.go
+  s_6ae48a55beb97b::t_9c858a9eb449a7 21-23
+  s_6ae48a55beb97b::t_1f125ecd63769d 1,19-20,24-65,125
+internal/agent/capacity_test.go
+  s_6ae48a55beb97b::t_ab0d48536383c2 164-174
+  s_6ae48a55beb97b::t_8ec44029b147a5 160
+  s_6ae48a55beb97b::t_1947ed9ca77656 6,9,11,49-95
+.gitignore
+  s_6ae48a55beb97b::t_ada3d6e35423cb 8
+internal/piworker/standby.go
+  s_6ae48a55beb97b::t_9c858a9eb449a7 56,84,112
+  s_6ae48a55beb97b::t_5f73a3963e209a 1-55,57-83,85-111,113-118
+internal/agent/execute.go
+  s_6ae48a55beb97b::t_9d1177491abf71 61
+  s_6ae48a55beb97b::t_e09267f1591321 564-567,569,572
+  s_6ae48a55beb97b::t_87c2fd671d4d2a 603-609,611,653
+internal/piworker/protocol.go
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 17,20-22
+  s_6ae48a55beb97b::t_bac02edf39c699 1-16,18-19,23-97
+internal/agent/tool_batch.go
+  s_6ae48a55beb97b::t_e09267f1591321 56,65-68
+  s_6ae48a55beb97b::t_af82afdfd76751 22-23
+tools/pi-worker.ts
+  s_6ae48a55beb97b::t_5374ef2caf0348 3-4,18-20,22-23,25-27,29-31,33-34,36-38,41,45-46,48,50,53,105-113,116-118,142-143,162
+  s_6ae48a55beb97b::t_bc1ae33c798b97 49
+internal/agent/wave.go
+  s_6ae48a55beb97b::t_379a25c8314942 52,55-58
+  s_6ae48a55beb97b::t_e09267f1591321 17,19-21,25-28,30-35,37,39-46,48-50,65,83
+internal/piworker/session_test.go
+  s_6ae48a55beb97b::t_3d5bb85da8f1df 9-11,26-27,29,35-36,74,76-78,82-84,86-87,117-119,121-138,140-204
+internal/agent/lifecycle.go
+  s_6ae48a55beb97b::t_87c2fd671d4d2a 129-139
+apps/cli/main.go
+  s_6ae48a55beb97b::t_1f125ecd63769d 17,26
+apps/desktop/chat_bridge.go
+  s_6ae48a55beb97b::t_8ec44029b147a5 391-395
+tools/linux-smoke.sh
+  s_6ae48a55beb97b::t_44488c92d0a887 10-13
+internal/piworker/session.go
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 9,103-106,150-154,156
+  s_6ae48a55beb97b::t_bac02edf39c699 5,17-23,27-30,32,55-68,73-77,80-82,86-94,99-102,107-115,117-120,123-129,131,133-134,136-137,140-142,145,149,157-194
+tools/pi-protocol.ts
+  s_6ae48a55beb97b::t_5374ef2caf0348 1-55,57-62,68-73,81-96,99-116
+  s_6ae48a55beb97b::t_b2d726f2998a51 56,63-67,74-80,97-98
+internal/agent/runner.go
+  s_6ae48a55beb97b::t_9d1177491abf71 31,33-36,667
+  s_6ae48a55beb97b::t_87c2fd671d4d2a 146,148,152-153
+  s_6ae48a55beb97b::t_8ec44029b147a5 32,138-140,158,264,270-277
+tools/pi-protocol.test.ts
+  s_6ae48a55beb97b::t_2d8d863fee586e 28-31
+  s_6ae48a55beb97b::t_b2d726f2998a51 10-11,22,26-27
+  s_6ae48a55beb97b::t_32bb3e7dd8ac8a 1-9,12-21,23-25,32-41
+internal/agent/work.go
+  s_6ae48a55beb97b::t_1c75bfa20f1bbe 240,243-250,255,257-260,262,264-266,268-272
+  s_6ae48a55beb97b::t_8ec44029b147a5 41,169,351,354,357
+  s_6ae48a55beb97b::t_379a25c8314942 241-242,256,279
+  s_6ae48a55beb97b::t_2f8372f2a81ae8 251-254
+  s_6ae48a55beb97b::t_c82aaa6a753a61 276-278
+tools/build-pi.ts
+  s_6ae48a55beb97b::t_ada3d6e35423cb 2,8-10,36-41
+internal/piworker/protocol.json
+  s_6ae48a55beb97b::t_bac02edf39c699 1,3-22
+  s_6ae48a55beb97b::t_8ec44029b147a5 2
+tools/pi-parallel.ts
+  s_6ae48a55beb97b::t_8ec44029b147a5 30-37,62-71
+  s_6ae48a55beb97b::t_af82afdfd76751 1-2,15
+internal/agent/pi.go
+  s_6ae48a55beb97b::t_af82afdfd76751 6,67-68,74-76,80,93,111-112,114,116-118,127
+  s_6ae48a55beb97b::t_5374ef2caf0348 113
+tools/desktop-package.ts
+  s_6ae48a55beb97b::t_7b5100f13c9c4d 12-20,28-31,35-36,39-45
+  s_6ae48a55beb97b::t_9c858a9eb449a7 5-11,21-27,32-34,37-38,46-47,116-120,122-123
+internal/piworker/command_test.go
+  s_6ae48a55beb97b::t_2b36bd3334f1f5 5,69-122
+  s_6ae48a55beb97b::t_3d5bb85da8f1df 41-42,44-45,48-54,56-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f153dbb9d8ac78063a0daafedffee6002023afc6",
+  "prompts": {},
+  "sessions": {
+    "s_6ae48a55beb97b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e11-fd88-7f52-a199-1eab67296089",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
