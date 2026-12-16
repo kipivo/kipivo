@@ -49,6 +49,8 @@ type Manager struct {
 	approvalTimeout time.Duration
 	now             func() time.Time
 	shuttingDown    bool
+	recovering      bool
+	admissions      int
 	wg              sync.WaitGroup
 }
 
@@ -664,16 +666,44 @@ func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
 	return a.persistRun(ctx, tx, inputMsgID, previousRunID, convRevision)
 }
 
-func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegatedJob) (string, error) {
+// Cover the interval between accepting a request and registering its worker.
+// Startup recovery must never treat a newly committed queue entry as abandoned.
+func (m *Manager) beginAdmission() error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.shuttingDown {
-		m.mu.Unlock()
-		return "", apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+		return apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
 	}
-	// Include admitted starts until they either fail or hand off to a worker.
+	if m.recovering {
+		return apperr.New(apperr.CodeRunBusy, "chat.run_busy")
+	}
+	m.admissions++
 	m.wg.Add(1)
+	return nil
+}
+
+func (m *Manager) endAdmission() {
+	m.mu.Lock()
+	m.admissions--
 	m.mu.Unlock()
-	defer m.wg.Done()
+	m.wg.Done()
+}
+
+// A commit error can arrive after SQLite made the admission durable. Only
+// the creator of this exact run may hand it off, never a deduplicated caller.
+func (m *Manager) admissionCommitted(a *runAdmitter) bool {
+	if a.reused || a.runRecord.ID == "" || a.task == nil {
+		return false
+	}
+	r, err := m.store.Runs().Get(context.Background(), a.runRecord.ID)
+	return err == nil && r.ClientRequestID == a.in.ClientRequestID && r.RequestFingerprint == a.fp && r.Trigger == a.in.Trigger
+}
+
+func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegatedJob) (string, error) {
+	if err := m.beginAdmission(); err != nil {
+		return "", err
+	}
+	defer m.endAdmission()
 
 	in, err := normalizeStartRunInput(in)
 	if err != nil {
@@ -746,7 +776,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 			err = m.store.WithinTx(ctx, admitter.admit)
 		}
 	}
-	if err != nil {
+	if err != nil && !m.admissionCommitted(admitter) {
 		return "", err
 	}
 	if admitter.reused {

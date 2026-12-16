@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -44,7 +45,11 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 		return
 	}
 	if err := m.store.Runs().UpdateStatus(bg, run.ID, storage.RunStatusQueued, storage.RunStatusRunning, nil); err != nil {
-		// Already cancelled before starting.
+		// A failed write can also leave the run queued. The status CAS
+		// preserves an earlier cancellation if it won the race.
+		if ar.work != nil && ar.work.task != nil {
+			m.finishRun(bg, ar, run.ID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
+		}
 		return
 	}
 
@@ -657,6 +662,21 @@ func (m *Manager) finishRun(
 		// Retry only the local transaction. The status CAS prevents a second
 		// report or terminal event if a commit succeeded without a response.
 		err = m.store.WithinTx(ctx, commit)
+		if err != nil {
+			// A stale sequence or failed report write must not leave an
+			// ownerless active run. Deliver only the durable, unobserved tail.
+			if fallbackErr := m.settleAbandoned(ctx, runID, toStatus == storage.RunStatusCancelled); fallbackErr != nil {
+				slog.Warn("Run settlement failed, startup recovery required")
+			}
+			close(settling)
+			tail, readErr := m.store.Runs().ListEventsAfter(ctx, runID, seq-1)
+			if readErr == nil {
+				for _, event := range tail {
+					m.emitEvent(ar, event)
+				}
+			}
+			return
+		}
 	}
 	close(settling)
 	if err == nil {

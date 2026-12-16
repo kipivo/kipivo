@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { TaskResumeSource } from "../../mygo.gen";
+import type { ResumeTaskInput, TaskResumeSource } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { taskClient } from "./bridge";
 import { CallDetail } from "./model-calls";
@@ -83,9 +83,9 @@ type Props = {
   cursor: number;
   close: () => void;
   jump: (id: string) => void;
-  resumed: () => void;
+  resume: (input: ResumeTaskInput) => Promise<void>;
 };
-export function TaskHistory({ id, revision, active, cursor, close, jump, resumed }: Props) {
+export function TaskHistory({ id, revision, active, cursor, close, jump, resume }: Props) {
   const { page, current, detail, select, turn, hasPrevious, refresh, error } = useTaskDetail(
     id,
     revision,
@@ -97,8 +97,7 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resumed
   const [call, setCall] = useState("");
   const saved = detail?.steps.filter((s) => s.checkpoint.artifactId).length ?? 0;
   const complete = detail?.status === "completed" && saved === detail.steps.length;
-  const working =
-    detail && ["queued", "running", "blocked", "waiting_approval"].includes(detail.status);
+  const working = detail && ["queued", "running", "waiting_approval"].includes(detail.status);
   function go(target: string) {
     close();
     jump(target);
@@ -305,10 +304,10 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resumed
             setReview(undefined);
             refresh();
           }}
-          accepted={() => {
-            setReview(undefined);
+          resume={async (input) => {
+            await resume(input);
+            setReview((current) => (current === review ? undefined : current));
             refresh();
-            resumed();
           }}
         />
       )}

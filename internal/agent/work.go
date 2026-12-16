@@ -464,6 +464,16 @@ func (p *workPlan) input(j workJob, answers map[int]workAnswer) string {
 	return string(raw)
 }
 
+func (p *workPlan) workRequest(run storage.Run, j workJob, input string, spec provider.ModelSpec) provider.Request {
+	req := provider.Request{Model: spec, MaxOutputTokens: spec.Capabilities.MaxOutputTokens, Instructions: j.Instructions,
+		Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: input}},
+		Snapshot: storage.ContextSnapshot{MessageIDs: []string{run.InputMessageID}, PlanAnchor: p.PlanAnchor, PlanRevision: p.PlanRevision}}
+	if p.task != nil {
+		req.Snapshot.BotRevision = run.BotRevision
+	}
+	return req
+}
+
 func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input, branch string) (preparedCall, *apperr.Error) {
 	if input == "" {
 		return preparedCall{}, apperr.New(apperr.CodeContextChanged, "work.missing_dependency")
@@ -483,9 +493,7 @@ func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *wo
 	if err != nil || spec.ModelID != t.ModelID || spec.ProviderID != t.ProviderID || spec.Capabilities.MaxOutputTokens <= 0 {
 		return preparedCall{}, bad
 	}
-	req := provider.Request{Model: spec, MaxOutputTokens: spec.Capabilities.MaxOutputTokens, Instructions: j.Instructions,
-		Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: input}},
-		Snapshot: storage.ContextSnapshot{MessageIDs: []string{run.InputMessageID}, PlanAnchor: p.PlanAnchor, PlanRevision: p.PlanRevision}}
+	req := p.workRequest(run, j, input, spec)
 	var d *taskDispatch
 	if p.task != nil {
 		if spec != p.task.targets[j.Target].Model {
@@ -493,7 +501,6 @@ func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *wo
 		}
 		// Always use the reviewed adapter. The database identity is checked at dispatch.
 		a = p.task.adapters[j.Target]
-		req.Snapshot.BotRevision = run.BotRevision
 		hash, err := p.inputHash(j, input, run)
 		if err != nil {
 			return preparedCall{}, bad

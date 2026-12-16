@@ -344,6 +344,16 @@ async function installBridge(page: Page) {
               tokenLimit: 20000,
             };
           case "Chat.ResumeTask": {
+            const delay = localStorage.getItem("delayed-resume");
+            if (delay) {
+              accepted = (first as { clientRequestId: string }).clientRequestId;
+              await new Promise<void>((resolve) => {
+                window.addEventListener("release-resume", () => resolve(), { once: true });
+              });
+              localStorage.setItem("answer", "续跑已完成");
+              if (delay === "lost") throw Error("lost acknowledgement");
+              return { taskId: "plan-one", runId: "resumed", attemptNo: 2 };
+            }
             const prev = localStorage.getItem("task-submission");
             if (!prev) {
               localStorage.setItem("task-submission", JSON.stringify(first));
@@ -2447,3 +2457,27 @@ test("Plan history pages results, gates each risk and retries a lost acknowledge
   await page.getByRole("button", { name: "执行记录", exact: true }).click();
   await expect(history.getByText(/暂无记录/)).toBeVisible();
 });
+
+for (const receipt of ["accepted", "lost"]) {
+  test(`Plan history follows a delayed ${receipt} receipt after dismissal`, async ({ page }) => {
+    await installBridge(page);
+    await page.goto("/");
+    await page.evaluate((mode) => localStorage.setItem("delayed-resume", mode), receipt);
+    await page.getByText("Alpha", { exact: true }).click();
+    await page.getByRole("button", { name: "执行记录", exact: true }).click();
+    await page.getByRole("button", { name: "预览续跑" }).click();
+    const review = page.getByRole("dialog", { name: "确认续跑" });
+    const checks = review.getByRole("checkbox");
+    for (let i = 0; i < 3; i++) await checks.nth(i).check();
+    await review.getByRole("button", { name: "确认续跑" }).click();
+    await expect(review.getByText("提交中…")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(review).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "计划执行记录" })).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("release-resume")));
+    await expect(page.getByText("续跑已完成", { exact: true })).toBeVisible();
+    const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+    expect(calls.filter((method) => method === "Chat.ResumeTask")).toHaveLength(1);
+  });
+}

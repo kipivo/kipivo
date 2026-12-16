@@ -39,11 +39,11 @@ export function TaskBudget({ tokenLimit, spent }: { tokenLimit: number; spent: n
 export function TaskResumeDialog({
   source,
   close,
-  accepted,
+  resume,
 }: {
   source: TaskResumeSource;
   close: () => void;
-  accepted: () => void;
+  resume: (input: ResumeTaskInput) => Promise<void>;
 }) {
   const [preview, setPreview] = useState<TaskResumePreview>();
   const [error, setError] = useState("");
@@ -75,16 +75,7 @@ export function TaskResumeDialog({
     setSending(true);
     setError("");
     try {
-      try {
-        await taskClient.resumeTask(input);
-      } catch (error) {
-        if (
-          !live.current ||
-          !(await taskClient.acceptedRun(source.conversationId, input.clientRequestId))
-        )
-          throw error;
-      }
-      if (live.current) accepted();
+      await resume(input);
     } catch (e) {
       if (live.current) setError(formatAppError(e, "未能确认执行状态。再次提交会复用同一请求。"));
     } finally {

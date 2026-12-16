@@ -139,73 +139,100 @@ func (m *Manager) CancelRun(ctx context.Context, runID string) (storage.RunStatu
 		}
 	}
 
-	// If queued without an active worker, transition directly to cancelled.
-	if CanTransition(run.Status, storage.RunStatusCancelled) {
-		code := string(apperr.CodeRunCancelled)
-		_ = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-			if err := tx.Runs().UpdateStatus(ctx, runID, run.Status, storage.RunStatusCancelled, &code); err != nil {
-				return err
-			}
-			payload, _ := json.Marshal(map[string]any{"status": storage.RunStatusCancelled})
-			return tx.Runs().AppendEvent(ctx, storage.RunEvent{
-				RunID:     runID,
-				Seq:       run.LastSeq + 1,
-				Kind:      storage.EventRunCancelled,
-				Payload:   payload,
-				CreatedAt: time.Now().UTC(),
-			})
-		})
+	// The worker can register and start between the lookup and this CAS.
+	// If the queue entry has advanced, deliver the stop to its new owner.
+	err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		return settleDetachedRun(ctx, tx, run, true)
+	})
+	if err == nil {
+		return storage.RunStatusCancelled, nil
 	}
-	updated, err := m.store.Runs().Get(ctx, runID)
-	if err != nil {
-		return "", err
+	current, readErr := m.store.Runs().Get(ctx, runID)
+	if readErr != nil {
+		return "", readErr
 	}
-	return updated.Status, nil
+	if current.Status.IsTerminal() {
+		return current.Status, nil
+	}
+	if run.Status == storage.RunStatusQueued && current.Status != run.Status {
+		// A run can leave the queue only once.
+		return m.CancelRun(ctx, runID)
+	}
+	return current.Status, err
 }
 
 func (m *Manager) RecoverInterrupted(ctx context.Context) error {
+	m.mu.Lock()
+	if m.recovering || m.shuttingDown || m.admissions != 0 || len(m.active) != 0 {
+		m.mu.Unlock()
+		return apperr.New(apperr.CodeRunBusy, "chat.run_busy")
+	}
+	m.recovering = true
+	m.wg.Add(1)
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.recovering = false
+		m.mu.Unlock()
+		m.wg.Done()
+	}()
+
 	activeRuns, err := m.store.Runs().ListActive(ctx)
 	if err != nil {
 		return err
 	}
-	code := string(apperr.CodeRunInterrupted)
 	for _, run := range activeRuns {
-		if !CanTransition(run.Status, storage.RunStatusInterrupted) {
-			continue
-		}
-		err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-			if err := tx.Tasks().Reconcile(ctx, run.ID); err != nil {
-				return err
-			}
-			if err := tx.Runs().UpdateStatus(ctx, run.ID, run.Status, storage.RunStatusInterrupted, &code); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return nil
-				}
-				return err
-			}
-			msgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
-			if err != nil {
-				return err
-			}
-			for _, msg := range msgs {
-				if msg.ProducingRunID != nil && *msg.ProducingRunID == run.ID && msg.CompletionState == storage.CompletionPending {
-					if err := tx.Messages().UpdateCompletionState(ctx, msg.ID, storage.CompletionInterrupted); err != nil {
-						return err
-					}
-				}
-			}
-			payload, _ := json.Marshal(map[string]any{"status": storage.RunStatusInterrupted})
-			return tx.Runs().AppendEvent(ctx, storage.RunEvent{
-				RunID:     run.ID,
-				Seq:       run.LastSeq + 1,
-				Kind:      storage.EventRunInterrupted,
-				Payload:   payload,
-				CreatedAt: time.Now().UTC(),
-			})
-		})
-		if err != nil {
+		if err := m.settleAbandoned(ctx, run.ID, false); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Re-read the status and sequence in the same transaction as the terminal
+// event. A previous write may have committed without returning successfully.
+func (m *Manager) settleAbandoned(ctx context.Context, id string, cancelled bool) error {
+	return m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		run, err := tx.Runs().Get(ctx, id)
+		if err != nil || run.Status.IsTerminal() {
+			return err
+		}
+		return settleDetachedRun(ctx, tx, run, cancelled)
+	})
+}
+
+func settleDetachedRun(ctx context.Context, tx storage.Tx, run storage.Run, cancelled bool) error {
+	id := run.ID
+	status, code := storage.RunStatusInterrupted, string(apperr.CodeRunInterrupted)
+	kind, completion := storage.EventRunInterrupted, storage.CompletionInterrupted
+	if cancelled {
+		status, code = storage.RunStatusCancelled, string(apperr.CodeRunCancelled)
+		kind, completion = storage.EventRunCancelled, storage.CompletionCancelled
+	}
+	if !CanTransition(run.Status, status) {
+		return sql.ErrNoRows
+	}
+	if err := tx.Runs().UpdateStatus(ctx, id, run.Status, status, &code); err != nil {
+		return err
+	}
+	if run.Status != storage.RunStatusQueued {
+		if err := tx.Tasks().Reconcile(ctx, id); err != nil {
+			return err
+		}
+		msgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
+		if err != nil {
+			return err
+		}
+		for _, msg := range msgs {
+			if msg.ProducingRunID != nil && *msg.ProducingRunID == id && msg.CompletionState == storage.CompletionPending {
+				if err := tx.Messages().UpdateCompletionState(ctx, msg.ID, completion); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	payload, _ := json.Marshal(map[string]any{"status": status, "errorCode": code})
+	return tx.Runs().AppendEvent(ctx, storage.RunEvent{
+		RunID: id, Seq: run.LastSeq + 1, Kind: kind, Payload: payload, CreatedAt: time.Now().UTC(),
+	})
 }

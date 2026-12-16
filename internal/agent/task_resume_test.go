@@ -140,7 +140,7 @@ func TestResumeOnlyMissingPlanSteps(t *testing.T) {
 
 func TestTaskResumeSelectionAndGuard(t *testing.T) {
 	ctx := t.Context()
-	for _, tc := range []string{"stale", "plan", "changed-key", "budget", "concurrent"} {
+	for _, tc := range []string{"stale", "plan", "changed-key", "budget", "insufficient", "concurrent"} {
 		t.Run(tc, func(t *testing.T) {
 			f := &reviewFixture{before: func(_ context.Context, s string) *apperr.Error {
 				if s == "B" {
@@ -150,18 +150,21 @@ func TestTaskResumeSelectionAndGuard(t *testing.T) {
 			}}
 			_, svc, m, _, _, c := openToolTestEnv(t, f.adapter(t))
 			in := reviewPlan(t, m, c, false)
-			if tc == "budget" {
+			if tc == "budget" || tc == "insufficient" {
 				f.before = func(context.Context, string) *apperr.Error {
 					return apperr.New(apperr.CodeProviderTimeout, "fixture.timeout")
 				}
 				in.TokenLimit = 1088
+				if tc == "insufficient" {
+					in.TokenLimit += 127 // One token short of input plus the minimum output.
+				}
 			}
 			_, err := m.StartRun(ctx, in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			m.Wait()
-			if tc == "budget" {
+			if tc == "budget" || tc == "insufficient" {
 				page, err := m.ListTasks(ctx, c.ID, "", 1)
 				if err != nil || len(page.Items) != 1 {
 					t.Fatal("missing capped task", err)
@@ -381,7 +384,7 @@ func (a configuredPlanAdapter) MatchesDestination(r storage.ProviderRecord) bool
 }
 
 func TestTaskResumeRejectsChangedSource(t *testing.T) {
-	for _, mode := range []string{"endpoint", "recreated", "bot", "artifact", "graph", "missing-id"} {
+	for _, mode := range []string{"endpoint", "recreated", "bot", "artifact", "graph", "missing-id", "missing-history", "detached-artifact", "changed-failed-step", "wrong-call", "missing-risk"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			f := &reviewFixture{before: func(_ context.Context, step string) *apperr.Error {
@@ -451,11 +454,25 @@ func TestTaskResumeRejectsChangedSource(t *testing.T) {
 				}
 			case "graph":
 				_, err = writer.Exec("UPDATE task_runs SET graph='[]'")
+			case "missing-history":
+				_, err = writer.Exec("DELETE FROM task_checkpoints; UPDATE task_runs SET graph=NULL")
+			case "detached-artifact":
+				_, err = writer.Exec("UPDATE task_checkpoints SET state='failed',artifact_id=NULL WHERE position=1")
+			case "changed-failed-step":
+				_, err = writer.Exec("UPDATE task_plans SET steps=json_set(steps,'$[1].text','updated')")
+			case "wrong-call":
+				_, err = writer.Exec("UPDATE model_calls SET metadata=json_set(metadata,'$.step',3)")
+			case "missing-risk":
+				_, err = writer.Exec("UPDATE task_checkpoints SET state='pending',model_call_id=NULL,input_hash=NULL,reserved_tokens=0,charged_tokens=0 WHERE position=2")
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
+			if _, err = m.PreviewTaskResume(ctx, req.Source); err == nil {
+				t.Error("accepted new preview with inconsistent history")
+			}
 			if _, err = m.ResumeTask(ctx, req); err == nil || f.calls() != [4]int32{1, 1, 0, 1} {
+				m.Wait()
 				t.Fatal("replayed changed source", err)
 			}
 		})

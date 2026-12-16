@@ -5,6 +5,7 @@ import {
   Chat,
   type BotMemory,
   type MemoryCandidate,
+  type ResumeTaskInput,
   type TaskPlan,
   type TaskState,
 } from "../../mygo.gen";
@@ -29,7 +30,11 @@ const secondary =
 const primary = "rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas disabled:opacity-50";
 
 export function TaskPanel(
-  props: Props & { cursor: number; jump: (id: string) => void; resumed: () => void },
+  props: Props & {
+    cursor: number;
+    jump: (id: string) => void;
+    resume: (input: ResumeTaskInput) => Promise<void>;
+  },
 ) {
   const [history, setHistory] = useState(false);
   return (

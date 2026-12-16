@@ -167,7 +167,39 @@ func (m *Manager) reviewResume(ctx context.Context, s TaskResumeSource) (*resume
 	err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		return v.verify(ctx, tx, graph)
 	})
+	if err == nil && v.preview.NewCalls > 0 && v.preview.TokenLimit > 0 {
+		err = v.checkBudget(ctx, m.store)
+	}
 	return v, err
+}
+
+// Token counting is local but can be expensive. Run it outside the SQL
+// transaction against an isolated budget. Admission rechecks the exact
+// review hash, including the inputs, recipients and remaining balance.
+func (v *resumeReview) checkBudget(ctx context.Context, store storage.Store) error {
+	p := v.work
+	budget := &tokenBudget{limit: v.preview.TokenLimit, spent: v.preview.Spent}
+	var last *apperr.Error
+	for _, wave := range v.waves {
+		for _, j := range wave {
+			if _, saved := p.task.answers[j.Step]; saved {
+				continue
+			}
+			input := p.input(j, p.task.answers)
+			if input == "" {
+				continue
+			}
+			req := p.workRequest(v.run, j, input, p.task.targets[j.Target].Model)
+			a := recordedAdapter{store: store, Adapter: p.task.adapters[j.Target], budget: budget, kind: j.Kind}
+			if _, last = a.prepare(ctx, req); last == nil {
+				return nil
+			}
+		}
+	}
+	if last != nil {
+		return last
+	}
+	return taskChanged()
 }
 
 func (v *resumeReview) verify(ctx context.Context, tx storage.Tx, graph []byte) error {
@@ -191,7 +223,14 @@ func (v *resumeReview) verify(ctx context.Context, tx storage.Tx, graph []byte) 
 	if err != nil {
 		return err
 	}
-	if len(a.Graph) == 0 && len(rows) > 0 {
+	if len(a.Graph) == 0 && (len(rows) > 0 || a.Number != 1 || r.LastSeq > 2 || r.Status == storage.RunStatusCompleted) {
+		return taskChanged()
+	}
+	consistent, err := tx.Tasks().HistoryConsistent(ctx, a.TaskID, a.RunID)
+	if err != nil {
+		return err
+	}
+	if !consistent {
 		return taskChanged()
 	}
 	details, err := p.details(v.waves, rows)
@@ -262,6 +301,17 @@ func (p *workPlan) inherit(ctx context.Context, tx storage.Tx, waves [][]workJob
 		for _, j := range wave {
 			i := indices[j.Step]
 			c := rows[i]
+			if c.CallID == "" && c.State != "reused" {
+				continue
+			}
+			input := p.input(j, p.task.answers)
+			hash, err := p.inputHash(j, input, r)
+			if err != nil {
+				return err
+			}
+			if input == "" || hash != c.InputHash {
+				return taskChanged()
+			}
 			if c.State != "succeeded" && c.State != "reused" {
 				continue
 			}
@@ -277,14 +327,6 @@ func (p *workPlan) inherit(ctx context.Context, tx storage.Tx, waves [][]workJob
 				return err
 			}
 			if producer.Number > a.Number || (c.State == "succeeded") != (producer.RunID == a.RunID) {
-				return taskChanged()
-			}
-			input := p.input(j, p.task.answers)
-			hash, err := p.inputHash(j, input, r)
-			if err != nil {
-				return err
-			}
-			if input == "" || hash != c.InputHash {
 				return taskChanged()
 			}
 			p.task.answers[j.Step] = workAnswer{text: artifact.Body}
@@ -345,14 +387,10 @@ func (in ResumeTaskInput) matches(p TaskResumePreview) bool {
 
 func (m *Manager) ResumeTask(ctx context.Context, in ResumeTaskInput) (TaskAccepted, error) {
 	var result TaskAccepted
-	m.mu.Lock()
-	if m.shuttingDown {
-		m.mu.Unlock()
-		return result, apperr.New(apperr.CodeRunCancelled, "run.shutting_down")
+	if err := m.beginAdmission(); err != nil {
+		return result, err
 	}
-	m.wg.Add(1)
-	m.mu.Unlock()
-	defer m.wg.Done()
+	defer m.endAdmission()
 	fp, err := in.fingerprint()
 	if err != nil {
 		return result, taskError(err)
@@ -403,8 +441,11 @@ func (m *Manager) ResumeTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 		result = TaskAccepted{s.TaskID, admit.runID, p.attempt.Number}
 		return nil
 	})
-	if err != nil || admit.reused {
-		return result, taskError(err)
+	if err != nil && !m.admissionCommitted(admit) {
+		return TaskAccepted{}, taskError(err)
+	}
+	if admit.reused {
+		return result, nil
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	_, err = m.launchRunWorker(runLaunch{ctx: runCtx, cancel: cancel, run: admit.runRecord, bot: v.bot, work: v.work, modelSpec: admit.modelSpec, adapter: admit.task.adapters[0], tokenLimit: admit.task.attempt.TokenLimit})

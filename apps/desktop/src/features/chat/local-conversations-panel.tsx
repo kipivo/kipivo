@@ -257,7 +257,7 @@ export function LocalConversationsPanel({
             <TaskPanel
               key={selected.id}
               cursor={selected.cursorSeq}
-              resumed={chat.handleTaskResumed}
+              resume={chat.handleTaskResume}
               jump={(messageId) => void chat.handleSwitchSibling(messageId, "exact_endpoint")}
               id={selected.id}
               botId={selected.botId}

@@ -130,6 +130,39 @@ func (r taskRepo) Request(ctx context.Context, run, step, branch string) error {
 	return requireTaskWrite(r.q.ExecContext(ctx, `UPDATE task_checkpoints SET branch_id=? WHERE run_id=? AND step_id=? AND state='pending' AND branch_id IS NULL`, branch, run, step))
 }
 
+// Foreign keys alone cannot ensure a call belongs to the right step or
+// that an earlier producer is still represented in the latest attempt.
+// Check both directions before trusting aggregate charges and retry risks.
+func (r taskRepo) HistoryConsistent(ctx context.Context, task, latest string) (bool, error) {
+	var ok bool
+	err := r.q.QueryRowContext(ctx, `SELECT NOT EXISTS (
+ SELECT 1 FROM task_runs tr
+ JOIN model_calls mc ON mc.run_id=tr.run_id
+ LEFT JOIN task_checkpoints c ON c.model_call_id=mc.id
+ WHERE tr.task_id=?1 AND (
+   tr.graph IS NULL OR mc.conversation_id<>tr.conversation_id OR c.run_id IS NOT tr.run_id
+   OR c.input_hash IS NULL OR mc.status='running'
+   OR (c.state='succeeded' AND mc.status<>'completed')
+   OR (mc.status='interrupted' AND c.state<>'uncertain')
+   OR json_extract(mc.metadata,'$.kind') IS NOT 'plan_step'
+   OR json_extract(mc.metadata,'$.step') IS NOT c.position
+   OR json_extract(mc.metadata,'$.id') IS NOT mc.id
+   OR json_extract(mc.metadata,'$.runId') IS NOT tr.run_id)
+ UNION ALL
+ SELECT 1 FROM task_checkpoints c
+ LEFT JOIN model_calls mc ON mc.id=c.model_call_id
+ WHERE c.task_id=?1 AND (c.state='dispatched' OR (c.model_call_id IS NOT NULL AND mc.run_id IS NOT c.run_id))
+ UNION ALL
+ SELECT 1 FROM task_artifacts a
+ LEFT JOIN task_checkpoints origin ON origin.run_id=a.producer_run_id AND origin.step_id=a.step_id
+ LEFT JOIN task_checkpoints current ON current.run_id=?2 AND current.step_id=a.step_id
+ WHERE a.task_id=?1 AND a.step_id<>'' AND (
+   origin.state IS NOT 'succeeded' OR origin.artifact_id IS NOT a.id
+   OR current.artifact_id IS NOT a.id OR current.input_hash IS NOT origin.input_hash)
+)`, task, latest).Scan(&ok)
+	return ok, err
+}
+
 func (r taskRepo) Spent(ctx context.Context, task string) (int, error) {
 	var n int
 	err := r.q.QueryRowContext(ctx, "SELECT coalesce(sum(charged_tokens),0) FROM task_checkpoints WHERE task_id=?", task).Scan(&n)

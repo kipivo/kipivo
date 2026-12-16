@@ -54,6 +54,7 @@ type TaskRepository interface {
 	Request(ctx context.Context, run, step, branch string) error
 	Dispatch(ctx context.Context, run string, c TaskCheckpoint) error
 	Finish(ctx context.Context, run string, c TaskCheckpoint) error
+	HistoryConsistent(ctx context.Context, task, latest string) (bool, error)
 	Spent(ctx context.Context, task string) (int, error)
 	Reconcile(ctx context.Context, run string) error
 	Risks(ctx context.Context, task string) ([]TaskCheckpoint, error)

@@ -1,7 +1,8 @@
 import { useState, useRef, useMemo } from "react";
 import { formatAppError } from "../../lib/app-error";
 import { useAttachments } from "./useAttachments";
-import { isNotFoundError, type ConversationClient } from "./bridge";
+import type { ResumeTaskInput } from "../../mygo.gen";
+import { isNotFoundError, taskClient, type ConversationClient } from "./bridge";
 import { useCleanup } from "./useCleanup";
 import { useDrafts } from "./useDrafts";
 import { prepareIntent, sameIntent } from "./intent";
@@ -260,11 +261,21 @@ export function useConversation(
     }
   }
 
-  async function handleTaskResumed() {
-    if (!selected) return;
+  // An accepted attempt outlives the review dialog. Follow its receipt even
+  // after dismissal, but never apply its snapshot to a later selection.
+  async function handleTaskResume(input: ResumeTaskInput) {
+    const id = input.source.conversationId;
+    if (selected?.id !== id) return;
     const seq = openSeq.current;
     try {
-      const snap = await gateway.getConversation(selected.id);
+      await taskClient.resumeTask(input);
+    } catch (error) {
+      if (seq !== openSeq.current) return;
+      if (!(await taskClient.acceptedRun(id, input.clientRequestId))) throw error;
+    }
+    if (seq !== openSeq.current) return;
+    try {
+      const snap = await gateway.getConversation(id);
       if (seq !== openSeq.current) return;
       setSelected((current) =>
         current?.id === snap.id && current.selectionRevision <= snap.selectionRevision
@@ -494,7 +505,7 @@ export function useConversation(
       submit("send", undefined, prompt, undefined, options),
     handleRegenerate,
     handleCancel,
-    handleTaskResumed,
+    handleTaskResume,
     handleSwitchSibling,
     handleSaveEdit,
     handleClearLocalEdit,

@@ -15,20 +15,167 @@ import (
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
-// Fail inside the transaction, after inserting a successful artifact.
-type failStepStore struct{ storage.Store }
-type failStepTx struct{ storage.Tx }
-type failStepRuns struct{ storage.RunRepository }
-
-func (s failStepStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
-	return s.Store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error { return fn(ctx, failStepTx{tx}) })
+// Fail a write inside the transaction or lose its acknowledgement after commit.
+type eventFaultStore struct {
+	storage.Store
+	event       storage.RunEventKind
+	afterCommit bool
 }
-func (t failStepTx) Runs() storage.RunRepository { return failStepRuns{t.Tx.Runs()} }
-func (r failStepRuns) AppendEvent(ctx context.Context, e storage.RunEvent) error {
-	if e.Kind == storage.EventToolFinished {
-		return errors.New("fixture event write failure")
+type eventFaultTx struct {
+	storage.Tx
+	runs storage.RunRepository
+}
+type eventFaultRuns struct {
+	storage.RunRepository
+	fault   eventFaultStore
+	matched bool
+}
+
+func (s eventFaultStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	var runs *eventFaultRuns
+	err := s.Store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		runs = &eventFaultRuns{RunRepository: tx.Runs(), fault: s}
+		return fn(ctx, eventFaultTx{tx, runs})
+	})
+	if err == nil && runs.matched && s.afterCommit {
+		return errors.New("fixture acknowledgement lost")
+	}
+	return err
+}
+func (t eventFaultTx) Runs() storage.RunRepository { return t.runs }
+func (r *eventFaultRuns) AppendEvent(ctx context.Context, e storage.RunEvent) error {
+	if e.Kind == r.fault.event {
+		r.matched = true
+		if !r.fault.afterCommit {
+			return errors.New("fixture event write failure")
+		}
 	}
 	return r.RunRepository.AppendEvent(ctx, e)
+}
+
+func TestTaskSettlementFaults(t *testing.T) {
+	for _, tc := range []struct {
+		kind storage.RunEventKind
+		ack  bool
+	}{
+		{storage.EventRunStarted, true},
+		{storage.EventToolRequested, true},
+		{storage.EventToolFinished, true},
+		{storage.EventMessageAppended, true},
+		{storage.EventRunCompleted, true},
+		{storage.EventRunCompleted, false},
+	} {
+		name := string(tc.kind) + "/lost-receipt"
+		if !tc.ack {
+			name = string(tc.kind) + "/write-failure"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			f := new(reviewFixture)
+			a := f.adapter(t)
+			db, svc, _, _, _, c := openToolTestEnv(t, a)
+			m := agent.NewManager(eventFaultStore{db, tc.kind, tc.ack}, a)
+			defer m.Shutdown(context.Background())
+			var delivered []storage.RunEvent
+			m.SetEventSink(func(e storage.RunEvent) { delivered = append(delivered, e) })
+			in := reviewPlan(t, m, c, false)
+			id, err := m.StartRun(ctx, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Wait()
+			r, err := db.Runs().Get(ctx, id)
+			if err != nil || !r.Status.IsTerminal() {
+				t.Fatal("worker abandoned active run", r.Status, err)
+			}
+			events, err := db.Runs().ListEventsAfter(ctx, id, 0)
+			if err != nil || int64(len(events)) != r.LastSeq {
+				t.Fatal("event count", err)
+			}
+			// The start receipt is returned directly. All subsequent writes
+			// must reach the live sink in the same order as durable replay.
+			if len(delivered) != len(events)-1 {
+				t.Fatal("incomplete live event tail", len(delivered), len(events))
+			}
+			for i, e := range events {
+				if i > 0 && (e.Seq != delivered[i-1].Seq || e.Kind != delivered[i-1].Kind) {
+					t.Fatal("inconsistent live event", e.Seq)
+				}
+				if e.Seq != int64(i+1) {
+					t.Fatal("sequence gap", e.Seq)
+				}
+			}
+			msgs, err := db.Messages().ListByConversation(ctx, c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, msg := range msgs {
+				if msg.CompletionState == storage.CompletionPending {
+					t.Fatal("orphaned message")
+				}
+			}
+			if tc.kind == storage.EventRunStarted || tc.kind == storage.EventRunCompleted && tc.ack {
+				again, err := m.StartRun(ctx, in)
+				if err != nil || again != id || r.Status != storage.RunStatusCompleted || f.calls() != [4]int32{1, 1, 1, 1} {
+					t.Fatal("duplicate or lost execution", err, r.Status, f.calls())
+				}
+				return
+			}
+			req, preview := reviewRequest(t, m, svc, c.ID)
+			switch tc.kind {
+			case storage.EventToolRequested:
+				if preview.NewCalls != 4 || f.calls() != [4]int32{} {
+					t.Fatal("dispatched despite request error")
+				}
+			case storage.EventToolFinished:
+				if preview.NewCalls == 4 || f.calls()[2] != 0 {
+					t.Fatal("lost result or launched dependent")
+				}
+			default:
+				if preview.NewCalls != 0 {
+					t.Fatal("repeated paid work")
+				}
+				// Simulate losing the resume admission receipt too. A repeat
+				// must point at the same worker, with no new provider calls.
+				resumer := agent.NewManager(eventFaultStore{db, storage.EventRunStarted, true}, a)
+				defer resumer.Shutdown(context.Background())
+				accepted, err := resumer.ResumeTask(ctx, req)
+				if err != nil || accepted.AttemptNo != 2 {
+					t.Fatal("missing admission", err)
+				}
+				again, err := resumer.ResumeTask(ctx, req)
+				if err != nil || again != accepted {
+					t.Fatal("duplicate resume", err)
+				}
+				resumer.Wait()
+				d, err := resumer.GetTask(ctx, c.ID, accepted.TaskID, accepted.RunID)
+				if err != nil || d.ReportID == "" || f.calls() != [4]int32{1, 1, 1, 1} {
+					t.Fatal("failed local assembly", err, f.calls())
+				}
+			}
+		})
+	}
+}
+
+func TestTaskRecoveryRejectsLiveWorker(t *testing.T) {
+	ctx := t.Context()
+	f := new(reviewFixture)
+	db, _, m, _, _, c := openToolTestEnv(t, f.adapter(t))
+	f.before = func(_ context.Context, step string) *apperr.Error {
+		if step == "C" && m.RecoverInterrupted(ctx) == nil {
+			t.Error("recovered a live worker")
+		}
+		return nil
+	}
+	id, err := m.StartRun(ctx, reviewPlan(t, m, c, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	r, err := db.Runs().Get(ctx, id)
+	if err != nil || r.Status != storage.RunStatusCompleted || f.calls() != [4]int32{1, 1, 1, 1} {
+		t.Fatal("damaged live task", err, r.Status, f.calls())
+	}
 }
 
 func TestCheckpointCommitFailure(t *testing.T) {
@@ -36,7 +183,7 @@ func TestCheckpointCommitFailure(t *testing.T) {
 	f := new(reviewFixture)
 	a := f.adapter(t)
 	db, _, _, _, _, c := openToolTestEnv(t, a)
-	m := agent.NewManager(failStepStore{db}, a)
+	m := agent.NewManager(eventFaultStore{db, storage.EventToolFinished, false}, a)
 	in := reviewPlan(t, m, c, false)
 	id, err := m.StartRun(ctx, in)
 	if err != nil {
@@ -178,4 +325,90 @@ func TestTaskAvailability(t *testing.T) {
 		t.Fatal("resume blocked", err)
 	}
 	n.Wait()
+}
+
+// Pause after admission commits. Let cancellation observe a queue entry
+// without a worker, then let the worker start before cancellation writes.
+type handoffStore struct {
+	storage.Store
+	start, cancel       context.Context
+	queued              chan string
+	cancelling, running chan struct{}
+}
+
+func (s handoffStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	if ctx == s.cancel {
+		close(s.cancelling)
+		select {
+		case <-s.running:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	err := s.Store.WithinTx(ctx, fn)
+	if ctx == s.start && err == nil {
+		run, err := s.Runs().FindByClientRequest(ctx, "work")
+		if err != nil || run == nil {
+			return err
+		}
+		s.queued <- run.ID
+		select {
+		case <-s.cancelling:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return err
+}
+
+func TestTaskCancelDuringHandoff(t *testing.T) {
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	start, endStart := context.WithCancel(ctx)
+	defer endStart()
+	f := new(reviewFixture)
+	a := f.adapter(t)
+	db, _, _, _, _, c := openToolTestEnv(t, a)
+	s := handoffStore{db, start, ctx, make(chan string, 1), make(chan struct{}), make(chan struct{})}
+	m := agent.NewManager(s, a)
+	defer m.Shutdown(context.Background())
+	done := make(chan struct{})
+	f.before = func(child context.Context, step string) *apperr.Error {
+		if step == "A" {
+			close(s.running)
+			select {
+			case <-child.Done():
+			case <-done:
+			case <-ctx.Done():
+			}
+		}
+		return nil
+	}
+	in := reviewPlan(t, m, c, false)
+	started := make(chan error, 1)
+	go func() { _, err := m.StartRun(start, in); started <- err }()
+	var id string
+	select {
+	case id = <-s.queued:
+	case err := <-started:
+		t.Fatal("admission bypassed barrier", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := m.RecoverInterrupted(ctx); err == nil {
+		t.Error("recovered an admission before worker registration")
+	}
+	status, err := m.CancelRun(ctx, id)
+	close(done)
+	if err != nil || status != storage.RunStatusCancelled {
+		t.Error("cancellation was lost", status, err)
+	}
+	if err = <-started; err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	r, err := db.Runs().Get(ctx, id)
+	if err != nil || r.Status != storage.RunStatusCancelled || f.calls()[2] != 0 {
+		t.Fatal("incorrect final state", r.Status, f.calls(), err)
+	}
 }
