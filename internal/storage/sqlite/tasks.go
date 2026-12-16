@@ -55,7 +55,10 @@ func (r taskRepo) List(ctx context.Context, conversation, before string, limit i
  SELECT t.id,tr.run_id,t.input_message_id,p.goal,p.revision,tr.attempt_no,r.status,
  (SELECT count(*) FROM task_checkpoints WHERE run_id=r.id AND state IN ('succeeded','reused')),
  (SELECT count(*) FROM json_each(p.steps) WHERE coalesce(json_extract(value,'$.done'),0)=0),
- (SELECT count(*) FROM task_checkpoints WHERE run_id=r.id AND state='uncertain'),
+ (SELECT count(*) FROM task_checkpoints c JOIN task_runs origin ON origin.run_id=c.run_id
+  WHERE c.task_id=t.id AND c.state='uncertain' AND NOT EXISTS(
+   SELECT 1 FROM task_runs newer JOIN task_checkpoints sent ON sent.run_id=newer.run_id
+   WHERE newer.task_id=t.id AND newer.attempt_no>origin.attempt_no AND sent.step_id=c.step_id AND sent.model_call_id IS NOT NULL)),
  coalesce((SELECT id FROM task_artifacts WHERE producer_run_id=r.id AND step_id=''),'')
  FROM page t JOIN task_runs tr ON tr.task_id=t.id AND tr.attempt_no=(SELECT max(attempt_no) FROM task_runs WHERE task_id=t.id)
  JOIN runs r ON r.id=tr.run_id JOIN task_plans p ON p.conversation_id=t.conversation_id AND p.anchor=tr.plan_anchor AND p.revision=tr.plan_revision
@@ -161,10 +164,14 @@ func (r taskRepo) Reconcile(ctx context.Context, run string) error {
 // A later crash before redispatch must not hide an earlier unknown outcome.
 func (r taskRepo) Risks(ctx context.Context, task string) ([]storage.TaskCheckpoint, error) {
 	rows, err := r.q.QueryContext(ctx, `WITH history AS (
- SELECT c.*,row_number() over(partition by c.step_id ORDER BY tr.attempt_no DESC) AS n
+ SELECT c.*,tr.attempt_no,
+  max(CASE WHEN c.model_call_id IS NOT NULL THEN tr.attempt_no ELSE 0 END) over(partition by c.step_id) AS last_dispatch,
+  max(tr.attempt_no) over(partition by c.step_id) AS latest
  FROM task_checkpoints c JOIN task_runs tr ON tr.run_id=c.run_id
  WHERE c.task_id=? AND (c.model_call_id IS NOT NULL OR c.state='cancelled'))
- SELECT step_id,state,coalesce(model_call_id,''),coalesce(error_code,'') FROM history WHERE n=1 AND state IN ('uncertain','cancelled') ORDER BY position`, task)
+ SELECT step_id,state,coalesce(model_call_id,''),coalesce(error_code,'') FROM history
+ WHERE (attempt_no=last_dispatch AND state='uncertain') OR (attempt_no=latest AND state='cancelled')
+ ORDER BY position,attempt_no`, task)
 	if err != nil {
 		return nil, err
 	}
@@ -184,4 +191,10 @@ func (r taskRepo) Neighbors(ctx context.Context, task string, n int) (string, st
 	var prev, next string
 	err := r.q.QueryRowContext(ctx, `SELECT coalesce((SELECT run_id FROM task_runs WHERE task_id=? AND attempt_no=?),''),coalesce((SELECT run_id FROM task_runs WHERE task_id=? AND attempt_no=?),'')`, task, n-1, task, n+1).Scan(&prev, &next)
 	return prev, next, err
+}
+
+func (r taskRepo) Report(ctx context.Context, run string) (string, error) {
+	var id string
+	err := r.q.QueryRowContext(ctx, `SELECT coalesce((SELECT id FROM task_artifacts WHERE producer_run_id=? AND step_id=''),'')`, run).Scan(&id)
+	return id, err
 }

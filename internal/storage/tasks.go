@@ -43,6 +43,7 @@ type TaskCheckpoint struct {
 type TaskArtifact struct{ ID, StepID, RunID, Body, MessageID, Digest string }
 
 type TaskRepository interface {
+	Report(ctx context.Context, run string) (string, error)
 	CreateAttempt(context.Context, TaskAttempt) error
 	Attempt(ctx context.Context, conversation, task, run string) (TaskAttempt, error)
 	List(ctx context.Context, conversation, before string, limit int) ([]TaskHeader, error)

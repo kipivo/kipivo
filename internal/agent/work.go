@@ -101,6 +101,13 @@ func loadWork(ctx context.Context, tx storage.Tx, in StartRunInput) (*workPlan, 
 		if err != nil {
 			return nil, err
 		}
+		ids := map[string]bool{}
+		for _, step := range s.plan.Steps {
+			if step.ID == "" || ids[step.ID] {
+				return nil, apperr.New(apperr.CodeRequestConflict, "task.plan_changed")
+			}
+			ids[step.ID] = true
+		}
 		if s.plan.Revision != p.PlanRevision || s.plan.Anchor != p.PlanAnchor || normalizePlan(&s.plan) != nil || !slices.ContainsFunc(s.plan.Steps, func(step storage.PlanStep) bool { return !step.Done }) {
 			return nil, apperr.New(apperr.CodeRequestConflict, "task.plan_changed")
 		}
@@ -320,26 +327,35 @@ func renderWorkStep(p *workPlan, j workJob, text string) string {
 	return fmt.Sprintf("### %s · %s\n\n%s", workJobTitle(j), p.Targets[j.Target].ModelID, text)
 }
 
-func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionState) error {
-	p, run := ar.work, ar.team.run
+func (p *workPlan) schedule(ctx context.Context, worker *piworker.Session) ([][]workJob, error) {
 	var graph struct{ Waves [][]workJob }
 	args := map[string]any{"mode": p.Mode, "prompt": p.prompt, "count": len(p.Targets), "plan": policyPlan(p.plan)}
-	if err := decide(ctx, s.worker, "work", args, &graph, nil); err != nil {
-		return err
+	if err := decide(ctx, worker, "work", args, &graph, nil); err != nil {
+		return nil, err
 	}
 	if !p.validate(graph.Waves) {
-		return piworker.ErrProtocol
+		return nil, piworker.ErrProtocol
+	}
+
+	return graph.Waves, nil
+}
+
+func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionState) error {
+	p, run := ar.work, ar.team.run
+	waves, err := p.schedule(ctx, s.worker)
+	if err != nil {
+		return err
 	}
 	bg := context.Background()
 	if p.task != nil {
-		if err := m.bindTaskGraph(ctx, p, graph.Waves); err != nil {
+		if err := m.bindTaskGraph(ctx, p, waves); err != nil {
 			return err
 		}
 	}
 	answers := map[int]workAnswer{}
 	rendered := map[int]string{}
 	var lastErr error
-	for _, wave := range graph.Waves {
+	for _, wave := range waves {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

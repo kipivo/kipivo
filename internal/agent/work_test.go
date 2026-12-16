@@ -614,6 +614,31 @@ func TestPlanProcessLoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		svc := chat.NewService(db)
+		if os.Getenv("KIPIVO_TEST_RECRASH") == "1" {
+			m := agent.NewManager(db, new(reviewFixture).adapter(t))
+			if err := m.RecoverInterrupted(ctx); err != nil {
+				t.Fatal(err)
+			}
+			original, err := db.Runs().FindByClientRequest(ctx, "work")
+			if err != nil || original == nil {
+				t.Fatal("missing source")
+			}
+			req, p := reviewRequest(t, m, svc, original.ConversationID)
+			if len(p.UnknownCalls) != 1 {
+				t.Fatal("missing risk")
+			}
+			req.AcknowledgedCallIDs = p.UnknownCalls
+			m.SetEventSink(func(e storage.RunEvent) {
+				if e.Kind == storage.EventToolRequested {
+					os.Exit(42)
+				}
+			})
+			if _, err = m.ResumeTask(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			m.Wait()
+			t.Fatal("no second crash")
+		}
 		conv, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "review"})
 		if err != nil {
 			t.Fatal(err)
@@ -656,6 +681,11 @@ func TestPlanProcessLoss(t *testing.T) {
 	if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 42 {
 		t.Fatal("child did not reach crash boundary", err)
 	}
+	cmd = exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPlanProcessLoss$")
+	cmd.Env = append(os.Environ(), key+"="+dir, "KIPIVO_TEST_RECRASH=1")
+	if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 42 {
+		t.Fatal("second child did not reach crash boundary", err)
+	}
 	db, err := sqlite.Open(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -690,5 +720,22 @@ func TestPlanProcessLoss(t *testing.T) {
 		if err != nil || a.Body != "result-"+string(rune('A'+i)) {
 			t.Fatal("missing sibling body", err)
 		}
+	}
+
+	req, p := reviewRequest(t, m, chat.NewService(db), run.ConversationID)
+	if p.NewCalls != 2 || len(p.UnknownCalls) != 1 || p.UnknownCalls[0] != steps[1].CallID || p.Steps[1].UncertainCallID != steps[1].CallID || headers[0].AttemptNo != 2 {
+		t.Fatal("lost prior risk")
+	}
+	req.ClientRequestID = "after-second-crash"
+	if _, err = m.ResumeTask(ctx, req); err == nil || f.calls() != [4]int32{} {
+		t.Fatal("unconfirmed replay")
+	}
+	req.AcknowledgedCallIDs = p.UnknownCalls
+	if _, err = m.ResumeTask(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if f.calls() != [4]int32{0, 1, 1, 0} {
+		t.Fatal(f.calls())
 	}
 }

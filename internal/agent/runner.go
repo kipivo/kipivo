@@ -800,6 +800,9 @@ func (m *Manager) launchRunWorker(launch runLaunch) (string, error) {
 	ar.work = launch.work
 	if launch.job == nil {
 		ar.team.budget.tokens.limit = launch.tokenLimit
+		if ar.work != nil && ar.work.task != nil {
+			ar.team.budget.tokens.spent = ar.work.task.spent
+		}
 	}
 	ar.skillName, ar.skillVersion, ar.skillActivation = launch.skill.Name, launch.skill.Version, launch.skill.Activation
 	m.mu.Lock()
