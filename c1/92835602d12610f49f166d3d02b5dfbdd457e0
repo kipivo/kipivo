@@ -1,0 +1,14 @@
+internal/agent/runner.go
+  h_f0766e80fd3864 443-651,686,691-692,697-698,702,704,708,714-715,718,726-728,731,733,735-736
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c192835602d12610f49f166d3d02b5dfbdd457e0",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
