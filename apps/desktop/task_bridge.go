@@ -110,3 +110,43 @@ func (c *Chat) SetModelLimits(limits agent.Limits) error {
 	}
 	return m.SetLimits(limits)
 }
+
+func (c *Chat) ListTasks(id, before string, limit int) (agent.TaskPage, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskPage{}, err
+	}
+	return m.ListTasks(context.Background(), id, before, limit)
+}
+
+func (c *Chat) GetTask(id, taskID, runID string) (agent.TaskDetail, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskDetail{}, err
+	}
+	return m.GetTask(context.Background(), id, taskID, runID)
+}
+
+func (c *Chat) ReadTaskArtifact(id, taskID, artifactID string, offset, limit int) (agent.ArtifactPage, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.ArtifactPage{}, err
+	}
+	return m.ReadTaskArtifact(context.Background(), id, taskID, artifactID, offset, limit)
+}
+
+func (c *Chat) PreviewTaskResume(source agent.TaskResumeSource) (agent.TaskResumePreview, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskResumePreview{}, err
+	}
+	return m.PreviewTaskResume(context.Background(), source)
+}
+
+func (c *Chat) ResumeTask(input agent.ResumeTaskInput) (agent.TaskAccepted, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskAccepted{}, err
+	}
+	return m.ResumeTask(context.Background(), input)
+}

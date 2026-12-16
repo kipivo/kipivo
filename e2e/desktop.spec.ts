@@ -66,6 +66,23 @@ async function installBridge(page: Page) {
       scheduledFetchContent: false,
     };
     const attachments: { id: string; name: string }[] = [];
+    const taskSteps = [
+      {
+        text: "校验",
+        needs: [],
+        providerId: "demo",
+        modelId: "test",
+        checkpoint: { position: 1, state: "succeeded", artifactId: "a", stepId: "first" },
+      },
+      {
+        text: "核对",
+        needs: [1],
+        providerId: "demo",
+        modelId: "test",
+        uncertainCallId: "u",
+        checkpoint: { position: 2, state: "uncertain", stepId: "second" },
+      },
+    ];
     let active = false;
     let accepted = "";
     let approved = false;
@@ -285,6 +302,57 @@ async function installBridge(page: Page) {
           case "Chat.SetModelLimits":
             localStorage.setItem("parallel-limit", JSON.stringify(first));
             return;
+          case "Chat.ListTasks":
+            return {
+              items:
+                first === "Alpha"
+                  ? [
+                      {
+                        taskId: "plan-one",
+                        goal: "本地校验",
+                        inputMessageId: "one",
+                        runId: "initial",
+                        planRevision: 1,
+                        saved: 1,
+                        total: 2,
+                        uncertain: 1,
+                      },
+                    ]
+                  : [],
+            };
+          case "Chat.GetTask":
+            return {
+              runId: "initial",
+              attemptNo: 1,
+              steps: taskSteps,
+              status: "interrupted",
+              tokenLimit: 20000,
+              spent: 6000,
+            };
+          case "Chat.ReadTaskArtifact":
+            if (args[2] !== "a") throw Error("wrong artifact");
+            return args[3] === 0 ? { text: "校", next: 3 } : { text: "验完成", next: 0 };
+          case "Chat.PreviewTaskResume":
+            return {
+              previewHash: "preview",
+              newCalls: 1,
+              steps: taskSteps,
+              unknownCalls: ["u"],
+              cancelledSteps: ["second"],
+              stopped: true,
+              spent: 6000,
+              tokenLimit: 20000,
+            };
+          case "Chat.ResumeTask": {
+            const prev = localStorage.getItem("task-submission");
+            if (!prev) {
+              localStorage.setItem("task-submission", JSON.stringify(first));
+              throw Error("lost acknowledgement");
+            }
+            if (prev !== JSON.stringify(first)) throw Error("changed id");
+            localStorage.setItem("task-acknowledged", "yes");
+            return { taskId: "plan-one", runId: "resumed", attemptNo: 2 };
+          }
           case "Chat.TaskState":
             return {
               plan: JSON.parse(
@@ -2329,4 +2397,53 @@ test("A regular send uses the shared budget once and keeps the composer approval
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("parallel-start") ?? "null")))
     .toEqual({ webScope: "" });
+});
+
+test("Plan history pages results, gates each risk and retries a lost acknowledgement", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "计划执行记录" });
+  await history.getByRole("button", { name: "查看结果" }).click();
+  const body = page.getByRole("dialog", { name: "已保存的结果" });
+  await body.getByRole("button", { name: "继续读取" }).click();
+  await expect(body.getByText("校验完成")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await history.getByRole("button", { name: "预览续跑" }).click();
+  const review = page.getByRole("dialog", { name: "确认续跑" });
+  await expect(review.getByText(/最多新增 1 次/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("task-submission"))).toBeNull();
+  await history.getByRole("button", { name: "预览续跑" }).click();
+  const submit = review.getByRole("button", { name: "确认续跑" });
+  const checks = review.getByRole("checkbox");
+  await expect(checks).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    await expect(submit).toBeDisabled();
+    await checks.nth(i).press("Space");
+  }
+  await submit.press("Enter");
+  await expect(review.getByRole("alert")).toBeVisible();
+  const req = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("task-submission") ?? "{}"),
+  );
+  expect(req).toMatchObject({
+    source: { taskId: "plan-one", sourceRunId: "initial", conversationId: "Alpha" },
+    acknowledgedCallIds: ["u"],
+    restartCancelledStepIds: ["second"],
+    restartStoppedTask: true,
+    previewHash: "preview",
+  });
+  await submit.click();
+  await expect(review).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("task-acknowledged")))
+    .toBe("yes");
+  await page.keyboard.press("Escape");
+  await page.getByText("Beta", { exact: true }).click();
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  await expect(history.getByText(/暂无记录/)).toBeVisible();
 });

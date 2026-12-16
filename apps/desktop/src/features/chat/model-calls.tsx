@@ -167,7 +167,7 @@ function CallRow({ id, header: c }: { id: string; header: CallHeader }) {
   );
 }
 
-function CallDetail({ id, callId }: { id: string; callId: string }) {
+export function CallDetail({ id, callId }: { id: string; callId: string }) {
   const [detail, setDetail] = useState<ModelCall | null>(null);
   const [failed, setFailed] = useState(false);
 

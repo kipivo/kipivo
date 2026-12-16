@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
+import { Activity, RotateCcw, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
 import {
   Bots,
   Chat,
@@ -11,6 +11,7 @@ import {
 import { formatAppError } from "../../lib/app-error";
 import { removeStep } from "./plan-dependencies";
 import { ParallelDialog, type WorkProps } from "./parallel-dialog";
+import { TaskHistory } from "./task-history";
 import { ModelCalls } from "./model-calls";
 import { SettingsDialog } from "../settings/settings-dialog";
 
@@ -27,7 +28,23 @@ const secondary =
   "rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-hover disabled:opacity-50";
 const primary = "rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas disabled:opacity-50";
 
-export function TaskPanel(props: Props) {
+export function TaskPanel(
+  props: Props & { cursor: number; jump: (id: string) => void; resumed: () => void },
+) {
+  const [history, setHistory] = useState(false);
+  return (
+    <>
+      <TaskControls
+        {...props}
+        key={JSON.stringify([props.revision, props.active, props.model])}
+        history={() => setHistory(true)}
+      />
+      {history && <TaskHistory {...props} close={() => setHistory(false)} />}
+    </>
+  );
+}
+
+function TaskControls(props: Props & { history: () => void }) {
   const { id, revision, active } = props;
   const [state, setState] = useState<TaskState | null>(null);
   const [panel, setPanel] = useState<"task" | "calls" | "work" | null>(null);
@@ -85,6 +102,14 @@ export function TaskPanel(props: Props) {
             并行任务
           </button>
         )}
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-hover hover:text-ink"
+          onClick={props.history}
+        >
+          <RotateCcw size={14} />
+          执行记录
+        </button>
         <button
           type="button"
           className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-hover hover:text-ink"

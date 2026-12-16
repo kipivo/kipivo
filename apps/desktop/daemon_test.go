@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/provider"
@@ -102,6 +103,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.PreviewConversation", target.ID); err != nil || json.Unmarshal(raw, &preview) != nil || preview.BotName != peer.Name || preview.Title != target.Title || preview.ID != target.ID {
 		t.Fatal("remote preview", err)
 	}
+	testRemoteTask(t, ctx, h, owner, target)
 	searchInput := SaveSearchSettingsInput{Primary: "searxng", SearxURL: "https://search.example.org", Fallback: "none"}
 	if _, err := localrpc.Call(ctx, h.root, "wrong", "Providers.SaveSearchSettings", searchInput); err == nil {
 		t.Fatal("cross-profile search settings")
@@ -143,5 +145,49 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("daemon shutdown timed out")
+	}
+}
+
+func testRemoteTask(t *testing.T, ctx context.Context, h *workspaceHost, owner string, c storage.Conversation) {
+	t.Helper()
+	m := h.chat.runs.(*agent.Manager)
+	source, a := failedPlan(t, &h.chat, m, c)
+	rpc := func(out any, method string, args ...any) {
+		t.Helper()
+		if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat."+method, args...); err == nil {
+			t.Fatal("cross-account " + method)
+		}
+		raw, err := localrpc.Call(ctx, h.root, owner, "Chat."+method, args...)
+		if err != nil || json.Unmarshal(raw, out) != nil {
+			t.Fatal("task rpc", method, err)
+		}
+	}
+	var page agent.TaskPage
+	rpc(&page, "ListTasks", c.ID, "", 20)
+	if len(page.Items) != 1 || page.Items[0].TaskID != source.TaskID {
+		t.Fatal("missing remote task")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.ListTasks", c.ID, "", 51); err == nil {
+		t.Fatal("oversized remote page")
+	}
+	var p agent.TaskResumePreview
+	rpc(&p, "PreviewTaskResume", source)
+	req := agent.ResumeTaskInput{Source: source, PreviewHash: p.PreviewHash, ClientRequestID: "remote-retry", AcknowledgedCallIDs: p.UnknownCalls}
+	var first, second agent.TaskAccepted
+	rpc(&first, "ResumeTask", req)
+	rpc(&second, "ResumeTask", req)
+	m.Wait()
+	if first != second || a.CallCount() != 1 {
+		t.Fatal("remote duplicate")
+	}
+	var d agent.TaskDetail
+	rpc(&d, "GetTask", c.ID, source.TaskID, first.RunID)
+	if len(d.Steps) != 1 || d.ReportID == "" {
+		t.Fatal("missing remote result")
+	}
+	var body agent.ArtifactPage
+	rpc(&body, "ReadTaskArtifact", c.ID, source.TaskID, d.Steps[0].Checkpoint.ArtifactID, 0, 0)
+	if body.Text != "字🙂text" {
+		t.Fatal("invalid remote body")
 	}
 }

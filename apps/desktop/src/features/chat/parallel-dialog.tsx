@@ -304,7 +304,7 @@ export function ParallelDialog({
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <label htmlFor="parallel-token-budget" className="font-medium text-ink">
-                  本次 Token 总预算
+                  {isPlan ? "任务 Token 总预算（含续跑）" : "本次 Token 总预算"}
                 </label>
                 <p className="mt-0.5 text-[11px] text-secondary">
                   按输入估算与最大输出预留额度，服务商实际计费可能不同
@@ -328,7 +328,9 @@ export function ParallelDialog({
 
         {!ordinary && (
           <p className="text-[11px] leading-relaxed text-secondary">
-            仅发送本次任务及所选计划，不附带历史、记忆、附件或工具；结果会保存至当前会话。
+            仅发送本次任务及所选计划，不附带历史、记忆、附件或工具。结果会保存至当前会话。
+            {isPlan &&
+              "纯文本结果逐步保存在本机，删除对话时一并删除。续跑会复用已保存的结果，手动勾选的步骤不提供结果。"}
           </p>
         )}
 

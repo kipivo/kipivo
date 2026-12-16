@@ -260,7 +260,27 @@ export function useConversation(
     }
   }
 
-  async function handleSwitchSibling(targetMessageId: string) {
+  async function handleTaskResumed() {
+    if (!selected) return;
+    const seq = openSeq.current;
+    try {
+      const snap = await gateway.getConversation(selected.id);
+      if (seq !== openSeq.current) return;
+      setSelected((current) =>
+        current?.id === snap.id && current.selectionRevision <= snap.selectionRevision
+          ? snap
+          : current,
+      );
+      void reloadList();
+    } catch (error) {
+      if (seq === openSeq.current)
+        setErrorMessage(formatAppError(error, "任务已受理，请重新打开对话查看进度。"));
+    }
+  }
+  async function handleSwitchSibling(
+    targetMessageId: string,
+    mode: "exact_endpoint" | "restore_subtree" = "restore_subtree",
+  ) {
     if (!selected) return;
     setBusy(true);
     setErrorMessage(null);
@@ -268,7 +288,7 @@ export function useConversation(
       const snap = await gateway.selectBranch({
         conversationId: selected.id,
         targetMessageId,
-        mode: "restore_subtree",
+        mode,
         expectedRevision: selected.selectionRevision,
       });
       setEditing(null);
@@ -474,6 +494,7 @@ export function useConversation(
       submit("send", undefined, prompt, undefined, options),
     handleRegenerate,
     handleCancel,
+    handleTaskResumed,
     handleSwitchSibling,
     handleSaveEdit,
     handleClearLocalEdit,

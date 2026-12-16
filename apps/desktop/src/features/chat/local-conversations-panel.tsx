@@ -255,13 +255,10 @@ export function LocalConversationsPanel({
         ) : (
           <>
             <TaskPanel
-              key={JSON.stringify([
-                selected.id,
-                selected.selectionRevision,
-                activeRunId,
-                model.selectedProviderId,
-                model.effectiveModel,
-              ])}
+              key={selected.id}
+              cursor={selected.cursorSeq}
+              resumed={chat.handleTaskResumed}
+              jump={(messageId) => void chat.handleSwitchSibling(messageId, "exact_endpoint")}
               id={selected.id}
               botId={selected.botId}
               revision={selected.selectionRevision}
