@@ -1,0 +1,181 @@
+internal/agent/tool_batch.go
+  s_a31e19a981a790::t_06c0e90e438352 53-54
+  s_a31e19a981a790::t_a52e5838d4eef5 47-52,55-73,76-87,104-107,111-123
+  s_a31e19a981a790::t_8b513b6fb991b6 74,89-103,108-109
+  s_a31e19a981a790::t_03da71345af055 1-3,6,10-12,17-18,21-22,130,133
+  s_a31e19a981a790::t_c6671a81b4ffb5 4-5,7-9,13-16,19-20,23-46,75,88,110,124-129,131
+  s_87694135ae3896::t_7f79f90e57b28d 132,134-136
+tools/pi-parallel.test.ts
+  s_a31e19a981a790::t_384c1b4a5f41d8 1-26
+  s_a31e19a981a790::t_8a3f748c86e4e7 27-69
+apps/desktop/src/features/bots/delegation-card.tsx
+  s_a31e19a981a790::t_ed00881ed62c72 2,140
+  s_a31e19a981a790::t_e501547ee24f28 141-143
+internal/storage/context.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 83
+tools/pi-policy.ts
+  s_a31e19a981a790::t_5b96f7bfbcac81 4,9,228,235
+  s_a31e19a981a790::t_ee9f7b0e1ca17b 236
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_a31e19a981a790::t_fad4d9ed12fa15 352-354
+  s_a31e19a981a790::t_5b46c4e5819a93 355-356,367-377
+apps/desktop/src/features/chat/cancel-branch.tsx
+  s_a31e19a981a790::t_73fa9a98638dc4 1-8
+  s_a31e19a981a790::t_70518822b852c6 9-20
+apps/desktop/src/features/chat/types.ts
+  s_a31e19a981a790::t_fad4d9ed12fa15 128-129
+internal/agent/task.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 68-74
+apps/desktop/src/features/chat/task-panel.tsx
+  s_a31e19a981a790::t_fad4d9ed12fa15 12-13,17,33,77
+  s_a31e19a981a790::t_373b651be9d0c8 78-80
+tools/pi-parallel.ts
+  s_a31e19a981a790::t_06c0e90e438352 3-17,23-26,28,30-37,39-42,45-94
+  s_a31e19a981a790::t_a150b054651ef2 19-22,27,29,38,43-44,95
+  s_a31e19a981a790::t_be35bfaa6a3c53 1-2,18
+apps/desktop/src/features/chat/__tests__/plan-dependencies.test.ts
+  s_a31e19a981a790::t_b1ccd741a8d757 1-7
+  s_a31e19a981a790::t_10cb37dd2614dc 8-11
+internal/agent/execute.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 69-73,346,404-406,446-448
+  s_a31e19a981a790::t_a52e5838d4eef5 347,422-425
+  s_a31e19a981a790::t_ceb138b432517a 407-410,568
+  s_a31e19a981a790::t_a6870160a1074c 403,585
+internal/agent/pi.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 79,120-123,125,130-136
+  s_a31e19a981a790::t_5ce59c34528852 137
+internal/agent/active_run.go
+  s_a31e19a981a790::t_ceb138b432517a 72
+  s_a31e19a981a790::t_a52e5838d4eef5 32-33,52-55,61,65,68-69,77,80
+  s_a31e19a981a790::t_3297a2a970c365 39,76
+  s_a31e19a981a790::t_ad6cd7314e17b5 78-79
+internal/agent/work_test.go
+  s_a31e19a981a790::t_64f3f4b46f0372 292-293,295,300,306-307,309,312-313,318,322,344-346
+  s_a31e19a981a790::t_1ac920664b4ff3 294,296-299,301-305,308,310-311,314-317,319-321,323-343
+  s_a31e19a981a790::t_3de032506b5e23 1-3,10,17-18,22,34,37-38,110-111,157-158,248-249,291
+  s_a31e19a981a790::t_05d8c2f3535b5e 4-9,11-16,19-21,23-33,35-36,39-109,112-156,159-247,250-290
+docs/adr/README.md
+  s_a31e19a981a790::t_e0aadde08599d6 15
+internal/agent/address.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 322,324-326,329,334,347,351,380,382-383,385-386,388-399,402
+  s_a31e19a981a790::t_ca42704e7ba68c 323
+  s_a31e19a981a790::t_24b4ea57e70034 327-328
+  s_a31e19a981a790::t_f9251f3e101c0c 330-333
+  s_a31e19a981a790::t_5aeb3ce6ceab18 335
+  s_a31e19a981a790::t_343863468af316 344-346
+  s_a31e19a981a790::t_2715200636be2c 348-350
+  s_a31e19a981a790::t_381e903ca1d5a1 352-354
+  s_a31e19a981a790::t_41d9ea4ab85c34 377-379
+  s_a31e19a981a790::t_836d726d074eea 403
+docs/adr/0009-parallel-runs.md
+  s_a31e19a981a790::t_fd5f0b8300d0af 1-40
+README.md
+  s_a31e19a981a790::t_67b33cb59e5746 74
+  s_a31e19a981a790::t_0c431a8878beeb 72-73,75
+internal/agent/wave.go
+  s_a31e19a981a790::t_b11fd22e1cb850 1-3,7,13-16,55-56,71-74,136
+  s_a31e19a981a790::t_c6671a81b4ffb5 4-6,8-12,17-54,57-70,75-135
+  s_87694135ae3896::t_330efc5c333b73 137-159
+apps/desktop/src/features/chat/plan-dependencies.ts
+  s_a31e19a981a790::t_9fcbe1227ded85 1-7
+  s_a31e19a981a790::t_6a3fb1fd273b49 8-14
+apps/desktop/src/features/chat/intent.ts
+  s_a31e19a981a790::t_fad4d9ed12fa15 12
+  s_a31e19a981a790::t_3acff91cdf36b4 13-14
+apps/desktop/src/features/chat/useConversation.ts
+  s_a31e19a981a790::t_5b46c4e5819a93 52,64,71,162,164-165,175-176,182,199,203,215,230,237,471-474
+  s_a31e19a981a790::t_fad4d9ed12fa15 177
+internal/agent/model_calls.go
+  s_a31e19a981a790::t_be866f2b02b345 23
+  s_a31e19a981a790::t_c6671a81b4ffb5 18-19,34,38,57-65,67-73,116-131,150,154-158
+  s_a31e19a981a790::t_e2e4f2637891d1 56
+  s_a31e19a981a790::t_ceb138b432517a 221
+  s_a31e19a981a790::t_14e4382126e74a 31-33
+  s_a31e19a981a790::t_5b3229d502f399 35-37
+  s_a31e19a981a790::t_34a0dae61dbae3 39-40
+  s_a31e19a981a790::t_d0f1dbdc6cdaa3 219-220
+internal/agent/capacity_test.go
+  s_a31e19a981a790::t_05d8c2f3535b5e 4-6,8,11-44,46-63
+  s_a31e19a981a790::t_22299419f77a39 1-3,7,9-10,45,64
+  s_a31e19a981a790::t_1ac920664b4ff3 88-90,92,98-101,104-105,108-111,114-117
+  s_a31e19a981a790::t_26accda945a0cf 65-87,91,93-97,102-103,106-107,112-113,118
+docs/parallel.md
+  s_a31e19a981a790::t_2b68caee251fb4 7-14
+  s_a31e19a981a790::t_5790d1387042c3 1-6,15-53
+apps/desktop/src/features/chat/model-calls.tsx
+  s_a31e19a981a790::t_fad4d9ed12fa15 13
+  s_a31e19a981a790::t_781157c994047e 14-16
+internal/agent/work.go
+  s_a31e19a981a790::t_be866f2b02b345 349
+  s_a31e19a981a790::t_63e243b7836530 1-3,11,17-18,24,30,35,40,46,89-90,105-108,183-184,194-195,296-297,328-329,373
+  s_a31e19a981a790::t_ceb138b432517a 287,348,350
+  s_a31e19a981a790::t_c6671a81b4ffb5 4-10,12-16,19-23,25-29,31-34,36-39,41-45,47-88,91-104,109-182,185-193,196-286,288-295,298-327,330-347,351-372
+  s_87694135ae3896::t_76d7fdb2baee5d 374-382
+apps/desktop/src/features/chat/tool-timeline.ts
+  s_a31e19a981a790::t_ed00881ed62c72 23-26,59-61,63
+  s_a31e19a981a790::t_8b7a8f4a976ca8 62
+  s_a31e19a981a790::t_0d508c08853b80 64-65
+apps/desktop/src/features/chat/parallel-dialog.tsx
+  s_a31e19a981a790::t_0b905e78600d2d 107-109
+  s_a31e19a981a790::t_5b46c4e5819a93 17-22,30-33,207-208,211-213,215-216,231-233,236-242,251-257,259,264-270,364-366,379
+  s_a31e19a981a790::t_07619d58f69d7f 218
+  s_a31e19a981a790::t_c2b074e4241b4e 13,23,34,38,137-138,200,384
+  s_a31e19a981a790::t_0c4875e0346a6e 1-12,14-16,24-29,35-37,39-106,110-136,139-199,201-206,209-210,214,217,219-230,234-235,244-250,258,260-263,271-363,368-378,380-383
+  s_87694135ae3896::t_81eef366f6ebf1 243,367,385-425
+apps/cli/pi_parallel_test.go
+  s_a31e19a981a790::t_2d57140a130626 11,26,36-45,66,124,133-136,138-142,205-227
+  s_a31e19a981a790::t_e68489d83558e9 203-204,228
+  s_a31e19a981a790::t_e23794ae2a7bcf 229-274
+  s_a31e19a981a790::t_67b33cb59e5746 67-69
+  s_a31e19a981a790::t_0937a4d687e05c 1-5,14,21-24,28,52,55,70-71,164-165,202
+  s_a31e19a981a790::t_1af7bd0d5fa556 6-10,12-13,15-20,25,27,29-35,46-51,53-54,56-65,72-123,125-132,137,143-163,166-201
+  s_a31e19a981a790::t_cf7ff40060fbfb 275-291
+e2e/desktop.spec.ts
+  s_a31e19a981a790::t_0a5e061869ce57 2302-2331
+  s_a31e19a981a790::t_0b905e78600d2d 284,286,556-565,2264-2300
+  s_a31e19a981a790::t_0c4875e0346a6e 283,285,287,566-567
+  s_a31e19a981a790::t_b6c38efbeb96ac 2263,2301,2332
+apps/desktop/src/features/chat/tool-timeline-view.tsx
+  s_a31e19a981a790::t_ed00881ed62c72 1
+apps/desktop/task_bridge.go
+  s_a31e19a981a790::t_a52e5838d4eef5 88-112
+internal/agent/capacity.go
+  s_a31e19a981a790::t_e2e4f2637891d1 1-3,6,9-13,17-18,25,27,29-30,40-41,84-88,91,93,147
+  s_a31e19a981a790::t_c6671a81b4ffb5 4-5,7-8,14-16,19-24,26,28,31-39,42-83,89-90,92,94-146
+internal/agent/manager.go
+  s_a31e19a981a790::t_c6671a81b4ffb5 26-27
+tools/pi-worker.ts
+  s_a31e19a981a790::t_a6870160a1074c 5,107-139
+  s_a31e19a981a790::t_7e30a8246b7bd9 140-142
+internal/agent/runner.go
+  s_a31e19a981a790::t_e2e4f2637891d1 674,687
+  s_a31e19a981a790::t_ceb138b432517a 190
+  s_a31e19a981a790::t_c6671a81b4ffb5 31,259,281-284,315-317,477,692-695
+internal/agent/delegation_test.go
+  s_a31e19a981a790::t_be866f2b02b345 103,153
+  s_a31e19a981a790::t_ceb138b432517a 94-95,100-102,104-105,124,126-130,150-152,154-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "73b73f35d29a9228d6fe70fc9fa25e67695c8a32",
+  "prompts": {},
+  "sessions": {
+    "s_87694135ae3896": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27dfd-92e1-7a52-a314-de266611d236",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_a31e19a981a790": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a5b-34ab-7433-aab9-143627af84a8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
