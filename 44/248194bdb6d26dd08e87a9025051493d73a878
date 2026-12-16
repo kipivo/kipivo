@@ -1,0 +1,38 @@
+internal/provider/openai.go
+  s_5693907ac18d9b::t_63765c68183023 520-523
+  s_5693907ac18d9b::t_4189a7ea9c1e59 524
+internal/storage/sqlite/conversations.go
+  s_5693907ac18d9b::t_0bfbbd34ed5e23 235-240,243-251,254-256
+internal/storage/sqlite/schema.go
+  s_5693907ac18d9b::t_0bfbbd34ed5e23 12,450-537
+internal/storage/sqlite/tasks.go
+  s_5693907ac18d9b::t_0bfbbd34ed5e23 1-183
+internal/agent/task_checkpoint.go
+  s_5693907ac18d9b::t_63765c68183023 1-141
+internal/storage/tasks.go
+  s_5693907ac18d9b::t_0bfbbd34ed5e23 1-60
+internal/storage/store.go
+  s_5693907ac18d9b::t_0bfbbd34ed5e23 20,37
+internal/agent/work.go
+  s_5693907ac18d9b::t_63765c68183023 34
+internal/storage/sqlite/tasks_test.go
+  s_5693907ac18d9b::t_1ea77601535950 1-84
+internal/agent/runner.go
+  s_5693907ac18d9b::t_63765c68183023 446,596,602-611,690-696,703
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "44248194bdb6d26dd08e87a9025051493d73a878",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
