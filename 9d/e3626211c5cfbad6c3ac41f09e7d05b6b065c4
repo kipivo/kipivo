@@ -1,0 +1,25 @@
+AGENTS.md
+  s_ba44c98fff9d69::t_95fc6b4a08888d 10
+DESIGN.md
+  s_ba44c98fff9d69::t_6a92fb88c20543 1-101
+apps/desktop/src/features/chat/task-history.tsx
+  s_ba44c98fff9d69::t_2749384ddf21c1 2,24-39,54,56,62-64,68-70,76,81-85,88-92,94,96-103,122,136,141,147-152,157,159,167,179,184-188,193,195,199,203,207,216,226-242,244-286,289,292,300,309,317,319,333,353,363,377
+apps/desktop/src/features/chat/task-resume-dialog.tsx
+  s_ba44c98fff9d69::t_ea22719fb76057 2,32,56,73,75,90-91,93-97,100,110,114,116,120-121,128,133-160,162-175,177-179,182-184,186,188,192-194,199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9de3626211c5cfbad6c3ac41f09e7d05b6b065c4",
+  "prompts": {},
+  "sessions": {
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
