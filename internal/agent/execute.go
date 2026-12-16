@@ -36,16 +36,9 @@ type runExecutionState struct {
 	summaryAttempted bool
 }
 
-func (m *Manager) executeRun(
-	runCtx context.Context, worker *piworker.Session,
-	ar *activeRun,
-	run storage.Run,
-	bot storage.Bot,
-	adapter provider.Adapter,
-	modelSpec provider.ModelSpec,
-	resolvedInput string,
-	address *addressPlan,
-) {
+func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
+	runCtx, worker, run, bot := launch.ctx, launch.worker, launch.run, launch.bot
+	adapter, modelSpec, resolvedInput, address := launch.adapter, launch.modelSpec, launch.resolvedInput, launch.address
 	bg := context.Background()
 	if !CanTransition(storage.RunStatusQueued, storage.RunStatusRunning) {
 		return

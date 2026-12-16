@@ -115,10 +115,10 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 				continue
 			}
 			switch outcomes[j.call.CallID] {
-			case "allowed":
+			case teamAllowed:
 				ids = append(ids, j.call.CallID)
 				indices = append(indices, i)
-			case "expired":
+			case teamExpired:
 				values[i] = `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`
 			default:
 				values[i] = `{"status":"denied","errorCode":"TOOL_DENIED"}`

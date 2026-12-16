@@ -200,6 +200,107 @@ func (m *Manager) executeWork(ctx context.Context, ar *activeRun, s *runExecutio
 	return provider.Outcome{StopReason: "stop"}
 }
 
+func workJobTitle(j workJob) string {
+	switch j.Kind {
+	case "assistant":
+		return "辅助检查"
+	case "synthesis":
+		return "综合回答"
+	case "route":
+		return "自动选模"
+	case "plan_step":
+		return fmt.Sprintf("计划步骤 %d", j.Step)
+	default:
+		return fmt.Sprintf("任务 %d", j.Step)
+	}
+}
+
+func buildWorkWave(p *workPlan, wave []workJob, answers map[int]workAnswer) ([]string, []map[string]any, []string) {
+	ids := make([]string, len(wave))
+	events := make([]map[string]any, len(wave))
+	inputs := make([]string, len(wave))
+	for i, j := range wave {
+		t := p.Targets[j.Target]
+		ids[i] = "work_" + uuid.NewString()
+		events[i] = map[string]any{
+			"callId":         ids[i],
+			"toolName":       "model_work",
+			"displaySummary": workJobTitle(j),
+			"destination":    t.ProviderID + ":" + t.ModelID,
+			"needs":          j.Needs,
+			"step":           j.Step,
+		}
+		inputs[i] = p.input(j, answers)
+	}
+	return ids, events, inputs
+}
+
+func formatWorkOutput(p *workPlan, rendered map[int]string, hasFailure bool) string {
+	output := make([]string, 0, len(rendered)+1)
+	for i := 1; i <= max(len(p.plan.Steps), len(p.Targets)+1); i++ {
+		if text := rendered[i]; text != "" {
+			output = append(output, text)
+		}
+	}
+	if hasFailure {
+		output = append(output, "部分任务未完成，请查看调用记录。")
+	}
+	return strings.Join(output, "\n\n")
+}
+
+func (m *Manager) commitWorkAnswer(
+	bg context.Context,
+	ar *activeRun,
+	s *runExecutionState,
+	p *workPlan,
+	j workJob,
+	baseEvent map[string]any,
+	input string,
+	r workAnswer,
+	cancelled bool,
+	answers map[int]workAnswer,
+	rendered map[int]string,
+) (branchErr error, fatalErr error) {
+	if cancelled {
+		r.text = ""
+		r.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+	}
+	answers[j.Step] = r
+	event := maps.Clone(baseEvent)
+	event["durationMs"] = r.duration
+	event["status"] = "completed"
+	t := p.Targets[j.Target]
+	if r.err != nil {
+		branchErr = r.err
+		code := errorCodeOr(r.err, apperr.CodeProviderUnavailable)
+		event["status"] = "failed"
+		event["errorCode"] = code
+		if input == "" && !cancelled {
+			event["status"] = "blocked"
+		} else if code == apperr.CodeRunCancelled {
+			event["status"] = "cancelled"
+		}
+	} else {
+		text := r.text
+		if p.Mode != "route" {
+			text = fmt.Sprintf("### %s · %s\n\n%s", event["displaySummary"], t.ModelID, r.text)
+		}
+		rendered[j.Step] = text
+	}
+	if u := r.usage; u != nil {
+		if u.InputTokens != nil && u.OutputTokens != nil {
+			event["tokens"] = *u.InputTokens + *u.OutputTokens
+			if !u.Estimated && (t.InputPrice > 0 || t.OutputPrice > 0) {
+				event["cost"] = (float64(*u.InputTokens)*t.InputPrice + float64(*u.OutputTokens)*t.OutputPrice) / 1e6
+			}
+		}
+		if err := m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventUsage, usagePayload(j.Step, u)); err != nil {
+			return branchErr, err
+		}
+	}
+	return branchErr, m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventToolFinished, event)
+}
+
 func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionState) error {
 	p, run := ar.work, ar.team.run
 	var graph struct{ Waves [][]workJob }
@@ -218,26 +319,7 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		ids := make([]string, len(wave))
-		events := make([]map[string]any, len(wave))
-		inputs := make([]string, len(wave))
-		for i, j := range wave {
-			t := p.Targets[j.Target]
-			ids[i] = "work_" + uuid.NewString()
-			title := fmt.Sprintf("任务 %d", j.Step)
-			switch j.Kind {
-			case "assistant":
-				title = "辅助检查"
-			case "synthesis":
-				title = "综合回答"
-			case "route":
-				title = "自动选模"
-			case "plan_step":
-				title = fmt.Sprintf("计划步骤 %d", j.Step)
-			}
-			events[i] = map[string]any{"callId": ids[i], "toolName": "model_work", "displaySummary": title, "destination": t.ProviderID + ":" + t.ModelID, "needs": j.Needs, "step": j.Step}
-			inputs[i] = p.input(j, answers)
-		}
+		ids, events, inputs := buildWorkWave(p, wave, answers)
 		// Only a shared token cap requires ordered preparation. Otherwise
 		// resolve models and count their inputs concurrently as well.
 		ordered := ar.team.budget.tokens.limit > 0
@@ -273,45 +355,11 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 			r.duration = time.Since(start).Milliseconds()
 			return r
 		}, func(i int, r workAnswer, cancelled bool) error {
-			if cancelled {
-				r.text = ""
-				r.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+			branchErr, fatalErr := m.commitWorkAnswer(bg, ar, s, p, wave[i], events[i], inputs[i], r, cancelled, answers, rendered)
+			if branchErr != nil {
+				lastErr = branchErr
 			}
-			j := wave[i]
-			answers[j.Step] = r
-			event := maps.Clone(events[i])
-			event["durationMs"] = r.duration
-			event["status"] = "completed"
-			t := p.Targets[j.Target]
-			if r.err != nil {
-				lastErr = r.err
-				code := errorCodeOr(r.err, apperr.CodeProviderUnavailable)
-				event["status"] = "failed"
-				event["errorCode"] = code
-				if inputs[i] == "" && !cancelled {
-					event["status"] = "blocked"
-				} else if code == apperr.CodeRunCancelled {
-					event["status"] = "cancelled"
-				}
-			} else {
-				text := r.text
-				if p.Mode != "route" {
-					text = fmt.Sprintf("### %s · %s\n\n%s", event["displaySummary"], t.ModelID, r.text)
-				}
-				rendered[j.Step] = text
-			}
-			if u := r.usage; u != nil {
-				if u.InputTokens != nil && u.OutputTokens != nil {
-					event["tokens"] = *u.InputTokens + *u.OutputTokens
-					if !u.Estimated && (t.InputPrice > 0 || t.OutputPrice > 0) {
-						event["cost"] = (float64(*u.InputTokens)*t.InputPrice + float64(*u.OutputTokens)*t.OutputPrice) / 1e6
-					}
-				}
-				if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventUsage, usagePayload(j.Step, u)); err != nil {
-					return err
-				}
-			}
-			return m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolFinished, event)
+			return fatalErr
 		})
 		if err != nil {
 			return err
@@ -320,16 +368,7 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 	if len(rendered) == 0 {
 		return lastErr
 	}
-	var output []string
-	for i := 1; i <= max(len(p.plan.Steps), len(p.Targets)+1); i++ {
-		if text := rendered[i]; text != "" {
-			output = append(output, text)
-		}
-	}
-	if lastErr != nil {
-		output = append(output, "部分任务未完成，请查看调用记录。")
-	}
-	return m.appendAssistantDelta(bg, ar, run, s, strings.Join(output, "\n\n"))
+	return m.appendAssistantDelta(bg, ar, run, s, formatWorkOutput(p, rendered, lastErr != nil))
 }
 
 func (p *workPlan) input(j workJob, answers map[int]workAnswer) string {
@@ -357,7 +396,10 @@ func (p *workPlan) input(j workJob, answers map[int]workAnswer) string {
 	if len(data.Results) < j.MinResults {
 		return ""
 	}
-	raw, _ := json.Marshal(data)
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return ""
+	}
 	return string(raw)
 }
 

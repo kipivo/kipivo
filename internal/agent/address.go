@@ -332,7 +332,7 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 	var tasks []delivery
 	var ids []string
 	for i, c := range calls {
-		if outcomes[c.CallID] != "allowed" {
+		if outcomes[c.CallID] != teamAllowed {
 			continue
 		}
 		var r *recipient

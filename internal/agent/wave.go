@@ -90,11 +90,19 @@ func (m *Manager) CancelBranch(runID, callID string) error {
 	return apperr.New(apperr.CodeStaleSelection, "run.branch_finished")
 }
 
+type teamOutcome string
+
+const (
+	teamAllowed teamOutcome = "allowed"
+	teamDenied  teamOutcome = "denied"
+	teamExpired teamOutcome = "expired"
+)
+
 // Present all destinations together, but bind one decision to each exact
 // task. Decisions are processed in any arrival order so denying or approving a
 // later card updates immediately without blocking behind earlier cards.
-func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecutionState, calls []tools.ValidatedCall) (map[string]string, error) {
-	outcomes := map[string]string{}
+func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecutionState, calls []tools.ValidatedCall) (map[string]teamOutcome, error) {
+	outcomes := map[string]teamOutcome{}
 	if len(calls) == 0 {
 		return outcomes, nil
 	}
@@ -127,15 +135,15 @@ func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecu
 	}
 	recordDecision := func(c tools.ValidatedCall, p *pendingApproval, res approvalResolution) error {
 		if res.choice == permissions.ChoiceAllowOnce {
-			outcomes[c.CallID] = "allowed"
+			outcomes[c.CallID] = teamAllowed
 			return nil
 		}
-		status, code := "denied", apperr.CodeToolDenied
+		status, code := teamDenied, apperr.CodeToolDenied
 		if res.choice != permissions.ChoiceDeny {
-			status, code = "expired", apperr.CodeApprovalExpired
+			status, code = teamExpired, apperr.CodeApprovalExpired
 		}
 		outcomes[c.CallID] = status
-		return m.appendRunEvent(bg, ar, id, &state.seq, storage.EventToolFinished, validatedToolPayload(c.CallID, c, map[string]any{"approvalId": p.approvalID, "status": status, "errorCode": code}))
+		return m.appendRunEvent(bg, ar, id, &state.seq, storage.EventToolFinished, validatedToolPayload(c.CallID, c, map[string]any{"approvalId": p.approvalID, "status": string(status), "errorCode": code}))
 	}
 	remaining := len(calls)
 	for remaining > 0 {

@@ -282,7 +282,7 @@ func (m *Manager) Wait() {
 	m.wg.Wait()
 }
 
-func requestFingerprint(in StartRunInput) string {
+func requestFingerprint(in StartRunInput) (string, error) {
 	h := sha256.New()
 	parts := []string{
 		strings.TrimSpace(in.ConversationID),
@@ -293,7 +293,10 @@ func requestFingerprint(in StartRunInput) string {
 		strings.TrimSpace(in.ModelID),
 	}
 	if in.Work != nil || in.TokenLimit != 0 {
-		data, _ := json.Marshal([]any{in.TokenLimit, in.Work})
+		data, err := json.Marshal([]any{in.TokenLimit, in.Work})
+		if err != nil {
+			return "", apperr.New(apperr.CodeUnsupportedCapability, "work.invalid")
+		}
 		parts = append(parts, string(data))
 	}
 	if in.WebScope != "" {
@@ -303,7 +306,7 @@ func requestFingerprint(in StartRunInput) string {
 		h.Write([]byte(p))
 		h.Write([]byte{0})
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
@@ -461,7 +464,10 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		return "", err
 	}
 
-	fp := requestFingerprint(in)
+	fp, err := requestFingerprint(in)
+	if err != nil {
+		return "", err
+	}
 	var (
 		runID     string
 		reused    bool
@@ -685,39 +691,81 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		resolvedInput = job.quote.withTask(in.Content)
 	}
 	handedOff = true
-	return m.launchRunWorker(runCtx, cancel, worker, runRecord, botRecord, adapter, modelSpec, in.WebScope, resolvedInput, skill, job, address, work, in.TokenLimit)
+	return m.launchRunWorker(runLaunch{
+		ctx:           runCtx,
+		cancel:        cancel,
+		worker:        worker,
+		run:           runRecord,
+		bot:           botRecord,
+		adapter:       adapter,
+		modelSpec:     modelSpec,
+		webScope:      in.WebScope,
+		resolvedInput: resolvedInput,
+		skill:         skill,
+		job:           job,
+		address:       address,
+		work:          work,
+		tokenLimit:    in.TokenLimit,
+	})
 }
 
-func (m *Manager) launchRunWorker(
-	runCtx context.Context, cancel context.CancelFunc, worker *piworker.Session,
-	runRecord storage.Run,
-	botRecord storage.Bot,
-	adapter provider.Adapter,
-	modelSpec provider.ModelSpec,
-	webScope string,
-	resolvedInput string,
-	skill skills.Selection,
-	job *delegatedJob,
-	address *addressPlan, work *workPlan, tokenLimit int,
-) (string, error) {
-	runID := runRecord.ID
-	ar := newActiveRun(cancel)
-	ar.team = newTeamPath(runRecord, job)
-	ar.work = work
-	if job == nil {
-		ar.team.budget.tokens.limit = tokenLimit
+type runLaunch struct {
+	ctx           context.Context
+	cancel        context.CancelFunc
+	worker        *piworker.Session
+	run           storage.Run
+	bot           storage.Bot
+	adapter       provider.Adapter
+	modelSpec     provider.ModelSpec
+	webScope      string
+	resolvedInput string
+	skill         skills.Selection
+	job           *delegatedJob
+	address       *addressPlan
+	work          *workPlan
+	tokenLimit    int
+}
+
+func (m *Manager) grantWebScope(launch runLaunch) bool {
+	if launch.webScope == "" || !launch.modelSpec.Capabilities.ToolCalls {
+		return true
 	}
-	ar.skillName, ar.skillVersion, ar.skillActivation = skill.Name, skill.Version, skill.Activation
+	_, eval, _, _ := m.getToolRuntime()
+	if eval == nil {
+		return false
+	}
+	caps := []tools.Capability{tools.CapWebSearch}
+	if launch.webScope == "web" {
+		caps = append(caps, tools.CapFetchContent)
+	}
+	return eval.ResolveApproval(launch.ctx, permissions.ResolveInput{
+		RunID:        launch.run.ID,
+		BotID:        launch.run.BotID,
+		Trigger:      storage.TriggerInteractive,
+		Capabilities: caps,
+		Choice:       permissions.ChoiceAllowRun,
+	}) == nil
+}
+
+func (m *Manager) launchRunWorker(launch runLaunch) (string, error) {
+	runID := launch.run.ID
+	ar := newActiveRun(launch.cancel)
+	ar.team = newTeamPath(launch.run, launch.job)
+	ar.work = launch.work
+	if launch.job == nil {
+		ar.team.budget.tokens.limit = launch.tokenLimit
+	}
+	ar.skillName, ar.skillVersion, ar.skillActivation = launch.skill.Name, launch.skill.Version, launch.skill.Activation
 	m.mu.Lock()
 	if m.shuttingDown {
 		// The transaction has committed. Settle the queued run instead of orphaning it.
 		m.mu.Unlock()
-		cancel()
-		if worker != nil {
-			worker.Close()
+		launch.cancel()
+		if launch.worker != nil {
+			launch.worker.Close()
 		}
 		_, err := m.CancelRun(context.Background(), runID)
-		if job != nil && err == nil {
+		if launch.job != nil && err == nil {
 			err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 		}
 		return runID, err
@@ -728,37 +776,24 @@ func (m *Manager) launchRunWorker(
 
 	go func() {
 		defer m.wg.Done()
-		if worker != nil {
-			defer worker.Close()
+		if launch.worker != nil {
+			defer launch.worker.Close()
 		}
-		if job != nil {
-			defer close(job.done)
+		if launch.job != nil {
+			defer close(launch.job.done)
 		}
 		defer func() {
-			cancel()
+			launch.cancel()
 			ar.finish()
 			m.mu.Lock()
 			delete(m.active, runID)
 			m.mu.Unlock()
 		}()
-		if webScope != "" && modelSpec.Capabilities.ToolCalls {
-			_, eval, _, _ := m.getToolRuntime()
-			caps := []tools.Capability{tools.CapWebSearch}
-			if webScope == "web" {
-				caps = append(caps, tools.CapFetchContent)
-			}
-			if eval == nil || eval.ResolveApproval(runCtx, permissions.ResolveInput{
-				RunID:        runID,
-				BotID:        runRecord.BotID,
-				Trigger:      storage.TriggerInteractive,
-				Capabilities: caps,
-				Choice:       permissions.ChoiceAllowRun,
-			}) != nil {
-				m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
-				return
-			}
+		if !m.grantWebScope(launch) {
+			m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
+			return
 		}
-		m.executeRun(runCtx, worker, ar, runRecord, botRecord, adapter, modelSpec, resolvedInput, address)
+		m.executeRun(launch, ar)
 	}()
 
 	return runID, nil
