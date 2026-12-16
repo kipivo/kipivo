@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+export { cn } from "@voidmix/ui";
+export { Dialog } from "@voidmix/ui/components/dialog";
+export { Switch } from "@voidmix/ui/components/switch";
 
 export const uiField =
   "min-w-0 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40 disabled:opacity-60";

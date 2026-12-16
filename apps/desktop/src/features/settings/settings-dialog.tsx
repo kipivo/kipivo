@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { X } from "@kipivo/ui/icons";
-import { useModalDialog } from "../../layouts/modal-layer";
+import { Dialog } from "@kipivo/ui";
 
 export function SettingsDialog({
   title,
@@ -13,29 +12,18 @@ export function SettingsDialog({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const dialog = useModalDialog({ onBackdrop: close });
-
   return (
-    <dialog
-      ref={dialog}
-      aria-label={title}
-      onCancel={close}
-      className={`m-auto max-h-[86dvh] ${wide ? "w-[min(94vw,640px)]" : "w-[min(92vw,540px)]"} overflow-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/30`}
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      title={title}
+      closeLabel="关闭设置"
+      width={wide ? "min(94vw, 640px)" : "min(92vw, 540px)"}
+      className="max-h-[86dvh] rounded-2xl border-line bg-surface p-5 text-left text-ink shadow-2xl sm:p-5"
     >
-      <div className="p-5 text-left">
-        <header className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">{title}</h2>
-          <button
-            type="button"
-            aria-label="关闭设置"
-            className="rounded-full border border-line/70 p-1.5 text-secondary transition-colors hover:bg-hover hover:text-ink"
-            onClick={close}
-          >
-            <X size={16} />
-          </button>
-        </header>
-        {children}
-      </div>
-    </dialog>
+      {children}
+    </Dialog>
   );
 }

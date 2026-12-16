@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import { SettingsCard, SettingsSection, type Theme } from "@kipivo/ui";
+import { SettingsCard, SettingsSection, Switch, type Theme } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { Desktop, events } from "../../mygo.gen";
 import { desktopDev } from "../../lib/dev-storage";
@@ -114,26 +114,13 @@ export function PreferencesSettingsContent() {
                   系统登录时在后台静默启动，保持定时任务正常运行
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={!!openAtLogin}
+              <Switch
                 aria-label="登录时自动启动"
+                size="sm"
+                checked={!!openAtLogin}
                 disabled={updatingLaunch || openAtLogin === null}
-                onClick={() => void toggleOpenAtLogin()}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${
-                  openAtLogin
-                    ? "border-ink bg-ink"
-                    : "border-line bg-canvas hover:border-secondary/40"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`inline-block size-3.5 rounded-full transition-transform ${
-                    openAtLogin ? "translate-x-4 bg-canvas" : "translate-x-0.5 bg-secondary/70"
-                  }`}
-                />
-              </button>
+                onChange={() => void toggleOpenAtLogin()}
+              />
             </div>
           </SettingsCard>
         </SettingsSection>
