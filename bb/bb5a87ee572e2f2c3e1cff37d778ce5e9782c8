@@ -1,59 +1,21 @@
-packages/i18n/src/desktop/bot-tools.ts
-  s_3dcbf66d763c93::t_75a8178b7a00a8 70-80,254-263
-  s_3dcbf66d763c93::t_6b08864a19cf0c 90,267
-  s_3dcbf66d763c93::t_cdf26b3526f7d3 81-84,94-96,264-266,273,277-279
-apps/desktop/tests/composer/fixture.jsx
-  s_3dcbf66d763c93::t_162236ef11aadf 383
-  s_3dcbf66d763c93::t_b0051cb3d99034 380-382
-  s_3dcbf66d763c93::t_0d213431115402 384-386
-apps/desktop/src/features/bot/bot-chat-footer.tsx
-  s_3dcbf66d763c93::t_75a8178b7a00a8 12
-  s_3dcbf66d763c93::t_43bcc687f34b68 13,104-287,289,308,344,378,396
-packages/contract/src/core/bot-mcp.ts
-  s_3dcbf66d763c93::t_08005d2226a8e6 29-33
-  s_3dcbf66d763c93::t_7dc9b9df4b30a5 34-35
-packages/daemon/src/bot/bot-mcp.test.ts
-  s_3dcbf66d763c93::t_6c3d59a5b5d52f 298,308,360-369
-  s_3dcbf66d763c93::t_162236ef11aadf 9,252-258,273-274,299-307,310-332,355,379-380,390-430
-  s_3dcbf66d763c93::t_619fb942f12faa 297,309,333-354,356-359,370-378,381-389,431
-packages/daemon/src/bot/bot-pi.ts
-  s_3dcbf66d763c93::t_1732b1c72730a2 81-84,176,190,381-383,385,455,457
-  s_3dcbf66d763c93::t_06bfb53e8104ac 384
-  s_3dcbf66d763c93::t_6c3d59a5b5d52f 456
-  s_3dcbf66d763c93::t_b932352f5de943 18,22,26-27,36-39,44,86-88,134,149-152,158,313,326,335,354,357-359,365-366,386,392-396,426
-  s_3dcbf66d763c93::t_304d84b4aad980 137-139,155-156,167,188-189,191,361-364,387-390
-  s_3dcbf66d763c93::t_f6abe1f07ce021 391
-apps/desktop/src/features/bot/bot-extensions.tsx
-  s_3dcbf66d763c93::t_6b08864a19cf0c 225,229,235-236,267-268
-  s_3dcbf66d763c93::t_75a8178b7a00a8 6,79-80,96-105,230-234,280-286
-  s_3dcbf66d763c93::t_bfc0597feb30cf 211-213
-packages/protocol/src/domain/bot-mcp.ts
-  s_3dcbf66d763c93::t_08005d2226a8e6 98
-  s_3dcbf66d763c93::t_1732b1c72730a2 85
-packages/daemon/src/bot/bot-pi-policy.ts
-  s_3dcbf66d763c93::t_1732b1c72730a2 2-14,67,69-77,80,84-85,89-100,102,154,166
-  s_3dcbf66d763c93::t_08005d2226a8e6 66,68,78-79,81-83,101,103-105,109,115,174
-  s_3dcbf66d763c93::t_6c3d59a5b5d52f 48-65,86-88
-apps/desktop/tests/composer/browser.mjs
-  s_3dcbf66d763c93::t_162236ef11aadf 62-159,167,174
-  s_3dcbf66d763c93::t_9f0ab1f0f66f13 178-224
-apps/desktop/src/features/bot/bot-web-approval.tsx
-  s_3dcbf66d763c93::t_75a8178b7a00a8 1-203
-  s_3dcbf66d763c93::t_4bab486e792ca5 204-271
-apps/desktop/src/app.css
-  s_3dcbf66d763c93::t_31cd3671b8ee09 99-168
 apps/desktop/src/features/bot/bot-attachments.tsx
-  s_3dcbf66d763c93::t_56d5261e48ec05 7-11,17,23,43-47,51-73
+  s_3dcbf66d763c93::t_f612513edd9f7a 7-11,17,23,43-47,51-73
+apps/desktop/tests/composer/browser.mjs
+  s_3dcbf66d763c93::t_7da89335aebc25 72-77,203
+  s_3dcbf66d763c93::t_04b56a1246b79d 69-71
+  s_3dcbf66d763c93::t_27c78d1de2ae90 78-80
+  s_3dcbf66d763c93::t_299e43fc2fe5f3 200-202
+  s_3dcbf66d763c93::t_ce59ae4299e8d4 204-206
+apps/desktop/src/features/bot/bot-chat-footer.tsx
+  s_3dcbf66d763c93::t_f612513edd9f7a 12-13,104-287,289,308,344,378,396
+packages/i18n/src/desktop/bot-tools.ts
+  s_3dcbf66d763c93::t_03bb4de5a1bbd7 70-72,74-84,90,94-96,254-256,258-264,266-267,273,277-279
+  s_3dcbf66d763c93::t_7da89335aebc25 73,257,265
 apps/desktop/src/features/bot/bot-chat-controls.tsx
-  s_3dcbf66d763c93::t_b5018e7d6e17e5 4,9,15,17-18,22-29,50,53,58,66,71,87,97,103,117
-apps/desktop/src/features/bot/bot-history.tsx
-  s_3dcbf66d763c93::t_ae4cea62c2ada3 3,33,59,102
-apps/desktop/src/features/bot/bot-messages.tsx
-  s_3dcbf66d763c93::t_89ba7899d9a354 129-145,235-243
-apps/desktop/src/features/bot/bot-reply.tsx
-  s_3dcbf66d763c93::t_38249591a84705 113,119,140
-docs/operations/bot-extensions.md
-  s_3dcbf66d763c93::t_0835967d34cba8 8-13
+  s_3dcbf66d763c93::t_f612513edd9f7a 4,9,15,17-18,22-29,50,53,58,66,71,87,97,103,117
+apps/desktop/src/features/bot/bot-web-approval.tsx
+  s_3dcbf66d763c93::t_7da89335aebc25 50,202,220-230,258
+  s_3dcbf66d763c93::t_03bb4de5a1bbd7 1-49,51-201,203-219,231-257,259-271
 ---
 {
   "schema_version": "authorship/3.0.0",
