@@ -174,15 +174,11 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 	}
 	var toolEvents []storage.RunEvent
 	for _, rid := range runOrder {
-		evs, evErr := tx.Runs().ListEventsAfter(ctx, rid, 0)
+		evs, evErr := tx.Runs().SnapshotEvents(ctx, rid)
 		if evErr != nil {
 			return Snapshot{}, evErr
 		}
-		for _, ev := range evs {
-			if ev.Kind == storage.EventUsage || ev.Kind == storage.EventToolRequested || ev.Kind == storage.EventApprovalRequired || ev.Kind == storage.EventToolFinished {
-				toolEvents = append(toolEvents, ev)
-			}
-		}
+		toolEvents = append(toolEvents, evs...)
 	}
 
 	origins, err := tx.Bots().DelegationOrigins(ctx, id)

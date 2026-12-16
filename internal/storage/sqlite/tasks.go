@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/storage"
@@ -56,12 +57,9 @@ func (r taskRepo) List(ctx context.Context, conversation, before string, limit i
  SELECT * FROM tasks WHERE conversation_id=? AND (?='' OR (created_at,id)<(SELECT created_at,id FROM tasks WHERE id=? AND conversation_id=?))
  ORDER BY created_at DESC,id DESC LIMIT ?)
  SELECT t.id,tr.run_id,t.input_message_id,p.goal,p.revision,tr.attempt_no,r.status,
- (SELECT count(*) FROM task_checkpoints WHERE run_id=r.id AND state IN ('succeeded','reused')),
+ (SELECT count(*) FROM task_saved_steps WHERE run_id=r.id),
  (SELECT count(*) FROM json_each(p.steps) WHERE coalesce(json_extract(value,'$.done'),0)=0),
- (SELECT count(*) FROM task_checkpoints c JOIN task_runs origin ON origin.run_id=c.run_id
-  WHERE c.task_id=t.id AND c.state='uncertain' AND NOT EXISTS(
-   SELECT 1 FROM task_runs newer JOIN task_checkpoints sent ON sent.run_id=newer.run_id
-   WHERE newer.task_id=t.id AND newer.attempt_no>origin.attempt_no AND sent.step_id=c.step_id AND sent.model_call_id IS NOT NULL)),
+ (SELECT count(*) FROM task_unknown_calls WHERE task_id=t.id),
  coalesce((SELECT id FROM task_artifacts WHERE producer_run_id=r.id AND step_id=''),'')
  FROM page t JOIN task_runs tr ON tr.task_id=t.id AND tr.attempt_no=(SELECT max(attempt_no) FROM task_runs WHERE task_id=t.id)
  JOIN runs r ON r.id=tr.run_id JOIN task_plans p ON p.conversation_id=t.conversation_id AND p.anchor=tr.plan_anchor AND p.revision=tr.plan_revision
@@ -82,8 +80,11 @@ func (r taskRepo) List(ctx context.Context, conversation, before string, limit i
 }
 
 func (r taskRepo) Steps(ctx context.Context, run string) ([]storage.TaskCheckpoint, error) {
-	rows, err := r.q.QueryContext(ctx, `SELECT c.step_id,c.position,c.state,coalesce(c.branch_id,''),coalesce(c.model_call_id,''),coalesce(c.input_hash,''),coalesce(c.artifact_id,''),coalesce(a.producer_run_id,''),c.reserved_tokens,c.charged_tokens,coalesce(c.error_code,'')
- FROM task_checkpoints c LEFT JOIN task_artifacts a ON a.id=c.artifact_id WHERE c.run_id=? ORDER BY c.position`, run)
+	rows, err := r.q.QueryContext(ctx, `SELECT c.step_id,c.position,c.state,coalesce(c.branch_id,''),coalesce(c.model_call_id,''),coalesce(c.input_hash,''),coalesce(c.artifact_id,''),coalesce(
+  (SELECT producer_run_id FROM task_saved_steps s WHERE s.run_id=c.run_id AND s.step_id=c.step_id),''),
+ c.reserved_tokens,c.charged_tokens,coalesce(c.error_code,'')
+ FROM task_checkpoints c
+ WHERE c.run_id=? ORDER BY c.position`, run)
 	if err != nil {
 		return nil, err
 	}
@@ -199,17 +200,51 @@ func (r taskRepo) Reconcile(ctx context.Context, run string) error {
 	return err
 }
 
+// A copy keeps a separate provenance link. Reintroduced steps use fresh
+// execution IDs, but their canonical IDs still match outstanding risks.
+func (r taskRepo) RecordRestore(ctx context.Context, source storage.TaskAttempt, plan, original storage.TaskPlan) error {
+	if err := requireTaskWrite(r.q.ExecContext(ctx, `INSERT INTO task_plan_restores(task_id,conversation_id,anchor,revision,source_run_id) VALUES(?,?,?,?,?)`,
+		source.TaskID, source.ConversationID, plan.Anchor, plan.Revision, source.RunID)); err != nil {
+		return err
+	}
+	if len(original.Steps) != len(plan.Steps) {
+		return sql.ErrNoRows
+	}
+	for i, s := range plan.Steps {
+		old := original.Steps[i].ID
+		if s.ID == old {
+			continue
+		}
+		if err := requireTaskWrite(r.q.ExecContext(ctx, `INSERT INTO task_step_origins(task_id,step_id,original_id)
+ VALUES(?1,?2,coalesce((SELECT original_id FROM task_step_origins WHERE task_id=?1 AND step_id=?3),?3))`, source.TaskID, s.ID, old)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // A later crash before redispatch must not hide an earlier unknown outcome.
-func (r taskRepo) Risks(ctx context.Context, task string) ([]storage.TaskCheckpoint, error) {
+func (r taskRepo) Risks(ctx context.Context, task string, steps []storage.PlanStep) ([]storage.TaskCheckpoint, error) {
+	ids := make([]string, 0, len(steps))
+	for _, step := range steps {
+		if !step.Done {
+			ids = append(ids, step.ID)
+		}
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.q.QueryContext(ctx, `WITH history AS (
- SELECT c.*,tr.attempt_no,
-  max(CASE WHEN c.model_call_id IS NOT NULL THEN tr.attempt_no ELSE 0 END) over(partition by c.step_id) AS last_dispatch,
-  max(tr.attempt_no) over(partition by c.step_id) AS latest
- FROM task_checkpoints c JOIN task_runs tr ON tr.run_id=c.run_id
- WHERE c.task_id=? AND (c.model_call_id IS NOT NULL OR c.state='cancelled'))
- SELECT step_id,state,coalesce(model_call_id,''),coalesce(error_code,'') FROM history
+ SELECT h.*,
+  max(CASE WHEN model_call_id IS NOT NULL THEN attempt_no ELSE 0 END) over(partition by origin) AS last_dispatch,
+  max(attempt_no) over(partition by origin) AS latest
+ FROM task_step_history h WHERE task_id=?1 AND (model_call_id IS NOT NULL OR state='cancelled'))
+ SELECT s.value,h.state,coalesce(h.model_call_id,''),coalesce(h.error_code,'') FROM json_each(?2) s
+ LEFT JOIN task_step_origins o ON o.task_id=?1 AND o.step_id=s.value
+ JOIN history h ON h.origin=coalesce(o.original_id,s.value)
  WHERE (attempt_no=last_dispatch AND state='uncertain') OR (attempt_no=latest AND state='cancelled')
- ORDER BY position,attempt_no`, task)
+ ORDER BY h.position,h.attempt_no`, task, string(encoded))
 	if err != nil {
 		return nil, err
 	}

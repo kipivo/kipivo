@@ -83,6 +83,54 @@ async function installBridge(page: Page) {
         checkpoint: { position: 2, state: "uncertain", stepId: "second" },
       },
     ];
+    const pinnedPlan = (n: number) => ({
+      anchor: "one",
+      revision: n,
+      goal: "本地校验",
+      steps: [
+        { id: "first", text: "校验", done: false },
+        { id: "second", text: n === 1 ? "核对原文" : "核对新版", done: false, dependsOn: [1] },
+      ],
+    });
+    const inspection = (n: number) => ({
+      runId: n === 1 ? "initial" : "revised",
+      attemptNo: n,
+      status: n === 1 ? "interrupted" : "completed",
+      kind: n === 1 ? "start" : "replay",
+      planRevision: n,
+      planAnchor: "one",
+      previous: n === 1 ? "" : "initial",
+      next: n === 1 ? "revised" : "",
+      lastSeq: 3,
+      reportId: n === 1 ? "" : "a",
+      elapsedMs: 513,
+      usage: {
+        calls: n === 1 ? 2 : 1,
+        reportedInput: 16,
+        reportedOutput: 7,
+        retained: n === 1 ? 1088 : 0,
+        unmeasured: n === 1 ? 1 : 0,
+        charged: n === 1 ? 1111 : 23,
+      },
+      steps: taskSteps.map((s, i) => ({
+        providerId: s.providerId,
+        modelId: s.modelId,
+        needs: s.needs,
+        wave: i + 1,
+        dependencies: i ? ["first"] : [],
+        startedAt: "2026-12-16T10:00:00Z",
+        durationMs: 213,
+        checkpoint: {
+          ...s.checkpoint,
+          branchId: "branch-" + i,
+          modelCallId: n === 2 && i === 0 ? "" : "call-" + i,
+          charged: n === 2 && i === 0 ? 0 : 23,
+          state: n === 1 ? s.checkpoint.state : i ? "succeeded" : "reused",
+          producerRunId: i ? "revised" : "initial",
+          artifactId: i === 0 || n === 2 ? "a" : "",
+        },
+      })),
+    });
     let active = false;
     let accepted = "";
     let approved = false;
@@ -302,6 +350,91 @@ async function installBridge(page: Page) {
           case "Chat.SetModelLimits":
             localStorage.setItem("parallel-limit", JSON.stringify(first));
             return;
+          case "Chat.ListWorkspaceTasks": {
+            const query = first as { botId: string; state: string; conversationId: string };
+            const activeTask = localStorage.getItem("center-live");
+            const state = activeTask ? "active" : "finished";
+            const row = {
+              conversationId: "Alpha",
+              botId: "bot",
+              botName: "Test",
+              title: "Alpha",
+              state,
+              selectionRevision: 17,
+              spent: 1134,
+              tokenLimit: 20000,
+              kind: "replay",
+              createdAt: "2026-12-16T10:00:00Z",
+              task: {
+                taskId: "plan-one",
+                inputMessageId: "one",
+                runId: activeTask || "revised",
+                attemptNo: 2,
+                status: activeTask ? "running" : "completed",
+                goal: "本地校验",
+                saved: activeTask ? 1 : 2,
+                total: 2,
+                uncertain: 0,
+                reportId: activeTask ? "" : "a",
+                planRevision: 2,
+              },
+            };
+            const match =
+              (!query.state || query.state === state) &&
+              (!query.botId || query.botId === "bot") &&
+              (!query.conversationId || query.conversationId === "Alpha");
+            return { items: match ? [row] : [], next: "" };
+          }
+          case "Chat.CancelWorkspaceTask":
+            if (
+              first !== "Alpha" ||
+              args[1] !== "plan-one" ||
+              args[2] !== localStorage.getItem("center-live")
+            )
+              throw Error("stale");
+            localStorage.setItem("center-stop", String(args[2]));
+            localStorage.removeItem("center-live");
+            return;
+          case "Chat.InspectTask":
+            return inspection(args[2] === "initial" ? 1 : 2);
+          case "Chat.TaskTrace": {
+            const gap = !!localStorage.getItem("trace-gap");
+            return {
+              gap,
+              through: 3,
+              lastSeq: 3,
+              events: [1, 2, 3]
+                .filter((i) => i !== 2 || !gap)
+                .map((seq) => ({
+                  seq,
+                  kind: ["", "run.started", "tool.finished", "run.completed"][seq],
+                  step: seq === 2 ? 2 : 0,
+                  branchId: "branch-1",
+                  createdAt: "2026-12-16T10:00:00Z",
+                })),
+            };
+          }
+          case "Chat.CompareTaskAttempts":
+            return {
+              before: inspection(Number(args[2])),
+              after: inspection(Number(args[3])),
+              spent: 1134,
+              tokenLimit: 20000,
+              differences: [
+                { stepId: "first", changes: ["reused"] },
+                { stepId: "second", changes: ["edited", "called"] },
+              ],
+            };
+          case "Chat.PreviewTaskRestore":
+            return {
+              current: pinnedPlan(2),
+              historical: pinnedPlan(1),
+              previewHash: "restore-hash",
+            };
+          case "Chat.RestoreTaskPlan":
+            if (args[1] !== "restore-hash") throw Error("stale preview");
+            localStorage.setItem("restored-source", JSON.stringify(first));
+            return { ...pinnedPlan(1), revision: 3 };
           case "Chat.ListTasks":
             return {
               items:
@@ -405,6 +538,7 @@ async function installBridge(page: Page) {
             return plan;
           }
           case "Chat.PlanVersion":
+            if (args[1] === "one") return pinnedPlan(Number(args[2]));
             return JSON.parse(localStorage.getItem("previous-plan") ?? "null");
           case "Chat.SuggestTask":
             return {
@@ -603,6 +737,27 @@ async function installBridge(page: Page) {
             };
           }
           case "Chat.GetConversation":
+            if (first === "Alpha" && localStorage.getItem("delta-seq")) {
+              const seq = Number(localStorage.getItem("delta-seq"));
+              return {
+                conversation: {
+                  ...threads[0],
+                  activeLeafMessageId: "stream",
+                  selectionRevision: 3,
+                },
+                selectedPath: [
+                  {
+                    id: "stream",
+                    role: "assistant",
+                    producingRunId: "live",
+                    completionState: seq >= 7 ? "complete" : "pending",
+                    parts: [{ kind: "text", content: "streaming".slice(0, seq + 2) }],
+                  },
+                ],
+                cursorSeq: seq,
+                activeRun: seq >= 7 ? undefined : { id: "live", status: "running", lastSeq: seq },
+              };
+            }
             if (team() && first === "Beta")
               return {
                 conversation: { ...threads[1], botId: "peer" },
@@ -706,6 +861,39 @@ async function installBridge(page: Page) {
           }
           case "Chat.AcceptedRun":
             return args[1] === accepted ? "live" : "";
+          case "Chat.ReadRunPage": {
+            if (first === "live" && localStorage.getItem("delta-seq")) {
+              const lastSeq = Number(localStorage.getItem("delta-seq"));
+              const seq = Number(args[1]) + 1;
+              // Single-row pages force a second read even if both wakeups arrived together.
+              const delta = "streaming".charAt(seq + 1);
+              return {
+                lastSeq,
+                events:
+                  seq <= lastSeq && seq <= 5
+                    ? [
+                        {
+                          runId: "live",
+                          seq,
+                          kind: "message.appended",
+                          payload: btoa(JSON.stringify({ messageId: "stream", delta })),
+                        },
+                      ]
+                    : [],
+                selectionRevision: 3,
+                status: lastSeq >= 7 ? "completed" : "running",
+                reset: seq === 6 && lastSeq === 6,
+              };
+            }
+            const rows = events().filter((ev) => ev.seq > Number(args[1]));
+            return {
+              events: rows,
+              lastSeq: events().at(-1)?.seq ?? 0,
+              selectionRevision: threads.find((t) => t.id === "Alpha")?.selectionRevision,
+              status: active ? "waiting_approval" : "completed",
+              reset: false,
+            };
+          }
           case "Chat.ListRunEvents":
             return events();
           case "Chat.ResolveToolApproval": {
@@ -2491,10 +2679,14 @@ test("Plan history pages results, gates each risk and retries a lost acknowledge
   await body.getByRole("button", { name: "继续读取" }).click();
   await expect(body.getByText("校验完成")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(body).toHaveCount(0);
+  await expect(history).toBeVisible();
   await history.getByRole("button", { name: "预览续跑" }).click();
   const review = page.getByRole("dialog", { name: "确认续跑" });
   await expect(review.getByText(/最多新增 1 次/)).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(review).toHaveCount(0);
+  await expect(history).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("task-submission"))).toBeNull();
   await history.getByRole("button", { name: "预览续跑" }).click();
   const submit = review.getByRole("button", { name: "确认续跑" });
@@ -2584,4 +2776,165 @@ test("Plan history previews and submits replay after plan revision", async ({ pa
       source: { taskId: "plan-one", sourceRunId: "initial", conversationId: "Alpha" },
       previewHash: "replay-preview",
     });
+});
+
+test("Task Center follows producers, compares saved versions and restores without spending", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByText("Beta", { exact: true }).click();
+  await page.getByLabel("消息输入框").fill("leave this draft here");
+  await page.getByRole("button", { name: "任务中心" }).click();
+  const center = page.getByRole("dialog", { name: "任务中心" });
+  await expect(center.getByText("本地校验")).toBeVisible();
+  await center.getByLabel("筛选来源对话").selectOption("Beta");
+  await expect(center.getByText(/还没有符合条件/)).toBeVisible();
+  await center.getByLabel("筛选来源对话").selectOption("");
+  await page.evaluate(() => localStorage.setItem("trace-gap", "yes"));
+  await center.getByRole("button", { name: "查看轨迹" }).click();
+  const trace = page.getByRole("dialog", { name: "执行轨迹" });
+  await expect(trace.getByText("第 2 波")).toBeVisible();
+  await expect(trace.getByText("缺少 #2 至 #2")).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("trace-gap"));
+  await trace.getByRole("button", { name: "重新核对" }).click();
+  await expect(trace.getByText("步骤结束")).toBeVisible();
+  await trace.getByRole("button", { name: "来源记录" }).click();
+  await expect(trace.getByText(/第 1 次 · 首次执行/)).toBeVisible();
+  await trace.getByRole("button", { name: "对比执行" }).click();
+  const compare = page.getByRole("dialog", { name: "对比执行" });
+  await expect(compare.getByText("指令改变 · 新调用")).toBeVisible();
+  const before = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(before.filter((m) => ["Chat.PlanVersion", "Chat.ReadTaskArtifact"].includes(m))).toEqual(
+    [],
+  );
+  await compare.getByRole("button", { name: "对比计划指令" }).click();
+  await expect(compare.getByText(/核对原文/)).toBeVisible();
+  await expect(compare.getByText(/核对新版/)).toBeVisible();
+  const row = compare
+    .getByRole("list", { name: "历史计划指令" })
+    .getByRole("listitem")
+    .filter({ hasText: "核对原文" });
+  await expect(row).toContainText("核对新版");
+  await compare.getByRole("button", { name: "对比报告" }).click();
+  await compare.getByRole("button", { name: "继续读取" }).click();
+  await expect(compare.getByText("校验完成")).toBeVisible();
+  await compare.getByRole("button", { name: "查看第 1 次轨迹" }).click();
+  await trace.getByRole("button", { name: "恢复此版计划" }).click();
+  const restore = page.getByRole("dialog", { name: "恢复历史计划" });
+  await expect(restore.getByText(/核对原文/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(restore).toHaveCount(0);
+  await expect(trace).toBeVisible();
+  await trace.getByRole("button", { name: "恢复此版计划" }).click();
+  await restore.getByRole("button", { name: "确认保存为新修订" }).click();
+  await expect(center.getByText(/已恢复为新修订/)).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("restored-source") ?? "null")),
+  ).toEqual({
+    historicalRunId: "initial",
+    latest: {
+      conversationId: "Alpha",
+      taskId: "plan-one",
+      sourceRunId: "revised",
+      expectedRevision: 17,
+    },
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("消息输入框")).toHaveValue("leave this draft here");
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(
+    calls.filter((m) =>
+      ["Chat.StartRun", "Chat.ResumeTask", "Chat.ReplayTask", "Chat.SelectBranch"].includes(m),
+    ),
+  ).toEqual([]);
+});
+
+test("Task Center clears comparison and saved results when a session is revoked", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "任务中心" }).click();
+  await page.getByRole("button", { name: "查看轨迹" }).click();
+  await page.getByRole("button", { name: "对比执行" }).click();
+  const compare = page.getByRole("dialog", { name: "对比执行" });
+  await compare.getByRole("button", { name: "对比计划指令" }).click();
+  await expect(compare.getByText(/核对原文/)).toBeVisible();
+  await compare.getByRole("button", { name: "对比报告" }).click();
+  await compare.getByRole("button", { name: "继续读取" }).click();
+  await expect(compare.getByText("校验完成")).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("signed-out", "1");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/核对原文|校验完成/)).toHaveCount(0);
+});
+
+test("Task Center reconciles a missed hint on focus and stops only the displayed run", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "任务中心" }).click();
+  const center = page.getByRole("dialog", { name: "任务中心" });
+  await expect(center.getByText("本地校验")).toBeVisible();
+  await center.getByLabel("筛选任务状态").selectOption("active");
+  await expect(center.getByText(/还没有符合条件/)).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("center-live", "live-1");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await center.getByRole("button", { name: "停止", exact: true }).click();
+  await page.evaluate(() => {
+    localStorage.setItem("center-live", "live-2");
+    window.dispatchEvent(
+      new CustomEvent("chat:run-event", { detail: { runId: "live-2", seq: 3 } }),
+    );
+  });
+  await expect(center.getByRole("button", { name: "确认停止" })).toHaveCount(0);
+  await center.getByRole("button", { name: "停止", exact: true }).click();
+  await center.getByRole("button", { name: "确认停止" }).click();
+  await expect(center.getByText(/已请求停止/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("center-stop"))).toBe("live-2");
+});
+
+test("Active chat drains duplicate hints in pages and recovers a reset and a missed terminal hint", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("delta-seq", "3"));
+  await page.getByText("Alpha", { exact: true }).click();
+  await expect(page.getByText("strea", { exact: true })).toBeVisible();
+  const snapshots = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
+      (m) => m === "Chat.GetConversation",
+    ).length;
+  const count = await snapshots();
+  await page.evaluate(() => {
+    localStorage.setItem("delta-seq", "5");
+    for (const seq of [5, 5, 4]) {
+      window.dispatchEvent(new CustomEvent("chat:run-event", { detail: { runId: "live", seq } }));
+    }
+  });
+  await expect(page.getByText("streami", { exact: true })).toBeVisible();
+  expect(await snapshots()).toBe(count);
+  await page.evaluate(() => {
+    localStorage.setItem("delta-seq", "6");
+    window.dispatchEvent(new Event("online"));
+  });
+  await expect(page.getByText("streamin", { exact: true })).toBeVisible();
+  expect(await snapshots()).toBe(count + 1);
+  await page.evaluate(() => {
+    localStorage.setItem("delta-seq", "7");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByText("streaming", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).not.toContain(
+    "Chat.StartRun",
+  );
 });

@@ -9,6 +9,7 @@ const errorMessages: Record<string, string> = {
   "chat.empty_message": "消息内容不能为空。",
   "context.source_removed": "引用的记忆、附件或 Bot 配置已变更，请重新检查。",
   "task.source_changed": "原计划、Bot、模型或已保存的结果已变更，请回到原问题检查。",
+  "task.plan_lineage": "请先回到最新一次执行所在的分支。要使用旧计划，请在执行记录中恢复为新版本。",
   "task.return_to_branch": "请先回到原问题，再预览续跑。",
   "task.preview_changed": "执行记录或确认项已变更，请返回并重新预览。",
   "task.unavailable": "当前无法读取任务，请检查本地工作区。",

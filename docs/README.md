@@ -8,7 +8,7 @@ Start with the [0.1.23 candidate record](verification/0.1.23.md) for tested beha
 
 **Plan execution** · [Durable plan tasks, artifacts and checkpoints](task-execution.md) · [Phases and acceptance cases](plans/task-execution.md) · [Local verification](verification/task-execution.md)
 
-**Task decisions** · [Resume](adr/0010-durable-plan-tasks.md) · [Replay after edits](adr/0011-plan-replay.md) · [Proposed Task Center, Run Explorer and Compare](adr/0012-workspace-task-center.md) · [P0–P3 proposals and verification criteria](adr/0012-workspace-task-center.md#delivery-order)
+**Task decisions** · [Resume](adr/0010-durable-plan-tasks.md) · [Replay after edits](adr/0011-plan-replay.md) · [Task Center, Run Explorer and Compare](adr/0012-workspace-task-center.md) · [P0–P3 priorities and verification criteria](adr/0012-workspace-task-center.md#delivery-order)
 
 Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies and status. The [0.1.1 checklist](plans/0.1.1.md) preserves the original reliability requirements.
 

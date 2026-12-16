@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { contiguousCursor } from "../useRunSubscription";
+import { appendRunText, contiguousCursor } from "../useRunSubscription";
 import { prepareIntent } from "../intent";
-import type { RunEvent } from "../types";
+import type { ConversationSnapshot, RunEvent } from "../types";
 import { usageLabel } from "../usage";
 
 for (const intent of ["send", "edit_send", "regenerate"] as const) {
@@ -65,4 +65,62 @@ test("summary usage is counted once, including unsuccessful attempts", () => {
   expect(
     usageLabel([{ ...summary, payload: { summary: true, applied: false } }, event(2)], "a"),
   ).toBe("摘要未采用 · 部分用量 · Token 11 入 / 5 出");
+});
+
+test("only a contiguous text page for the selected pending answer is incremental", () => {
+  const base: ConversationSnapshot = {
+    id: "thread",
+    title: "",
+    botId: "bot",
+    selectionRevision: 1,
+    cursorSeq: 5,
+    activeLeafMessageId: "reply",
+    siblings: [],
+    activeRun: {
+      id: "a",
+      conversationId: "thread",
+      status: "running",
+      lastSeq: 5,
+      inputMessageId: "ask",
+      providerId: "demo",
+      modelId: "demo",
+    },
+    selectedPath: [
+      {
+        id: "reply",
+        conversationId: "thread",
+        role: "assistant",
+        completionState: "pending",
+        position: 2,
+        producingRunId: "a",
+        createdAt: "",
+        parts: [{ messageId: "reply", ordinal: 0, kind: "text", content: "a" }],
+      },
+    ],
+  };
+  const delta = (seq: number, messageId = "reply"): RunEvent => ({
+    ...event(seq),
+    kind: "message.appended",
+    payload: btoa(JSON.stringify({ messageId, delta: "b" })),
+  });
+  const next = appendRunText(base, [delta(5), delta(6), delta(6), delta(7)]);
+  expect(next?.cursorSeq).toBe(7);
+  expect(next?.activeRun?.lastSeq).toBe(7);
+  expect(next?.selectedPath[0]?.parts.map((p) => [p.content, p.ordinal])).toEqual([
+    ["a", 0],
+    ["b", 1],
+    ["b", 2],
+  ]);
+  expect(base.selectedPath[0]?.parts).toHaveLength(1);
+  for (const events of [
+    [delta(7)],
+    [delta(6, "other")],
+    [event(6)],
+    [delta(6), delta(8)],
+    [{ ...delta(6), payload: "bad" }],
+  ]) {
+    expect(appendRunText(base, events)).toBeNull();
+  }
+  expect(appendRunText({ ...base, activeLeafMessageId: "other" }, [delta(6)])).toBeNull();
+  expect(appendRunText({ ...base, selectedPath: [] }, [delta(6)])).toBeNull();
 });

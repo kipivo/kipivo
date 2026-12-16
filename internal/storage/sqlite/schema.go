@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 18
+	CurrentSchemaVersion = 20
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -567,5 +567,43 @@ DROP TABLE task_runs;
 ALTER TABLE task_runs_v18 RENAME TO task_runs;
 CREATE INDEX idx_task_runs_plan
   ON task_runs(conversation_id, plan_anchor, plan_revision);
+`},
+	{version: 19, sql: `
+CREATE INDEX idx_snapshot_event ON run_events(run_id,seq) WHERE ` + snapshotPredicate + `;
+`},
+	{version: 20, sql: `
+CREATE INDEX idx_workspace_tasks ON tasks(rtrim(created_at,'Z') DESC,id DESC);
+CREATE TABLE task_plan_restores(
+ task_id TEXT NOT NULL,
+ conversation_id TEXT NOT NULL,
+ anchor TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ source_run_id TEXT NOT NULL,
+ PRIMARY KEY(conversation_id,anchor,revision),
+ FOREIGN KEY(task_id,conversation_id) REFERENCES tasks(id,conversation_id) ON DELETE CASCADE,
+ FOREIGN KEY(task_id,source_run_id) REFERENCES task_runs(task_id,run_id) ON DELETE CASCADE,
+ FOREIGN KEY(conversation_id,anchor,revision) REFERENCES task_plans(conversation_id,anchor,revision) ON DELETE CASCADE
+);
+CREATE TABLE task_step_origins(
+ task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+ step_id TEXT NOT NULL,
+ original_id TEXT NOT NULL CHECK(step_id<>original_id),
+ PRIMARY KEY(task_id,step_id)
+);
+CREATE VIEW task_saved_steps AS
+ SELECT c.run_id,c.step_id,origin.run_id AS producer_run_id
+ FROM task_checkpoints c
+ JOIN task_artifacts a ON a.id=c.artifact_id AND a.step_id=c.step_id AND a.task_id=c.task_id
+ JOIN task_checkpoints origin ON origin.run_id=a.producer_run_id AND origin.step_id=a.step_id
+  AND origin.artifact_id=a.id AND origin.state='succeeded' AND origin.input_hash=c.input_hash
+ JOIN model_calls receipt ON receipt.id=origin.model_call_id AND receipt.run_id=origin.run_id AND receipt.status='completed'
+ WHERE (c.state='succeeded' AND c.run_id=origin.run_id) OR (c.state='reused' AND c.run_id<>origin.run_id);
+CREATE VIEW task_step_history AS SELECT c.*,r.attempt_no,coalesce(o.original_id,c.step_id) AS origin
+ FROM task_checkpoints c JOIN task_runs r ON r.run_id=c.run_id
+ LEFT JOIN task_step_origins o ON o.task_id=c.task_id AND o.step_id=c.step_id;
+CREATE VIEW task_unknown_calls AS SELECT c.task_id,c.model_call_id FROM task_step_history c
+ WHERE c.state='uncertain' AND NOT EXISTS(
+ SELECT 1 FROM task_step_history later WHERE later.task_id=c.task_id AND later.attempt_no>c.attempt_no
+ AND later.origin=c.origin AND later.model_call_id IS NOT NULL);
 `},
 }

@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  ListChecks,
   Check,
   Download,
   PanelLeft,
@@ -24,6 +25,7 @@ export function WorkspaceHeader({
   onExport,
   onLeave,
   onOpenSearch,
+  onOpenTasks,
   onOpenSettings,
 }: {
   selected: ConversationSnapshot | null;
@@ -37,10 +39,11 @@ export function WorkspaceHeader({
   onExport: () => void;
   onLeave: () => void;
   onOpenSearch: () => void;
+  onOpenTasks: () => void;
   onOpenSettings: (tab: SettingsTab) => void;
 }) {
   return (
-    <header className="flex min-h-12 items-center gap-1 border-b border-line px-3 text-xs text-secondary [&_button]:flex [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-2 [&_button]:py-1.5 [&_button]:transition-colors [&_button:hover]:bg-hover [&_button:hover]:text-ink">
+    <header className="flex min-h-12 items-center gap-1 border-b border-line px-3 text-xs text-secondary max-sm:gap-0 max-sm:px-1 max-sm:[&_button]:px-1.5 [&_button]:flex [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-2 [&_button]:py-1.5 [&_button]:transition-colors [&_button:hover]:bg-hover [&_button:hover]:text-ink">
       <button type="button" aria-label="打开会话列表" className="md:!hidden" onClick={onOpenDrawer}>
         <PanelLeft size={16} />
       </button>
@@ -101,12 +104,16 @@ export function WorkspaceHeader({
         <button
           type="button"
           disabled={busy}
-          className="max-w-32"
+          className="min-w-0 max-w-32 max-sm:max-w-20"
           onClick={() => onOpenSettings("Bot")}
         >
           <span className="truncate">Bot · {currentBot.name}</span>
         </button>
       )}
+      <button type="button" aria-label="任务中心" title="任务中心" onClick={onOpenTasks}>
+        <ListChecks size={14} />
+        <span className="hidden min-[1040px]:inline">任务</span>
+      </button>
       <button type="button" aria-label="定时" title="定时" onClick={() => onOpenSettings("定时")}>
         <CalendarClock size={14} />
         <span className="hidden min-[940px]:inline">定时</span>

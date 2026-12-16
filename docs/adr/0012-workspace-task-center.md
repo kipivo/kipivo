@@ -1,16 +1,16 @@
 # 0012 — Task Center, Run Explorer and Compare
 
-**Proposed · 2026-12-16 · P0.** Builds on [workspace isolation](0007-account-workspaces.md), [durable tasks](0010-durable-plan-tasks.md) and [plan replay](0011-plan-replay.md). See the [delivery plan](../plans/task-execution.md#task-center) and [qualification cases](../plans/task-execution.md#replay-qualification).
+**Adopted · 2026-12-16 · P0.** Builds on [workspace isolation](0007-account-workspaces.md), [durable tasks](0010-durable-plan-tasks.md) and [plan replay](0011-plan-replay.md). See the [delivery plan](../plans/task-execution.md#task-center) and [qualification cases](../plans/task-execution.md#replay-qualification).
 
 ## Context
 
 A user returns to several conversations. One plan needs confirmation, another is still running and a third produced a revised report. The user needs to find each task, understand what happened and see which results changed before deciding whether to spend more.
 
-Today [Chat.ListTasks](../../apps/desktop/task_bridge.go) requires a conversation ID. [Plan history](../../apps/desktop/src/features/chat/task-history.tsx) already navigates attempts and opens saved results. [Conversation refresh](../../apps/desktop/src/features/chat/useTaskDetail.ts) follows the selected conversation. The [automation inbox](../../apps/desktop/automations_bridge.go) lists scheduled results with different ownership and retry rules. None of these views is a workspace task index.
+At the time of the proposal, [Chat.ListTasks](../../apps/desktop/task_bridge.go) and [plan history](../../apps/desktop/src/features/chat/task-history.tsx) only covered one conversation. The [automation inbox](../../apps/desktop/automations_bridge.go) lists scheduled results with different ownership and retry rules.
 
-## Proposed decision
+## Decision
 
-Build three views over committed records in the currently verified workspace. Keep one [Go execution owner](0003-run-ownership.md) and the [existing Pi worker](0008-pi-and-daemon.md). Go validates scope and controls dispatch, grants, spending and durable writes. Pi proposes work within that boundary. Viewing history starts no worker, model request or tool call.
+Provide three views over committed records in the currently verified workspace. Keep one [Go execution owner](0003-run-ownership.md) and the [existing Pi worker](0008-pi-and-daemon.md). Go validates scope and controls dispatch, grants, spending and durable writes. Pi proposes work within that boundary. Viewing history starts no worker, model request or tool call.
 
 | View         | Question                                 | Unit of navigation                                                            |
 | ------------ | ---------------------------------------- | ----------------------------------------------------------------------------- |
@@ -49,9 +49,7 @@ For `A,B,C,D` with C depending on A and B, editing B should show A and D reused,
 
 ## Delivery order
 
-Priority sets review order. Each proposal needs a separate adoption decision. Keep the current text-plan contract until the proposed extension is adopted.
-
-Start with retry behavior, event delivery and plan lineage. Persisting the current concurrency limits can proceed alongside read-only task discovery. Validate actions against the same admission rules in both owner modes. Add run comparison and usage reporting before expanding artifact retention, team execution or multi-device access.
+All six P0 rows are implemented for interactive text plans. The [desktop entry point](../../apps/desktop/src/features/chat/task-center.tsx) and [Go readers](../../internal/agent/task_center.go) use the existing workspace owner. See the [transport checks, failure cases and measurements](../verification/task-execution.md#p0-verification). P1–P3 remain separate proposals.
 
 | Priority | Decision                                                                                    | First evidence                                                                                                                             |
 | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |

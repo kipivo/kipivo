@@ -3,28 +3,51 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/google/uuid"
+
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/storage"
 )
 
 func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "Expected status, stop, bots, tasks, skills, plugins, run-now or run.")
+		fmt.Fprintln(stderr, "Expected status, stop, bots, tasks, skills, plugins, run-now, run or receipt.")
 		return 2
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	path := fs.String("data-dir", "", "Desktop data root")
+	requestID := fs.String("request-id", "", "Recover a previous detached request without starting another run")
+	limit := fs.Int("token-limit", 0, "Token budget for a detached run (0 for no explicit limit)")
 	bot := fs.String("bot", "", "Bot ID")
 	schedule := fs.String("schedule", "", "Schedule ID")
 	model := fs.String("model", "", "Model ID")
 	provider := fs.String("provider", "", "Provider ID")
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
+		return 2
+	}
+	var suppliedID bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "request-id" {
+			suppliedID = true
+		}
+	})
+	if suppliedID {
+		id, err := uuid.Parse(*requestID)
+		if err != nil || id == uuid.Nil || id.String() != *requestID {
+			fmt.Fprintln(stderr, "Expected a valid previous request ID.")
+			return 2
+		}
+	}
+	if suppliedID && args[0] != "run" && args[0] != "receipt" {
+		fmt.Fprintln(stderr, "-request-id is only valid for run and receipt.")
 		return 2
 	}
 	if *path == "" {
@@ -35,6 +58,10 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 		*path = root
 	}
 	status, err := localrpc.Inspect(ctx, *path)
+	if errors.Is(err, localrpc.ErrIncompatible) {
+		fmt.Fprintln(stderr, "Incompatible Kipivo daemon. Stop it with the matching CLI before upgrading.")
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "Kipivo daemon unavailable.")
 		return 1
@@ -67,6 +94,13 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 		}
 		method = "Schedules.RunNow"
 		params = []any{*schedule}
+	case "receipt":
+		if *requestID == "" {
+			fmt.Fprintln(stderr, "-request-id is required.")
+			return 2
+		}
+		method = "receipt"
+		params = []any{*requestID}
 	case "run":
 		if *model == "" || *provider == "" || *bot == "" {
 			fmt.Fprintln(stderr, "Pass -bot, -provider, -model and a prompt on stdin.")
@@ -77,8 +111,15 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 			fmt.Fprintln(stderr, "Expected a prompt up to 64 KiB.")
 			return 2
 		}
-		method = "run"
-		params = []any{localrpc.Run{Bot: *bot, Provider: *provider, Model: *model, Prompt: string(data)}}
+		method = "retry"
+		if !suppliedID {
+			method = "run"
+			*requestID = uuid.NewString()
+			if _, err := fmt.Fprintln(stderr, "Request ID:", *requestID); err != nil {
+				return 1
+			}
+		}
+		params = []any{localrpc.Run{RequestID: *requestID, TokenLimit: *limit, Bot: *bot, Provider: *provider, Model: *model, Prompt: string(data)}}
 	default:
 		fmt.Fprintln(stderr, "Unsupported daemon command.")
 		return 2
@@ -86,6 +127,16 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 	result, err := localrpc.Call(ctx, *path, status.Owner, method, params...)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+		if failure, ok := errors.AsType[*apperr.Error](err); ok {
+			switch {
+			case failure.DisplayKey == "daemon.unknown_receipt":
+				fmt.Fprintln(stderr, "Outcome unknown. No retained receipt in this account. A new submission may incur another charge.")
+			case method == "retry" && failure.Code == apperr.CodeRequestConflict:
+				fmt.Fprintln(stderr, "The submitted inputs differ from the accepted request. No new run was started.")
+			case method == "run" && failure.DisplayKey == "daemon.unavailable":
+				fmt.Fprintf(stderr, "Check acceptance in the same account with kipivo daemon receipt -request-id %s before submitting again.\n", *requestID)
+			}
+		}
 		return 1
 	}
 	fmt.Fprintln(out, string(result))

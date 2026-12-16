@@ -168,6 +168,8 @@ func TestReplayEditedStepRecomputesOnlyAffectedBranch(t *testing.T) {
 		t.Fatalf("unexpected replayed answer:\n%s", answer)
 	}
 
+	checkReplayComparison(t, m, db, c.ID, taskID, [4]int{0, 1, 1, 0})
+
 	// Goal change must be rejected.
 	if _, err := m.SaveTaskPlan(ctx, c.ID, snap2.Conversation.SelectionRevision, storage.TaskPlan{
 		Anchor:   state2.Plan.Anchor,
@@ -294,7 +296,8 @@ func TestReplayDeletedStepReusesUnaffectedSteps(t *testing.T) {
 	if got != [4]int{1, 1, 2, 1} {
 		t.Fatalf("expected only C recomputed after deleting B, got %v", got)
 	}
-	consistent, err := db.Tasks().HistoryConsistent(ctx, c.ID, taskID)
+	checkReplayComparison(t, m, db, c.ID, taskID, [4]int{0, 0, 1, 0})
+	consistent, err := db.Tasks().HistoryConsistent(ctx, taskID, accepted.RunID)
 	if err != nil || !consistent {
 		t.Fatalf("expected history consistent after step deletion replay, got %v err=%v", consistent, err)
 	}
@@ -362,6 +365,14 @@ func TestResumeAfterReplayRecordsResumeAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Wait()
+	diff, err := m.CompareTaskAttempts(ctx, c.ID, source.TaskID, 0, 0)
+	if err != nil || diff.Before.Kind != "replay" || diff.After.Kind != "resume" || diff.After.Usage.Calls != 1 {
+		t.Fatal("wrong default pair", err)
+	}
+	pair, err := m.CompareTaskAttempts(ctx, c.ID, source.TaskID, 1, 3)
+	if err != nil || pair.Before.RunID != first || pair.After.RunID != resume.RunID {
+		t.Fatal("wrong pair", err)
+	}
 	previous, err := m.GetTask(ctx, c.ID, source.TaskID, replay.RunID)
 	if err != nil || previous.Kind != "replay" || previous.Previous != first || previous.Next != resume.RunID {
 		t.Fatal("replay history changed", previous.Kind, err)

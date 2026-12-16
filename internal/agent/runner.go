@@ -42,16 +42,17 @@ type Manager struct {
 	active  map[string]*activeRun
 	onEvent func(storage.RunEvent)
 
-	toolRegistry    *tools.Registry
-	evaluator       *permissions.Evaluator
-	toolExecutor    tools.Executor
-	maxToolSteps    int
-	approvalTimeout time.Duration
-	now             func() time.Time
-	shuttingDown    bool
-	recovering      bool
-	admissions      int
-	wg              sync.WaitGroup
+	toolRegistry     *tools.Registry
+	evaluator        *permissions.Evaluator
+	toolExecutor     tools.Executor
+	maxToolSteps     int
+	approvalTimeout  time.Duration
+	now              func() time.Time
+	shuttingDown     bool
+	recovering       bool
+	admissions       int
+	admissionChanged chan struct{}
+	wg               sync.WaitGroup
 }
 
 // SetBotTools installs a per-Bot catalog before accepting runs.
@@ -246,7 +247,7 @@ func (m *Manager) ResolveModelCapabilities(ctx context.Context, providerID, mode
 
 func (m *Manager) emitEvent(ar *activeRun, ev storage.RunEvent) {
 	if ar != nil {
-		ar.broadcast(ev)
+		ar.broadcast()
 	}
 	m.mu.Lock()
 	sink := m.onEvent
@@ -290,6 +291,15 @@ func (m *Manager) Wait() {
 }
 
 func requestFingerprint(in StartRunInput) (string, error) {
+	if in.detachedBot != "" {
+		// The new conversation ID is an output, not part of the submitted intent.
+		data, err := json.Marshal([]any{in.detachedBot, in.ProviderID, in.ModelID, in.Content, in.TokenLimit})
+		if err != nil {
+			return "", err
+		}
+		sum := sha256.Sum256(data)
+		return detachedFingerprint + hex.EncodeToString(sum[:]), nil
+	}
 	h := sha256.New()
 	parts := []string{
 		strings.TrimSpace(in.ConversationID),
@@ -459,12 +469,13 @@ type runAdmitter struct {
 	catalog   skills.Catalog
 	skill     skills.Selection
 
-	runID     string
-	reused    bool
-	runRecord storage.Run
-	botRecord storage.Bot
-	address   *addressPlan
-	work      *workPlan
+	runID      string
+	reused     bool
+	runRecord  storage.Run
+	startEvent storage.RunEvent
+	botRecord  storage.Bot
+	address    *addressPlan
+	work       *workPlan
 }
 
 func (a *runAdmitter) checkIdempotency(ctx context.Context, tx storage.Tx) (bool, error) {
@@ -619,18 +630,27 @@ func (a *runAdmitter) persistRun(ctx context.Context, tx storage.Tx, inputMsgID 
 	if err != nil {
 		return err
 	}
-	return tx.Runs().AppendEvent(ctx, storage.RunEvent{
+	a.startEvent = storage.RunEvent{
 		RunID:     a.runID,
 		Seq:       1,
 		Kind:      storage.EventRunStarted,
 		Payload:   startPayload,
 		CreatedAt: now,
-	})
+	}
+	return tx.Runs().AppendEvent(ctx, a.startEvent)
 }
 
 func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
 	if reused, err := a.checkIdempotency(ctx, tx); err != nil || reused {
 		return err
+	}
+	if a.in.detachedBot != "" {
+		if _, err := tx.Bots().Get(ctx, a.in.detachedBot); err != nil {
+			return err
+		}
+		if err := tx.Conversations().Create(ctx, storage.Conversation{ID: a.in.ConversationID, Title: "CLI", BotID: a.in.detachedBot, SelectionRevision: 1, NextPosition: 1}); err != nil {
+			return err
+		}
 	}
 	conv, msgs, err := a.loadConversationAndBot(ctx, tx)
 	if err != nil {
@@ -685,6 +705,10 @@ func (m *Manager) beginAdmission() error {
 func (m *Manager) endAdmission() {
 	m.mu.Lock()
 	m.admissions--
+	if m.admissionChanged != nil {
+		close(m.admissionChanged)
+		m.admissionChanged = nil
+	}
 	m.mu.Unlock()
 	m.wg.Done()
 }
@@ -692,7 +716,7 @@ func (m *Manager) endAdmission() {
 // A commit error can arrive after SQLite made the admission durable. Only
 // the creator of this exact run may hand it off, never a deduplicated caller.
 func (m *Manager) admissionCommitted(a *runAdmitter) bool {
-	if a.reused || a.runRecord.ID == "" || a.task == nil {
+	if a.reused || a.runRecord.ID == "" || a.job != nil {
 		return false
 	}
 	r, err := m.store.Runs().Get(context.Background(), a.runRecord.ID)
@@ -715,7 +739,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	}
 
 	isPlan := in.Work != nil && in.Work.Mode == "plan"
-	if isPlan {
+	if job == nil {
 		// Lost acknowledgements still resolve after the provider is removed or
 		// creation is suspended. Recheck in the admission transaction on a miss.
 		earlier := runAdmitter{in: in, fp: fp}
@@ -726,7 +750,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		if err != nil || earlier.reused {
 			return earlier.runID, err
 		}
-		if m.disablePlanTasks {
+		if isPlan && m.disablePlanTasks {
 			return "", apperr.New(apperr.CodeUnsupportedCapability, "task.creation_disabled")
 		}
 	}
@@ -793,6 +817,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		cancel:        cancel,
 		worker:        admitter.worker,
 		run:           admitter.runRecord,
+		startEvent:    admitter.startEvent,
 		bot:           admitter.botRecord,
 		adapter:       adapter,
 		modelSpec:     modelSpec,
@@ -807,6 +832,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 }
 
 type runLaunch struct {
+	startEvent    storage.RunEvent
 	ctx           context.Context
 	cancel        context.CancelFunc
 	worker        *piworker.Session
@@ -889,6 +915,7 @@ func (m *Manager) launchRunWorker(launch runLaunch) (string, error) {
 			delete(m.active, runID)
 			m.mu.Unlock()
 		}()
+		m.emitEvent(ar, launch.startEvent)
 		if !m.grantWebScope(launch) {
 			m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
 			return

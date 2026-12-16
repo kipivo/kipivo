@@ -7,7 +7,6 @@ import (
 
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/permissions"
-	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
 )
 
@@ -35,7 +34,7 @@ type activeRun struct {
 	team                                     *teamPath
 	cancel                                   context.CancelFunc
 	mu                                       sync.Mutex
-	subs                                     map[chan storage.RunEvent]struct{}
+	subs                                     map[chan struct{}]struct{}
 	pending                                  map[string]*pendingApproval
 	closed                                   bool
 	cancelRequested                          bool
@@ -45,7 +44,7 @@ type activeRun struct {
 func newActiveRun(cancel context.CancelFunc) *activeRun {
 	return &activeRun{
 		cancel: cancel,
-		subs:   make(map[chan storage.RunEvent]struct{}),
+		subs:   make(map[chan struct{}]struct{}),
 	}
 }
 
@@ -101,7 +100,7 @@ func (a *activeRun) resolvePending(callID string, now time.Time, res approvalRes
 	}
 }
 
-func (a *activeRun) addSub(ch chan storage.RunEvent) bool {
+func (a *activeRun) addSub(ch chan struct{}) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed {
@@ -111,20 +110,20 @@ func (a *activeRun) addSub(ch chan storage.RunEvent) bool {
 	return true
 }
 
-func (a *activeRun) removeSub(ch chan storage.RunEvent) {
+func (a *activeRun) removeSub(ch chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.subs, ch)
 }
 
-func (a *activeRun) broadcast(ev storage.RunEvent) {
+func (a *activeRun) broadcast() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for ch := range a.subs {
 		select {
-		case ch <- ev:
+		case ch <- struct{}{}:
 		default:
-			// Slow subscribers fall back to snapshot/replay rather than blocking the run.
+			// A pending wake already covers this commit.
 		}
 	}
 }

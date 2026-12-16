@@ -105,8 +105,11 @@ For an optional background session, quit the desktop, start the packaged executa
 ./dist/kipivo daemon tasks
 ./dist/kipivo daemon run-now -schedule SCHEDULE_ID
 printf '%s\n' '/skill:weekly-review Summarize this week' | ./dist/kipivo daemon run -bot BOT_ID -provider PROVIDER_ID -model MODEL_ID
+./dist/kipivo daemon receipt -request-id REQUEST_ID
 ./dist/kipivo daemon stop
 ```
+
+A fresh `daemon run` writes a UUID to stderr before submission. Save it to recover a lost reply with `daemon receipt -request-id REQUEST_ID` in the same account. To check the exact intent, repeat the original command and stdin with `-request-id REQUEST_ID`, including the same optional `-token-limit`. Both recovery paths are read-only. A missing receipt means the outcome is unknown. Omitting the ID starts a new intent and can incur another charge. See [command admission](./docs/adr/0021-command-admission.md).
 
 The daemon grants processes under the same OS user access to the active workspace. Sign out to lock the profile. Quit the GUI and stop the daemon before an upgrade. See [execution, permissions and lifecycle](./docs/adr/0008-pi-and-daemon.md).
 

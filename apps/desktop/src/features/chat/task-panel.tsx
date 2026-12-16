@@ -20,6 +20,7 @@ type Props = WorkProps & {
   id: string;
   botId: string;
   revision: number;
+  planVersion: number;
   active: boolean;
   model?: { providerId: string; modelId: string };
   changed: () => void;
@@ -50,7 +51,7 @@ export function TaskPanel(
 }
 
 function TaskControls(props: Props & { history: () => void }) {
-  const { id, revision, active } = props;
+  const { id, revision, active, planVersion } = props;
   const [state, setState] = useState<TaskState | null>(null);
   const [panel, setPanel] = useState<"task" | "calls" | "work" | null>(null);
   const [error, setError] = useState(false);
@@ -67,7 +68,7 @@ function TaskControls(props: Props & { history: () => void }) {
     return () => {
       current = false;
     };
-  }, [id, revision, active]);
+  }, [id, revision, active, planVersion]);
   const plan = state?.plan;
   const total = plan?.steps.length ?? 0;
   const done = plan?.steps.filter((s) => s.done).length ?? 0;

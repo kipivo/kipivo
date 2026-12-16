@@ -1,18 +1,18 @@
 # 0021 — Admit one run per user intent across local clients
 
-**Proposed · 2026-12-16 · P0.** Extends [run ownership](0003-run-ownership.md) and [local RPC](0008-pi-and-daemon.md#background-mode). Applies to the embedded owner and the optional daemon. Changing the default owner is a [separate decision](0018-daemon-first.md).
+**Adopted · 2026-12-16 · P0.** Extends [run ownership](0003-run-ownership.md) and [local RPC](0008-pi-and-daemon.md#background-mode). Applies to the embedded owner and the optional daemon. Changing the default owner is a [separate decision](0018-daemon-first.md).
 
 ## Context
 
 A terminal loses the reply to a submitted job. The user needs to find out whether Kipivo accepted it before risking a second charge. Two deliberate submissions of identical text should still be able to start two jobs.
 
-[Interactive admission](../../internal/agent/runner.go) already checks a stored client request ID, fingerprint and trigger. [Resume and replay](0011-plan-replay.md) also return the original receipt on retry. The [detached CLI](../../apps/cli/daemon.go) sends no request ID. Its [daemon handler](../../apps/desktop/daemon.go) creates the conversation and then generates an ID for each invocation.
+[Interactive admission](../../internal/agent/runner.go) checks a stored client request ID, fingerprint and trigger. [Resume and replay](0011-plan-replay.md) also return the original receipt on retry. The previous CLI sent no request ID. Its daemon created the conversation before validating the model.
 
-In an isolated Unix socket probe on `22edb03`, submitting the same detached payload twice produced two conversations, two completed runs and two offline model calls. An unknown fixture model left an empty conversation after rejection. The current wire format cannot distinguish a retry from a second intent.
+In an isolated Unix socket probe on `22edb03`, submitting the same detached payload twice produced two conversations, two completed runs and two offline model calls. An unknown fixture model left an empty conversation after rejection.
 
-## Proposed decision
+## Decision
 
-Use typed commands backed by the existing Go admission path. Start with detached runs. Keep the [single writer](0002-local-store.md), the [unique run request ID](../../internal/storage/sqlite/schema.go) and the existing receipt formats for chat and plan attempts.
+The [CLI](../../apps/cli/daemon.go) and [daemon](../../apps/desktop/daemon.go) use local RPC v2. The [detached command](../../internal/agent/detached.go) maps a canonical client UUID to a scoped `cli_` key and a `detached/v1/` fingerprint. The transaction uses [the existing Go admission path](../../internal/agent/runner.go) and the [unique run request ID](../../internal/storage/sqlite/schema.go). The stored run is the receipt. The chat and plan receipt formats are unchanged.
 
 1. **Identify the intent.** Generate an opaque request ID in the client before sending. Make it available to the CLI caller before waiting for a response and allow an explicit ID for a scripted retry. A new action gets a new ID. Bind pending commands to the verified workspace. Never retry them against a newly selected account.
 2. **Authorize and match.** Go verifies the workspace and derives the trigger. Detached work retains scheduled permissions. Look up the ID before checking mutable selection or busy state. Compare the operation, trigger and a versioned fingerprint of the submitted inputs, including the Bot, destination, model, content, budget and applicable revision or preview. Exclude server-generated conversation and run IDs for a new conversation. Preserve matching for existing receipts.
@@ -31,8 +31,8 @@ Keep cancellation bound to the displayed run, approval to its pending operation 
 
 ## Alternatives and consequences
 
-Deduplicating prompt text suppresses legitimate repeats. A second command queue would introduce an extra recovery owner. Extending admission requires a compatible [protocol](../../internal/localrpc/socket.go) change. Reject unsupported retry semantics before mutation. Scope the deduplication guarantee to retained receipts. Any longer-lived deletion markers need a retention decision.
+Deduplicating prompt text suppresses legitimate repeats. A second command queue would introduce an extra recovery owner. The [socket server](../../internal/localrpc/socket.go) rejects incompatible versions before mutation. A rejected handshake stops startup instead of opening another local owner. Stop an older daemon before upgrading the desktop and CLI together. Scope the deduplication guarantee to retained receipts. Any longer-lived deletion markers need a retention decision.
 
 ## Verification and revisit
 
-Race two callers with one ID, discard the first reply, reconnect and repeat after restart. Expect one conversation, one run and one fixture call on the successful path. Inject a failure before commit and a crash before launch. Expect zero calls in both cases. Test a changed Bot, conflicting budget, stale selection, account switch, deletion and two intentional submissions. Revisit before accepting offline queues or commands from [paired devices](0019-remote-clients.md).
+[Socket tests](../../apps/desktop/detached_test.go) and [failure injection](../../internal/agent/detached_test.go) cover the [P0 acceptance cases](../verification/task-execution.md#p0-verification). Race two callers with one ID, discard the first reply, reconnect and repeat after restart. Expect one conversation, one run and one fixture call on the successful path. Inject a failure before commit and a crash before launch. Expect zero calls in both cases. Test a changed Bot, conflicting budget, stale selection, account switch, deletion and two intentional submissions. Revisit before accepting offline queues or commands from [paired devices](0019-remote-clients.md).

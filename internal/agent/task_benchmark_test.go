@@ -132,7 +132,7 @@ func BenchmarkDurablePlan(b *testing.B) {
 			check(db.Close())
 			data, err := os.Stat(filepath.Join(dir, "kipivo.db"))
 			check(err)
-			var opens, lists, previews []time.Duration
+			var opens, lists, centers, previews []time.Duration
 			b.ResetTimer()
 			for range b.N {
 				start := time.Now()
@@ -144,6 +144,17 @@ func BenchmarkDurablePlan(b *testing.B) {
 				_, err = m.ListTasks(ctx, c.ID, "", 20)
 				check(err)
 				lists = append(lists, time.Since(start))
+				start = time.Now()
+				page, err := m.ListWorkspaceTasks(ctx, storage.WorkspaceTaskQuery{})
+				check(err)
+				centers = append(centers, time.Since(start))
+				if tc.steps > 0 && (len(page.Items) != min(tc.history+1, 20) || page.Items[0].Task.Saved != tc.steps || page.Items[0].State != "review") {
+					if len(page.Items) == 0 {
+						b.Fatal("no tasks")
+					}
+					v := page.Items[0]
+					b.Fatalf("workspace: %d items, saved=%d total=%d status=%s state=%s report=%t", len(page.Items), v.Task.Saved, v.Task.Total, v.Task.Status, v.State, v.Task.ReportID != "")
+				}
 				if tc.steps > 0 {
 					start = time.Now()
 					p, err := m.PreviewTaskResume(ctx, source)
@@ -158,7 +169,7 @@ func BenchmarkDurablePlan(b *testing.B) {
 			b.StopTimer()
 			b.ReportMetric(float64(data.Size())/1024, "db-KiB")
 			b.ReportMetric(float64(wal.Size())/1024, "wal-KiB")
-			for name, values := range map[string][]time.Duration{"open": opens, "list": lists, "preview": previews, "commit": store.commits} {
+			for name, values := range map[string][]time.Duration{"open": opens, "list": lists, "workspace": centers, "preview": previews, "commit": store.commits} {
 				if len(values) == 0 {
 					continue
 				}

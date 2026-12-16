@@ -19,6 +19,27 @@ type runSubscription struct {
 func (s *runSubscription) Events() <-chan storage.RunEvent { return s.events }
 func (s *runSubscription) Close()                          { s.cancel() }
 
+// A committed receipt can be observed before its worker is registered.
+// Wait for admission to finish without blocking the initial history read.
+// A worker that finishes before we attach is covered by the next drain.
+func (m *Manager) followRun(runID string, wake chan struct{}) (*activeRun, <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ar := m.active[runID]; ar != nil {
+		if ar.addSub(wake) {
+			return ar, nil
+		}
+		return nil, nil
+	}
+	if m.admissions == 0 {
+		return nil, nil
+	}
+	if m.admissionChanged == nil {
+		m.admissionChanged = make(chan struct{})
+	}
+	return nil, m.admissionChanged
+}
+
 func (m *Manager) WatchRun(subCtx context.Context, runID string, afterSeq int64) (Subscription, error) {
 	run, err := m.store.Runs().Get(subCtx, runID)
 	if err != nil {
@@ -28,63 +49,36 @@ func (m *Manager) WatchRun(subCtx context.Context, runID string, afterSeq int64)
 		return nil, err
 	}
 
-	// Register live subscriber BEFORE reading committed events so no gap can occur.
-	liveCh := make(chan storage.RunEvent, 32)
-	m.mu.Lock()
-	ar := m.active[runID]
-	attached := ar != nil && ar.addSub(liveCh)
-	m.mu.Unlock()
+	// Coalesce hints, never committed events. Subscribe first so a commit
+	// racing any read either appears in that read or leaves a pending wake.
+	liveCh := make(chan struct{}, 1)
+	var ar *activeRun
+	var pending <-chan struct{}
+	if !run.Status.IsTerminal() {
+		ar, pending = m.followRun(runID, liveCh)
+	}
 
-	committed, err := m.store.Runs().ListEventsAfter(subCtx, runID, afterSeq)
+	committed, err := m.store.Runs().ReplayChunk(subCtx, runID, afterSeq)
 	if err != nil {
-		if attached && ar != nil {
+		if ar != nil {
 			ar.removeSub(liveCh)
 		}
 		return nil, err
 	}
-
 	ctx, cancel := context.WithCancel(subCtx)
-	out := make(chan storage.RunEvent, 32)
-
+	out := make(chan storage.RunEvent, 1)
 	go func() {
 		defer close(out)
+		defer cancel()
 		defer func() {
-			if attached && ar != nil {
+			if ar != nil {
 				ar.removeSub(liveCh)
 			}
 		}()
-
 		lastSeq := afterSeq
-		for _, ev := range committed {
-			if ev.Seq <= lastSeq {
-				continue
-			}
-			select {
-			case out <- ev:
-				lastSeq = ev.Seq
-			case <-ctx.Done():
-				return
-			}
-			if isTerminalEvent(ev.Kind) {
-				return
-			}
-		}
-
-		if run.Status.IsTerminal() || !attached {
-			return
-		}
-
+		closed := ar == nil && pending == nil
 		for {
-			select {
-			case <-ctx.Done():
-				return
-			case ev, ok := <-liveCh:
-				if !ok {
-					return
-				}
-				if ev.Seq <= lastSeq {
-					continue
-				}
+			for _, ev := range committed {
 				select {
 				case out <- ev:
 					lastSeq = ev.Seq
@@ -95,9 +89,29 @@ func (m *Manager) WatchRun(subCtx context.Context, runID string, afterSeq int64)
 					return
 				}
 			}
+			if len(committed) == 0 {
+				if closed {
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-pending:
+					ar, pending = m.followRun(runID, liveCh)
+					closed = ar == nil && pending == nil
+				case _, ok := <-liveCh:
+					closed = !ok
+				}
+			}
+			// Drain again even on close. The last batch may have committed while
+			// this reader was stalled, after the previous wake was coalesced.
+			var readErr error
+			committed, readErr = m.store.Runs().ReplayChunk(ctx, runID, lastSeq)
+			if readErr != nil {
+				return
+			}
 		}
 	}()
-
 	return &runSubscription{events: out, cancel: cancel}, nil
 }
 

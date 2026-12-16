@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -146,7 +147,7 @@ func newDesktopApp(ctx context.Context, config desktopConfig) (*desktopApp, cont
 		accountDir = filepath.Join(dataDir, "account")
 	}
 	credentials := config.credentials
-	workspace := &workspaceHost{headless: config.headless, remote: config.remote, events: make(chan wake, 128), root: dataDir, credentials: credentials, development: config.devSession != ""}
+	workspace := &workspaceHost{headless: config.headless, remote: config.remote, root: dataDir, credentials: credentials, development: config.devSession != ""}
 	accountBridge := &Account{
 		client:      account.NewProfileClient(credentials(storage.DesktopIdentifier+".account"), accountDir),
 		baseURL:     config.baseURL,
@@ -363,12 +364,11 @@ func main() {
 		mygo.Theme.SetSource(loadNativeTheme(config.dataDir))
 	}
 
-	if status, err := localrpc.Inspect(context.Background(), config.dataDir); err == nil {
-		if status.Version != mygo.App.Version() {
-			log.Fatal("Incompatible Kipivo daemon. Stop it before opening this version.")
-		}
-		config.remote = true
+	status, inspectErr := localrpc.Inspect(context.Background(), config.dataDir)
+	if errors.Is(inspectErr, localrpc.ErrIncompatible) || (inspectErr == nil && status.Version != mygo.App.Version()) {
+		log.Fatal("Incompatible Kipivo daemon. Stop it before opening this version.")
 	}
+	config.remote = inspectErr == nil
 	app, watchCtx := newDesktopApp(context.Background(), config)
 	defer app.cleanup()
 	app.bindAndRegister(watchCtx)

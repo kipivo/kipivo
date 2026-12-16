@@ -1,14 +1,12 @@
 # 0022 — Deliver committed updates to independent readers
 
-**Proposed · 2026-12-16 · P0.** Extends [local history](0002-local-store.md) and [run ownership](0003-run-ownership.md). Supports [Task Center and Run Explorer](0012-workspace-task-center.md) with the current Go owner.
+**Adopted · 2026-12-16 · P0.** Extends [local history](0002-local-store.md) and [run ownership](0003-run-ownership.md). Supports [Task Center and Run Explorer](0012-workspace-task-center.md) with the current Go owner.
 
 ## Context
 
-A chat view, a task list and a terminal may follow the same work at different speeds. Each needs to recover independently. In the [daemon](../../apps/desktop/daemon.go), concurrent watches consume one shared channel. In a local probe on `22edb03`, one of two waiting RPC clients received a single wakeup. The other timed out with an empty response. The committed history remains available.
+A chat view, a task list and a terminal may follow the same work at different speeds. Each needs to recover independently. An isolated probe on `22edb03` sent one notification to two waiting daemon clients. The shared channel woke one client and the other timed out. The old snapshot path loaded every text event for every selected run. Increasing the number of chunks increased the cost of opening the same answer.
 
-The [desktop subscription](../../apps/desktop/src/features/chat/useRunSubscription.ts) already serializes reads, checks sequences and reconciles periodically. After progress it requests a conversation snapshot. The [snapshot reader](../../internal/chat/impl.go) loads all events for each relevant run and then keeps just usage, tool and approval records. The [event query](../../internal/storage/sqlite/runs.go) has no page limit.
-
-## Proposed decision
+## Decision
 
 SQLite owns the durable state. Publish lightweight hints after commit. Give each subscriber a bounded queue or an equivalent independent wakeup mechanism. Slow readers may coalesce hints or reconnect. They cannot delay the writer or consume another client's notification. Detaching a reader leaves the run active.
 
@@ -28,11 +26,17 @@ Two temporary Go test runs per variant on `22edb03` used a disposable SQLite dat
 
 | Snapshot query                                                      | p95 across the two runs |
 | ------------------------------------------------------------------- | ----------------------- |
-| Current query and filtering in Go                                   | 7.65–8.52 ms            |
+| Original query and filtering in Go                                  | 7.65–8.52 ms            |
 | Filter event kinds in SQL                                           | 4.02–5.64 ms            |
 | Same filter with a partial index on `(run_id, seq)` for those kinds | 1.61–1.65 ms            |
 
-These are local read measurements from temporary variants. They exclude bridge transfer and rendering. Measure write latency, index size and cold reads before choosing the index. Keep a repeatable benchmark with any implementation.
+These local measurements exclude bridge transfer and rendering. SQLite v19 adds the partial index. The [repeatable checks](../verification/task-execution.md#p0-verification) measure first reads after reopen, warm reads, index size and write transactions. Reopening a connection leaves the filesystem cache warm.
+
+### Reader bounds
+
+The [desktop hint stream](../../apps/desktop/wake_stream.go) stores 128 identifiers and sequences per mount. Each long poll has an independent position and a five-second timeout. A new mount or overrun requests a refresh. A deletion also wakes list readers. In-process [run watchers](../../internal/agent/lifecycle.go) subscribe before reading the committed log and coalesce signals independently. Subscribers that see an accepted request before its worker registers wait for the handoff and drain the log again.
+
+[ReadRunPage](../../apps/desktop/chat_bridge.go) returns at most 64 events within a 256 KiB encoded event budget, plus status, selection revision, high-water mark and reset flag. [The chat reader](../../apps/desktop/src/features/chat/useRunSubscription.ts) applies contiguous text deltas to the matching pending answer only. It takes a fresh snapshot on structural changes, gaps or oversized events and reconciles on focus, reconnect and a three-second timer. [Task readers](../../apps/desktop/src/features/chat/useTaskRead.ts) coalesce hints and reconcile visible data every five seconds. The trace reader pins its own upper bound and returns only allowlisted metadata.
 
 ## Alternatives and consequences
 

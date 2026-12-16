@@ -265,7 +265,7 @@ export function useConversation(
   // after dismissal, but never apply its snapshot to a later selection.
   async function handleTaskResume(input: ResumeTaskInput, mode: "resume" | "replay" = "resume") {
     const id = input.source.conversationId;
-    if (selected?.id !== id) return;
+    const follow = selected?.id === id;
     const seq = openSeq.current;
     try {
       if (mode === "replay") {
@@ -278,6 +278,10 @@ export function useConversation(
       if (!(await taskClient.acceptedRun(id, input.clientRequestId))) throw error;
     }
     if (seq !== openSeq.current) return;
+    if (!follow) {
+      void reloadList();
+      return;
+    }
     try {
       const snap = await gateway.getConversation(id);
       if (seq !== openSeq.current) return;

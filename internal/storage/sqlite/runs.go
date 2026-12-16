@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -221,13 +222,35 @@ func (r *runRepo) AppendEvent(ctx context.Context, event storage.RunEvent) error
 	return nil
 }
 
+const snapshotPredicate = "kind IN ('run.usage','tool.requested','approval.required','tool.finished')"
+
+func (r *runRepo) SnapshotEvents(ctx context.Context, runID string) ([]storage.RunEvent, error) {
+	return r.events(ctx, `SELECT run_id,seq,kind,payload,created_at FROM run_events WHERE run_id=? AND `+snapshotPredicate+` ORDER BY seq`, runID)
+}
+
 func (r *runRepo) ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]storage.RunEvent, error) {
-	rows, err := r.q.QueryContext(ctx, `
+	return r.events(ctx, `
 		SELECT run_id, seq, kind, payload, created_at
 		FROM run_events
 		WHERE run_id = ? AND seq > ?
 		ORDER BY seq ASC
 	`, runID, afterSeq)
+}
+
+// ReplayChunk is for trusted in-process consumers that require original bytes.
+// Always allow one event, including a legacy payload too large for the bridge.
+func (r *runRepo) ReplayChunk(ctx context.Context, id string, after int64) ([]storage.RunEvent, error) {
+	return r.events(ctx, `WITH sizes AS (
+ SELECT seq,length(payload) AS n FROM run_events WHERE run_id=? AND seq>? ORDER BY seq LIMIT 32
+ ), window AS (
+ SELECT seq,row_number() OVER (ORDER BY seq) AS ordinal,sum(n) OVER (ORDER BY seq) AS bytes FROM sizes
+ )
+ SELECT run_id,seq,kind,payload,created_at FROM run_events WHERE run_id=? AND seq IN
+ (SELECT seq FROM window WHERE ordinal=1 OR bytes<=262144) ORDER BY seq`, id, after, id)
+}
+
+func (r *runRepo) events(ctx context.Context, query string, args ...any) ([]storage.RunEvent, error) {
+	rows, err := r.q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrapStorageErr("storage.run_event_list_failed", err)
 	}
@@ -250,4 +273,55 @@ func (r *runRepo) ListEventsAfter(ctx context.Context, runID string, afterSeq in
 		events = append(events, ev)
 	}
 	return events, rows.Err()
+}
+
+// Read the watermark and rows in one transaction at the bridge. Check size in
+// SQL before materializing a large legacy payload and account for JSON/base64.
+func (r *runRepo) EventPage(ctx context.Context, runID string, after int64) (storage.RunEventPage, error) {
+	page := storage.RunEventPage{Events: []storage.RunEvent{}}
+	if after < 0 || runID == "" || len(runID) > 256 {
+		return page, apperr.New(apperr.CodeStaleSelection, "run.invalid_cursor")
+	}
+	err := r.q.QueryRowContext(ctx, `SELECT r.last_seq,r.status,c.selection_revision FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE r.id=?`, runID).Scan(&page.LastSeq, &page.Status, &page.SelectionRevision)
+	if err != nil {
+		return page, wrapStorageErr("run.not_found", err)
+	}
+	if after >= page.LastSeq {
+		page.Reset = after > page.LastSeq
+		return page, nil
+	}
+	const budget = 256 << 10
+	rows, err := r.q.QueryContext(ctx, `SELECT seq,kind,CASE WHEN length(payload)<=? THEN payload END,created_at FROM run_events WHERE run_id=? AND seq>? AND seq<=? ORDER BY seq LIMIT 64`, budget, runID, after, page.LastSeq)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	remaining := budget - 512
+	for rows.Next() {
+		item := storage.RunEvent{RunID: runID}
+		var raw string
+		if err = rows.Scan(&item.Seq, &item.Kind, &item.Payload, &raw); err != nil {
+			return page, err
+		}
+		if item.Seq != after+1 || item.Payload == nil {
+			page.Reset = true
+			return page, nil
+		}
+		item.CreatedAt, err = parseTime(raw)
+		if err != nil {
+			return page, err
+		}
+		data, err := json.Marshal(item)
+		if err != nil {
+			return page, err
+		}
+		remaining -= len(data) + 1
+		if remaining < 0 {
+			break
+		}
+		page.Events = append(page.Events, item)
+		after = item.Seq
+	}
+	page.Reset = len(page.Events) == 0
+	return page, rows.Err()
 }

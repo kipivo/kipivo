@@ -39,6 +39,15 @@ export interface Attachment {
   createdAt: string;
 }
 
+export interface AttemptUsage {
+  calls: number;
+  reportedInput: number;
+  reportedOutput: number;
+  unmeasured: number;
+  retained: number;
+  charged: number;
+}
+
 export interface AuthCapabilities {
   emailCodes: boolean;
   providers: string[];
@@ -546,6 +555,15 @@ export interface RunEvent {
 /** RunEventKind identifies durable sequence-ordered events within a run. */
 export type RunEventKind = "run.usage" | "run.started" | "message.appended" | "tool.requested" | "approval.required" | "tool.finished" | "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted";
 
+/** RunEventPage is a contiguous slice of one run. Reset requires a snapshot. */
+export interface RunEventPage {
+  events: RunEvent[];
+  lastSeq: number;
+  selectionRevision: number;
+  status: RunStatus;
+  reset: boolean;
+}
+
 /** RunIntentKind distinguishes send, edit-and-send, and regenerate requests. */
 export type RunIntentKind = "send" | "edit_send" | "regenerate";
 
@@ -787,6 +805,14 @@ export interface TaskCheckpoint {
   errorCode: string;
 }
 
+export interface TaskComparison {
+  before: TaskRunView;
+  after: TaskRunView;
+  differences: TaskDifference[];
+  spent: number;
+  tokenLimit: number;
+}
+
 export interface TaskDetail {
   reportMessageId: string;
   runId: string;
@@ -804,6 +830,11 @@ export interface TaskDetail {
   steps: TaskStepDetail[];
   tokenLimit: number;
   spent: number;
+}
+
+export interface TaskDifference {
+  stepId: string;
+  changes: string[];
 }
 
 export interface TaskHeader {
@@ -838,6 +869,17 @@ export interface TaskPlan {
   steps: PlanStep[];
 }
 
+export interface TaskRestorePreview {
+  current: TaskPlan;
+  historical: TaskPlan;
+  previewHash: string;
+}
+
+export interface TaskRestoreSource {
+  latest: TaskResumeSource;
+  historicalRunId: string;
+}
+
 export interface TaskResult {
   id: string;
   name: string;
@@ -869,6 +911,22 @@ export interface TaskResumeSource {
   expectedRevision: number;
 }
 
+export interface TaskRunView {
+  runId: string;
+  attemptNo: number;
+  kind: string;
+  status: RunStatus;
+  planRevision: number;
+  planAnchor: string;
+  previous: string;
+  next: string;
+  lastSeq: number;
+  reportId: string;
+  elapsedMs: number;
+  usage: AttemptUsage;
+  steps: TaskStepView[];
+}
+
 export interface TaskState {
   plan: TaskPlan;
   candidates: MemoryCandidate[];
@@ -881,6 +939,41 @@ export interface TaskStepDetail {
   providerId: string;
   modelId: string;
   needs: number[];
+}
+
+/**
+ * An inspection contains no message bodies, stored instructions, model
+ * snapshots or raw events. Artifact and plan reads remain separately scoped.
+ */
+export interface TaskStepView {
+  checkpoint: TaskCheckpoint;
+  wave: number;
+  dependencies: string[];
+  needs: number[];
+  providerId: string;
+  modelId: string;
+  callStatus: string;
+  startedAt: string;
+  durationMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimated: boolean;
+}
+
+export interface TaskTraceEvent {
+  seq: number;
+  kind: RunEventKind;
+  createdAt: string;
+  branchId: string;
+  step: number;
+  outcome: string;
+}
+
+export interface TaskTracePage {
+  events: TaskTraceEvent[];
+  through: number;
+  lastSeq: number;
+  gap: boolean;
 }
 
 /** UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults. */
@@ -914,6 +1007,39 @@ export interface WorkTarget {
   outputPrice?: number;
 }
 
+export interface WorkspaceTask {
+  task: TaskHeader;
+  conversationId: string;
+  botId: string;
+  botName: string;
+  title: string;
+  kind: string;
+  state: string;
+  createdAt: string;
+  selectionRevision: number;
+  spent: number;
+  tokenLimit: number;
+}
+
+export interface WorkspaceTaskPage {
+  items: WorkspaceTask[];
+  next: string;
+}
+
+/**
+ * WorkspaceTaskQuery filters task creation times in [from, until). Before is
+ * an opaque keyset cursor, independent of subsequent deletion of a page.
+ */
+export interface WorkspaceTaskQuery {
+  botId: string;
+  conversationId: string;
+  state: string;
+  from: string;
+  until: string;
+  before: string;
+  limit: number;
+}
+
 // ---- Services ----
 
 export const Desktop = {
@@ -945,6 +1071,8 @@ export const Chat = {
   cancelBranch: bind<[string, string], void>("Chat.CancelBranch", (runID: string, callID: string) => [runID, callID]),
   /** CancelRun requests cancellation of an active run and returns its status. */
   cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
+  cancelWorkspaceTask: bind<[string, string, string], void>("Chat.CancelWorkspaceTask", (id: string, taskID: string, runID: string) => [id, taskID, runID]),
+  compareTaskAttempts: bind<[string, string, number, number], TaskComparison>("Chat.CompareTaskAttempts", (id: string, taskID: string, before: number, after: number) => [id, taskID, before, after]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
   createConversation: bind<[CreateInput], Conversation>("Chat.CreateConversation", (in_: CreateInput) => [in_]),
   /** DeleteAttachment removes a managed attachment record and sweeps its unreferenced copy on disk. */
@@ -957,13 +1085,15 @@ export const Chat = {
   /** GetConversation loads the selected branch snapshot and siblings for one conversation. */
   getConversation: bind<[string], Snapshot>("Chat.GetConversation", (conversationID: string) => [conversationID]),
   getTask: bind<[string, string, string], TaskDetail>("Chat.GetTask", (id: string, taskID: string, runID: string) => [id, taskID, runID]),
+  inspectTask: bind<[string, string, string], TaskRunView>("Chat.InspectTask", (id: string, taskID: string, runID: string) => [id, taskID, runID]),
   /** ListAttachments returns managed attachments belonging to conversationID. */
   listAttachments: bind<[string], Attachment[]>("Chat.ListAttachments", (conversationID: string) => [conversationID]),
   /** ListConversations returns a page of local conversation summaries ordered by recent activity. */
   listConversations: bind<[ListInput], ListResult>("Chat.ListConversations", (in_: ListInput) => [in_]),
-  /** ListRunEvents replays committed run events strictly after afterSeq. */
+  /** ListRunEvents keeps the original binding for clients that drain by sequence. */
   listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
   listTasks: bind<[string, string, number], TaskPage>("Chat.ListTasks", (id: string, before: string, limit: number) => [id, before, limit]),
+  listWorkspaceTasks: bind<[WorkspaceTaskQuery], WorkspaceTaskPage>("Chat.ListWorkspaceTasks", (filter: WorkspaceTaskQuery) => [filter]),
   loadDraft: bind<[string], string>("Chat.LoadDraft", (id: string) => [id]),
   modelCallDetail: bind<[string, string], ModelCall>("Chat.ModelCallDetail", (id: string, callID: string) => [id, callID]),
   modelCalls: bind<[string, string], CallPage>("Chat.ModelCalls", (id: string, before: string) => [id, before]),
@@ -978,13 +1108,17 @@ export const Chat = {
    */
   previewConversation: bind<[string], ConversationPreview>("Chat.PreviewConversation", (id: string) => [id]),
   previewTaskReplay: bind<[TaskResumeSource], TaskResumePreview>("Chat.PreviewTaskReplay", (source: TaskResumeSource) => [source]),
+  previewTaskRestore: bind<[TaskRestoreSource], TaskRestorePreview>("Chat.PreviewTaskRestore", (source: TaskRestoreSource) => [source]),
   previewTaskResume: bind<[TaskResumeSource], TaskResumePreview>("Chat.PreviewTaskResume", (source: TaskResumeSource) => [source]),
+  /** ReadRunPage returns one committed prefix or a request for snapshot recovery. */
+  readRunPage: bind<[string, number], RunEventPage>("Chat.ReadRunPage", (runID: string, after: number) => [runID, after]),
   readTaskArtifact: bind<[string, string, string, number, number], ArtifactPage>("Chat.ReadTaskArtifact", (id: string, taskID: string, artifactID: string, offset: number, limit: number) => [id, taskID, artifactID, offset, limit]),
   /** RenameConversation updates the title of one local conversation. */
   renameConversation: bind<[RenameConversationInput], Conversation>("Chat.RenameConversation", (in_: RenameConversationInput) => [in_]),
   replayTask: bind<[ResumeTaskInput], TaskAccepted>("Chat.ReplayTask", (input: ResumeTaskInput) => [input]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
+  restoreTaskPlan: bind<[TaskRestoreSource, string], TaskPlan>("Chat.RestoreTaskPlan", (source: TaskRestoreSource, hash: string) => [source, hash]),
   resumeTask: bind<[ResumeTaskInput], TaskAccepted>("Chat.ResumeTask", (input: ResumeTaskInput) => [input]),
   /** RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies. */
   retryPendingFileCleanups: bind<[], number>("Chat.RetryPendingFileCleanups", () => []),
@@ -1005,6 +1139,7 @@ export const Chat = {
   suggestConversationIntent: bind<[ConversationIntentInput], string>("Chat.SuggestConversationIntent", (in_: ConversationIntentInput) => [in_]),
   suggestTask: bind<[string, number, string, string], TaskState>("Chat.SuggestTask", (id: string, revision: number, providerID: string, modelID: string) => [id, revision, providerID, modelID]),
   taskState: bind<[string, number], TaskState>("Chat.TaskState", (id: string, revision: number) => [id, revision]),
+  taskTrace: bind<[string, string, string, number, number], TaskTracePage>("Chat.TaskTrace", (id: string, taskID: string, runID: string, after: number, through: number) => [id, taskID, runID, after, through]),
 } as const;
 
 /** Providers exposes provider configuration and credential management over MyGo. */

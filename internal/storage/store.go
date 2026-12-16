@@ -130,6 +130,9 @@ type RunRepository interface {
 	UpdateStatus(ctx context.Context, runID string, from RunStatus, to RunStatus, errCode *string) error
 	AppendEvent(ctx context.Context, event RunEvent) error
 	ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
+	ReplayChunk(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
+	SnapshotEvents(ctx context.Context, runID string) ([]RunEvent, error)
+	EventPage(ctx context.Context, runID string, after int64) (RunEventPage, error)
 }
 
 // ModelSettings holds explicit limits for one model on one provider.

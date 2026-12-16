@@ -23,7 +23,6 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	a := windowTestAccount(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"user":{"id":"fixture"}}`) })
 	h := a.host
 	h.headless = true
-	h.events = make(chan wake, 10)
 	owner := preferenceOwner(a.baseURL, "fixture")
 	// A readiness deadline must not tear down the daemon during a cold Pi
 	// launch or while checking the profile lock after a GUI reconnect.
@@ -121,7 +120,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if s, err := localrpc.Inspect(ctx, h.root); err != nil || s.Owner != owner {
 		t.Fatal("GUI quit stopped the daemon")
 	}
-	if _, err := localrpc.Call(ctx, h.root, owner, "run", localrpc.Run{Bot: bots[0].ID, Prompt: "hello", Model: provider.FixtureModelID, Provider: provider.FixtureProviderID}); err != nil {
+	if _, err := localrpc.Call(ctx, h.root, owner, "run", localrpc.Run{RequestID: "01361d50-8f6b-4084-b879-741034b06b2a", Bot: bots[0].ID, Prompt: "hello", Model: provider.FixtureModelID, Provider: provider.FixtureProviderID}); err != nil {
 		t.Fatal(err)
 	}
 	second := connect()
@@ -162,6 +161,11 @@ func testRemoteTask(t *testing.T, ctx context.Context, h *workspaceHost, owner s
 			t.Fatal("task rpc", method, err)
 		}
 	}
+	var center agent.WorkspaceTaskPage
+	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{State: "review"})
+	if len(center.Items) != 1 || center.Items[0].Task.ReportID != "" || center.Items[0].Task.Uncertain != 1 {
+		t.Fatal("missing interrupted remote task")
+	}
 	var page agent.TaskPage
 	rpc(&page, "ListTasks", c.ID, "", 20)
 	if len(page.Items) != 1 || page.Items[0].TaskID != source.TaskID {
@@ -185,9 +189,59 @@ func testRemoteTask(t *testing.T, ctx context.Context, h *workspaceHost, owner s
 	if len(d.Steps) != 1 || d.ReportID == "" {
 		t.Fatal("missing remote result")
 	}
+	var view agent.TaskRunView
+	rpc(&view, "InspectTask", c.ID, source.TaskID, first.RunID)
+	var trace agent.TaskTracePage
+	rpc(&trace, "TaskTrace", c.ID, source.TaskID, first.RunID, 0, view.LastSeq)
+	if trace.Gap || int64(len(trace.Events)) != view.LastSeq || view.Usage.Calls != 1 {
+		t.Fatal("incomplete trace")
+	}
+	var compared agent.TaskComparison
+	rpc(&compared, "CompareTaskAttempts", c.ID, source.TaskID, 0, 0)
+	if compared.Before.RunID != source.SourceRunID || compared.After.RunID != first.RunID || compared.Before.Steps[0].Checkpoint.State != "uncertain" {
+		t.Fatal("invalid remote comparison")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.CancelWorkspaceTask", c.ID, source.TaskID, source.SourceRunID); err == nil {
+		t.Fatal("accepted stale cancellation")
+	}
+	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{State: "finished"})
+	if len(center.Items) != 1 || center.Items[0].Task.RunID != first.RunID || center.Items[0].Task.Uncertain != 0 {
+		t.Fatal("bad classification after retry")
+	}
 	var body agent.ArtifactPage
 	rpc(&body, "ReadTaskArtifact", c.ID, source.TaskID, d.Steps[0].Checkpoint.ArtifactID, 0, 0)
 	if body.Text != "字🙂text" {
 		t.Fatal("invalid remote body")
 	}
+	// Edit through the same narrow bindings, replay twice with one ID,
+	// then restore the old revision without admitting more work.
+	current := center.Items[0]
+	var plan storage.TaskPlan
+	rpc(&plan, "PlanVersion", c.ID, d.PlanAnchor, d.PlanRevision)
+	plan.Steps[0].Text = "revised step"
+	rpc(&plan, "SaveTaskPlan", c.ID, current.SelectionRevision, plan)
+	latest := agent.TaskResumeSource{ConversationID: c.ID, TaskID: source.TaskID, SourceRunID: first.RunID, ExpectedRevision: current.SelectionRevision}
+	rpc(&p, "PreviewTaskReplay", latest)
+	replayReq := agent.ResumeTaskInput{Source: latest, PreviewHash: p.PreviewHash, ClientRequestID: "remote-replay"}
+	var replay, again agent.TaskAccepted
+	rpc(&replay, "ReplayTask", replayReq)
+	rpc(&again, "ReplayTask", replayReq)
+	m.Wait()
+	if replay != again || replay.AttemptNo != 3 || a.CallCount() != 2 {
+		t.Fatal("duplicate remote replay")
+	}
+	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{})
+	latest.SourceRunID = replay.RunID
+	latest.ExpectedRevision = center.Items[0].SelectionRevision
+	restore := agent.TaskRestoreSource{Latest: latest, HistoricalRunID: first.RunID}
+	var preview agent.TaskRestorePreview
+	rpc(&preview, "PreviewTaskRestore", restore)
+	rpc(&plan, "RestoreTaskPlan", restore, preview.PreviewHash)
+	if plan.Steps[0].Text != "step" || a.CallCount() != 2 {
+		t.Fatal("restore dispatched")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.RestoreTaskPlan", restore, preview.PreviewHash); err == nil {
+		t.Fatal("stale restore")
+	}
+
 }

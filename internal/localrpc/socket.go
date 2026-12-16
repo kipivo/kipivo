@@ -18,7 +18,8 @@ import (
 	"kipivo.local/kipivo/internal/apperr"
 )
 
-const Protocol = 1
+// v2 requires a client ID for detached runs and supports read-only recovery.
+const Protocol = 2
 const maxSize = 16 << 20
 
 type Request struct {
@@ -39,7 +40,10 @@ type Status struct {
 	Unread    int    `json:"unread"`
 }
 
-var ErrUnavailable = apperr.New(apperr.CodeStorageUnavailable, "daemon.unavailable")
+var (
+	ErrUnavailable  = apperr.New(apperr.CodeStorageUnavailable, "daemon.unavailable")
+	ErrIncompatible = apperr.New(apperr.CodeStorageUnavailable, "daemon.incompatible_protocol")
+)
 
 func directory(root string) string {
 	path := filepath.Join(root, "run")
@@ -141,6 +145,11 @@ func Call(ctx context.Context, root, owner, method string, args ...any) (json.Ra
 		return nil, ErrUnavailable
 	}
 	defer res.Body.Close()
+	// A v1 daemon rejects the v2 handshake before reaching its handler.
+	// Do not mistake an existing, incompatible owner for an absent daemon.
+	if method == "status" && res.StatusCode == http.StatusBadRequest {
+		return nil, ErrIncompatible
+	}
 	var result response
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, maxSize+1024)).Decode(&result) != nil {
 		return nil, ErrUnavailable
@@ -154,10 +163,16 @@ func Call(ctx context.Context, root, owner, method string, args ...any) (json.Ra
 func Inspect(ctx context.Context, root string) (Status, error) {
 	raw, err := Call(ctx, root, "", "status")
 	var status Status
+	if errors.Is(err, ErrIncompatible) {
+		return Status{}, ErrIncompatible
+	}
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		return Status{}, ErrUnavailable
 	}
 	return status, nil
 }
 
-type Run struct{ Bot, Provider, Model, Prompt string }
+type Run struct {
+	RequestID, Bot, Provider, Model, Prompt string
+	TokenLimit                              int
+}

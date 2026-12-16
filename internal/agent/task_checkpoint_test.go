@@ -92,13 +92,13 @@ func TestTaskSettlementFaults(t *testing.T) {
 			if err != nil || int64(len(events)) != r.LastSeq {
 				t.Fatal("event count", err)
 			}
-			// The start receipt is returned directly. All subsequent writes
-			// must reach the live sink in the same order as durable replay.
-			if len(delivered) != len(events)-1 {
+			// Readers in other windows need the admission event as well.
+			// Every notification must match a durable event in this run.
+			if len(delivered) != len(events) {
 				t.Fatal("incomplete live event tail", len(delivered), len(events))
 			}
 			for i, e := range events {
-				if i > 0 && (e.Seq != delivered[i-1].Seq || e.Kind != delivered[i-1].Kind) {
+				if e.Seq != delivered[i].Seq || e.Kind != delivered[i].Kind {
 					t.Fatal("inconsistent live event", e.Seq)
 				}
 				if e.Seq != int64(i+1) {
@@ -257,6 +257,10 @@ func TestTaskRestartAtLocalBoundaries(t *testing.T) {
 			if err != nil || r == nil {
 				t.Fatal("missing source", err)
 			}
+			items, err := m.ListWorkspaceTasks(ctx, storage.WorkspaceTaskQuery{State: "review"})
+			if err != nil || len(items.Items) != 1 || items.Items[0].Task.RunID != r.ID || items.Items[0].Task.ReportID != "" {
+				t.Fatal("unreported run not discoverable", err)
+			}
 			req, p := reviewRequest(t, m, chat.NewService(db), r.ConversationID)
 			var want [4]int32
 			if e == storage.EventToolRequested {
@@ -395,6 +399,16 @@ func TestTaskCancelDuringHandoff(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+	// A duplicate command can return its receipt before the winning
+	// admission has installed the worker. Its watcher must stay attached.
+	sub, err := m.WatchRun(ctx, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	if e := <-sub.Events(); e.Kind != storage.EventRunStarted || e.Seq != 1 {
+		t.Fatal("missing admission event")
+	}
 	if err := m.RecoverInterrupted(ctx); err == nil {
 		t.Error("recovered an admission before worker registration")
 	}
@@ -410,5 +424,17 @@ func TestTaskCancelDuringHandoff(t *testing.T) {
 	r, err := db.Runs().Get(ctx, id)
 	if err != nil || r.Status != storage.RunStatusCancelled || f.calls()[2] != 0 {
 		t.Fatal("incorrect final state", r.Status, f.calls(), err)
+	}
+	seq := int64(1)
+	var kind storage.RunEventKind
+	for e := range sub.Events() {
+		seq++
+		if e.Seq != seq || e.RunID != id {
+			t.Fatal("noncontiguous handoff", e.Seq, seq)
+		}
+		kind = e.Kind
+	}
+	if seq != r.LastSeq || kind != storage.EventRunCancelled {
+		t.Fatal("watcher detached at handoff", seq, r.LastSeq, kind)
 	}
 }

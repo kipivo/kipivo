@@ -174,7 +174,20 @@ func TestTaskResumeSelectionAndGuard(t *testing.T) {
 					t.Fatal(err)
 				}
 				h := page.Items[0]
-				_, err = m.PreviewTaskResume(ctx, agent.TaskResumeSource{ConversationID: c.ID, TaskID: h.TaskID, SourceRunID: h.RunID, ExpectedRevision: snap.Conversation.SelectionRevision})
+				src := agent.TaskResumeSource{ConversationID: c.ID, TaskID: h.TaskID, SourceRunID: h.RunID, ExpectedRevision: snap.Conversation.SelectionRevision}
+				_, err = m.PreviewTaskResume(ctx, src)
+				if e, ok := err.(*apperr.Error); !ok || e.Code != apperr.CodeContextOverflow || f.calls() != [4]int32{1, 0, 0, 0} {
+					t.Fatal("budget resume", err, f.calls())
+				}
+				state, err := m.TaskState(ctx, c.ID, src.ExpectedRevision)
+				if err != nil {
+					t.Fatal(err)
+				}
+				state.Plan.Steps[0].Text = "revised"
+				if _, err := m.SaveTaskPlan(ctx, c.ID, src.ExpectedRevision, state.Plan); err != nil {
+					t.Fatal(err)
+				}
+				_, err = m.PreviewTaskReplay(ctx, src)
 				if e, ok := err.(*apperr.Error); !ok || e.Code != apperr.CodeContextOverflow || f.calls() != [4]int32{1, 0, 0, 0} {
 					t.Fatal("budget replay", err, f.calls())
 				}

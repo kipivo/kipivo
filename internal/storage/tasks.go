@@ -44,6 +44,9 @@ type TaskCheckpoint struct {
 type TaskArtifact struct{ ID, StepID, RunID, Body, MessageID, Digest string }
 
 type TaskRepository interface {
+	Workspace(ctx context.Context, filter WorkspaceTaskQuery, beforeTime, beforeID string) ([]WorkspaceTask, error)
+	RunAt(ctx context.Context, conversation, task string, number int) (string, error)
+	Trace(ctx context.Context, run string, after, through int64) ([]TaskTraceEvent, error)
 	Report(ctx context.Context, run string) (string, error)
 	CreateAttempt(context.Context, TaskAttempt) error
 	Attempt(ctx context.Context, conversation, task, run string) (TaskAttempt, error)
@@ -58,6 +61,7 @@ type TaskRepository interface {
 	HistoryConsistent(ctx context.Context, task, latest string) (bool, error)
 	Spent(ctx context.Context, task string) (int, error)
 	Reconcile(ctx context.Context, run string) error
-	Risks(ctx context.Context, task string) ([]TaskCheckpoint, error)
+	RecordRestore(ctx context.Context, source TaskAttempt, plan, original TaskPlan) error
+	Risks(ctx context.Context, task string, steps []PlanStep) ([]TaskCheckpoint, error)
 	Neighbors(ctx context.Context, task string, number int) (string, string, error)
 }

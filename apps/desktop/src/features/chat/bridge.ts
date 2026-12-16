@@ -11,6 +11,7 @@ import {
   type ResolveToolApprovalInput,
   type Run,
   type RunEvent as GenRunEvent,
+  type RunEventPage,
   type RunStatus,
   type SaveLocalAnswerEditInput,
   type SelectBranchInput,
@@ -60,6 +61,7 @@ export interface ConversationClient {
   }): Promise<BulkDeleteConversationsResult>;
   startRun(input: StartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
+  readRunPage?(runId: string, afterSeq: number): Promise<RunEventPage>;
   subscribeRunEvents(runId: string, onEvent: (event: RunEvent) => void): () => void;
   cancelRun(runId: string): Promise<RunStatus>;
   resolveToolApproval(input: ResolveToolApprovalInput): Promise<void>;
@@ -80,6 +82,7 @@ export interface MyGoChatBindings {
   ) => Promise<BulkDeleteConversationsResult>;
   startRun(input: GenStartRunInput): Promise<string>;
   listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
+  readRunPage?(runId: string, afterSeq: number): Promise<RunEventPage>;
   cancelRun(runId: string): Promise<RunStatus>;
   resolveToolApproval?: (input: ResolveToolApprovalInput) => Promise<void>;
   onRunEvent?: (listener: (event: GenRunEvent) => void) => () => void;
@@ -202,6 +205,7 @@ export function createMyGoConversationClient(
       return bindings.bulkDeleteConversations(input);
     },
     acceptedRun: bindings.acceptedRun,
+    readRunPage: bindings.readRunPage,
     startRun(input) {
       return bindings.startRun(input);
     },
@@ -218,7 +222,7 @@ export function createMyGoConversationClient(
     subscribeRunEvents(runId, onEvent) {
       const subscribe = bindings.onRunEvent ?? ((fn) => events.chatRunEvent.on(fn));
       return subscribe((ev) => {
-        if (ev.runId !== runId) return;
+        if (ev.runId && ev.runId !== runId) return;
         onEvent({
           runId: ev.runId,
           seq: ev.seq,
@@ -244,6 +248,14 @@ export function createMyGoConversationClient(
 export type TaskClient = Pick<
   typeof Chat,
   | "acceptedRun"
+  | "listWorkspaceTasks"
+  | "cancelWorkspaceTask"
+  | "inspectTask"
+  | "taskTrace"
+  | "compareTaskAttempts"
+  | "previewTaskRestore"
+  | "restoreTaskPlan"
+  | "planVersion"
   | "listTasks"
   | "getTask"
   | "readTaskArtifact"

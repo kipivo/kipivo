@@ -32,6 +32,19 @@ dependencies. Steps that join results run on the primary model. A failed
 prerequisite blocks its dependents. Independent steps can finish. Mark steps
 complete yourself after reviewing the output.
 
+## Find and inspect a task
+
+Open **任务中心** to see active plans, work needing review and finished
+reports across the current account. Filter by Bot, conversation, state
+or creation date. **打开来源** opens the conversation. **查看轨迹**
+keeps your current conversation and draft in place.
+
+In the trace, check which steps could run together and which were blocked.
+**来源记录** opens the attempt that produced a reused result. **对比执行**
+compares two finished attempts, including failures. A removed step stays
+visible on the earlier side. Reported usage and retained reservations
+appear separately. Viewing either attempt makes no model requests.
+
 ## Resume an interrupted plan
 
 Open **执行记录** in the original conversation. The saved count includes verified
@@ -56,13 +69,18 @@ In the original conversation, save the revised steps with the same goal.
 Open **执行记录** and choose **按新版计划重放** on the latest attempt.
 Review which steps will be reused, the recipients of dependent results and
 the remaining budget. Choose **确认重放** to proceed. Saving or previewing
-an edit makes no model calls.
+an edit makes no model calls. Confirming a replay can move the selection
+to the original question until the new sibling answer is available.
 
 If a recommendation uses both a cost estimate and a risk assessment,
 editing just the assessment reruns it and the recommendation. The previous
 report stays available. Use **预览续跑** if the revised attempt stops and
 the plan has not changed again. A new question or goal needs a new task.
-See [ADR 0011](adr/0011-plan-replay.md).
+To bring back an earlier plan, return to the latest plan branch. In the
+trace, open the earlier attempt and choose **恢复此版计划**. Review the
+differences and save a new revision. The original results and all prior
+charges stay in history. The restored plan waits for a separate replay
+confirmation. See [ADR 0011](adr/0011-plan-replay.md).
 
 ## Limits and failure handling
 

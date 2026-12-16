@@ -15,7 +15,7 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0009](0009-parallel-runs.md)             | Bound parallel model, plan and tool execution                        | Adopted  |
 | [0010](0010-durable-plan-tasks.md)        | Resume a plan from committed step results                            | Adopted  |
 | [0011](0011-plan-replay.md)               | Replay affected steps after a plan edit                              | Adopted  |
-| [0012](0012-workspace-task-center.md)     | Find tasks, explore run traces and compare attempts                  | Proposed |
+| [0012](0012-workspace-task-center.md)     | Find tasks, explore run traces and compare attempts                  | Adopted  |
 | [0013](0013-usage-and-budgets.md)         | Separate reported usage, budget charges and estimated cost           | Proposed |
 | [0014](0014-evaluation-and-regression.md) | Evaluate recorded runs against explicit baselines                    | Proposed |
 | [0015](0015-artifact-publication.md)      | Publish versioned artifacts and authorize each reuse                 | Proposed |
@@ -24,12 +24,12 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0018](0018-daemon-first.md)              | Make the local daemon the single execution owner                     | Proposed |
 | [0019](0019-remote-clients.md)            | Pair remote clients with explicit, revocable capabilities            | Proposed |
 | [0020](0020-encrypted-sync.md)            | Opt in to client-encrypted synchronization across devices            | Proposed |
-| [0021](0021-command-admission.md)         | Admit one run per user intent across local clients                   | Proposed |
-| [0022](0022-event-delivery.md)            | Deliver committed updates to independent readers                     | Proposed |
+| [0021](0021-command-admission.md)         | Admit one run per user intent across local clients                   | Adopted  |
+| [0022](0022-event-delivery.md)            | Deliver committed updates to independent readers                     | Adopted  |
 | [0023](0023-workspace-recovery.md)        | Verify local backups before replacing a workspace                    | Proposed |
 | [0024](0024-resource-governance.md)       | Persist workspace limits and bound queued model calls                | Proposed |
 
-The status column covers each original decision. [Native provider adapters](0005-provider-contract.md#native-provider-adapters) and [plan lineage and explicit restore](0011-plan-replay.md#plan-lineage-and-explicit-restore) are proposed extensions to adopted records. Each needs its own review.
+The [P0 decisions](0012-workspace-task-center.md#delivery-order) include [plan lineage and explicit restore](0011-plan-replay.md#plan-lineage-and-explicit-restore). See [local P0 verification](../verification/task-execution.md#p0-verification) for coverage and limits. [Native provider adapters](0005-provider-contract.md#native-provider-adapters) remain a proposed extension to ADR 0005.
 
 Start with [the P0–P3 delivery order](0012-workspace-task-center.md#delivery-order) for runtime and workspace proposals. The [deferred scope](0012-workspace-task-center.md#deferred-scope) lists ideas that do not block task recovery.
 

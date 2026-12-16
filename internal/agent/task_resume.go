@@ -246,7 +246,7 @@ func (v *resumeReview) verify(ctx context.Context, tx storage.Tx, graph []byte) 
 	p.task.inherited = p.pendingSteps()
 	p.task.attempt.Graph = graph
 	preview := TaskResumePreview{Steps: details, UnknownCalls: []string{}, CancelledSteps: []string{}, Stopped: r.Status == storage.RunStatusCancelled, Spent: spent, TokenLimit: a.TokenLimit}
-	risks, err := tx.Tasks().Risks(ctx, a.TaskID)
+	risks, err := tx.Tasks().Risks(ctx, a.TaskID, p.plan.Steps)
 	if err != nil {
 		return err
 	}
@@ -450,6 +450,6 @@ func (m *Manager) ResumeTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 		return result, nil
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
-	_, err = m.launchRunWorker(runLaunch{ctx: runCtx, cancel: cancel, run: admit.runRecord, bot: v.bot, work: v.work, modelSpec: admit.modelSpec, adapter: admit.task.adapters[0], tokenLimit: admit.task.attempt.TokenLimit})
+	_, err = m.launchRunWorker(runLaunch{ctx: runCtx, cancel: cancel, run: admit.runRecord, startEvent: admit.startEvent, bot: v.bot, work: v.work, modelSpec: admit.modelSpec, adapter: admit.task.adapters[0], tokenLimit: admit.task.attempt.TokenLimit})
 	return result, taskError(err)
 }

@@ -136,39 +136,65 @@ func (p *workPlan) details(waves [][]workJob, rows []storage.TaskCheckpoint) ([]
 	return out, nil
 }
 
+type taskAttemptData struct {
+	attempt storage.TaskAttempt
+	run     storage.Run
+	plan    *workPlan
+	waves   [][]workJob
+	details []TaskStepDetail
+}
+
+func readTaskAttempt(ctx context.Context, tx storage.Tx, conversation, task, run string) (*taskAttemptData, error) {
+	a, err := tx.Tasks().Attempt(ctx, conversation, task, run)
+	if err != nil {
+		return nil, err
+	}
+	r, err := tx.Runs().Get(ctx, a.RunID)
+	if err != nil {
+		return nil, err
+	}
+	if r.Trigger != storage.TriggerInteractive || r.ConversationID != conversation || r.InputMessageID != a.InputMessageID {
+		return nil, taskChanged()
+	}
+	p, err := loadPinnedPlan(ctx, tx, a)
+	if err != nil {
+		return nil, err
+	}
+	var waves [][]workJob
+	if len(a.Graph) > 0 && (json.Unmarshal(a.Graph, &waves) != nil || len(waves) == 0) {
+		return nil, taskChanged()
+	}
+	rows, err := tx.Tasks().Steps(ctx, a.RunID)
+	if err != nil {
+		return nil, err
+	}
+	details, err := p.details(waves, rows)
+	if err != nil {
+		return nil, err
+	}
+	// Both history and trace must agree with the list when a producer
+	// cannot be verified. Do not change the durable checkpoint or charge.
+	for i := range details {
+		c := &details[i].Checkpoint
+		if (c.State == "succeeded" || c.State == "reused") && c.ProducerRunID == "" {
+			c.State, c.ArtifactID = "unavailable", ""
+		}
+	}
+	return &taskAttemptData{a, r, p, waves, details}, nil
+}
+
 func (m *Manager) GetTask(ctx context.Context, conversation, task, run string) (TaskDetail, error) {
 	var d TaskDetail
 	if !validText(conversation, 256) || !validText(task, 256) || len(run) > 256 {
 		return d, taskChanged()
 	}
 	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-		a, err := tx.Tasks().Attempt(ctx, conversation, task, run)
+		loaded, err := readTaskAttempt(ctx, tx, conversation, task, run)
 		if err != nil {
 			return err
 		}
-		r, err := tx.Runs().Get(ctx, a.RunID)
-		if err != nil {
-			return err
-		}
-		if r.ConversationID != conversation || r.InputMessageID != a.InputMessageID {
-			return taskChanged()
-		}
-		p, err := loadPinnedPlan(ctx, tx, a)
-		if err != nil {
-			return err
-		}
-		var waves [][]workJob
-		if len(a.Graph) > 0 && (json.Unmarshal(a.Graph, &waves) != nil || len(waves) == 0) {
-			return taskChanged()
-		}
-		rows, err := tx.Tasks().Steps(ctx, a.RunID)
-		if err != nil {
-			return err
-		}
-		d.Steps, err = p.details(waves, rows)
-		if err != nil {
-			return err
-		}
+		a, r, p := loaded.attempt, loaded.run, loaded.plan
+		d.Steps = loaded.details
 		d.RunID, d.AttemptNo, d.Kind, d.Status, d.LastSeq, d.TokenLimit = a.RunID, a.Number, a.Kind, r.Status, r.LastSeq, a.TokenLimit
 		d.PlanAnchor, d.PlanRevision, d.PlanGoal = a.PlanAnchor, a.PlanRevision, p.plan.Goal
 		if r.ErrorCode != nil {

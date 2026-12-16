@@ -14,11 +14,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/google/uuid"
 
 	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
-	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/storage"
 )
@@ -42,34 +40,33 @@ func runDaemon() error {
 	return localrpc.Serve(ctx, config.dataDir, app.account.daemonHandler(stop), func() { app.account.activateAtLogin(watch) })
 }
 
-type wake struct {
-	Owner, RunID, Occurrence string
-	Seq                      int64
-}
-
-func (h *workspaceHost) publish(w wake) {
-	select {
-	case h.events <- w:
-	default:
-	} // SQLite replay covers coalesced wakeups.
-}
-func (a *Account) subscribe(ctx context.Context, owner string) {
+func (a *Account) subscribe(ctx context.Context, owner string, local *wakeStream) {
+	var cursor wakeCursor
 	for ctx.Err() == nil {
-		data, err := localrpc.Call(ctx, a.host.root, owner, "watch")
-		if err != nil {
-			select {
-			case <-ctx.Done():
+		var ev wake
+		if local != nil {
+			var err error
+			ev, err = local.next(ctx, owner, cursor)
+			if err != nil {
 				return
-			case <-time.After(time.Second):
-				continue
+			}
+		} else {
+			data, err := localrpc.Call(ctx, a.host.root, owner, "watch", cursor)
+			if err != nil || json.Unmarshal(data, &ev) != nil || ev.Owner != owner {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Second):
+					continue
+				}
 			}
 		}
-		var ev wake
-		if json.Unmarshal(data, &ev) != nil || ctx.Err() != nil || ev.Owner != owner {
-			continue
+		if ctx.Err() != nil {
+			return
 		}
-		if ev.RunID != "" && a.owns(owner) {
-			_ = ChatRunEvent.Broadcast(storage.RunEvent{RunID: ev.RunID, Seq: ev.Seq})
+		cursor = ev.Cursor
+		if (ev.RunID != "" || ev.Refresh) && a.owns(owner) {
+			_ = ChatRunEvent.Broadcast(storage.RunEvent{RunID: ev.RunID, Seq: ev.Seq, Kind: ev.Kind})
 		}
 		if ev.Occurrence != "" {
 			showResult(owner + ":" + ev.Occurrence)
@@ -133,32 +130,33 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 			return nil, denied
 		}
 		if r.Method == "watch" {
+			feed := h.events
 			a.gate.RUnlock()
-			select {
-			case ev := <-h.events:
-				if ev.Owner == r.Owner {
-					return ev, nil
-				}
-			case <-ctx.Done():
-			case <-time.After(5 * time.Second):
-			}
-			return wake{}, nil
-		}
-		defer a.gate.RUnlock()
-		if r.Method == "run" {
-			var in localrpc.Run
-			if len(r.Args) != 1 || json.Unmarshal(r.Args[0], &in) != nil || in.Bot == "" || in.Model == "" || in.Provider == "" || len(in.Prompt) > 65536 || strings.TrimSpace(in.Prompt) == "" {
+			var cursor wakeCursor
+			if feed == nil || len(r.Args) != 1 || json.Unmarshal(r.Args[0], &cursor) != nil {
 				return nil, localrpc.ErrUnavailable
 			}
-			conv, err := h.chat.CreateConversation(chat.CreateInput{Title: "CLI", BotID: in.Bot})
-			if err != nil {
-				return nil, err
+			return feed.next(ctx, r.Owner, cursor)
+		}
+		defer a.gate.RUnlock()
+		switch r.Method {
+		case "run", "retry", "receipt":
+			m, err := h.chat.taskManager()
+			if err != nil || len(r.Args) != 1 {
+				return nil, localrpc.ErrUnavailable
 			}
-			run, err := h.chat.runs.StartRun(ctx, agent.StartRunInput{ClientRequestID: "cli_" + uuid.NewString(), ConversationID: conv.ID, ExpectedRevision: conv.SelectionRevision, Intent: agent.IntentSend, Trigger: storage.TriggerScheduled, ProviderID: in.Provider, ModelID: in.Model, Content: in.Prompt})
-			if err != nil {
-				return nil, err
+			if r.Method == "receipt" {
+				var id string
+				if json.Unmarshal(r.Args[0], &id) != nil {
+					return nil, localrpc.ErrUnavailable
+				}
+				return m.DetachedReceipt(ctx, id)
 			}
-			return map[string]string{"conversationId": conv.ID, "runId": run}, nil
+			var in localrpc.Run
+			if json.Unmarshal(r.Args[0], &in) != nil {
+				return nil, localrpc.ErrUnavailable
+			}
+			return m.StartDetached(ctx, agent.DetachedRequest{RequestID: in.RequestID, BotID: in.Bot, ProviderID: in.Provider, ModelID: in.Model, Prompt: in.Prompt, TokenLimit: in.TokenLimit}, r.Method == "retry")
 		}
 		return h.invoke(r)
 	}

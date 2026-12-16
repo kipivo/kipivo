@@ -43,6 +43,9 @@ func (s TaskResumeSource) replaySourceTx(ctx context.Context, tx storage.Tx) (*w
 	if err != nil {
 		return nil, r, bot, err
 	}
+	if err := verifyPlanLine(ctx, tx.Conversations(), s.ConversationID, current.plan, oldPlan); err != nil {
+		return nil, r, bot, err
+	}
 	// Goal changes require a fresh task rather than a partial replay.
 	if current.plan.Goal != oldPlan.Goal || a.PolicyVersion != taskPolicyVersion ||
 		normalizePlan(&current.plan) != nil ||
@@ -217,7 +220,7 @@ func (v *resumeReview) verifyReplay(ctx context.Context, tx storage.Tx, graph []
 		Spent:          spent,
 		TokenLimit:     a.TokenLimit,
 	}
-	risks, err := tx.Tasks().Risks(ctx, a.TaskID)
+	risks, err := tx.Tasks().Risks(ctx, a.TaskID, p.plan.Steps)
 	if err != nil {
 		return err
 	}
@@ -382,6 +385,20 @@ func (m *Manager) ReplayTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 		if err := anchorReplayPlanTx(ctx, tx, s.ConversationID, v.run.InputMessageID, v.work); err != nil {
 			return err
 		}
+		// Pin the selected endpoint to the question in the same transaction.
+		// Until a sibling exists an older answer may shadow the new plan.
+		// A crash before T4 must still leave the exact pinned key resumable.
+		revision := s.ExpectedRevision
+		conv, err := tx.Conversations().Get(ctx, s.ConversationID)
+		if err != nil {
+			return err
+		}
+		if conv.ActiveLeafMessageID == nil || *conv.ActiveLeafMessageID != v.run.InputMessageID {
+			revision, err = tx.Conversations().UpdateSelection(ctx, s.ConversationID, &v.run.InputMessageID, revision)
+			if err != nil {
+				return err
+			}
+		}
 		p.attempt.Kind = "replay"
 		p.attempt.Number++
 		p.attempt.PlanAnchor = v.work.plan.Anchor
@@ -389,7 +406,7 @@ func (m *Manager) ReplayTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 		admit.task, admit.work, admit.botRecord = p, v.work, v.bot
 		admit.modelSpec = p.targets[0].Model
 		admit.in.ProviderID, admit.in.ModelID = v.run.ProviderID, v.run.ModelID
-		if err := admit.persistRun(ctx, tx, v.run.InputMessageID, &v.run.ID, s.ExpectedRevision); err != nil {
+		if err := admit.persistRun(ctx, tx, v.run.InputMessageID, &v.run.ID, revision); err != nil {
 			return err
 		}
 		result = TaskAccepted{s.TaskID, admit.runID, p.attempt.Number}
@@ -406,6 +423,7 @@ func (m *Manager) ReplayTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 		ctx:        runCtx,
 		cancel:     cancel,
 		run:        admit.runRecord,
+		startEvent: admit.startEvent,
 		bot:        v.bot,
 		work:       v.work,
 		modelSpec:  admit.modelSpec,

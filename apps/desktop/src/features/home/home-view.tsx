@@ -7,7 +7,13 @@ import { LocalConversationsPanel } from "../chat";
 export function HomeView() {
   const { user } = useSession();
   if (!user) return null;
-  if (isMyGo()) return <LocalConversationsPanel workspaceId={user.workspaceId ?? user.id} />;
+  if (isMyGo())
+    return (
+      <LocalConversationsPanel
+        key={user.workspaceId ?? user.id}
+        workspaceId={user.workspaceId ?? user.id}
+      />
+    );
   return (
     <div className="w-full text-center">
       <KipivoIcon size={108} className="mx-auto block" />

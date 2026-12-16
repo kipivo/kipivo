@@ -166,3 +166,63 @@ func (c *Chat) ReplayTask(input agent.ResumeTaskInput) (agent.TaskAccepted, erro
 	}
 	return m.ReplayTask(context.Background(), input)
 }
+
+func (c *Chat) PreviewTaskRestore(source agent.TaskRestoreSource) (agent.TaskRestorePreview, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskRestorePreview{}, err
+	}
+	return m.PreviewTaskRestore(context.Background(), source)
+}
+
+func (c *Chat) RestoreTaskPlan(source agent.TaskRestoreSource, hash string) (storage.TaskPlan, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return storage.TaskPlan{}, err
+	}
+	plan, err := m.RestoreTaskPlan(context.Background(), source, hash)
+	if err == nil && c.changed != nil {
+		c.changed()
+	}
+	return plan, err
+}
+
+func (c *Chat) ListWorkspaceTasks(filter storage.WorkspaceTaskQuery) (agent.WorkspaceTaskPage, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.WorkspaceTaskPage{}, err
+	}
+	return m.ListWorkspaceTasks(context.Background(), filter)
+}
+
+func (c *Chat) CancelWorkspaceTask(id, taskID, runID string) error {
+	m, err := c.taskManager()
+	if err != nil {
+		return err
+	}
+	return m.CancelWorkspaceTask(context.Background(), id, taskID, runID)
+}
+
+func (c *Chat) InspectTask(id, taskID, runID string) (agent.TaskRunView, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskRunView{}, err
+	}
+	return m.InspectTask(context.Background(), id, taskID, runID)
+}
+
+func (c *Chat) TaskTrace(id, taskID, runID string, after, through int64) (agent.TaskTracePage, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskTracePage{}, err
+	}
+	return m.TaskTrace(context.Background(), id, taskID, runID, after, through)
+}
+
+func (c *Chat) CompareTaskAttempts(id, taskID string, before, after int) (agent.TaskComparison, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskComparison{}, err
+	}
+	return m.CompareTaskAttempts(context.Background(), id, taskID, before, after)
+}

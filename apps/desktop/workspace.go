@@ -25,7 +25,7 @@ import (
 // and takes exclusive ownership while replacing the underlying services.
 type workspaceHost struct {
 	headless, remote bool
-	events           chan wake
+	events           *wakeStream
 	unsubscribe      context.CancelFunc
 	root             string
 	development      bool
@@ -106,7 +106,7 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 		a.queue, _ = account.OpenOfflineSyncQueue(dir)
 		watch, stop := context.WithCancel(ctx)
 		h.unsubscribe = stop
-		go a.subscribe(watch, owner)
+		go a.subscribe(watch, owner, nil)
 		return nil
 	}
 	store, err := sqlite.Open(ctx, dir)
@@ -135,19 +135,15 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 		Fixture:           tools.NewFixtureWebExecutor(),
 		Live:              tools.NewConfiguredWebExecutor(endpoint, search.load),
 	})
+	feed := newWakeStream()
+	h.events = feed
 	runs.SetEventSink(func(ev storage.RunEvent) {
-		if h.headless {
-			h.publish(wake{Owner: owner, RunID: ev.RunID, Seq: ev.Seq})
-			return
-		}
-		if a.owns(owner) {
-			_ = ChatRunEvent.Broadcast(ev)
-		}
+		feed.publish(wake{Owner: owner, RunID: ev.RunID, Seq: ev.Seq, Kind: ev.Kind})
 	})
 	chatSvc := chat.NewService(store)
 	sched := scheduler.NewService(store, chatSvc, runs)
 	h.store = store
-	h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir}
+	h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir, changed: func() { feed.publish(wake{Owner: owner, Refresh: true}) }}
 	h.providers = Providers{search: search, store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
 	h.permissions = Permissions{store: store, grants: grants, evaluator: policy}
 	h.bots = Bots{runs: runs, store: store, grants: grants, evaluator: policy}
@@ -160,7 +156,7 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	sched.OnResult = func(id string) {
 		if h.headless {
 			if h.schedules.notifications.Load() {
-				h.publish(wake{Owner: owner, Occurrence: id})
+				feed.publish(wake{Owner: owner, Occurrence: id})
 			}
 			return
 		}
@@ -192,6 +188,7 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	}
 	sched.Start(ctx)
 	if !h.headless {
+		go a.subscribe(ctx, owner, feed)
 		runs.WarmWorker()
 	}
 	return nil
@@ -214,6 +211,10 @@ func (a *Account) closeLocked() {
 	}
 	if h == nil || h.store == nil {
 		return
+	}
+	if h.events != nil {
+		h.events.close()
+		h.events = nil
 	}
 	h.schedules.notifications.Store(false)
 	if err := h.schedules.service.Shutdown(context.Background()); err != nil {

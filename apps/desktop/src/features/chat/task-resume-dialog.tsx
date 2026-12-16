@@ -138,6 +138,11 @@ export function TaskResumeDialog({
                   : "所有步骤均已保存，只在本机重新生成报告"}
               </p>
               <TaskBudget {...preview} />
+              {isReplay && (
+                <p className="mt-1 text-[11px] text-secondary">
+                  确认后，来源对话会回到原问题，新回答会保存为独立分支。原回答仍可查看。
+                </p>
+              )}
               {preview.newCalls > 0 && (
                 <p className="mt-1 text-[11px] text-secondary">
                   {isReplay

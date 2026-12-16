@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
+import { parsePayload } from "./tool-timeline";
 import type { ConversationClient } from "./bridge";
 import type { ConversationSnapshot, RunEvent } from "./types";
 
@@ -12,6 +13,42 @@ export function contiguousCursor(after: number, events: RunEvent[], id: string) 
   return cursor;
 }
 
+// The first chunk creates the answer and changes selection. Use a snapshot for
+// that change, for non-text events and for any missing or incompatible data.
+export function appendRunText(
+  base: ConversationSnapshot,
+  events: RunEvent[],
+): ConversationSnapshot | null {
+  const run = base.activeRun;
+  const leaf = base.selectedPath.at(-1);
+  if (
+    !run ||
+    !leaf ||
+    leaf.role !== "assistant" ||
+    leaf.producingRunId !== run.id ||
+    leaf.completionState !== "pending" ||
+    leaf.id !== base.activeLeafMessageId
+  )
+    return null;
+  let cursor = base.cursorSeq;
+  const parts = leaf.parts.slice();
+  for (const ev of events) {
+    if (ev.runId !== run.id || ev.seq <= cursor) continue;
+    if (ev.seq !== cursor + 1 || ev.kind !== "message.appended") return null;
+    const payload = parsePayload(ev.payload);
+    if (payload?.messageId !== leaf.id || typeof payload.delta !== "string") return null;
+    parts.push({ messageId: leaf.id, ordinal: parts.length, kind: "text", content: payload.delta });
+    cursor = ev.seq;
+  }
+  if (cursor === base.cursorSeq) return base;
+  return {
+    ...base,
+    cursorSeq: cursor,
+    activeRun: { ...run, lastSeq: cursor },
+    selectedPath: [...base.selectedPath.slice(0, -1), { ...leaf, parts }],
+  };
+}
+
 // Notifications wake a serialized store read. A late response never owns a new selection.
 export function useRunSubscription(
   gateway: ConversationClient,
@@ -21,23 +58,28 @@ export function useRunSubscription(
 ) {
   const thread = snapshot?.id,
     run = snapshot?.activeRun?.id;
-  const readCursor = useEffectEvent(() => snapshot?.cursorSeq ?? 0);
+  const current = useEffectEvent(() => snapshot);
   const accept = useEffectEvent((value: ConversationSnapshot) => {
     if (
-      value.id === thread &&
-      value.selectionRevision >= (snapshot?.selectionRevision ?? 0) &&
-      (!value.activeRun || value.activeRun.id !== run || value.cursorSeq >= readCursor())
+      !snapshot ||
+      value.id !== thread ||
+      snapshot?.activeRun?.id !== run ||
+      value.selectionRevision < snapshot.selectionRevision ||
+      (value.activeRun?.id === run && value.cursorSeq < snapshot.cursorSeq)
     )
-      setSnapshot(value);
+      return;
+    setSnapshot(value);
   });
   const error = useEffectEvent(report);
   useEffect(() => {
     if (!thread || !run) return;
+    const id = run,
+      conversation = thread;
     let alive = true,
       busy = false,
-      again = false,
-      cursor = readCursor(),
-      wakeSeq = cursor;
+      again = false;
+    let base = current()!;
+    let wakeSeq = base.cursorSeq;
     async function drain() {
       if (busy) {
         again = true;
@@ -47,17 +89,45 @@ export function useRunSubscription(
       try {
         do {
           again = false;
-          const events = await gateway.listRunEvents(run!, cursor);
+          const visible = current();
+          if (visible?.activeRun?.id !== id) return;
+          if (
+            visible.cursorSeq >= base.cursorSeq ||
+            visible.selectionRevision > base.selectionRevision
+          )
+            base = visible;
+          const cursor = base.cursorSeq;
+          const page = await gateway.readRunPage?.(id, cursor);
+          const events = page?.events ?? (await gateway.listRunEvents(id, cursor));
           if (!alive) return;
-          const next = contiguousCursor(cursor, events, run!);
-          if (next === cursor && wakeSeq <= cursor) continue;
-          const latest = await gateway.getConversation(thread!);
+          const next = contiguousCursor(cursor, events, id);
+          const changed =
+            page &&
+            (page.reset ||
+              page.selectionRevision !== base.selectionRevision ||
+              page.status !== base.activeRun?.status);
+          if (
+            !changed &&
+            next === cursor &&
+            wakeSeq <= cursor &&
+            (!page || page.lastSeq === cursor)
+          )
+            continue;
+          const updated =
+            page && !changed && next !== null && next > cursor ? appendRunText(base, events) : null;
+          if (updated) {
+            base = updated;
+            accept(updated);
+            if (page && next !== null && next < page.lastSeq) again = true;
+            continue;
+          }
+          const latest = await gateway.getConversation(conversation);
           if (!alive) return;
-          if (latest.activeRun?.id === run && latest.cursorSeq < (next ?? wakeSeq))
+          if (latest.activeRun?.id === id && latest.cursorSeq < (next ?? cursor) && !page?.reset)
             throw Error("gap");
-          cursor = latest.cursorSeq;
+          base = latest;
           accept(latest);
-          if (latest.activeRun?.id !== run) break;
+          if (latest.activeRun?.id !== id) break;
         } while (again && alive);
       } catch {
         if (alive) error("消息暂时未能同步，正在重新连接。");
@@ -65,16 +135,21 @@ export function useRunSubscription(
         busy = false;
       }
     }
-    const stop = gateway.subscribeRunEvents(run, (event) => {
-      if (!alive || event.runId !== run || event.seq <= cursor) return;
+    const refresh = () => void drain();
+    const stop = gateway.subscribeRunEvents(id, (event) => {
+      if (!alive || (event.runId && (event.runId !== id || event.seq <= base.cursorSeq))) return;
       wakeSeq = Math.max(wakeSeq, event.seq);
-      void drain();
+      refresh();
     });
-    void drain();
-    const timer = window.setInterval(() => void drain(), 3000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    refresh();
+    const timer = window.setInterval(refresh, 3000);
     return () => {
       alive = false;
       stop();
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       window.clearInterval(timer);
     };
   }, [gateway, thread, run]);

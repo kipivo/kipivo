@@ -167,3 +167,45 @@ func TestTaskSuggestionsRequireSourceAndApproval(t *testing.T) {
 		t.Fatal("invalid plan saved")
 	}
 }
+
+func TestPlanLineRequiresStoredAncestry(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := chat.NewService(db)
+	c, err := svc.CreateConversation(ctx, chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.CreateConversation(ctx, chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := db.Conversations()
+	save := func(id string, p storage.TaskPlan) storage.TaskPlan {
+		t.Helper()
+		if err := repo.SavePlan(ctx, id, p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	base := save(c.ID, storage.TaskPlan{Goal: "goal", Revision: 1})
+	parent := save(c.ID, storage.TaskPlan{Goal: base.Goal, Anchor: "a", Revision: 2, ParentRevision: 1})
+	pinned := save(c.ID, storage.TaskPlan{Goal: base.Goal, Anchor: "q", Revision: 1, ParentAnchor: parent.Anchor, ParentRevision: 2})
+	save(other.ID, storage.TaskPlan{Goal: base.Goal, Anchor: "foreign", Revision: 3, ParentAnchor: "q", ParentRevision: 1})
+	save(c.ID, storage.TaskPlan{Goal: base.Goal, Anchor: "loop", Revision: 3, ParentAnchor: "loop", ParentRevision: 3})
+	save(c.ID, storage.TaskPlan{Goal: "different", Anchor: "other-goal", Revision: 3, ParentAnchor: "q", ParentRevision: 1})
+	for _, parentKey := range []planKey{{"foreign", 3}, {"loop", 3}, {"missing", 1}, {"a", 2}, {"other-goal", 3}, {"", 0}} {
+		attempt := storage.TaskPlan{Goal: base.Goal, Anchor: "edit", Revision: 4, ParentAnchor: parentKey.anchor, ParentRevision: parentKey.revision}
+		if verifyPlanLine(ctx, repo, c.ID, attempt, pinned) == nil {
+			t.Fatal("accepted unrelated or broken revision", parentKey)
+		}
+	}
+	child := storage.TaskPlan{Goal: base.Goal, Anchor: "child", Revision: 2, ParentAnchor: "q", ParentRevision: 1}
+	if err := verifyPlanLine(ctx, repo, c.ID, child, base); err != nil {
+		t.Fatal("rejected legitimate cross-anchor chain", err)
+	}
+}

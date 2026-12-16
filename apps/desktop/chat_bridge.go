@@ -57,6 +57,7 @@ type Chat struct {
 	store   storage.Store
 	dataDir string
 	initErr error
+	changed func()
 }
 
 func (c *Chat) ready() (chat.Service, error) {
@@ -153,6 +154,9 @@ func (c *Chat) DeleteConversation(conversationID string) error {
 	if err := svc.DeleteConversation(ctx, conversationID); err != nil {
 		return err
 	}
+	if c.changed != nil {
+		c.changed()
+	}
 	if c.store != nil && c.dataDir != "" {
 		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
 	}
@@ -171,6 +175,9 @@ func (c *Chat) BulkDeleteConversations(in chat.BulkDeleteConversationsInput) (ch
 	if err != nil {
 		return res, err
 	}
+	if len(res.DeletedIDs) > 0 && c.changed != nil {
+		c.changed()
+	}
 	if len(res.DeletedIDs) > 0 && c.store != nil && c.dataDir != "" {
 		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
 	}
@@ -188,20 +195,31 @@ func (c *Chat) StartRun(in agent.StartRunInput) (string, error) {
 	return runs.StartRun(context.Background(), in)
 }
 
-// ListRunEvents replays committed run events strictly after afterSeq.
-func (c *Chat) ListRunEvents(runID string, afterSeq int64) ([]storage.RunEvent, error) {
+// ReadRunPage returns one committed prefix or a request for snapshot recovery.
+func (c *Chat) ReadRunPage(runID string, after int64) (storage.RunEventPage, error) {
 	_, store, err := c.readyRuns()
+	var page storage.RunEventPage
+	if err != nil {
+		return page, err
+	}
+	err = store.WithinTx(context.Background(), func(ctx context.Context, tx storage.Tx) error {
+		var e error
+		page, e = tx.Runs().EventPage(ctx, runID, after)
+		return e
+	})
+	return page, err
+}
+
+// ListRunEvents keeps the original binding for clients that drain by sequence.
+func (c *Chat) ListRunEvents(runID string, afterSeq int64) ([]storage.RunEvent, error) {
+	page, err := c.ReadRunPage(runID, afterSeq)
 	if err != nil {
 		return nil, err
 	}
-	events, err := store.Runs().ListEventsAfter(context.Background(), runID, afterSeq)
-	if err != nil {
-		return nil, err
+	if page.Reset {
+		return nil, apperr.New(apperr.CodeStaleSelection, "run.snapshot_required")
 	}
-	if events == nil {
-		return []storage.RunEvent{}, nil
-	}
-	return events, nil
+	return page.Events, nil
 }
 
 // CancelRun requests cancellation of an active run and returns its status.

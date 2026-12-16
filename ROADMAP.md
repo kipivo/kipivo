@@ -56,8 +56,10 @@ Each target includes its own [release checks](#closing-a-patch). Pull a fix forw
 
 - [x] Save interactive plan results per step. Review and resume the latest attempt with a cumulative budget. See [ADR 0010](docs/adr/0010-durable-plan-tasks.md) and [local qualification](docs/verification/task-execution.md).
 - [x] Replay affected steps after a same-goal edit, retain historical results and share the original budget. See [ADR 0011](docs/adr/0011-plan-replay.md).
-- [ ] Complete [replay qualification](docs/plans/task-execution.md#replay-qualification) across branches, failure points and transports. Qualify additional platforms and providers before wider rollout.
-- [ ] Add [Task Center, Run Explorer and Compare](docs/adr/0012-workspace-task-center.md) across the verified workspace. Keep the automation inbox and scheduled permissions separate. Inspect a trace or compare two attempts without dispatching new work.
+- [x] Complete local [replay qualification](docs/plans/task-execution.md#replay-qualification) for branch lineage, explicit restore and repeated interruption. Preserve uncertain calls and spending across step removal and restoration.
+- [x] Add [detached command receipts](docs/adr/0021-command-admission.md) and [independent event readers](docs/adr/0022-event-delivery.md) for the embedded owner and optional daemon.
+- [x] Add [Task Center, Run Explorer and Compare](docs/adr/0012-workspace-task-center.md) in the verified workspace. Keep the automation inbox and scheduled permissions separate. Inspect a trace or compare two attempts without dispatching new work.
+- [ ] Extend [local P0 verification](docs/verification/task-execution.md#p0-verification) to additional platforms and providers before wider rollout.
 - [ ] Review the [P1–P3 proposals](docs/adr/0012-workspace-task-center.md#delivery-order) independently, starting with usage accounting, evaluation baselines and versioned artifact sharing.
 - [ ] Decide [independent publication, recurring plans and external effects](docs/plans/task-execution.md#later-phases) before extending retention or retry authority.
 

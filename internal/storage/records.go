@@ -222,6 +222,15 @@ type RunEvent struct {
 	CreatedAt time.Time    `json:"createdAt"`
 }
 
+// RunEventPage is a contiguous slice of one run. Reset requires a snapshot.
+type RunEventPage struct {
+	Events            []RunEvent `json:"events"`
+	LastSeq           int64      `json:"lastSeq"`
+	SelectionRevision int64      `json:"selectionRevision"`
+	Status            RunStatus  `json:"status"`
+	Reset             bool       `json:"reset"`
+}
+
 // SearchHit is one local full-text search result from SQLite FTS5.
 type SearchHit struct {
 	MessageID         string      `json:"messageId"`

@@ -5,6 +5,7 @@ package localrpc
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,5 +62,32 @@ func TestPrivateSingleOwner(t *testing.T) {
 	}
 	if _, _, err := listen(dir); err == nil {
 		t.Fatal("shared socket directory accepted")
+	}
+}
+
+func TestIncompatibleDaemonIsNotAbsent(t *testing.T) {
+	root := t.TempDir()
+	dir := directory(root)
+	if !strings.HasPrefix(dir, root) {
+		defer os.RemoveAll(dir)
+	}
+	l, release, err := listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}), ReadHeaderTimeout: time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(l) }()
+	defer func() {
+		srv.Close()
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			t.Error(err)
+		}
+	}()
+	if _, err := Inspect(t.Context(), root); !errors.Is(err, ErrIncompatible) {
+		t.Fatal("failed handshake treated as absent", err)
 	}
 }

@@ -24,6 +24,7 @@ import {
 import { useConversation } from "./useConversation";
 import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ApprovalPicker } from "./approval-picker";
+import { TaskCenter } from "./task-center";
 import { TaskPanel } from "./task-panel";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
@@ -38,7 +39,9 @@ export function LocalConversationsPanel({
   workspaceId: string;
 }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
-  const [panel, setPanel] = useState<SettingsTab | "对话" | "首次配置" | "搜索" | null>(null);
+  const [panel, setPanel] = useState<
+    SettingsTab | "任务中心" | "对话" | "首次配置" | "搜索" | null
+  >(null);
   const [contextVersion, setContextVersion] = useState(0);
   const [exported, setExported] = useState(false);
   const exportTimerRef = useRef<number | null>(null);
@@ -178,6 +181,7 @@ export function LocalConversationsPanel({
           onCopyId={(id) => void chat.handleCopy(id, id)}
           onExport={handleExportMarkdown}
           onLeave={chat.leave}
+          onOpenTasks={() => setPanel("任务中心")}
           onOpenSearch={() => setPanel("搜索")}
           onOpenSettings={(tab) => setPanel(tab)}
         />
@@ -256,6 +260,7 @@ export function LocalConversationsPanel({
           <>
             <TaskPanel
               key={selected.id}
+              planVersion={contextVersion}
               cursor={selected.cursorSeq}
               resume={chat.handleTaskResume}
               jump={(messageId) => void chat.handleSwitchSibling(messageId, "exact_endpoint")}
@@ -382,6 +387,22 @@ export function LocalConversationsPanel({
           </>
         )}
       </div>
+      {panel === "任务中心" && (
+        <TaskCenter
+          bots={bots}
+          selectedId={selected?.id}
+          close={close}
+          resume={chat.handleTaskResume}
+          changed={() => setContextVersion((v) => v + 1)}
+          openSource={async (id, message) => {
+            if (await chat.handleOpen(id, message)) {
+              close();
+              return true;
+            }
+            return false;
+          }}
+        />
+      )}
       {panel === "搜索" && (
         <SearchDialog
           bots={bots}

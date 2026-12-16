@@ -1,6 +1,6 @@
 # Run lifecycle and IPC
 
-**Run contract.** The [Go manager](../internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `listRunEvents`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
+**Run contract.** The [Go manager](../internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `readRunPage`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
 
 The [Pi execution decision](adr/0008-pi-and-daemon.md) covers the worker protocol, skill selection, [Pi tool plugins](plugins.md), MCP and daemon lifecycle.
 
@@ -113,8 +113,12 @@ A durable update carries `runId`, a monotonic `seq` scoped to that run, a kind a
 1. Batch text by bounded time or size. In one transaction update the materialized state, save the event and advance the sequence. Flush remaining text on termination.
 2. Register a notification listener before reading the backlog. Read committed events after the cursor in order. Treat notifications as wake-ups to drain the store again. This closes the gap between replay and live updates.
 3. The view applies each sequence once. Drop duplicates. On a gap, retry from the last applied cursor. If the cursor is outside retained history, fetch a fresh snapshot atomically with its cursor.
-4. Bound each subscription's buffer. Detach a stalled subscriber and let it resubscribe. Keep slow WebView writes outside database transactions and execution locks.
+4. Coalesce in-process notifications independently for each watcher. Local RPC v2 readers use a position in the current mount’s 128-slot ring. An overrun or remount requests a refresh. Keep slow WebView writes outside database transactions and execution locks.
 5. On a terminal event, close the stream. If it disconnects unexpectedly, refresh the snapshot before deciding whether to reconnect.
+
+The [desktop reader](../apps/desktop/src/features/chat/useRunSubscription.ts) drains pages of at most 64 events and 256 KiB of encoded events. Apply contiguous deltas only to the selected pending reply. An oversized event, a sequence gap, another message, a status change or a different selection revision triggers snapshot recovery. The snapshot filters usage, tool and approval records in SQL and reads the actual cursor in the same transaction. The [workspace list](adr/0012-workspace-task-center.md) also refreshes on deletion. See [delivery bounds](adr/0022-event-delivery.md#reader-bounds).
+
+[Detached runs](adr/0021-command-admission.md) use a client-generated request ID before submission. The owner commits the new conversation, message, queued run and first event together. The original receipt remains available for read-only reconciliation while that history exists. An unknown receipt requires a fresh user decision.
 
 ### Worked reconnect
 

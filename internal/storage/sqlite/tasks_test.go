@@ -82,7 +82,7 @@ func TestTaskMigrationAndCallRetention(t *testing.T) {
 	}
 }
 
-func TestTaskReplayMigrationV17ToV18(t *testing.T) {
+func TestTaskReplayMigrationV17ThroughTaskCenter(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	s, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:17]})
@@ -119,12 +119,11 @@ func TestTaskReplayMigrationV17ToV18(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err = Open(ctx, dir)
+	s, err = openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:18]})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	count("PRAGMA user_version", CurrentSchemaVersion)
+	count("PRAGMA user_version", 18)
 	count("PRAGMA foreign_keys", 1)
 	count("SELECT count(*) FROM task_runs", 1)
 	count("SELECT count(*) FROM task_artifacts", 1)
@@ -134,5 +133,31 @@ func TestTaskReplayMigrationV17ToV18(t *testing.T) {
 	// New 'replay' kind must be accepted after v18 migration.
 	ok("INSERT INTO task_runs VALUES('r2','task','c',2,'replay','u',1,2,1,'[]','[]')")
 	count("SELECT count(*) FROM task_runs WHERE kind='replay'", 1)
+	count("SELECT count(*) FROM pragma_foreign_key_check", 0)
+
+	// A v18 profile may already have replay history and unresolved spending.
+	ok("INSERT INTO model_calls(id,conversation_id,run_id,status,metadata) VALUES('mc2','c','r2','interrupted','{}')")
+	ok("INSERT INTO task_checkpoints VALUES('task','r2','A',1,'uncertain','work_2','mc2',?,NULL,300,300,'RUN_INTERRUPTED')", h)
+	ok("INSERT INTO run_events VALUES ('r2',1,'run.usage','{}','t')")
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	count("PRAGMA user_version", CurrentSchemaVersion)
+	count("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('idx_snapshot_event','idx_workspace_tasks')", 2)
+	count("SELECT count(*) FROM task_unknown_calls WHERE task_id='task' AND model_call_id='mc2'", 1)
+	count("SELECT count(*) FROM run_events WHERE kind='run.usage'", 1)
+	count("SELECT sum(charged_tokens) FROM task_checkpoints", 380)
+	ok("INSERT INTO task_plan_restores VALUES('task','c','u',1,'r1')")
+	ok("INSERT INTO task_step_origins VALUES('task','copy','A')")
+	count("SELECT count(*) FROM pragma_foreign_key_check", 0)
+	ok("DELETE FROM conversations WHERE id='c'")
+	for _, table := range []string{"task_step_origins", "task_plan_restores", "task_unknown_calls", "tasks", "task_checkpoints", "task_runs", "task_artifacts", "model_calls", "run_events"} {
+		count("SELECT count(*) FROM "+table, 0)
+	}
 	count("SELECT count(*) FROM pragma_foreign_key_check", 0)
 }

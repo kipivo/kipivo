@@ -67,6 +67,16 @@ artifact and add no charge. Deleting a referenced model call alone fails.
 Deleting the conversation in one statement clears all related records. Both
 single and bulk deletion skip active work at the database write boundary.
 
+Schema 19 indexes the usage, tool and approval events needed for a
+[conversation snapshot](adr/0022-event-delivery.md). Schema 20 adds a
+workspace index ordered by creation time and task ID. UTC timestamps are
+compared without the trailing `Z` so a whole second precedes its fractional
+values. [Explicit restore](adr/0011-plan-replay.md#plan-lineage-and-explicit-restore)
+records the source attempt separately from the new revision’s parent.
+Step origins keep unresolved calls visible after a deleted step returns
+with a new ID. The workspace list and trace project existing records.
+Deleting the conversation also removes restore provenance.
+
 Migration preserves historical messages and calls. Earlier runs have no
 checkpoints. The read-only CLI never upgrades a profile. Do not lower
 `user_version` to run an older binary. See [rollout and rollback](plans/task-execution.md#rollout-and-rollback).
