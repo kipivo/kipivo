@@ -1,0 +1,19 @@
+apps/desktop/src/features/conversations/search-dialog.tsx
+  s_ba44c98fff9d69::t_60f800d94b6b89 2,274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "879cbe2d7241a36cc13ae5be1b6b263036e5adc3",
+  "prompts": {},
+  "sessions": {
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
