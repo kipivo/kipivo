@@ -1,0 +1,35 @@
+docs/adr/README.md
+  s_5693907ac18d9b::t_910db9960c5c74 27-28
+  s_5693907ac18d9b::t_792ee2afa19b5b 5-26
+docs/README.md
+  s_5693907ac18d9b::t_910db9960c5c74 11
+docs/adr/0018-daemon-first.md
+  s_5693907ac18d9b::t_a8c21fa5d0fd57 1-17,19-20,23-28
+  s_5693907ac18d9b::t_ea08ff1e21bb34 18,21-22
+docs/adr/0020-encrypted-sync.md
+  s_5693907ac18d9b::t_a8c21fa5d0fd57 1-12,18-29
+  s_5693907ac18d9b::t_792ee2afa19b5b 13-17
+docs/adr/0019-remote-clients.md
+  s_5693907ac18d9b::t_a8c21fa5d0fd57 1-24
+docs/plans/task-execution.md
+  s_5693907ac18d9b::t_30f6fe90b4a834 5,16,148,153-156,162-163,172-173,187-189
+  s_5693907ac18d9b::t_792ee2afa19b5b 11-15,17-18
+ROADMAP.md
+  s_5693907ac18d9b::t_910db9960c5c74 60-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "22edb03fa3c6c546c1b370004a882e027ed6dc5e",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
