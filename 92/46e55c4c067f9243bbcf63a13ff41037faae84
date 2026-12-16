@@ -1,0 +1,26 @@
+DESIGN.md
+  h_f0766e80fd3864 63-64,67
+apps/desktop/src/features/settings/preferences-settings-content.tsx
+  h_f0766e80fd3864 3,117,119-120,122-123
+apps/desktop/src/features/settings/settings-dialog.tsx
+  h_f0766e80fd3864 2,16-24,26-27
+bun.lock
+  h_f0766e80fd3864 118,133-134,209-212,285-292,745-748,767-768,805-808,897-898,1131-1136,1227-1228,1275-1276,1299-1300,1393-1396
+packages/ui/package.json
+  h_f0766e80fd3864 17
+packages/ui/src/index.tsx
+  h_f0766e80fd3864 2-4
+packages/ui/src/theme.css
+  h_f0766e80fd3864 2,16-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9246e55c4c067f9243bbcf63a13ff41037faae84",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
