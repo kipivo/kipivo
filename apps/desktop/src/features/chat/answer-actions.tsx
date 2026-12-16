@@ -1,4 +1,4 @@
-import { Copy, Check, Globe, RotateCcw, Pencil, Undo2 } from "@kipivo/ui/icons";
+import { Globe, RotateCcw, Pencil, Undo2 } from "@kipivo/ui/icons";
 import type { ConversationController } from "./useConversation";
 import type { Message } from "./types";
 import type { ToolSource } from "./tool-timeline";
@@ -13,7 +13,7 @@ export function AnswerActions({
 }: {
   chat: Pick<
     ConversationController,
-    "busy" | "activeRunId" | "copiedId" | "handleCopy" | "setEditing" | "handleClearLocalEdit"
+    "busy" | "activeRunId" | "setEditing" | "handleClearLocalEdit"
   >;
   msg: Message;
   body: string;
@@ -21,12 +21,9 @@ export function AnswerActions({
   usage: string;
   retry: () => void;
 }) {
-  const { busy, activeRunId, copiedId, handleCopy, setEditing, handleClearLocalEdit } = chat;
+  const { busy, activeRunId, setEditing, handleClearLocalEdit } = chat;
   return (
     <>
-      <button title="复制" aria-label="复制" onClick={() => void handleCopy(msg.id, body)}>
-        {copiedId === msg.id ? <Check size={15} /> : <Copy size={15} />}
-      </button>
       {sources.length > 0 && (
         <details className="relative">
           <summary className="cursor-pointer list-none p-1.5" title="来源" aria-label="来源">

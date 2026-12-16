@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Check, Copy, Pencil } from "@kipivo/ui/icons";
 import { AnswerActions } from "./answer-actions";
 import { RetryModel, type Selection } from "./retry-model";
 import type { ProviderView } from "../../mygo.gen";
@@ -108,7 +109,8 @@ export function MessageHistory({
               在下方输入消息，开始这段对话。
             </p>
           )}
-          <ul className="space-y-6">
+          {/* WebKit paints selection across block margins. Keep the space between messages in a flex gap. */}
+          <ul className="flex flex-col gap-6">
             {selected.selectedPath.map((msg, index) => {
               const origin =
                 msg.delegatedFrom ?? (index === 0 ? selected.delegatedFrom : undefined);
@@ -117,6 +119,8 @@ export function MessageHistory({
                 .map((part) => part.content)
                 .join("");
               const body = msg.localEdit ?? rawText;
+              const isUser = msg.role === "user";
+              const copyLabel = isUser ? "复制消息" : "复制";
               const sibling = selected.siblings.find((s) => s.messageId === msg.id);
               const isEditingThis = editing?.messageId === msg.id;
               const failedRuns = (selected.unattachedTerminalRuns ?? []).filter(
@@ -142,16 +146,18 @@ export function MessageHistory({
                   key={msg.id}
                   data-message={msg.id}
                   className={
-                    msg.role === "user"
-                      ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-hover px-4 py-2.5"
+                    isUser
+                      ? "ml-auto flex w-fit max-w-[85%] flex-col rounded-2xl bg-hover px-4 py-2.5"
                       : "min-w-0"
                   }
                 >
                   {rid && tools(rid)}
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+                  <div
+                    className={`flex items-center justify-between gap-2 text-[11px] text-secondary ${isUser ? "select-none" : ""}`}
+                  >
                     <div className="flex items-center gap-2">
                       <span>
-                        {msg.role === "user"
+                        {isUser
                           ? origin
                             ? "委派任务"
                             : "我"
@@ -248,11 +254,19 @@ export function MessageHistory({
                       {msg.role === "assistant" ? (
                         <AnswerText text={body} />
                       ) : (
-                        <p className="my-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
+                        <p className="mt-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
                           {body}
                         </p>
                       )}
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-secondary [&_button]:rounded-lg [&_button]:p-1.5 [&_button:hover]:bg-hover [&_button:disabled]:opacity-40">
+                      <div className="mt-1 flex flex-wrap items-center gap-1 self-end text-xs text-secondary [&_button]:rounded-lg [&_button]:p-1.5 [&_button]:select-none [&_button:hover]:bg-hover [&_button:disabled]:opacity-40">
+                        <button
+                          type="button"
+                          title={copyLabel}
+                          aria-label={copyLabel}
+                          onClick={() => void chat.handleCopy(msg.id, body)}
+                        >
+                          {chat.copiedId === msg.id ? <Check size={15} /> : <Copy size={15} />}
+                        </button>
                         {msg.role === "assistant" ? (
                           <AnswerActions
                             chat={chat}
@@ -264,12 +278,15 @@ export function MessageHistory({
                           />
                         ) : (
                           <button
+                            type="button"
+                            title="编辑重发"
+                            aria-label="编辑重发"
                             disabled={busy || !!activeRunId}
                             onClick={() =>
                               setEditing({ messageId: msg.id, mode: "question", text: rawText })
                             }
                           >
-                            编辑重发
+                            <Pencil size={15} />
                           </button>
                         )}
                       </div>

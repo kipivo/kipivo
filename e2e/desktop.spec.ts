@@ -633,6 +633,18 @@ async function installBridge(page: Page) {
                     ]
                   : localStorage.getItem("answer")
                     ? [
+                        ...(localStorage.getItem("question")
+                          ? [
+                              {
+                                id: "question",
+                                role: "user",
+                                completionState: "complete",
+                                parts: [
+                                  { kind: "text", content: localStorage.getItem("question") },
+                                ],
+                              },
+                            ]
+                          : []),
                         {
                           id: "answer",
                           role: "assistant",
@@ -1284,6 +1296,34 @@ test("E09 discover a model and preview local context without starting a run", as
   await expect(page.getByText("Synthetic context")).toBeVisible();
   await expect(page.getByText(/预计摘要\s*18\s*条/)).toBeVisible();
   await expect(page.getByText(/发送时会额外调用一次当前模型/)).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+});
+
+test("E12 a question keeps its text selectable, copyable and editable", async ({ page }) => {
+  await installBridge(page);
+  const question = "第一行  ABC\n第二行 " + "x".repeat(120);
+  await page.addInitScript((text) => {
+    localStorage.setItem("question", text);
+    localStorage.setItem("answer", "收到");
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (value: string) => localStorage.setItem("copied", value) },
+    });
+  }, question);
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  const bubble = page.getByLabel("消息历史").getByRole("listitem").filter({ hasText: "第一行" });
+  const body = bubble.getByRole("paragraph");
+  await bubble.selectText();
+  expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe(question);
+  expect(await bubble.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await bubble.getByRole("button", { name: "复制消息" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("copied"))).toBe(question);
+  await bubble.getByRole("button", { name: "编辑重发" }).click();
+  const editor = page.getByLabel("编辑问题并重发");
+  await expect(editor).toHaveValue(question);
+  await editor.fill("临时修改");
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(body).toHaveText(question);
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
 });
 
