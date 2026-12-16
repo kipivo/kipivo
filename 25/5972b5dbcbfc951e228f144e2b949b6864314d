@@ -1,19 +1,14 @@
 apps/desktop/tests/windows/installed.mjs
-  s_d4677f991ef9c9::t_053e48b9b351b7 111
+  h_f0766e80fd3864 111
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.24",
   "base_commit_sha": "255972b5dbcbfc951e228f144e2b949b6864314d",
   "prompts": {},
-  "sessions": {
-    "s_d4677f991ef9c9": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
-        "model": "gpt-6.3-astra"
-      },
-      "human_author": "Zack <heyloyep@gmail.com>"
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
     }
   }
 }
