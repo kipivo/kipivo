@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, ListChecks, Plus, Trash2 } from "lucide-react";
+import { Activity, Layers, ListChecks, Plus, Trash2 } from "lucide-react";
 import {
   Bots,
   Chat,
@@ -79,14 +79,15 @@ export function TaskPanel(props: Props) {
             type="button"
             disabled={active}
             onClick={() => setPanel("work")}
-            className="shrink-0 hover:text-ink disabled:opacity-50"
+            className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
           >
+            <Layers size={14} />
             并行任务
           </button>
         )}
         <button
           type="button"
-          className="flex shrink-0 items-center gap-1 hover:text-ink"
+          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-hover hover:text-ink"
           onClick={() => setPanel("calls")}
         >
           <Activity size={14} />
@@ -106,7 +107,7 @@ export function TaskPanel(props: Props) {
         <ParallelDialog {...props} primary={props.model} plan={plan} close={close} />
       )}
       {panel === "calls" && (
-        <SettingsDialog title="模型调用记录" close={close}>
+        <SettingsDialog title="模型调用记录" close={close} wide>
           <ModelCalls id={id} />
         </SettingsDialog>
       )}

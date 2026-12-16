@@ -67,10 +67,23 @@ export function DelegationCard({
                 : task
                   ? "等待确认"
                   : "处理中";
+  const badgeClass =
+    status === "completed"
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      : status === "failed" || status === "blocked" || status === "denied" || status === "expired"
+        ? "border-accent/30 bg-accent/10 text-accent"
+        : task || view?.status === "waiting_approval"
+          ? "border-brand/30 bg-brand/10 text-brand"
+          : "border-line bg-canvas text-secondary";
+  const showFooter =
+    (pending &&
+      view?.conversationId &&
+      ["queued", "running", "waiting_approval"].includes(view.status)) ||
+    !!view?.conversationId;
   return (
-    <li className="space-y-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs">
+    <li className="space-y-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-xs">
       <div className="flex items-center gap-2">
-        <Users size={15} className="shrink-0 text-accent" />
+        <Users size={15} className="shrink-0 text-brand" />
         <strong className="min-w-0 flex-1 font-medium wrap-anywhere text-ink">
           {reference
             ? "只读引用 · "
@@ -81,7 +94,11 @@ export function DelegationCard({
                 : "委派给 "}
           {item.displaySummary || "协作伙伴"}
         </strong>
-        <span className="text-secondary">{caption}</span>
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${badgeClass}`}
+        >
+          {caption}
+        </span>
       </div>
       {item.destination && (
         <p className="break-all text-[11px] text-secondary">接收模型 · {item.destination}</p>
@@ -137,24 +154,30 @@ export function DelegationCard({
           暂时无法读取委派详情。
         </p>
       )}
-      {pending &&
-        view?.conversationId &&
-        ["queued", "running", "waiting_approval"].includes(view.status) && (
-          <CancelBranch item={item} />
-        )}
-      {view?.conversationId && (
-        <button
-          type="button"
-          className="font-medium text-accent"
-          onClick={() => open(view.conversationId)}
-        >
-          {view.status === "waiting_approval"
-            ? "前往子任务审批"
-            : session
-              ? "查看接收会话"
-              : "查看子任务"}{" "}
-          →
-        </button>
+      {showFooter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+          <div>
+            {pending &&
+              view?.conversationId &&
+              ["queued", "running", "waiting_approval"].includes(view.status) && (
+                <CancelBranch item={item} />
+              )}
+          </div>
+          {view?.conversationId && (
+            <button
+              type="button"
+              className="font-medium text-accent transition-opacity hover:opacity-80"
+              onClick={() => open(view.conversationId)}
+            >
+              {view.status === "waiting_approval"
+                ? "前往子任务审批"
+                : session
+                  ? "查看接收会话"
+                  : "查看子任务"}{" "}
+              →
+            </button>
+          )}
+        </div>
       )}
     </li>
   );

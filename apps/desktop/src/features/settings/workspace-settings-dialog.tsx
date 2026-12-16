@@ -41,7 +41,7 @@ export type SettingsTab =
 
 type NavItem = {
   id: SettingsTab;
-  group: "账户" | "工作区" | "其他";
+  group: "账户" | "工作区" | "扩展与工具" | "其他";
   label: string;
   dialogTitle: string;
   keywords: string;
@@ -75,7 +75,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "联网",
-    group: "工作区",
+    group: "扩展与工具",
     label: "联网搜索",
     dialogTitle: "联网搜索",
     keywords: "搜索源 备用源 DuckDuckGo Brave Tavily SearXNG 网页",
@@ -91,7 +91,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "技能",
-    group: "工作区",
+    group: "扩展与工具",
     label: "技能",
     dialogTitle: "技能管理",
     keywords: "skill pi 资源 提示词 模板 prompts",
@@ -99,7 +99,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "插件",
-    group: "工作区",
+    group: "扩展与工具",
     label: "插件",
     dialogTitle: "插件管理",
     keywords: "Pi extensions plugin 本地工具",
@@ -107,7 +107,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "MCP",
-    group: "工作区",
+    group: "扩展与工具",
     label: "MCP 服务",
     dialogTitle: "MCP 服务",
     keywords: "工具 mcp",
@@ -131,7 +131,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-const GROUPS: NavItem["group"][] = ["账户", "工作区", "其他"];
+const GROUPS: NavItem["group"][] = ["账户", "工作区", "扩展与工具", "其他"];
 
 function AboutSettingsContent() {
   const { native, apiUrl } = useSession();

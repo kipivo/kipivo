@@ -1,11 +1,22 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState, type ComponentType } from "react";
+import {
+  ChevronDown,
+  Columns2,
+  ListTree,
+  MessageSquare,
+  Plus,
+  Route,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import {
   Chat,
   Providers,
-  type ProviderView,
-  type WorkTarget,
-  type TaskPlan,
   type Limits,
+  type ProviderView,
+  type TaskPlan,
+  type WorkTarget,
 } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { isAddressed } from "./conversation-address";
@@ -21,6 +32,7 @@ export type WorkProps = {
     options: Pick<StartRunInput, "work" | "tokenLimit">,
   ) => Promise<boolean>;
 };
+
 const descriptions = {
   compare: ["并行对比", "分别请求所选模型，在当前对话中按顺序显示全部回答。"],
   synthesize: ["对比并综合", "各模型的回答将交给主模型再综合一次。"],
@@ -32,11 +44,24 @@ const descriptions = {
     "返回输入框发送，保留原有会话和权限。下一次发送、工具续调和 Bot 委派共享预算。切换会话后清除。",
   ],
 } as const;
-type Mode = keyof typeof descriptions;
-const field = "min-w-0 rounded-lg border border-line bg-canvas px-2 py-1.5";
-const button = "rounded-lg border border-line px-2 py-1.5 hover:bg-hover disabled:opacity-50";
 
-function Target({
+type Mode = keyof typeof descriptions;
+
+const modeIcons: Record<Mode, ComponentType<{ size?: number; className?: string }>> = {
+  compare: Columns2,
+  synthesize: Sparkles,
+  plan: ListTree,
+  route: Route,
+  assist: ShieldCheck,
+  chat: MessageSquare,
+};
+
+const field =
+  "min-w-0 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40 disabled:opacity-60";
+const secondaryButton =
+  "inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
+
+function TargetCard({
   target,
   index,
   mode,
@@ -50,6 +75,10 @@ function Target({
   change: (t: WorkTarget) => void;
 }) {
   const [catalog, setCatalog] = useState<string[]>([]);
+  const [pricingOpen, setPricingOpen] = useState(
+    target.inputPrice != null || target.outputPrice != null,
+  );
+
   useEffect(() => {
     if (!index) return;
     let current = true;
@@ -65,6 +94,7 @@ function Target({
       current = false;
     };
   }, [index, target.providerId]);
+
   const name =
     index === 0
       ? "主模型"
@@ -73,10 +103,33 @@ function Target({
         : mode === "assist"
           ? "辅助模型"
           : "模型 " + (index + 1);
+
   return (
-    <fieldset className="grid gap-2 rounded-xl border border-line px-3 pb-3">
-      <legend className="px-1 font-medium">{name}</legend>
-      <div className="grid grid-cols-[2fr_3fr] gap-2">
+    <div className="space-y-2.5 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-ink">{name}</span>
+          {index === 0 && (
+            <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[10px] text-secondary">
+              当前会话默认
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-expanded={pricingOpen}
+          onClick={() => setPricingOpen((open) => !open)}
+          className="inline-flex items-center gap-1 text-[11px] text-secondary transition-colors hover:text-ink"
+        >
+          估算费用 · 可选
+          <ChevronDown
+            size={13}
+            className={`transition-transform ${pricingOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_3fr]">
         <select
           className={field}
           aria-label={name + "服务商"}
@@ -110,15 +163,15 @@ function Target({
           ))}
         </datalist>
       </div>
-      <details className="text-secondary">
-        <summary className="cursor-pointer">估算费用 · 可选</summary>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+
+      {pricingOpen && (
+        <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-canvas p-2.5 text-[11px] text-secondary">
           {(["inputPrice", "outputPrice"] as const).map((k, i) => (
             <label key={k} className="grid gap-1">
-              {i ? "输出" : "输入"}美元 / 百万 Token
+              <span>{i ? "输出" : "输入"}美元 / 百万 Token</span>
               <input
                 type="number"
-                className={field}
+                className={field + " bg-surface"}
                 min={0}
                 max={1000000}
                 step="any"
@@ -131,14 +184,16 @@ function Target({
             </label>
           ))}
         </div>
-      </details>
-    </fieldset>
+      )}
+    </div>
   );
 }
 
-function Slots() {
+function SlotsRow() {
   const [limits, setLimits] = useState<Limits>();
+  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
+
   useEffect(() => {
     let active = true;
     Chat.modelLimits().then(
@@ -151,53 +206,80 @@ function Slots() {
       active = false;
     };
   }, []);
+
   if (!limits) return null;
+
   const valid =
     limits.global <= 32 &&
     limits.global >= limits.provider &&
     limits.provider >= limits.model &&
     limits.model >= 1 &&
     Object.values(limits).every(Number.isInteger);
+
   return (
-    <details className="text-secondary">
-      <summary className="cursor-pointer">
-        工作区并发上限 · {limits.global} / {limits.provider} / {limits.model}
-      </summary>
-      <div className="my-2 grid grid-cols-3 gap-2">
-        {(["global", "provider", "model"] as const).map((key, i) => (
-          <label className="grid gap-1" key={key}>
-            {["总计", "单服务商", "单模型"][i]}
-            <input
-              className={field}
-              type="number"
-              min={1}
-              max={32}
-              value={limits[key]}
-              onChange={(e) => {
-                setLimits({ ...limits, [key]: Number(e.target.value) });
-                setNote("");
-              }}
-            />
-          </label>
-        ))}
-      </div>
+    <div className="px-4 py-3">
       <button
         type="button"
-        disabled={!valid}
-        className={button}
-        onClick={() =>
-          void Chat.setModelLimits(limits).then(
-            () => setNote("已应用至当前工作区，重新打开后恢复默认值"),
-            () => setNote("无法调整上限"),
-          )
-        }
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left"
       >
-        应用上限
-      </button>{" "}
-      {valid ? note : "总计 ≥ 单服务商 ≥ 单模型，最多 32 路"}
-    </details>
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            工作区并发上限 · {limits.global} / {limits.provider} / {limits.model}
+          </p>
+          <p className="mt-0.5 text-[11px] text-secondary">总计 / 单服务商 / 单模型最大并发数</p>
+        </div>
+        <ChevronDown
+          size={14}
+          className={`shrink-0 text-secondary transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+          <div className="grid grid-cols-3 gap-2">
+            {(["global", "provider", "model"] as const).map((key, i) => (
+              <label className="grid gap-1 text-[11px] text-secondary" key={key}>
+                <span>{["总计", "单服务商", "单模型"][i]}</span>
+                <input
+                  className={field}
+                  type="number"
+                  min={1}
+                  max={32}
+                  value={limits[key]}
+                  onChange={(e) => {
+                    setLimits({ ...limits, [key]: Number(e.target.value) });
+                    setNote("");
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={!valid}
+              className={secondaryButton}
+              onClick={() =>
+                void Chat.setModelLimits(limits).then(
+                  () => setNote("已应用至当前工作区，重新打开后恢复默认值"),
+                  () => setNote("无法调整上限"),
+                )
+              }
+            >
+              应用上限
+            </button>
+            <span className={`text-[11px] ${valid ? "text-secondary" : "text-accent"}`}>
+              {valid ? note : "总计 ≥ 单服务商 ≥ 单模型，最多 32 路"}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
+
 export function ParallelDialog({
   primary,
   plan,
@@ -218,6 +300,7 @@ export function ParallelDialog({
   const [targets, setTargets] = useState<WorkTarget[]>([primary, blank]);
   const [planUsesLight, setPlanUsesLight] = useState(false);
   const [sending, setSending] = useState(false);
+
   const isPlan = mode === "plan";
   const ordinary = mode === "chat";
   const min = isPlan || ordinary ? 1 : 2;
@@ -261,10 +344,11 @@ export function ParallelDialog({
         !missing &&
         !addressed &&
         selected.length >= min));
+
   return (
-    <SettingsDialog title="并行任务" close={close}>
+    <SettingsDialog title="并行任务" close={close} wide>
       <form
-        className="grid gap-3 text-xs"
+        className="space-y-5 text-xs"
         onSubmit={(e) => {
           e.preventDefault();
           if (!ready || sending) return;
@@ -290,135 +374,215 @@ export function ParallelDialog({
           });
         }}
       >
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-hover p-1">
-          {(Object.keys(descriptions) as Mode[]).map((k) => (
-            <button
-              className="rounded-lg py-2 aria-pressed:bg-surface aria-pressed:text-accent"
-              key={k}
-              type="button"
-              aria-pressed={k === mode}
-              onClick={() => {
-                setMode(k);
-                if (targets.length === 1 && k !== "plan" && k !== "chat") {
-                  setTargets([...targets, blank]);
-                }
-              }}
-            >
-              {descriptions[k][0]}
-            </button>
-          ))}
-        </div>
-        <p className="leading-relaxed text-secondary">{descriptions[mode][1]}</p>
+        <section className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-canvas p-1 sm:grid-cols-3">
+            {(Object.keys(descriptions) as Mode[]).map((k) => {
+              const Icon = modeIcons[k];
+              const active = k === mode;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setMode(k);
+                    if (targets.length === 1 && k !== "plan" && k !== "chat") {
+                      setTargets([...targets, blank]);
+                    }
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 font-medium transition-colors ${
+                    active
+                      ? "bg-surface text-ink shadow-picker"
+                      : "text-secondary hover:bg-hover hover:text-ink"
+                  }`}
+                >
+                  <Icon size={14} className={active ? "text-brand" : "text-secondary"} />
+                  <span>{descriptions[k][0]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="leading-relaxed text-secondary">{descriptions[mode][1]}</p>
+        </section>
+
         {isPlan && !missing && plan && (
-          <div className="grid gap-1 rounded-xl bg-hover p-3">
-            <strong>
-              {plan.goal} · 版本 {plan.revision}
-            </strong>
-            {plan.steps.map((s, i) => (
-              <span key={i} className={s.done ? "text-secondary line-through" : ""}>
-                {i + 1}. {s.text} {s.dependsOn?.length ? " · 依赖 " + s.dependsOn.join("、") : ""}
-              </span>
-            ))}
-          </div>
+          <section className="space-y-2">
+            <h3 className="text-xs font-medium text-secondary">已保存计划</h3>
+            <div className="space-y-1.5 rounded-xl border border-line bg-canvas px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="font-medium text-ink">{plan.goal}</strong>
+                <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] text-secondary">
+                  版本 {plan.revision}
+                </span>
+              </div>
+              <ol className="space-y-1 pt-1">
+                {plan.steps.map((s, i) => (
+                  <li
+                    key={s.id ?? i}
+                    className={`flex items-baseline gap-1.5 ${s.done ? "text-secondary line-through" : "text-ink"}`}
+                  >
+                    <span className="tabular-nums text-secondary">{i + 1}.</span>
+                    <span className="min-w-0 flex-1">{s.text}</span>
+                    {s.dependsOn?.length ? (
+                      <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] text-secondary">
+                        依赖 {s.dependsOn.join("、")}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
         )}
+
         {!ordinary && (
-          <textarea
-            aria-label="本次任务"
-            className={field + " resize-y text-sm"}
-            rows={3}
-            placeholder={isPlan ? "可选补充要求，留空使用计划目标" : "输入本次任务"}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-        )}
-        {!ordinary &&
-          selected.map((_, i) => (
-            <Target
-              key={i}
-              index={i}
-              target={targets[i]!}
-              mode={mode}
-              providers={available}
-              change={(value) => setTargets(targets.map((t, j) => (i === j ? value : t)))}
+          <section className="space-y-2">
+            <label
+              htmlFor="parallel-task-prompt"
+              className="block text-xs font-medium text-secondary"
+            >
+              任务内容
+            </label>
+            <textarea
+              id="parallel-task-prompt"
+              aria-label="本次任务"
+              className={field + " w-full resize-y px-3 py-2 text-sm"}
+              rows={3}
+              placeholder={isPlan ? "可选补充要求，留空使用计划目标" : "输入本次任务"}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
             />
-          ))}
+          </section>
+        )}
+
         {!ordinary && (
-          <div className="flex gap-2">
-            {selected.length < max && (
-              <button
-                className={button}
-                type="button"
-                onClick={() => {
-                  if (isPlan) {
-                    setPlanUsesLight(true);
-                    if (targets.length < 2) setTargets([...targets, blank]);
-                    return;
-                  }
-                  setTargets([...selected, blank]);
-                }}
-              >
-                + 添加模型
-              </button>
-            )}
-            {selected.length > min && (
-              <button
-                type="button"
-                className={button}
-                onClick={() => {
-                  if (isPlan) {
-                    setPlanUsesLight(false);
-                    return;
-                  }
-                  setTargets(selected.slice(0, -1));
-                }}
-              >
-                移除最后一个
-              </button>
-            )}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-medium text-secondary">参与模型</h3>
+              <div className="flex items-center gap-1.5">
+                {selected.length < max && (
+                  <button
+                    className={secondaryButton}
+                    type="button"
+                    onClick={() => {
+                      if (isPlan) {
+                        setPlanUsesLight(true);
+                        if (targets.length < 2) setTargets([...targets, blank]);
+                        return;
+                      }
+                      setTargets([...selected, blank]);
+                    }}
+                  >
+                    <Plus size={13} />
+                    添加模型
+                  </button>
+                )}
+                {selected.length > min && (
+                  <button
+                    type="button"
+                    className={secondaryButton}
+                    onClick={() => {
+                      if (isPlan) {
+                        setPlanUsesLight(false);
+                        return;
+                      }
+                      setTargets(selected.slice(0, -1));
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    移除最后一个
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+              {selected.map((_, i) => (
+                <TargetCard
+                  key={i}
+                  index={i}
+                  target={targets[i]!}
+                  mode={mode}
+                  providers={available}
+                  change={(value) => setTargets(targets.map((t, j) => (i === j ? value : t)))}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="space-y-2">
+          <h3 className="text-xs font-medium text-secondary">预算与并发</h3>
+          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              <div className="min-w-0">
+                <label htmlFor="parallel-token-budget" className="font-medium text-ink">
+                  本次 Token 总预算
+                </label>
+                <p className="mt-0.5 text-[11px] text-secondary">
+                  按输入估算与最大输出预留额度，服务商实际计费可能不同
+                </p>
+              </div>
+              <input
+                id="parallel-token-budget"
+                className={field + " w-40 shrink-0"}
+                type="number"
+                placeholder="不限"
+                min={1}
+                max={100000000}
+                step={1}
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            </div>
+            <SlotsRow />
+          </div>
+        </section>
+
+        {!ordinary && (
+          <p className="text-[11px] leading-relaxed text-secondary">
+            仅发送本次任务及所选计划，不附带历史、记忆、附件或工具；结果会保存至当前会话。
+          </p>
+        )}
+
+        {(failed ||
+          invalidLimit ||
+          primaryUnavailable ||
+          partialPrice ||
+          invalidPrice ||
+          missing ||
+          addressed ||
+          (duplicate && !invalid)) && (
+          <div role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
+            {failed
+              ? "发送未确认，已保留本次设置。请核对模型配置或重试。"
+              : invalidLimit
+                ? "Token 总预算需为 1 至 100000000 的整数。"
+                : primaryUnavailable
+                  ? "当前使用的是离线演示模型，请先切换到已配置的外部模型服务。"
+                  : partialPrice
+                    ? "请同时填写输入和输出单价，免费项填 0。"
+                    : invalidPrice
+                      ? "单价需在 0 至 1000000 之间。"
+                      : missing
+                        ? "请先在「目标与计划」保存待执行步骤。"
+                        : addressed
+                          ? "请在原输入框发送会话地址和技能指令。"
+                          : "请选择不同模型。"}
           </div>
         )}
-        <label className="flex items-center justify-between gap-2">
-          本次 Token 总预算
-          <input
-            className={field + " w-40"}
-            type="number"
-            placeholder="不限"
-            min={1}
-            max={100000000}
-            step={1}
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        </label>
-        <Slots />
-        <p className="leading-relaxed text-secondary">
-          {!ordinary &&
-            "仅发送本次任务及所选计划，不附带历史、记忆、附件或工具。结果会保存至当前会话。"}
-          按输入估算与最大输出预留额度，服务商计费可能不同。
-        </p>
-        {failed && <p role="alert">发送未确认，已保留本次设置。请核对模型配置或重试。</p>}
-        {invalidLimit ? (
-          <p role="alert">Token 总预算需为 1 至 100000000 的整数。</p>
-        ) : primaryUnavailable ? (
-          <p role="alert">当前使用的是离线演示模型，请先切换到已配置的外部模型服务。</p>
-        ) : partialPrice ? (
-          <p role="alert">请同时填写输入和输出单价，免费项填 0。</p>
-        ) : invalidPrice ? (
-          <p role="alert">单价需在 0 至 1000000 之间。</p>
-        ) : missing ? (
-          <p role="alert">请先在「目标与计划」保存待执行步骤。</p>
-        ) : addressed ? (
-          <p role="alert">请在原输入框发送会话地址和技能指令。</p>
-        ) : duplicate && !invalid ? (
-          <p role="alert">请选择不同模型。</p>
-        ) : null}
-        <button
-          className="rounded-xl bg-ink py-2.5 text-sm font-medium text-canvas disabled:opacity-40"
-          disabled={!ready || sending}
-          type="submit"
-        >
-          {ordinary ? "应用至下一次发送" : "确认并执行"}
-        </button>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button type="button" className={secondaryButton} onClick={close}>
+            取消
+          </button>
+          <button
+            className="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+            disabled={!ready || sending}
+            type="submit"
+          >
+            {ordinary ? "应用至下一次发送" : "确认并执行"}
+          </button>
+        </div>
       </form>
     </SettingsDialog>
   );

@@ -20,9 +20,11 @@ const sample: Package = {
   ],
 };
 const button =
-  "rounded-lg border border-line bg-canvas px-3 py-1.5 hover:bg-hover disabled:opacity-50";
-const primary = "rounded-lg bg-ink text-canvas px-3 py-1.5 disabled:opacity-50";
-const field = "min-w-0 rounded-lg border border-line px-2 py-1.5 bg-canvas";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
+const primary =
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50";
+const field =
+  "min-w-0 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-ink/40";
 
 export function Integrations({
   bots,
@@ -37,17 +39,22 @@ export function Integrations({
   const bot = bots.find((b) => b.id === id) ?? bots[0];
   if (!bot) return null;
   return (
-    <div className="space-y-4 text-xs">
-      <label className="flex items-center gap-3">
-        配置 Bot
-        <select className={field} value={bot.id} onChange={(e) => setId(e.target.value)}>
+    <div className="space-y-5 text-xs">
+      <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
+        <span className="font-medium text-ink">配置 Bot</span>
+        <select
+          aria-label="配置 Bot"
+          className={field + " w-44"}
+          value={bot.id}
+          onChange={(e) => setId(e.target.value)}
+        >
           {bots.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {kind === "插件" ? (
         <PluginPanel key={bot.id} bot={bot.id} />
       ) : kind === "MCP" ? (

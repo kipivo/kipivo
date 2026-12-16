@@ -179,6 +179,15 @@ func TestCancelOneBranchAndBudget(t *testing.T) {
 				if mode == "timeout" && r.Model.ModelID == "main" {
 					return "", apperr.New(apperr.CodeProviderTimeout, "provider.timeout")
 				}
+				if mode == "budget" {
+					// Hold the first call briefly so its sibling attempts reservation
+					// before the initial 1024-token reservation is settled down to 23.
+					select {
+					case <-ctx.Done():
+						return "", apperr.New(apperr.CodeRunCancelled, "cancelled")
+					case <-time.After(80 * time.Millisecond):
+					}
+				}
 				return "survivor", nil
 			}
 			in := workInput(c, "compare")
