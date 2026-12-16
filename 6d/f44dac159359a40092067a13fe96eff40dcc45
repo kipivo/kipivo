@@ -1,0 +1,25 @@
+.github/workflows/ci.yml
+  s_6ae48a55beb97b::t_48057063f04fff 80-86,92-94
+README.md
+  s_6ae48a55beb97b::t_48057063f04fff 212
+tools/linux-smoke.sh
+  s_6ae48a55beb97b::t_48057063f04fff 5-17,22,26-29,31,34
+internal/piworker/README.md
+  s_6ae48a55beb97b::t_48057063f04fff 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6df44dac159359a40092067a13fe96eff40dcc45",
+  "prompts": {},
+  "sessions": {
+    "s_6ae48a55beb97b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e11-fd88-7f52-a199-1eab67296089",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
