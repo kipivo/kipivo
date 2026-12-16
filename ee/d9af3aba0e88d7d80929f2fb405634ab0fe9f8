@@ -1,0 +1,32 @@
+apps/desktop/src/features/bots/delegation-card.tsx
+  h_f0766e80fd3864 70-82,84,86,97-101,157-180
+apps/desktop/src/features/chat/model-calls.tsx
+  h_f0766e80fd3864 2,6,26,37-52,56,59,64-68,72-74,80,82,86,90-96,98-114,117,119-120,132,134-166,173,187-193,196-221,223-238,242-251,260-262,266,276-277,279-282,284-286
+apps/desktop/src/features/chat/parallel-dialog.tsx
+  h_f0766e80fd3864 1-12,16,19,35,47,50-64,78-81,97,106,108-132,166-168,171,174,187-188,192,194,196,209,211,218,220,223-225,227-279,282,303,347,349,351,377-403,405-435,437,439-453,455-457,459-537,539-544,546-585
+apps/desktop/src/features/chat/task-panel.tsx
+  h_f0766e80fd3864 2,82,84,90,110
+apps/desktop/src/features/schedules/task-inbox.tsx
+  h_f0766e80fd3864 1,4-6,34,41,43,56,74,76-78,80,97-154,156-162,165-170
+apps/desktop/src/features/settings/settings-dialog.tsx
+  h_f0766e80fd3864 1,3,7,12,16-20,24-26,28,30,36,42,45-46,50,53
+apps/desktop/src/features/settings/web-search-settings.tsx
+  h_f0766e80fd3864 12,14,22,38-39,41,45-46,59-68,91,94,101-127,132-138,140-192,194-232,234-249
+apps/desktop/src/features/settings/workspace-settings-dialog.tsx
+  h_f0766e80fd3864 44,78,94,102,110,134
+apps/desktop/src/features/skills/skills-panel.tsx
+  h_f0766e80fd3864 23-27,42-50,57
+internal/agent/work_test.go
+  h_f0766e80fd3864 182-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "eed9af3aba0e88d7d80929f2fb405634ab0fe9f8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
