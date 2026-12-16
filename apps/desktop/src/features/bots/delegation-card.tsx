@@ -1,8 +1,20 @@
 import { useEffect, useState } from "react";
+import { isMyGo } from "mygo-runtime";
 import { CancelBranch } from "../chat/cancel-branch";
 import { Users } from "@kipivo/ui/icons";
-import { Bots, type DelegationView } from "../../mygo.gen";
+import { Bots, events, type DelegationView } from "../../mygo.gen";
 import type { ToolTimelineItem } from "../chat/tool-timeline";
+
+const DELEGATION_REFRESH_KINDS = new Set([
+  "tool.requested",
+  "tool.finished",
+  "run.queued",
+  "run.started",
+  "run.waiting_approval",
+  "run.completed",
+  "run.failed",
+  "run.cancelled",
+]);
 
 export function DelegationCard({
   item,
@@ -23,8 +35,14 @@ export function DelegationCard({
   const pending = active && (status === "requested" || status === "waiting_approval");
   useEffect(() => {
     let live = true;
-    let timer: number | undefined;
+    let inFlight = false;
+    let queued = false;
     async function refresh() {
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
       try {
         const result = await Bots.getDelegation(runId, callId);
         if (!live) return;
@@ -33,15 +51,27 @@ export function DelegationCard({
       } catch {
         if (live) setError(true);
       } finally {
-        if (live && pending) timer = window.setTimeout(refresh, 800);
+        inFlight = false;
+        if (live && queued) {
+          queued = false;
+          void refresh();
+        }
       }
     }
     void refresh();
+    const off =
+      pending && isMyGo()
+        ? events.chatRunEvent.on((ev) => {
+            if (ev.runId === runId || DELEGATION_REFRESH_KINDS.has(ev.kind)) {
+              void refresh();
+            }
+          })
+        : undefined;
     return () => {
       live = false;
-      window.clearTimeout(timer);
+      off?.();
     };
-  }, [pending, runId, callId]);
+  }, [pending, runId, callId, status, busy]);
   const task =
     pending && status === "waiting_approval" && view?.status === "pending" && !error
       ? view.task

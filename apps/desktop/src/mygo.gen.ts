@@ -1169,5 +1169,6 @@ export const events = {
   /** ChatRunEvent streams committed run events from Go to all attached pages. */
   chatRunEvent: event<RunEvent>("chat:run-event"),
   scheduleFocus: event<string>("schedule:focus"),
+  scheduleChanged: event<string>("schedule:changed"),
   desktopOpenAtLogin: event<boolean>("desktop:open-at-login"),
 } as const;

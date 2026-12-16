@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Automations, type TaskResult } from "../../mygo.gen";
+import { isMyGo } from "mygo-runtime";
+import { Automations, events, type TaskResult } from "../../mygo.gen";
 
 const smallButton =
   "shrink-0 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
@@ -43,8 +44,14 @@ export function TaskInbox({
 
   useEffect(() => {
     let live = true;
-    let timer: number | undefined;
-    async function poll() {
+    let inFlight = false;
+    let queued = false;
+    async function refresh() {
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
       try {
         const [items, count] = await Promise.all([
           Automations.inbox(focus, filter, offset),
@@ -62,13 +69,33 @@ export function TaskInbox({
       } catch {
         if (live) setError("无法读取任务中心。");
       } finally {
-        if (live) timer = window.setTimeout(poll, 3000);
+        inFlight = false;
+        if (live && queued) {
+          queued = false;
+          void refresh();
+        }
       }
     }
-    void poll();
+    void refresh();
+    const offSchedule = isMyGo() ? events.scheduleChanged.on(() => void refresh()) : undefined;
+    const offRun = isMyGo()
+      ? events.chatRunEvent.on((ev) => {
+          if (
+            ev.kind === "run.completed" ||
+            ev.kind === "run.failed" ||
+            ev.kind === "run.cancelled"
+          ) {
+            void refresh();
+          }
+        })
+      : undefined;
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
     return () => {
       live = false;
-      window.clearTimeout(timer);
+      offSchedule?.();
+      offRun?.();
+      window.removeEventListener("focus", onFocus);
     };
   }, [focus, filter, offset, refreshKey, revision]);
 

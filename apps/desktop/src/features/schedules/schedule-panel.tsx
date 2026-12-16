@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
+import { isMyGo } from "mygo-runtime";
+import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
+import { ChevronDown } from "@kipivo/ui/icons";
 import { formatAppError } from "../../lib/app-error";
 import { TaskInbox } from "./task-inbox";
 import {
   Automations,
+  events,
   type Info,
   Schedules,
   type Schedule,
   type ScheduleOccurrence,
 } from "../../mygo.gen";
 const HISTORY_LIMIT = 5;
-const POLL_MS = 3000;
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
 const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
@@ -21,6 +24,22 @@ const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
   skipped: "已跳过",
   cancelled: "已取消",
 };
+
+const ghostButton =
+  "rounded-md px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-ink disabled:opacity-40";
+
+function occurrenceBadgeClass(status: ScheduleOccurrence["status"]) {
+  if (status === "completed") {
+    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+  }
+  if (status === "running") {
+    return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+  }
+  if (status === "failed" || status === "blocked") {
+    return "border-accent/30 bg-accent/10 text-accent";
+  }
+  return "border-line bg-canvas text-secondary";
+}
 
 export function SchedulePanel({
   selectedBotId,
@@ -77,10 +96,17 @@ export function SchedulePanel({
   const [schedCron, setSchedCron] = useState("0 9 * * *");
   const [schedPrompt, setSchedPrompt] = useState("");
   const [schedMissedPolicy, setSchedMissedPolicy] = useState<"skip" | "run_once">("skip");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   useEffect(() => {
     let active = true;
-    let timer: number | undefined;
+    let inFlight = false;
+    let queued = false;
     async function refresh() {
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
       try {
         const list = (await Schedules.listSchedules()) ?? [];
         const history = await Promise.all(
@@ -95,16 +121,37 @@ export function SchedulePanel({
         if (!active) return;
         setSchedules(list);
         setOccurrencesBySched(Object.fromEntries(history));
+        setErrorMessage(null);
       } catch {
         if (active) setErrorMessage("无法刷新定时任务，请稍后重试");
       } finally {
-        if (active) timer = window.setTimeout(refresh, POLL_MS);
+        inFlight = false;
+        if (active && queued) {
+          queued = false;
+          void refresh();
+        }
       }
     }
     void refresh();
+    const offSchedule = isMyGo() ? events.scheduleChanged.on(() => void refresh()) : undefined;
+    const offRun = isMyGo()
+      ? events.chatRunEvent.on((ev) => {
+          if (
+            ev.kind === "run.completed" ||
+            ev.kind === "run.failed" ||
+            ev.kind === "run.cancelled"
+          ) {
+            void refresh();
+          }
+        })
+      : undefined;
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      offSchedule?.();
+      offRun?.();
+      window.removeEventListener("focus", onFocus);
     };
   }, [refreshKey, focusId]);
 
@@ -202,7 +249,7 @@ export function SchedulePanel({
     void Schedules.notificationsEnabled().then(setEnabled, () => {});
   }, []);
   return (
-    <>
+    <div className="space-y-5 text-xs">
       <TaskInbox
         key={focusId}
         focus={focusId}
@@ -211,189 +258,242 @@ export function SchedulePanel({
         openResult={openResult}
       />
       {errorMessage && (
-        <p role="alert" className="text-xs text-accent">
+        <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
           {errorMessage}
         </p>
       )}
-      <label className="flex gap-2 text-xs">
-        <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
-        任务结束时发送系统通知
-      </label>
-      <label className="mt-3 flex gap-2 text-xs">
-        时区
-        <input
-          className="rounded border border-line px-2"
-          value={zone}
-          onChange={(e) => setZone(e.target.value)}
-        />
-      </label>
-      <div className="mt-3 space-y-2 rounded-xl border border-line bg-hover p-3 text-xs">
-        <div className="text-[11px] font-medium text-secondary">
-          本地定时任务（应用运行时按时区去重执行，独立于交互授权）
-        </div>
-        <div className="grid gap-1.5">
-          {skills.length > 0 && (
-            <select
-              className="rounded-lg border border-line bg-canvas px-2 py-1"
-              aria-label="定时技能"
-              value={skill?.name ?? ""}
-              onChange={(e) => setChoice({ bot: selectedBotId, name: e.target.value })}
-            >
-              <option value="">不指定技能或模板</option>
-              {skills.map((s) => (
-                <option key={s.name} value={s.name}>
-                  /{s.name} {s.template ? "· 模板" : ""}
-                </option>
-              ))}
-            </select>
-          )}
-          <input
-            type="text"
-            value={schedName}
-            onChange={(event) => setSchedName(event.target.value)}
-            placeholder="任务名称（如 每日简报）"
-            aria-label="定时任务名称"
-            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-          />
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={schedCron}
-              onChange={(event) => setSchedCron(event.target.value)}
-              placeholder="Cron（如 0 9 * * *）"
-              aria-label="Cron 表达式"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-            />
-            <select
-              aria-label="错过窗口策略"
-              value={schedMissedPolicy}
-              onChange={(event) => setSchedMissedPolicy(event.target.value as "skip" | "run_once")}
-              className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-            >
-              <option value="skip">错过跳过</option>
-              <option value="run_once">错过补跑一次</option>
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={schedPrompt}
-              onChange={(event) => setSchedPrompt(event.target.value)}
-              placeholder="到期执行提示词…"
-              aria-label="定时任务提示词"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-            />
-            <button
-              type="button"
-              disabled={busy || !schedName.trim() || !schedCron.trim() || !schedPrompt.trim()}
-              onClick={() => void handleCreateSchedule()}
-              className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-canvas disabled:opacity-50"
-            >
-              创建
-            </button>
-          </div>
-        </div>
 
+      <SettingsSection title="通知与时区">
+        <SettingsCard>
+          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+            <span className="font-medium text-ink">任务结束时发送系统通知</span>
+            <input
+              type="checkbox"
+              className="accent-accent"
+              checked={enabled}
+              onChange={(e) => void toggle(e.target.checked)}
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3 px-4 py-3">
+            <span className="shrink-0 font-medium text-ink">时区</span>
+            <input
+              className={uiField + " max-w-52"}
+              value={zone}
+              onChange={(e) => setZone(e.target.value)}
+            />
+          </label>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="新建定时任务">
+        <SettingsCard>
+          <div className="space-y-2.5 px-4 py-3">
+            <p className="text-[11px] leading-relaxed text-secondary">
+              应用运行时按时区去重执行，独立于交互授权。
+            </p>
+            <div className="grid gap-2">
+              {skills.length > 0 && (
+                <select
+                  className={uiField}
+                  aria-label="定时技能"
+                  value={skill?.name ?? ""}
+                  onChange={(e) => setChoice({ bot: selectedBotId, name: e.target.value })}
+                >
+                  <option value="">不指定技能或模板</option>
+                  {skills.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      /{s.name} {s.template ? "· 模板" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                value={schedName}
+                onChange={(event) => setSchedName(event.target.value)}
+                placeholder="任务名称（如 每日简报）"
+                aria-label="定时任务名称"
+                className={uiField}
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={schedCron}
+                  onChange={(event) => setSchedCron(event.target.value)}
+                  placeholder="Cron（如 0 9 * * *）"
+                  aria-label="Cron 表达式"
+                  className={uiField + " min-w-0 flex-1 font-mono"}
+                />
+                <select
+                  aria-label="错过窗口策略"
+                  value={schedMissedPolicy}
+                  onChange={(event) =>
+                    setSchedMissedPolicy(event.target.value as "skip" | "run_once")
+                  }
+                  className={uiField}
+                >
+                  <option value="skip">错过跳过</option>
+                  <option value="run_once">错过补跑一次</option>
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={schedPrompt}
+                  onChange={(event) => setSchedPrompt(event.target.value)}
+                  placeholder="到期执行提示词…"
+                  aria-label="定时任务提示词"
+                  className={uiField + " min-w-0 flex-1"}
+                />
+                <button
+                  type="button"
+                  disabled={busy || !schedName.trim() || !schedCron.trim() || !schedPrompt.trim()}
+                  onClick={() => void handleCreateSchedule()}
+                  className={uiButton.primary + " shrink-0"}
+                >
+                  创建
+                </button>
+              </div>
+            </div>
+          </div>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="本地定时任务">
         {schedules.length > 0 ? (
-          <ul className="space-y-1.5 border-t border-line pt-2">
-            {schedules.map((s) => {
-              const occs = occurrencesBySched[s.id] ?? [];
-              return (
-                <li key={s.id} className="rounded-lg bg-canvas p-2 text-[11px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-ink">
-                      {s.name} · {s.cronExpr} ({s.timezone})
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {s.enabled && (
-                        <button disabled={busy} onClick={() => void runNow(s.id)}>
-                          立即运行
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleToggleSchedule(s.id, !s.enabled)}
-                        className="text-secondary hover:text-ink"
-                      >
-                        {s.enabled ? "暂停" : "启用"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDeleteSchedule(s.id)}
-                        className="text-secondary hover:text-ink"
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                  {s.enabled && s.nextRunAt && (
-                    <p className="text-secondary">
-                      下次执行 · {new Date(s.nextRunAt).toLocaleString()}
-                    </p>
-                  )}{" "}
-                  {occs.length > 0 && (
-                    <details
-                      open={occs.some((o) => o.id === focusId) || undefined}
-                      className="mt-1 text-[11px] text-secondary"
-                    >
-                      <summary className="cursor-pointer">
-                        最近记录 · {occurrenceLabels[occs[0]!.status]}
-                      </summary>
-                      <ul>
-                        {occs.map((occ) => (
-                          <li
-                            key={occ.id}
-                            data-focus={occ.id === focusId}
-                            className="data-[focus=true]:text-accent flex flex-wrap items-center justify-between gap-1 py-1"
+          <SettingsCard>
+            <ul className="divide-y divide-line">
+              {schedules.map((s) => {
+                const occs = occurrencesBySched[s.id] ?? [];
+                const isOpen = expanded[s.id] ?? occs.some((o) => o.id === focusId);
+                return (
+                  <li key={s.id} className="space-y-2 px-4 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate font-medium text-ink">{s.name}</span>
+                          <span className="font-mono text-[11px] text-secondary">
+                            {s.cronExpr} ({s.timezone})
+                          </span>
+                        </div>
+                        {s.enabled && s.nextRunAt && (
+                          <p className="mt-0.5 text-[11px] text-secondary tabular-nums">
+                            下次执行 · {new Date(s.nextRunAt).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {s.enabled && (
+                          <button
+                            type="button"
+                            className={uiButton.secondary}
+                            disabled={busy}
+                            onClick={() => void runNow(s.id)}
                           >
-                            <span>
-                              {new Date(occ.scheduledFor).toLocaleString()} ·{" "}
-                              {occurrenceLabels[occ.status]}{" "}
-                              {occ.reason && "（" + occ.reason + "）"}
-                            </span>
-                            {occ.retryOf && <span title={occ.retryOf}>手动重试</span>}
-                            {occ.retried && <span>已重试</span>}
-                            {occ.errorCode && <span>{occ.errorCode}</span>}
-                            {s.enabled &&
-                              occ.status === "failed" &&
-                              !occ.retried &&
-                              !occ.runId &&
-                              ["conversation_prepare_failed", "start_failed"].includes(
-                                occ.reason ?? "",
-                              ) && (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void retry(occ)}
-                                >
-                                  重试本次
-                                </button>
-                              )}
-                            {occ.status === "running" && occ.runId && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                className="rounded-lg border border-line px-2 py-1 text-ink disabled:opacity-50"
-                                onClick={() => void handleCancelOccurrence(occ)}
+                            立即运行
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleSchedule(s.id, !s.enabled)}
+                          className={ghostButton}
+                        >
+                          {s.enabled ? "暂停" : "启用"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteSchedule(s.id)}
+                          className={uiButton.danger}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </div>
+                    {occs.length > 0 && (
+                      <div>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          className="flex items-center gap-1.5 rounded-md py-1 text-[11px] font-medium text-secondary transition-colors hover:text-ink"
+                          onClick={() => setExpanded((prev) => ({ ...prev, [s.id]: !isOpen }))}
+                        >
+                          <ChevronDown
+                            size={13}
+                            className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
+                          />
+                          <span>最近记录 · {occurrenceLabels[occs[0]!.status]}</span>
+                        </button>
+                        {isOpen && (
+                          <ul className="mt-1.5 divide-y divide-line rounded-lg border border-line bg-canvas px-3">
+                            {occs.map((occ) => (
+                              <li
+                                key={occ.id}
+                                data-focus={occ.id === focusId}
+                                className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11px] text-secondary data-[focus=true]:text-accent"
                               >
-                                取消本次执行
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="tabular-nums">
+                                    {new Date(occ.scheduledFor).toLocaleString()}
+                                  </span>
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${occurrenceBadgeClass(occ.status)}`}
+                                  >
+                                    {occurrenceLabels[occ.status]}
+                                  </span>
+                                  {occ.reason && <span>（{occ.reason}）</span>}
+                                  {occ.retryOf && <span title={occ.retryOf}>手动重试</span>}
+                                  {occ.retried && <span>已重试</span>}
+                                  {occ.errorCode && (
+                                    <span className="font-mono">{occ.errorCode}</span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  {s.enabled &&
+                                    occ.status === "failed" &&
+                                    !occ.retried &&
+                                    !occ.runId &&
+                                    ["conversation_prepare_failed", "start_failed"].includes(
+                                      occ.reason ?? "",
+                                    ) && (
+                                      <button
+                                        type="button"
+                                        className={uiButton.secondary}
+                                        disabled={busy}
+                                        onClick={() => void retry(occ)}
+                                      >
+                                        重试本次
+                                      </button>
+                                    )}
+                                  {occ.status === "running" && occ.runId && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      className={uiButton.danger}
+                                      onClick={() => void handleCancelOccurrence(occ)}
+                                    >
+                                      取消本次执行
+                                    </button>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </SettingsCard>
         ) : (
-          <p className="text-[11px] text-secondary">暂无定时任务。</p>
+          <p className="rounded-xl border border-line bg-canvas px-4 py-4 text-center text-secondary">
+            暂无定时任务。
+          </p>
         )}
-      </div>
-    </>
+      </SettingsSection>
+    </div>
   );
 }

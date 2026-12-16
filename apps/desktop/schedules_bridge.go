@@ -199,7 +199,11 @@ func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error
 	if err != nil {
 		return err
 	}
-	return svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID))
+	if err := svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID)); err != nil {
+		return err
+	}
+	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(occurrenceID))
+	return nil
 }
 
 func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
@@ -207,7 +211,11 @@ func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
 	if err != nil {
 		return err
 	}
-	return svc.Retry(context.Background(), scheduleID, occurrenceID)
+	if err := svc.Retry(context.Background(), scheduleID, occurrenceID); err != nil {
+		return err
+	}
+	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(occurrenceID))
+	return nil
 }
 
 func (s *Schedules) RunNow(scheduleID string) error {
@@ -215,10 +223,15 @@ func (s *Schedules) RunNow(scheduleID string) error {
 	if err != nil {
 		return err
 	}
-	return svc.RunNow(context.Background(), scheduleID)
+	if err := svc.RunNow(context.Background(), scheduleID); err != nil {
+		return err
+	}
+	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(scheduleID))
+	return nil
 }
 
 var ScheduleFocusEvent = mygo.NewEvent[string]("schedule:focus")
+var ScheduleChangedEvent = mygo.NewEvent[string]("schedule:changed")
 
 func (s *Schedules) SetNotifications(enabled bool) bool {
 	supported := enabled && (s.headless || mygo.NotificationsSupported())
@@ -233,6 +246,7 @@ func (s *Schedules) SetNotifications(enabled bool) bool {
 	return supported
 }
 func (s *Schedules) notify(id string) {
+	_ = ScheduleChangedEvent.Broadcast(id)
 	if s.notifications.Load() {
 		showResult(id)
 	}
