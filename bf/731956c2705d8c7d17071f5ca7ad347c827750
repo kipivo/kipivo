@@ -1,0 +1,22 @@
+.github/pull_request_template.md
+  h_f0766e80fd3864 1-17
+AGENTS.md
+  h_f0766e80fd3864 66,68-72
+CONTRIBUTING.md
+  h_f0766e80fd3864 1-33
+tools/commitlint.test.ts
+  h_f0766e80fd3864 50-62
+tools/commitlint.ts
+  h_f0766e80fd3864 28-34,39-40,47-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bf731956c2705d8c7d17071f5ca7ad347c827750",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
