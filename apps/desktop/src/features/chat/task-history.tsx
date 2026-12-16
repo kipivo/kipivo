@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { SettingsCard, uiButton, uiField } from "@kipivo/ui";
-import type { ResumeTaskInput, TaskResumeSource } from "../../mygo.gen";
+import { Chat, type ResumeTaskInput, type TaskPlan, type TaskResumeSource } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { taskClient } from "./bridge";
 import { CallDetail } from "./model-calls";
@@ -117,7 +117,7 @@ type Props = {
   cursor: number;
   close: () => void;
   jump: (id: string) => void;
-  resume: (input: ResumeTaskInput) => Promise<void>;
+  resume: (input: ResumeTaskInput, mode?: "resume" | "replay") => Promise<void>;
 };
 
 export function TaskHistory({ id, revision, active, cursor, close, jump, resume }: Props) {
@@ -127,12 +127,39 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume 
     active,
     cursor,
   );
-  const [review, setReview] = useState<TaskResumeSource>();
+  const [review, setReview] = useState<{
+    source: TaskResumeSource;
+    mode: "resume" | "replay";
+  }>();
+  const [currentPlan, setCurrentPlan] = useState<TaskPlan>();
   const [artifact, setArtifact] = useState<{ task: string; id: string }>();
   const [call, setCall] = useState("");
   const saved = detail?.steps.filter((s) => s.checkpoint.artifactId).length ?? 0;
   const complete = detail?.status === "completed" && saved === detail.steps.length;
   const working = detail && ["queued", "running", "waiting_approval"].includes(detail.status);
+
+  useEffect(() => {
+    if (active) return;
+    let alive = true;
+    void Chat.taskState(id, revision)
+      .then((value) => {
+        if (alive && value?.plan) setCurrentPlan(value.plan);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id, revision, active, cursor]);
+
+  const canReplay =
+    !!detail &&
+    !detail.next &&
+    !active &&
+    !working &&
+    !!currentPlan &&
+    currentPlan.revision > 0 &&
+    currentPlan.goal.trim() === detail.planGoal.trim() &&
+    (currentPlan.anchor !== detail.planAnchor || currentPlan.revision !== detail.planRevision);
 
   function go(target: string) {
     close();
@@ -197,8 +224,15 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume 
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p aria-live="polite" className="font-medium text-ink tabular-nums">
-                      第 {detail.attemptNo} 次执行 · {labels[detail.status] ?? detail.status} ·
-                      已保存 {saved}/{detail.steps.length} 步
+                      第 {detail.attemptNo} 次执行
+                      {detail.kind === "replay"
+                        ? "（重放）"
+                        : detail.kind === "resume"
+                          ? "（续跑）"
+                          : ""}
+                      {" · "}
+                      {labels[detail.status] ?? detail.status} · 已保存 {saved}/
+                      {detail.steps.length} 步
                     </p>
                     <div className="flex items-center gap-1">
                       {detail.previous && (
@@ -318,31 +352,57 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume 
                   <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
                     <p className="text-[11px] leading-relaxed text-secondary">
                       {detail.next
-                        ? "仅最近一次执行可续跑。"
+                        ? "仅最近一次执行可续跑或重放。"
                         : active || working
                           ? "执行结束后可检查未完成的步骤。"
-                          : complete
-                            ? "全部步骤已保存。"
-                            : "沿用原计划和模型。已保存的步骤无需再次付费。"}
+                          : canReplay
+                            ? "当前计划已修订。可按新版计划重放，仅重算受影响的步骤，未变更步骤直接复用。"
+                            : complete
+                              ? "全部步骤已保存。"
+                              : "沿用原计划和模型。已保存的步骤无需再次付费。"}
                       <br />
                       删除对话会同时删除执行记录和结果。
                     </p>
-                    {!detail.next && !complete && !active && !working && (
-                      <button
-                        type="button"
-                        className={uiButton.primary}
-                        onClick={() =>
-                          setReview({
-                            conversationId: id,
-                            taskId: current.taskId,
-                            sourceRunId: detail.runId,
-                            expectedRevision: revision,
-                          })
-                        }
-                      >
-                        预览续跑
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {canReplay && (
+                        <button
+                          type="button"
+                          className={complete ? uiButton.primary : uiButton.secondary}
+                          onClick={() =>
+                            setReview({
+                              mode: "replay",
+                              source: {
+                                conversationId: id,
+                                taskId: current.taskId,
+                                sourceRunId: detail.runId,
+                                expectedRevision: revision,
+                              },
+                            })
+                          }
+                        >
+                          按新版计划重放
+                        </button>
+                      )}
+                      {!detail.next && !complete && !active && !working && (
+                        <button
+                          type="button"
+                          className={uiButton.primary}
+                          onClick={() =>
+                            setReview({
+                              mode: "resume",
+                              source: {
+                                conversationId: id,
+                                taskId: current.taskId,
+                                sourceRunId: detail.runId,
+                                expectedRevision: revision,
+                              },
+                            })
+                          }
+                        >
+                          预览续跑
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </>
               )}
@@ -353,13 +413,14 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume 
 
       {review && (
         <TaskResumeDialog
-          source={review}
+          source={review.source}
+          mode={review.mode}
           close={() => {
             setReview(undefined);
             refresh();
           }}
           resume={async (input) => {
-            await resume(input);
+            await resume(input, review.mode);
             setReview((currentReview) => (currentReview === review ? undefined : currentReview));
             refresh();
           }}

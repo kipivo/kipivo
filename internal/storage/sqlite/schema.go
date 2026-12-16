@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 17
+	CurrentSchemaVersion = 18
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -17,9 +17,10 @@ const (
 )
 
 type migration struct {
-	version int
-	sql     string
-	after   func(context.Context, *sql.Tx) error
+	version            int
+	disableForeignKeys bool
+	sql                string
+	after              func(context.Context, *sql.Tx) error
 }
 
 var defaultMigrations = []migration{
@@ -535,5 +536,36 @@ CREATE TABLE task_checkpoints (
 CREATE INDEX idx_task_checkpoints_budget ON task_checkpoints(task_id, run_id);
 CREATE INDEX idx_task_checkpoints_artifact
   ON task_checkpoints(task_id, step_id, artifact_id);
+`},
+	{
+		version:            18,
+		disableForeignKeys: true,
+		sql: `
+CREATE TABLE task_runs_v18 (
+  run_id TEXT PRIMARY KEY NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  attempt_no INTEGER NOT NULL CHECK (attempt_no >= 1),
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume', 'replay')),
+  plan_anchor TEXT NOT NULL,
+  plan_revision INTEGER NOT NULL CHECK (plan_revision >= 1),
+  selection_revision INTEGER NOT NULL,
+  policy_version INTEGER NOT NULL,
+  targets BLOB NOT NULL,
+  graph BLOB,
+  UNIQUE (task_id, run_id),
+  UNIQUE (task_id, attempt_no),
+  CHECK ((kind = 'start') = (attempt_no = 1)),
+  FOREIGN KEY (task_id, conversation_id)
+    REFERENCES tasks(id, conversation_id) ON DELETE CASCADE,
+  FOREIGN KEY (conversation_id, plan_anchor, plan_revision)
+    REFERENCES task_plans(conversation_id, anchor, revision)
+);
+INSERT INTO task_runs_v18(run_id,task_id,conversation_id,attempt_no,kind,plan_anchor,plan_revision,selection_revision,policy_version,targets,graph)
+SELECT run_id,task_id,conversation_id,attempt_no,kind,plan_anchor,plan_revision,selection_revision,policy_version,targets,graph FROM task_runs;
+DROP TABLE task_runs;
+ALTER TABLE task_runs_v18 RENAME TO task_runs;
+CREATE INDEX idx_task_runs_plan
+  ON task_runs(conversation_id, plan_anchor, plan_revision);
 `},
 }

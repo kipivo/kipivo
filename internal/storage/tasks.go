@@ -6,6 +6,7 @@ import "context"
 // versioned host metadata, never a provider request or a worker transcript.
 type TaskAttempt struct {
 	TaskID, RunID, ConversationID, InputMessageID string
+	Kind                                          string
 	Number, PolicyVersion, TokenLimit             int
 	PlanAnchor                                    string
 	PlanRevision, SelectionRevision               int64

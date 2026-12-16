@@ -81,3 +81,58 @@ func TestTaskMigrationAndCallRetention(t *testing.T) {
 		count("SELECT count(*) FROM "+tbl, 0)
 	}
 }
+
+func TestTaskReplayMigrationV17ToV18(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	s, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:17]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := func(q string, args ...any) {
+		t.Helper()
+		if _, e := s.db.ExecContext(ctx, q, args...); e != nil {
+			t.Fatal(q, e)
+		}
+	}
+	count := func(q string, n int) {
+		t.Helper()
+		var m int
+		if e := s.db.QueryRowContext(ctx, q).Scan(&m); e != nil || n != m {
+			t.Fatal(q, m, n, e)
+		}
+	}
+	count("PRAGMA user_version", 17)
+	ok("INSERT INTO conversations(id,bot_id,last_activity_at,created_at) VALUES ('c',?,'t','t')", DefaultBotID)
+	ok("INSERT INTO messages(id,conversation_id,role,position,completion_state,created_at) VALUES ('u','c','user',1,'complete','t'),('m','c','assistant',2,'complete','t')")
+	ok("INSERT INTO task_plans(conversation_id,anchor,revision,goal,steps) VALUES('c','',1,'fixture','[]'),('c','u',1,'fixture','[]')")
+	for _, id := range []string{"r1", "r2"} {
+		ok("INSERT INTO runs(id,conversation_id,input_message_id,client_request_id,request_fingerprint,bot_id,bot_revision,trigger,provider_id,model_id,status,created_at) VALUES(?,'c','u',?,'f',?,1,'interactive','p','mod','completed','t')", id, id, DefaultBotID)
+	}
+	ok("INSERT INTO model_calls(id,conversation_id,run_id,status,metadata) VALUES('mc','c','r1','completed','{}')")
+	ok("INSERT INTO tasks VALUES('task','c','u',20000,'t')")
+	ok("INSERT INTO task_runs VALUES('r1','task','c',1,'start','',1,2,1,'[]','[]')")
+	h := strings.Repeat("b", 64)
+	ok("INSERT INTO task_artifacts VALUES('a','task','r1','A','ok',NULL,?)", h)
+	ok("INSERT INTO task_checkpoints VALUES('task','r1','A',1,'succeeded','work_1','mc',?,'a',300,80,NULL)", h)
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	count("PRAGMA user_version", CurrentSchemaVersion)
+	count("PRAGMA foreign_keys", 1)
+	count("SELECT count(*) FROM task_runs", 1)
+	count("SELECT count(*) FROM task_artifacts", 1)
+	count("SELECT count(*) FROM task_checkpoints", 1)
+	count("SELECT count(*) FROM pragma_foreign_key_check", 0)
+
+	// New 'replay' kind must be accepted after v18 migration.
+	ok("INSERT INTO task_runs VALUES('r2','task','c',2,'replay','u',1,2,1,'[]','[]')")
+	count("SELECT count(*) FROM task_runs WHERE kind='replay'", 1)
+	count("SELECT count(*) FROM pragma_foreign_key_check", 0)
+}

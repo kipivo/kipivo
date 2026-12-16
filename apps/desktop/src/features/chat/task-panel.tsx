@@ -33,7 +33,7 @@ export function TaskPanel(
   props: Props & {
     cursor: number;
     jump: (id: string) => void;
-    resume: (input: ResumeTaskInput) => Promise<void>;
+    resume: (input: ResumeTaskInput, mode?: "resume" | "replay") => Promise<void>;
   },
 ) {
   const [history, setHistory] = useState(false);

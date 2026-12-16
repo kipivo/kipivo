@@ -324,6 +324,10 @@ async function installBridge(page: Page) {
             return {
               runId: "initial",
               attemptNo: 1,
+              kind: "start",
+              planAnchor: "",
+              planRevision: 1,
+              planGoal: "整理交付",
               steps: taskSteps,
               status: "interrupted",
               tokenLimit: 20000,
@@ -363,6 +367,20 @@ async function installBridge(page: Page) {
             localStorage.setItem("task-acknowledged", "yes");
             return { taskId: "plan-one", runId: "resumed", attemptNo: 2 };
           }
+          case "Chat.PreviewTaskReplay":
+            return {
+              previewHash: "replay-preview",
+              newCalls: 1,
+              steps: taskSteps.map((step) => ({ ...step, uncertainCallId: "" })),
+              unknownCalls: [],
+              cancelledSteps: [],
+              stopped: false,
+              spent: 6000,
+              tokenLimit: 20000,
+            };
+          case "Chat.ReplayTask":
+            localStorage.setItem("task-replay-submission", JSON.stringify(first));
+            return { taskId: "plan-one", runId: "replayed", attemptNo: 2 };
           case "Chat.TaskState":
             return {
               plan: JSON.parse(
@@ -2481,3 +2499,38 @@ for (const receipt of ["accepted", "lost"]) {
     expect(calls.filter((method) => method === "Chat.ResumeTask")).toHaveLength(1);
   });
 }
+
+test("Plan history previews and submits replay after plan revision", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "task-plan:Alpha",
+      JSON.stringify({
+        anchor: "msg-1",
+        revision: 2,
+        goal: "整理交付",
+        steps: [
+          { id: "first", text: "整理资料" },
+          { id: "second", text: "补充交付结论" },
+        ],
+      }),
+    );
+  });
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "计划执行记录" });
+  await history.getByRole("button", { name: "按新版计划重放" }).click();
+  const review = page.getByRole("dialog", { name: "确认重放计划" });
+  await expect(review.getByText(/复用 1 步，最多新增 1 次模型调用/)).toBeVisible();
+  await review.getByRole("button", { name: "确认重放" }).click();
+  await expect(review).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("task-replay-submission") ?? "null")),
+    )
+    .toMatchObject({
+      source: { taskId: "plan-one", sourceRunId: "initial", conversationId: "Alpha" },
+      previewHash: "replay-preview",
+    });
+});

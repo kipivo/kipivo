@@ -39,13 +39,16 @@ export function TaskBudget({ tokenLimit, spent }: { tokenLimit: number; spent: n
 
 export function TaskResumeDialog({
   source,
+  mode = "resume",
   close,
   resume,
 }: {
   source: TaskResumeSource;
+  mode?: "resume" | "replay";
   close: () => void;
   resume: (input: ResumeTaskInput) => Promise<void>;
 }) {
+  const isReplay = mode === "replay";
   const [preview, setPreview] = useState<TaskResumePreview>();
   const [error, setError] = useState("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
@@ -57,19 +60,30 @@ export function TaskResumeDialog({
   useEffect(() => {
     let current = true;
     live.current = true;
-    void taskClient
-      .previewTaskResume(source)
+    const request = isReplay
+      ? taskClient.previewTaskReplay(source)
+      : taskClient.previewTaskResume(source);
+    void request
       .then((value) => {
         if (current) setPreview(value);
       })
       .catch((e) => {
-        if (current) setError(formatAppError(e, "无法续跑，请检查原计划和模型设置。"));
+        if (current) {
+          setError(
+            formatAppError(
+              e,
+              isReplay
+                ? "无法按新版计划重放，请确认目标未变更且模型设置有效。"
+                : "无法续跑，请检查原计划和模型设置。",
+            ),
+          );
+        }
       });
     return () => {
       current = false;
       live.current = false;
     };
-  }, [source]);
+  }, [source, isReplay]);
 
   const input = preview && resumeRequest(source, preview, checked, requestId);
 
@@ -113,7 +127,7 @@ export function TaskResumeDialog({
   }
 
   return (
-    <SettingsDialog title="确认续跑" close={close} wide>
+    <SettingsDialog title={isReplay ? "确认重放计划" : "确认续跑"} close={close} wide>
       <div className="space-y-4 text-xs leading-relaxed">
         {preview ? (
           <>
@@ -126,7 +140,9 @@ export function TaskResumeDialog({
               <TaskBudget {...preview} />
               {preview.newCalls > 0 && (
                 <p className="mt-1 text-[11px] text-secondary">
-                  沿用原任务的累计预算。只有依赖全部成功，才会将对应结果发送给下游模型。
+                  {isReplay
+                    ? "仅重算有变更或受上游影响的步骤，未受影响的步骤直接复用已保存结果。沿用原任务的累计预算。"
+                    : "沿用原任务的累计预算。只有依赖全部成功，才会将对应结果发送给下游模型。"}
                 </p>
               )}
             </div>
@@ -200,7 +216,13 @@ export function TaskResumeDialog({
             disabled={!input || sending}
             onClick={() => void submit()}
           >
-            {sending ? "提交中…" : preview?.newCalls === 0 ? "生成报告" : "确认续跑"}
+            {sending
+              ? "提交中…"
+              : preview?.newCalls === 0
+                ? "生成报告"
+                : isReplay
+                  ? "确认重放"
+                  : "确认续跑"}
           </button>
         </div>
       </div>

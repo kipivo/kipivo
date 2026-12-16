@@ -791,6 +791,10 @@ export interface TaskDetail {
   reportMessageId: string;
   runId: string;
   attemptNo: number;
+  kind: string;
+  planAnchor: string;
+  planRevision: number;
+  planGoal: string;
   previous: string;
   next: string;
   status: RunStatus;
@@ -973,10 +977,12 @@ export const Chat = {
    * of sidebar pagination. The preview never grants permission to send or quote.
    */
   previewConversation: bind<[string], ConversationPreview>("Chat.PreviewConversation", (id: string) => [id]),
+  previewTaskReplay: bind<[TaskResumeSource], TaskResumePreview>("Chat.PreviewTaskReplay", (source: TaskResumeSource) => [source]),
   previewTaskResume: bind<[TaskResumeSource], TaskResumePreview>("Chat.PreviewTaskResume", (source: TaskResumeSource) => [source]),
   readTaskArtifact: bind<[string, string, string, number, number], ArtifactPage>("Chat.ReadTaskArtifact", (id: string, taskID: string, artifactID: string, offset: number, limit: number) => [id, taskID, artifactID, offset, limit]),
   /** RenameConversation updates the title of one local conversation. */
   renameConversation: bind<[RenameConversationInput], Conversation>("Chat.RenameConversation", (in_: RenameConversationInput) => [in_]),
+  replayTask: bind<[ResumeTaskInput], TaskAccepted>("Chat.ReplayTask", (input: ResumeTaskInput) => [input]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   resumeTask: bind<[ResumeTaskInput], TaskAccepted>("Chat.ResumeTask", (input: ResumeTaskInput) => [input]),

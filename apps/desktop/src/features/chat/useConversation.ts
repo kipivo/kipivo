@@ -263,12 +263,16 @@ export function useConversation(
 
   // An accepted attempt outlives the review dialog. Follow its receipt even
   // after dismissal, but never apply its snapshot to a later selection.
-  async function handleTaskResume(input: ResumeTaskInput) {
+  async function handleTaskResume(input: ResumeTaskInput, mode: "resume" | "replay" = "resume") {
     const id = input.source.conversationId;
     if (selected?.id !== id) return;
     const seq = openSeq.current;
     try {
-      await taskClient.resumeTask(input);
+      if (mode === "replay") {
+        await taskClient.replayTask(input);
+      } else {
+        await taskClient.resumeTask(input);
+      }
     } catch (error) {
       if (seq !== openSeq.current) return;
       if (!(await taskClient.acceptedRun(id, input.clientRequestId))) throw error;

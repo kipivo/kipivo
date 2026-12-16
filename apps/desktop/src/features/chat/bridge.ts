@@ -243,6 +243,13 @@ export function createMyGoConversationClient(
 // Task methods always resolve the current workspace through Chat's session gate.
 export type TaskClient = Pick<
   typeof Chat,
-  "acceptedRun" | "listTasks" | "getTask" | "readTaskArtifact" | "previewTaskResume" | "resumeTask"
+  | "acceptedRun"
+  | "listTasks"
+  | "getTask"
+  | "readTaskArtifact"
+  | "previewTaskResume"
+  | "resumeTask"
+  | "previewTaskReplay"
+  | "replayTask"
 >;
 export const taskClient: TaskClient = Chat;

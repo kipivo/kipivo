@@ -28,13 +28,15 @@ func requireTaskWrite(result sql.Result, err error) error {
 }
 
 func (r taskRepo) CreateAttempt(ctx context.Context, a storage.TaskAttempt) error {
-	kind := "resume"
+	kind := a.Kind
 	if a.Number == 1 {
 		kind = "start"
 		if err := requireTaskWrite(r.q.ExecContext(ctx, `INSERT INTO tasks(id,conversation_id,input_message_id,token_limit,created_at)
  SELECT ?,conversation_id,input_message_id,?,created_at FROM runs WHERE id=? AND conversation_id=? AND input_message_id=?`, a.TaskID, a.TokenLimit, a.RunID, a.ConversationID, a.InputMessageID)); err != nil {
 			return err
 		}
+	} else if kind == "" || kind == "start" {
+		kind = "resume"
 	}
 	return requireTaskWrite(r.q.ExecContext(ctx, `INSERT INTO task_runs(run_id,task_id,conversation_id,attempt_no,kind,plan_anchor,plan_revision,selection_revision,policy_version,targets)
  SELECT r.id,t.id,t.conversation_id,?,?,?,?,?,?,? FROM tasks t JOIN runs r ON r.conversation_id=t.conversation_id AND r.input_message_id=t.input_message_id
@@ -44,8 +46,8 @@ func (r taskRepo) CreateAttempt(ctx context.Context, a storage.TaskAttempt) erro
 
 func (r taskRepo) Attempt(ctx context.Context, conversation, task, run string) (storage.TaskAttempt, error) {
 	var a storage.TaskAttempt
-	err := r.q.QueryRowContext(ctx, `SELECT t.id,tr.run_id,t.conversation_id,t.input_message_id,t.token_limit,tr.attempt_no,tr.plan_anchor,tr.plan_revision,tr.selection_revision,tr.policy_version,tr.targets,tr.graph
- FROM tasks t JOIN task_runs tr ON t.id=tr.task_id WHERE t.conversation_id=? AND t.id=? AND (?='' OR tr.run_id=?) ORDER BY tr.attempt_no DESC LIMIT 1`, conversation, task, run, run).Scan(&a.TaskID, &a.RunID, &a.ConversationID, &a.InputMessageID, &a.TokenLimit, &a.Number, &a.PlanAnchor, &a.PlanRevision, &a.SelectionRevision, &a.PolicyVersion, &a.Targets, &a.Graph)
+	err := r.q.QueryRowContext(ctx, `SELECT t.id,tr.run_id,t.conversation_id,t.input_message_id,tr.kind,t.token_limit,tr.attempt_no,tr.plan_anchor,tr.plan_revision,tr.selection_revision,tr.policy_version,tr.targets,tr.graph
+ FROM tasks t JOIN task_runs tr ON t.id=tr.task_id WHERE t.conversation_id=? AND t.id=? AND (?='' OR tr.run_id=?) ORDER BY tr.attempt_no DESC LIMIT 1`, conversation, task, run, run).Scan(&a.TaskID, &a.RunID, &a.ConversationID, &a.InputMessageID, &a.Kind, &a.TokenLimit, &a.Number, &a.PlanAnchor, &a.PlanRevision, &a.SelectionRevision, &a.PolicyVersion, &a.Targets, &a.Graph)
 	return a, err
 }
 
@@ -158,7 +160,9 @@ func (r taskRepo) HistoryConsistent(ctx context.Context, task, latest string) (b
  LEFT JOIN task_checkpoints current ON current.run_id=?2 AND current.step_id=a.step_id
  WHERE a.task_id=?1 AND a.step_id<>'' AND (
    origin.state IS NOT 'succeeded' OR origin.artifact_id IS NOT a.id
-   OR current.artifact_id IS NOT a.id OR current.input_hash IS NOT origin.input_hash)
+   OR (NOT EXISTS(SELECT 1 FROM task_runs tr WHERE tr.task_id=?1 AND tr.kind='replay')
+       AND (current.artifact_id IS NOT a.id OR current.input_hash IS NOT origin.input_hash))
+   OR (current.artifact_id=a.id AND current.input_hash IS NOT origin.input_hash))
 )`, task, latest).Scan(&ok)
 	return ok, err
 }

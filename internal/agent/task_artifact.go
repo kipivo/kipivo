@@ -29,6 +29,10 @@ type TaskDetail struct {
 	ReportMessageID string            `json:"reportMessageId"`
 	RunID           string            `json:"runId"`
 	AttemptNo       int               `json:"attemptNo"`
+	Kind            string            `json:"kind"`
+	PlanAnchor      string            `json:"planAnchor"`
+	PlanRevision    int64             `json:"planRevision"`
+	PlanGoal        string            `json:"planGoal"`
 	Previous        string            `json:"previous"`
 	Next            string            `json:"next"`
 	Status          storage.RunStatus `json:"status"`
@@ -165,7 +169,8 @@ func (m *Manager) GetTask(ctx context.Context, conversation, task, run string) (
 		if err != nil {
 			return err
 		}
-		d.RunID, d.AttemptNo, d.Status, d.LastSeq, d.TokenLimit = a.RunID, a.Number, r.Status, r.LastSeq, a.TokenLimit
+		d.RunID, d.AttemptNo, d.Kind, d.Status, d.LastSeq, d.TokenLimit = a.RunID, a.Number, a.Kind, r.Status, r.LastSeq, a.TokenLimit
+		d.PlanAnchor, d.PlanRevision, d.PlanGoal = a.PlanAnchor, a.PlanRevision, p.plan.Goal
 		if r.ErrorCode != nil {
 			d.ErrorCode = string(*r.ErrorCode)
 		}

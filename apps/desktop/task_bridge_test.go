@@ -97,4 +97,48 @@ func TestTaskBridge(t *testing.T) {
 	if _, err = (&Chat{}).ResumeTask(req); err == nil {
 		t.Fatal("locked workspace")
 	}
+	if _, err = (&Chat{}).ReplayTask(req); err == nil {
+		t.Fatal("locked workspace replay")
+	}
+
+	// Edit the plan with the same goal and replay through the desktop bridge.
+	snapAfterResume, err := bridge.GetConversation(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := bridge.TaskState(c.ID, snapAfterResume.Conversation.SelectionRevision)
+	if err != nil || len(state.Plan.Steps) != 1 {
+		t.Fatalf("expected saved plan, got %+v err=%v", state, err)
+	}
+	if _, err := bridge.SaveTaskPlan(c.ID, snapAfterResume.Conversation.SelectionRevision, storage.TaskPlan{
+		Anchor:   state.Plan.Anchor,
+		Revision: state.Plan.Revision,
+		Goal:     state.Plan.Goal,
+		Steps:    []storage.PlanStep{{ID: state.Plan.Steps[0].ID, Text: "step revised"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	replaySource := agent.TaskResumeSource{
+		ConversationID:   c.ID,
+		TaskID:           source.TaskID,
+		SourceRunID:      got.RunID,
+		ExpectedRevision: snapAfterResume.Conversation.SelectionRevision,
+	}
+	rp, err := bridge.PreviewTaskReplay(replaySource)
+	if err != nil || rp.NewCalls != 1 {
+		t.Fatalf("wrong replay preview: %+v err=%v", rp, err)
+	}
+	replayed, err := bridge.ReplayTask(agent.ResumeTaskInput{
+		Source:          replaySource,
+		ClientRequestID: "replay-bridge-1",
+		PreviewHash:     rp.PreviewHash,
+	})
+	if err != nil || replayed.AttemptNo != 3 {
+		t.Fatalf("wrong replay result: %+v err=%v", replayed, err)
+	}
+	m.Wait()
+	rd, err := bridge.GetTask(c.ID, source.TaskID, replayed.RunID)
+	if err != nil || rd.Kind != "replay" || rd.PlanGoal != "fixture" {
+		t.Fatalf("expected replay detail, got %+v err=%v", rd, err)
+	}
 }

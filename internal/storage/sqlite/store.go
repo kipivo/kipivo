@@ -154,8 +154,23 @@ func applyMigrations(ctx context.Context, db *sql.DB, migrations []migration) er
 		if m.version <= current {
 			continue
 		}
+		if m.disableForeignKeys {
+			if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = OFF;"); err != nil {
+				e := apperr.New(apperr.CodeStorageUnavailable, "storage.pragma_failed")
+				e.Cause = err
+				return e
+			}
+		}
+		restoreFK := func() error {
+			if !m.disableForeignKeys {
+				return nil
+			}
+			_, err := db.ExecContext(ctx, "PRAGMA foreign_keys = ON;")
+			return err
+		}
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
+			_ = restoreFK()
 			e := apperr.New(apperr.CodeStorageUnavailable, "storage.migration_begin_failed")
 			e.Cause = err
 			return e
@@ -164,8 +179,19 @@ func applyMigrations(ctx context.Context, db *sql.DB, migrations []migration) er
 		if err == nil && m.after != nil {
 			err = m.after(ctx, tx)
 		}
+		if err == nil && m.disableForeignKeys {
+			var table, parent string
+			var rowid, fkid sql.NullInt64
+			checkErr := tx.QueryRowContext(ctx, "PRAGMA foreign_key_check;").Scan(&table, &rowid, &parent, &fkid)
+			if checkErr == nil {
+				err = fmt.Errorf("foreign key violation on %s -> %s", table, parent)
+			} else if !errors.Is(checkErr, sql.ErrNoRows) {
+				err = checkErr
+			}
+		}
 		if err != nil {
 			_ = tx.Rollback()
+			_ = restoreFK()
 			e := apperr.New(apperr.CodeStorageUnavailable, "storage.migration_failed")
 			e.Details = map[string]any{"targetVersion": m.version}
 			e.Cause = err
@@ -173,13 +199,20 @@ func applyMigrations(ctx context.Context, db *sql.DB, migrations []migration) er
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d;", m.version)); err != nil {
 			_ = tx.Rollback()
+			_ = restoreFK()
 			e := apperr.New(apperr.CodeStorageUnavailable, "storage.migration_version_update_failed")
 			e.Cause = err
 			return e
 		}
 		if err := tx.Commit(); err != nil {
 			_ = tx.Rollback()
+			_ = restoreFK()
 			e := apperr.New(apperr.CodeStorageUnavailable, "storage.migration_commit_failed")
+			e.Cause = err
+			return e
+		}
+		if err := restoreFK(); err != nil {
+			e := apperr.New(apperr.CodeStorageUnavailable, "storage.pragma_failed")
 			e.Cause = err
 			return e
 		}

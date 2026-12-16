@@ -150,3 +150,19 @@ func (c *Chat) ResumeTask(input agent.ResumeTaskInput) (agent.TaskAccepted, erro
 	}
 	return m.ResumeTask(context.Background(), input)
 }
+
+func (c *Chat) PreviewTaskReplay(source agent.TaskResumeSource) (agent.TaskResumePreview, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskResumePreview{}, err
+	}
+	return m.PreviewTaskReplay(context.Background(), source)
+}
+
+func (c *Chat) ReplayTask(input agent.ResumeTaskInput) (agent.TaskAccepted, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.TaskAccepted{}, err
+	}
+	return m.ReplayTask(context.Background(), input)
+}
