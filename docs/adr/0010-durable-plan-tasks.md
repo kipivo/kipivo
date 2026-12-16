@@ -2,7 +2,7 @@
 
 **Adopted · 2026-12-16.** Extends [run ownership](0003-run-ownership.md), [message branches](0004-message-branches.md), [Pi and daemon ownership](0008-pi-and-daemon.md) and [bounded parallel execution](0009-parallel-runs.md). See the [design](../task-execution.md) and [delivery plan](../plans/task-execution.md).
 
-[ADR 0011](0011-plan-replay.md) extends the same task with explicit replay after a plan edit. Resume still requires the pinned revision.
+[ADR 0011](0011-plan-replay.md) extends the same task with explicit replay after a plan edit. Resume still requires the pinned revision. [ADR 0012](0012-workspace-task-center.md) proposes workspace-wide discovery while keeping conversations responsible for retention.
 
 ## Context
 

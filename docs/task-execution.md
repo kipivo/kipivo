@@ -2,7 +2,7 @@
 
 **Next · 2026-12-16 · SQLite v18** · [ADR 0010 · Resume](adr/0010-durable-plan-tasks.md) · [ADR 0011 · Replay](adr/0011-plan-replay.md) · [Delivery and acceptance](plans/task-execution.md) · [Current parallel behavior](parallel.md)
 
-A task should retain completed work across a rate limit, process exit or failed report assembly. On return, the user can inspect the saved text, review exactly what each model will receive and choose whether to finish the missing steps. The [verification record](verification/task-execution.md) covers interactive text plans. Users can also [replay an edited plan](#replay-across-revisions) within the same task. Independent publication, scheduled plan attempts and tool recovery remain proposals.
+A task should retain completed work across a rate limit, process exit or failed report assembly. On return, the user can inspect the saved text, review exactly what each model will receive and choose whether to finish the missing steps. The [verification record](verification/task-execution.md) covers interactive text plans. Users can also [replay an edited plan](#replay-across-revisions) within the same task. The [workspace Task Center](adr/0012-workspace-task-center.md), independent publication, scheduled plan attempts and tool recovery remain proposals.
 
 [User experience](#user-experience) · [Current code](#current-code) · [Identity and state](#identity-and-state) · [SQLite schema](#sqlite-schema) · [Commit boundaries](#commit-boundaries) · [Resume algorithm](#resume-algorithm) · [Replay](#replay-across-revisions) · [Desktop contract](#desktop-contract) · [Data lifecycle](#data-lifecycle)
 

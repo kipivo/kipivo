@@ -2,19 +2,20 @@
 
 **Next · 2026-12-16 · Reviewed through `39d0b4a`** · [Architecture and schema](../task-execution.md) · [Local verification](../verification/task-execution.md) · [User guide](../parallel.md)
 
-A user can finish missing steps of a saved text plan or edit the plan and rerun only affected work.
+A user can finish missing steps of a saved text plan or edit the plan and rerun only affected work. The next proposed improvement is to find tasks across conversations and return to the correct review without losing the active branch or draft.
 
-[Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Replay qualification](#replay-qualification) · [Later phases](#later-phases)
+[Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Replay qualification](#replay-qualification) · [Task Center](#task-center) · [Later phases](#later-phases)
 
 ## Delivery order
 
-| Phase                          | Status                                    | Decision and exit criterion                                                                                                      |
-| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 0–1 · Baseline and persistence | Implemented                               | [ADR 0010](../adr/0010-durable-plan-tasks.md). A committed sibling result survives a crash. Startup sends zero requests.         |
-| 2–3 · Resume and desktop       | Implemented                               | Review missing work in the original conversation. Keep earlier answers, uncertain calls and cumulative spending across attempts. |
-| 4 · Replay edits               | Implemented with open qualification cases | [ADR 0011](../adr/0011-plan-replay.md). Editing B reruns B and C. Deleting B and removing its edge reruns only C.                |
-| 5 · Publish and schedule       | Proposed                                  | Decide retention and revocation before sharing a saved copy. Budget each occurrence independently.                               |
-| 6 · Tools and handoffs         | Proposed                                  | Decide how to prove an operation's outcome before recovering external effects.                                                   |
+| Phase                          | Status                                    | Decision and exit criterion                                                                                                                       |
+| ------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–1 · Baseline and persistence | Implemented                               | [ADR 0010](../adr/0010-durable-plan-tasks.md). A committed sibling result survives a crash. Startup sends zero requests.                          |
+| 2–3 · Resume and desktop       | Implemented                               | Review missing work in the original conversation. Keep earlier answers, uncertain calls and cumulative spending across attempts.                  |
+| 4 · Replay edits               | Implemented with open qualification cases | [ADR 0011](../adr/0011-plan-replay.md). Editing B reruns B and C. Deleting B and removing its edge reruns only C.                                 |
+| Task Center                    | Proposed next                             | [ADR 0012](../adr/0012-workspace-task-center.md). Discover work across Bots in one verified workspace and use the source conversation for review. |
+| 5 · Publish and schedule       | Proposed                                  | Decide retention and revocation before sharing a saved copy. Budget each occurrence independently.                                                |
+| 6 · Tools and handoffs         | Proposed                                  | Decide how to prove an operation's outcome before recovering external effects.                                                                    |
 
 The first six work packages below record the original scope against `5e42152`. The reliability fixes in `17b7d07` cover settlement failures, cancellation at worker handoff, history validation, budget checks and delayed receipts. Replay landed in `561afff`. The event refresh work in `39d0b4a` covers the schedule panel and automation inbox. Interactive task history still opens within a conversation.
 
@@ -140,6 +141,14 @@ Run `bun run dev:web` and `bun run dev` separately. Stop both before opening a l
 | R07 · Branch and restore           | Open             | Exercise older, sibling and unrelated same-goal revisions. Specify and verify the allowed parent chain before promising descendant-only replay.                                 |
 | R08 · Interrupt or race a replay   | Open             | Verify a second crash, competing confirmations, stale selection, uncertain calls, a deleted step with prior spending and exhausted budgets over the daemon and packaged client. |
 
+## Task Center
+
+[ADR 0012](../adr/0012-workspace-task-center.md) proposes the following increments. Keep the existing per-conversation methods and automation inbox available throughout.
+
+1. **Workspace list.** Add a bounded, cursor-paged Go query and a session-gated read method. Project the latest attempt per task across the mounted profile. Include conversation and Bot identity, progress, risk and budget. Test empty profiles, equal timestamps, tasks without assistant messages, bulk deletion and account switches. Measure the first 20 rows against 1,000 tasks using the [list latency target](#rollout-and-rollback).
+2. **Discovery and navigation.** Group active work, items to review and finished reports. Resolve a selected task through its owning conversation. Inspecting a result must preserve the branch and draft. Reconcile missed events on focus and reconnect. Discard responses from a previous workspace.
+3. **Actions.** Cancel only the displayed run. Open a fresh resume or replay review using the current selection revision. Require one accepted attempt after duplicate clicks or a lost receipt. Test an outdated list row against a newer attempt and verify zero unintended dispatches in embedded and daemon modes.
+
 ## Later phases
 
 ### Phase 5 · Publish and schedule work
@@ -165,4 +174,4 @@ Qualify each operation class independently. Leave unsupported effects under manu
 
 ### Knowledge retrieval and other boundaries
 
-After publication and revocation rules are defined, evaluate local search over explicitly approved versions. Test that deletion, revocation and account changes remove access to indexed excerpts before exposing them to another Bot. Decide indexing policy separately from retention. A mandatory daemon, remote access and encrypted sync each need their own ownership or trust decision.
+After publication and revocation rules are defined, evaluate local search over explicitly approved versions. Test that deletion, revocation and account changes remove access to indexed excerpts before exposing them to another Bot. Decide indexing policy separately from retention. A mandatory daemon, remote access and encrypted sync each need their own ownership or trust decision. None is a prerequisite for workspace task discovery.

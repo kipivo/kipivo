@@ -34,4 +34,4 @@ The current gate compares the effective plan key and goal on an eligible branch.
 
 ## Revisit when
 
-Revisit this decision before accepting arbitrary historical versions, changing recipients, increasing a task budget or sending results outside the original conversation.
+Revisit this decision before accepting arbitrary historical versions, changing recipients, increasing a task budget or sending results outside the original conversation. A future [Task Center](0012-workspace-task-center.md) can route users to this review without changing who authorizes dispatch.
