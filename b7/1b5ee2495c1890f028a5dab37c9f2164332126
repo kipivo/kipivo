@@ -1,73 +1,52 @@
-packages/daemon/src/bot/chat-tools/scheduled-tasks.test.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 50-55,57,125-136
-  s_d4677f991ef9c9::t_701c7e46e67ac4 56
-tests/integration/bot.test.mjs
-  s_d4677f991ef9c9::t_701c7e46e67ac4 2257
-  s_d4677f991ef9c9::t_4f42850c8ec31b 2230,2232,2247-2252,2254-2256,2260-2266
-packages/daemon/src/bot/chat-tools/weather-recovery.test.ts
-  s_d4677f991ef9c9::t_b83f5669690a28 1-2,6,32,39-40,53
-  s_d4677f991ef9c9::t_4c5193b792f541 3-5,7-31,33-38,41-52
-packages/daemon/src/bot/chat-tools/exchange-rate.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 112-113
-packages/daemon/src/bot/bot-answer.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 193-201
-  s_d4677f991ef9c9::t_20e8f63f9cc4a2 15,227
-packages/daemon/src/bot/chat-language/messages.ts
-  s_d4677f991ef9c9::t_529d0ad485ff43 14,29,49,69,89,109,129,149
-packages/daemon/src/bot/chat-tools/types.ts
-  s_d4677f991ef9c9::t_529d0ad485ff43 25-28,33,38,47
-  s_d4677f991ef9c9::t_4c5193b792f541 29-32,48,50-65,69,71,73-74
-packages/daemon/src/bot/chat-tools/weather-recovery.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 1-3,7-9,11-21,23-24,27-31,33,35-36
-  s_d4677f991ef9c9::t_20e8f63f9cc4a2 4-6,10,22,25-26,32,34,37-38
-packages/daemon/src/bot/chat-tools/scheduled-tasks.ts
-  s_d4677f991ef9c9::t_20e8f63f9cc4a2 71,82-83,86
-  s_d4677f991ef9c9::t_4c5193b792f541 84-85,138,140
-packages/daemon/src/bot/chat-tools/geocode.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 81-92,114,116-117,122,160,181
-  s_d4677f991ef9c9::t_20e8f63f9cc4a2 70,72,115,118-119
-  s_d4677f991ef9c9::t_0b1b666180015b 79-80
-packages/daemon/src/bot/bot-chat-tools.test.ts
-  s_d4677f991ef9c9::t_b83f5669690a28 68,107-108,113,117,128-129
-  s_d4677f991ef9c9::t_4c5193b792f541 36-37,69-106,109-112,114-116,118-127
-packages/daemon/src/bot/chat-language/intent.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 64-65
-  s_d4677f991ef9c9::t_529d0ad485ff43 50-52,62-63,66,68-69
-packages/daemon/src/bot/chat-tools/weather.test.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 178-184,195,201-229
-  s_d4677f991ef9c9::t_701c7e46e67ac4 85-90,177,200
-  s_d4677f991ef9c9::t_1d7bcdba5acb83 230
-packages/daemon/src/bot/chat-tools/weather.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 6-11,134-138,140-143,218-220
-packages/daemon/src/bot/chat-tools/test-helpers.ts
-  s_d4677f991ef9c9::t_529d0ad485ff43 25,28
-  s_d4677f991ef9c9::t_4c5193b792f541 26-27
-tests/eval/bot-intents.mjs
-  s_d4677f991ef9c9::t_4f42850c8ec31b 38-82,93-95,107-134,159-161,166,168-175
-  s_d4677f991ef9c9::t_38d23116bfa51c 6,176
-packages/daemon/src/bot/chat-tools/exchange-rate.test.ts
-  s_d4677f991ef9c9::t_4c5193b792f541 89-92
-packages/daemon/src/bot/bot-answer-context.ts
-  s_d4677f991ef9c9::t_20e8f63f9cc4a2 162
-packages/daemon/src/bot/bot-chat-tools.ts
-  s_d4677f991ef9c9::t_529d0ad485ff43 11,54,58-59
-  s_d4677f991ef9c9::t_4c5193b792f541 44,46,49,51,55,60-64
 docs/operations/bot-workbench.md
-  s_d4677f991ef9c9::t_bfd2a5a77f2106 39,41,46
+  h_f0766e80fd3864 39,41,46
+packages/daemon/src/bot/bot-answer-context.ts
+  h_f0766e80fd3864 162
+packages/daemon/src/bot/bot-answer.ts
+  h_f0766e80fd3864 15,193-201,227
+packages/daemon/src/bot/bot-chat-tools.test.ts
+  h_f0766e80fd3864 36-37,68-129
+packages/daemon/src/bot/bot-chat-tools.ts
+  h_f0766e80fd3864 11,44,46,49,51,54-55,58-64
+packages/daemon/src/bot/chat-language/intent.ts
+  h_f0766e80fd3864 50-52,62-66,68-69
+packages/daemon/src/bot/chat-language/messages.ts
+  h_f0766e80fd3864 14,29,49,69,89,109,129,149
+packages/daemon/src/bot/chat-tools/exchange-rate.test.ts
+  h_f0766e80fd3864 89-92
+packages/daemon/src/bot/chat-tools/exchange-rate.ts
+  h_f0766e80fd3864 112-113
+packages/daemon/src/bot/chat-tools/geocode.ts
+  h_f0766e80fd3864 70,72,79-92,114-119,122,160,181
+packages/daemon/src/bot/chat-tools/scheduled-tasks.test.ts
+  h_f0766e80fd3864 50-57,125-136
+packages/daemon/src/bot/chat-tools/scheduled-tasks.ts
+  h_f0766e80fd3864 71,82-86,138,140
+packages/daemon/src/bot/chat-tools/test-helpers.ts
+  h_f0766e80fd3864 25-28
+packages/daemon/src/bot/chat-tools/types.ts
+  h_f0766e80fd3864 25-33,38,47-48,50-65,69,71,73-74
+packages/daemon/src/bot/chat-tools/weather-recovery.test.ts
+  h_f0766e80fd3864 1-53
+packages/daemon/src/bot/chat-tools/weather-recovery.ts
+  h_f0766e80fd3864 1-38
+packages/daemon/src/bot/chat-tools/weather.test.ts
+  h_f0766e80fd3864 85-90,177-184,195,200-230
+packages/daemon/src/bot/chat-tools/weather.ts
+  h_f0766e80fd3864 6-11,134-138,140-143,218-220
+tests/eval/bot-intents.mjs
+  h_f0766e80fd3864 6,38-82,93-95,107-134,159-161,166,168-176
+tests/integration/bot.test.mjs
+  h_f0766e80fd3864 2230,2232,2247-2252,2254-2257,2260-2266
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.24",
   "base_commit_sha": "b71b5ee2495c1890f028a5dab37c9f2164332126",
   "prompts": {},
-  "sessions": {
-    "s_d4677f991ef9c9": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
-        "model": "gpt-6.3-astra"
-      },
-      "human_author": "Zack <heyloyep@gmail.com>"
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
     }
   }
 }
