@@ -1,0 +1,19 @@
+apps/desktop/src/features/settings/web-search-settings.tsx
+  s_ba44c98fff9d69::t_18ba8f0420100e 3,14,102-103,168-169,172-173,231-232,241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b74d0fdb6013190eb09db2261206d8614ed14bff",
+  "prompts": {},
+  "sessions": {
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
