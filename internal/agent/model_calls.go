@@ -49,29 +49,30 @@ func platformID(value string) string {
 	return ""
 }
 
+type preparedCall struct {
+	adapter     recordedAdapter
+	req         provider.Request
+	snapshot    storage.ContextSnapshot
+	reservation int
+}
+
 func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit func(provider.StreamEvent) error) provider.Outcome {
-	if ctx.Err() != nil {
-		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+	call, err := a.prepare(ctx, req)
+	if err != nil {
+		return provider.Outcome{Err: err}
 	}
-	acquireSlot := func() (func(), *apperr.Error) {
-		if a.pool == nil {
-			return nil, nil
-		}
-		release, err := a.pool.acquire(ctx, req.Model)
-		if err != nil {
-			return nil, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
-		}
-		return release, nil
+	return call.dispatch(ctx, emit)
+}
+
+// Preparation is local. A work wave reserves in selection order before any
+// sibling can return unused tokens. Each prepared call must be dispatched once,
+// including cancelled calls, so unused reservations are returned.
+func (a recordedAdapter) prepare(ctx context.Context, req provider.Request) (preparedCall, *apperr.Error) {
+	if ctx.Err() != nil {
+		return preparedCall{}, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
 	if a.store == nil {
-		release, err := acquireSlot()
-		if err != nil {
-			return provider.Outcome{Err: err}
-		}
-		if release != nil {
-			defer release()
-		}
-		return a.stream(ctx, req, emit, &storage.ModelCall{})
+		return preparedCall{adapter: a, req: req}, nil
 	}
 	req.RequestID = a.kind + "_" + uuid.NewString()
 	s := req.Snapshot
@@ -102,8 +103,11 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 		s.Tools = append(s.Tools, tool.Name)
 	}
 	estimate, err := a.EstimateTokens(ctx, req)
+	if ctx.Err() != nil {
+		return preparedCall{}, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+	}
 	if err != nil {
-		return provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "context.count_failed")}
+		return preparedCall{}, apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "context.count_failed")
 	}
 	// Short classification requests use only the output room left after
 	// counting the full draft. Preserve that explicit bound on tiny models.
@@ -111,32 +115,48 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 		s.InputCapacity = caps.ContextWindow - req.MaxOutputTokens
 	}
 	if caps.ContextWindow > 0 && estimate > s.InputCapacity {
-		return provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
+		return preparedCall{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}
-	// Acquire concurrency capacity only after local validation and token counting succeed.
-	release, poolErr := acquireSlot()
-	if poolErr != nil {
-		return provider.Outcome{Err: poolErr}
-	}
-	defer func() {
-		if release != nil {
-			release()
-		}
-	}()
 	const minBudgetOutputTokens = 64
 	clampedOutput, reservation, ok := a.budget.reserveBounded(estimate, req.MaxOutputTokens, minBudgetOutputTokens)
 	if !ok {
-		return provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "work.token_limit")}
+		return preparedCall{}, apperr.New(apperr.CodeContextOverflow, "work.token_limit")
 	}
 	req.MaxOutputTokens = clampedOutput
 	s.EstimatedInput = estimate
 	s.Window, s.MaxOutput = req.Model.Capabilities.ContextWindow, req.MaxOutputTokens
+	return preparedCall{adapter: a, req: req, snapshot: s, reservation: reservation}, nil
+}
+
+func (call preparedCall) dispatch(ctx context.Context, emit func(provider.StreamEvent) error) provider.Outcome {
+	a, req, s, reservation := call.adapter, call.req, call.snapshot, call.reservation
+	var release func()
+	if a.pool != nil {
+		var err error
+		release, err = a.pool.acquire(ctx, req.Model)
+		if err != nil {
+			a.budget.refund(reservation)
+			return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+		}
+		defer func() {
+			if release != nil {
+				release()
+			}
+		}()
+	}
+	if ctx.Err() != nil {
+		a.budget.refund(reservation)
+		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+	}
+	if a.store == nil {
+		return a.stream(ctx, req, emit, &storage.ModelCall{})
+	}
 	start := time.Now()
 	c := storage.ModelCall{ID: req.RequestID, ConversationID: a.conversation, RunID: a.run,
 		ProviderID: req.Model.ProviderID, ModelID: req.Model.ModelID, Kind: a.kind, Step: a.step,
 		Status: "running", CreatedAt: start.UTC(), Snapshot: s}
 	// Dispatch is committed at StartCall. Never hold a transaction during I/O.
-	err = a.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+	err := a.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		sources := s
 		if a.state != nil {
 			sources = a.state.sources
@@ -150,12 +170,19 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 		a.budget.refund(reservation)
 		return provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeStorageUnavailable), "model_call.start_failed")}
 	}
-	out := a.stream(ctx, req, emit, &c)
+	var out provider.Outcome
+	if ctx.Err() != nil {
+		// Cancellation after the local commit but before the provider call.
+		a.budget.refund(reservation)
+		out.Err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+	} else {
+		out = a.stream(ctx, req, emit, &c)
+		a.budget.settle(reservation, out.Usage)
+	}
 	if release != nil {
 		release()
 		release = nil
 	}
-	a.budget.settle(reservation, out.Usage)
 	c.DurationMS = time.Since(start).Milliseconds()
 	c.ProviderMessageID = platformID(out.ProviderMessageID)
 	c.ProviderRequestID = platformID(out.ProviderRequestID)

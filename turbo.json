@@ -24,6 +24,7 @@
     "//#typecheck:tools": {
       "inputs": [
         "tools/**",
+        "internal/piworker/protocol.json",
         "vitest.config.ts",
         "playwright.config.ts",
         "e2e/**",

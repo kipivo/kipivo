@@ -126,8 +126,17 @@ func (m *Manager) CancelRun(ctx context.Context, runID string) (storage.RunStatu
 	ar := m.active[runID]
 	m.mu.Unlock()
 	if ar != nil {
-		ar.cancel()
-		return storage.RunStatusCancelled, nil
+		settling := ar.requestCancel()
+		if settling == nil {
+			return storage.RunStatusCancelled, nil
+		}
+		select {
+		case <-settling:
+			current, err := m.store.Runs().Get(ctx, runID)
+			return current.Status, err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
 
 	// If queued without an active worker, transition directly to cancelled.

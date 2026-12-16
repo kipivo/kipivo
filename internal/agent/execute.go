@@ -58,7 +58,7 @@ func (m *Manager) executeRun(
 	state := &runExecutionState{seq: 1, currentStatus: storage.RunStatusRunning}
 	if worker == nil && (address == nil || address.quote != nil) {
 		var err error
-		worker, err = openPolicy(runCtx)
+		worker, err = m.openRunWorker(runCtx)
 		if err != nil {
 			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "pi.runtime_failed")})
 			return
@@ -561,11 +561,15 @@ func (m *Manager) commitTool(bg context.Context, ar *activeRun, run storage.Run,
 	callID := validated.CallID
 	if execErr != nil {
 		code := errorCodeOr(execErr, apperr.CodeProviderUnavailable)
+		status := "failed"
+		if code == apperr.CodeRunCancelled {
+			status = "cancelled"
+		}
 		err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
-			"status":    "failed",
+			"status":    status,
 			"errorCode": code,
 		}))
-		return `{"status":"failed","errorCode":"` + string(code) + `"}`, err
+		return `{"status":"` + status + `","errorCode":"` + string(code) + `"}`, err
 	}
 
 	if result.SkillActivation != "" && !slices.Contains(sources.SkillActivations, result.SkillActivation) {
@@ -596,7 +600,15 @@ func (m *Manager) finishRun(
 	errCode apperr.Code,
 	seq int64,
 ) {
+	ar.mu.Lock()
+	if ar.cancelRequested {
+		toStatus, evKind, errCode = storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled
+	}
+	settling := make(chan struct{})
+	ar.settling = settling
+	ar.mu.Unlock()
 	if !CanTransition(fromStatus, toStatus) {
+		close(settling)
 		return
 	}
 	var errCodePtr *string
@@ -638,6 +650,7 @@ func (m *Manager) finishRun(
 		}
 		return tx.Runs().AppendEvent(ctx, committedEvent)
 	})
+	close(settling)
 	if err == nil {
 		m.emitEvent(ar, committedEvent)
 	}

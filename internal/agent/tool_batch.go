@@ -9,7 +9,6 @@ import (
 	"kipivo.local/kipivo/internal/tools"
 )
 
-type toolRef struct{ ID, Name string }
 type preparedTool struct {
 	call tools.ValidatedCall
 	spec tools.ToolSpec
@@ -20,8 +19,8 @@ type toolOutcome struct {
 	err   error
 }
 
-func (p *piRun) tools(ctx context.Context, refs []toolRef) ([]string, error) {
-	if len(refs) < 1 || len(refs) > 4 {
+func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, error) {
+	if len(refs) == 0 {
 		return nil, piworker.ErrProtocol
 	}
 	team := isDelegation(refs[0].Name)
@@ -54,7 +53,7 @@ func (p *piRun) tools(ctx context.Context, refs []toolRef) ([]string, error) {
 			return err
 		}
 		outcomes := make([]toolOutcome, len(indices))
-		err := runWave(ctx, p.active, ids, func(child context.Context, k int) toolOutcome {
+		err := runWave(ctx, p.active, ids, nil, func(child context.Context, k int) toolOutcome {
 			j := jobs[indices[k]]
 			var o toolOutcome
 			if j.spec.Dispatch != nil {
@@ -62,11 +61,11 @@ func (p *piRun) tools(ctx context.Context, refs []toolRef) ([]string, error) {
 			} else {
 				o.value, o.err = j.exec.Execute(tools.WithProviderID(child, p.run.ProviderID), j.call, j.spec)
 			}
-			if child.Err() != nil {
-				o.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
-			}
 			return o
-		}, func(k int, o toolOutcome) error {
+		}, func(k int, o toolOutcome, cancelled bool) error {
+			if cancelled {
+				o = toolOutcome{err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+			}
 			outcomes[k] = o
 			return nil
 		})

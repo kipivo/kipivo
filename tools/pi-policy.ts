@@ -221,6 +221,7 @@ export async function compact(input: Compact, measure: Measure) {
 }
 
 export type Policy = (
+  | { op: "ready"; args: Record<string, never> }
   | { op: "guidance"; args: Guidance }
   | { op: "layers"; args: Layers }
   | { op: "fit"; args: Fit }
@@ -228,10 +229,12 @@ export type Policy = (
   | { op: "work"; args: Work }
   | ResourceRequest
   | Advice
-) & { type: "policy"; seq: number; protocol: 2 };
+) & { type: "policy"; seq: number; protocol: number };
 
 export async function decide(request: Policy, measure: Measure) {
   switch (request.op) {
+    case "ready":
+      return true;
     case "work":
       return schedule(request.args);
     case "skill":

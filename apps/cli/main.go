@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
@@ -22,6 +23,7 @@ import (
 var version = "dev"
 
 func main() {
+	piworker.UseEmbedded()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))

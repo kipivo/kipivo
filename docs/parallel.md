@@ -39,7 +39,10 @@ complete yourself after reviewing the output.
   within a provider. Reducing a limit lets in-flight calls finish. Waiting
   for authorization or tools releases model capacity.
 - The optional per-run budget reserves estimated input plus maximum output
-  before each request. If a reservation fails the request stays local. Actual
+  before each request. Within a parallel model batch, reservations follow selection
+  or plan order before any model starts. Unused tokens become available to later
+  batches, including synthesis. Cancelling before dispatch returns the reservation.
+  If a reservation fails the request stays local. Actual
   provider usage replaces the reservation when known. Missing or estimated usage
   retains it. Estimates can differ from billing. Enter both dollar prices per
   million tokens to see approximate costs for reported usage.

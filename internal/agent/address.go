@@ -349,7 +349,7 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 		text string
 		err  error
 	}
-	err = runWave(ctx, ar, ids, func(child context.Context, i int) response {
+	err = runWave(ctx, ar, ids, nil, func(child context.Context, i int) response {
 		task := tasks[i]
 		r := task.recipient
 		if r == nil {
@@ -366,15 +366,18 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 		}
 		job := &delegatedJob{parent: path, partner: r.bot, callID: task.call.CallID, done: make(chan struct{}), direct: r, quote: plan.quote}
 		result, e := m.delegate(child, job, plan.task)
-		if child.Err() != nil {
-			return response{err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
-		}
 		return response{result.Content, e}
-	}, func(i int, r response) error {
+	}, func(i int, r response, cancelled bool) error {
+		if cancelled {
+			r = response{err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+		}
 		c := tasks[i].call
 		extra := map[string]any{"status": "completed"}
 		if r.err != nil {
 			extra["status"] = "failed"
+			if cancelled {
+				extra["status"] = "cancelled"
+			}
 			extra["errorCode"] = errorCodeOr(r.err, apperr.CodeProviderUnavailable)
 		} else {
 			tasks[i].answer = r.text

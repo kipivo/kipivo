@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -342,5 +343,116 @@ func TestWorkAcrossProviders(t *testing.T) {
 				t.Fatal("wrong results")
 			}
 		})
+	}
+}
+
+// Admission must not depend on whether a fast sibling can settle its receipt
+// before another sibling gets a provider slot. One wave fits only one request.
+func TestWorkBudgetAdmissionInSelectionOrder(t *testing.T) {
+	for _, slots := range []int{1, 2} {
+		t.Run(fmt.Sprintf("slots_%d", slots), func(t *testing.T) {
+			a := &parallelAdapter{scriptedToolAdapter: scriptedToolAdapter{id: "scripted"}}
+			db, _, m, _, _, c := openToolTestEnv(t, a)
+			if err := m.SetLimits(agent.Limits{Global: slots, Provider: slots, Model: slots}); err != nil {
+				t.Fatal(err)
+			}
+			a.respond = func(_ context.Context, r provider.Request) (string, *apperr.Error) {
+				return "answer", nil
+			}
+			in := workInput(c, "synthesize")
+			in.TokenLimit = 1088
+			if _, err := m.StartRun(t.Context(), in); err != nil {
+				t.Fatal(err)
+			}
+			m.Wait()
+			calls, err := db.Conversations().Calls(t.Context(), c.ID, 5)
+			if err != nil || len(calls) != 2 || calls[0].Kind != "synthesis" || calls[1].Step != 1 || calls[1].ModelID != "main" {
+				t.Fatalf("expected primary then synthesis, got %d calls, err=%v", len(calls), err)
+			}
+		})
+	}
+}
+
+func TestCancelBranchFromFirstNotification(t *testing.T) {
+	a := &parallelAdapter{scriptedToolAdapter: scriptedToolAdapter{id: "scripted"}}
+	db, _, m, _, _, c := openToolTestEnv(t, a)
+	var dispatched atomic.Int32
+	a.respond = func(_ context.Context, r provider.Request) (string, *apperr.Error) {
+		dispatched.Add(1)
+		if r.Model.ModelID != "fast" {
+			t.Error("cancelled branch reached provider")
+		}
+		return "survivor", nil
+	}
+	var cancelled string
+	m.SetEventSink(func(ev storage.RunEvent) {
+		if ev.Kind != storage.EventToolRequested || cancelled != "" {
+			return
+		}
+		var request struct{ CallID string }
+		if err := json.Unmarshal(ev.Payload, &request); err != nil {
+			t.Error(err)
+			return
+		}
+		cancelled = request.CallID
+		if err := m.CancelBranch(ev.RunID, cancelled); err != nil {
+			t.Error(err)
+		}
+	})
+	in := workInput(c, "compare")
+	in.TokenLimit = 1088
+	id, err := m.StartRun(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	events, err := db.Runs().ListEventsAfter(t.Context(), id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stopped, completed int
+	for _, ev := range events {
+		if ev.Kind != storage.EventToolFinished {
+			continue
+		}
+		var result struct{ CallID, Status string }
+		if err := json.Unmarshal(ev.Payload, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.CallID == cancelled && result.Status == "cancelled" {
+			stopped++
+		}
+		if result.CallID != cancelled && result.Status == "completed" {
+			completed++
+		}
+	}
+	if dispatched.Load() != 1 || stopped != 1 || completed != 1 || m.CancelBranch(id, cancelled) == nil {
+		t.Fatalf("calls=%d cancelled=%d completed=%d", dispatched.Load(), stopped, completed)
+	}
+}
+
+func TestCancelParentAtLastParallelDelta(t *testing.T) {
+	a := &parallelAdapter{scriptedToolAdapter: scriptedToolAdapter{id: "scripted"}}
+	db, svc, m, _, _, c := openToolTestEnv(t, a)
+	a.respond = func(context.Context, provider.Request) (string, *apperr.Error) { return "partial", nil }
+	m.SetEventSink(func(ev storage.RunEvent) {
+		if ev.Kind == storage.EventMessageAppended {
+			if status, err := m.CancelRun(t.Context(), ev.RunID); err != nil || status != storage.RunStatusCancelled {
+				t.Error("could not cancel live run", status, err)
+			}
+		}
+	})
+	id, err := m.StartRun(t.Context(), workInput(c, "compare"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	run, err := db.Runs().Get(t.Context(), id)
+	if err != nil || run.Status != storage.RunStatusCancelled {
+		t.Fatal("accepted cancellation overwritten", run.Status, err)
+	}
+	snap, err := svc.GetConversation(t.Context(), c.ID)
+	if err != nil || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != storage.CompletionCancelled {
+		t.Fatal("missing cancelled partial reply", err)
 	}
 }

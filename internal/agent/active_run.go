@@ -38,6 +38,8 @@ type activeRun struct {
 	subs                                     map[chan storage.RunEvent]struct{}
 	pending                                  map[string]*pendingApproval
 	closed                                   bool
+	cancelRequested                          bool
+	settling                                 chan struct{}
 }
 
 func newActiveRun(cancel context.CancelFunc) *activeRun {
@@ -45,6 +47,21 @@ func newActiveRun(cancel context.CancelFunc) *activeRun {
 		cancel: cancel,
 		subs:   make(map[chan storage.RunEvent]struct{}),
 	}
+}
+
+// A cancel that wins before the final transaction owns the outcome. Later
+// callers wait for that transaction and return the durable status instead.
+func (a *activeRun) requestCancel() <-chan struct{} {
+	a.mu.Lock()
+	settling := a.settling
+	if settling == nil {
+		a.cancelRequested = true
+	}
+	a.mu.Unlock()
+	if settling == nil {
+		a.cancel()
+	}
+	return settling
 }
 
 func (a *activeRun) setPending(p *pendingApproval) {
@@ -69,7 +86,7 @@ func (a *activeRun) resolvePending(callID string, now time.Time, res approvalRes
 	if p != nil && isDelegation(p.toolName) && res.choice != permissions.ChoiceAllowOnce && res.choice != permissions.ChoiceDeny {
 		return unavailable()
 	}
-	if a.closed || p == nil || !p.expiresAt.IsZero() && !now.Before(p.expiresAt) {
+	if a.closed || a.cancelRequested || a.settling != nil || p == nil || !p.expiresAt.IsZero() && !now.Before(p.expiresAt) {
 		return apperr.New(apperr.CodeStaleApproval, "permissions.no_pending_approval")
 	}
 	select {

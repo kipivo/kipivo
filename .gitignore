@@ -5,6 +5,7 @@ node_modules/
 .vite/
 dist/
 build/
+/apps/desktop/resources/*/Helpers/pi-worker
 .output/
 coverage/
 /test-results/

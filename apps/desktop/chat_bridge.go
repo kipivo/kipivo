@@ -388,7 +388,11 @@ func (c *Chat) PreviewContext(id, providerID, modelID, draft string) (agent.Cont
 	if !ok || len(draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
 	}
-	return m.Preview(context.Background(), id, providerID, modelID, draft)
+	preview, err := m.Preview(context.Background(), id, providerID, modelID, draft)
+	if err == nil && strings.TrimSpace(draft) != "" {
+		m.WarmWorker()
+	}
+	return preview, err
 }
 
 // AcceptedRun checks a lost acknowledgment without starting work or contacting the provider.

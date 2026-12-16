@@ -7,6 +7,10 @@ if [[ ! -x "$app" ]]; then
   echo "Build the Linux desktop first (expected $app)." >&2
   exit 1
 fi
+if [[ ! -x "${app%/*}/Helpers/pi-worker" ]]; then
+  echo "The Linux desktop package is missing the executable Pi helper." >&2
+  exit 1
+fi
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT

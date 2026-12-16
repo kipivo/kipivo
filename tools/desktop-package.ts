@@ -2,6 +2,49 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import protocol from "../internal/piworker/protocol.json";
+
+// Exercise the signed helper without a system Bun, provider or account.
+function verifyWorker(helper: string) {
+  const frames = [
+    { type: "policy", op: "ready", args: {} },
+    {
+      type: "run",
+      limit: 1,
+      provider: "test",
+      model: "fixture",
+      window: 1024,
+      output: 32,
+      instructions: "",
+      messages: [{ role: "user", content: "test" }],
+      tools: [],
+    },
+    { type: "turn", step: 1, reason: "stop", text: "ok", calls: [] },
+  ];
+  const input = frames
+    .map((frame, i) => JSON.stringify({ ...frame, protocol: protocol.version, seq: i + 1 }) + "\n")
+    .join("");
+  const output = execFileSync(helper, [], {
+    input,
+    encoding: "utf8",
+    timeout: 20000,
+    env: { LANG: "en_US.UTF-8" },
+  });
+  const lines = output.trimEnd().split("\n");
+  const expected = ["decision", "model", "complete"];
+  if (lines.length !== expected.length || !output.endsWith("\n"))
+    throw Error("Incomplete Pi smoke test");
+  for (const [i, line] of lines.entries()) {
+    const frame = JSON.parse(line);
+    if (
+      frame.protocol !== protocol.version ||
+      frame.seq !== i + 1 ||
+      frame.type !== expected[i] ||
+      (i === 0 ? frame.value !== true : frame.step !== 1)
+    )
+      throw Error("Invalid Pi smoke test result");
+  }
+}
 
 export function accountBuildFlags(origin: string | undefined, flags = "") {
   if (!origin) return flags;
@@ -70,12 +113,14 @@ if (import.meta.main) {
       property("CFBundleShortVersionString") !== version
     )
       throw Error("Packaged identity or version differs from the source");
-    execFileSync("lipo", [
-      resolve(app, "Contents/MacOS", property("CFBundleExecutable")),
-      "-verify_arch",
-      process.arch === "x64" ? "x86_64" : "arm64",
-    ]);
+    const main = resolve(app, "Contents/MacOS", property("CFBundleExecutable"));
+    const helper = resolve(app, "Contents/Resources/Helpers/pi-worker");
+    for (const binary of [main, helper]) {
+      execFileSync("lipo", [binary, "-verify_arch", process.arch === "x64" ? "x86_64" : "arm64"]);
+    }
     execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "inherit" });
+    execFileSync("codesign", ["--verify", "--strict", helper], { stdio: "inherit" });
+    verifyWorker(helper);
     const file = resolve(folder, image);
     execFileSync("hdiutil", ["verify", file], { stdio: "inherit" });
     const digest = createHash("sha256").update(readFileSync(file)).digest("hex");

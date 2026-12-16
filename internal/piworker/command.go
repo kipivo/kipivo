@@ -1,4 +1,4 @@
-// Package piworker locates the Bun-compiled Pi runtime embedded by native builds.
+// Package piworker locates the Bun-compiled Pi runtime for each distribution.
 package piworker
 
 import (
@@ -16,7 +16,53 @@ import (
 
 var errNotBuilt = errors.New("missing Pi worker")
 
-var prepare = sync.OnceValues(func() (string, error) {
+var prepare = sync.OnceValues(locate)
+
+// UseEmbedded selects the single-file CLI layout before starting any
+// goroutines. Only this entry point references the embedded executable,
+// so the linker drops it from the desktop host.
+func UseEmbedded() {
+	prepare = sync.OnceValues(extract)
+}
+
+func desktopWorker(exe, platform string) (string, error) {
+	root := filepath.Dir(exe)
+	if platform == "darwin" {
+		if filepath.Base(root) != "MacOS" || filepath.Base(filepath.Dir(root)) != "Contents" {
+			return "", errNotBuilt
+		}
+		root = filepath.Join(filepath.Dir(root), "Resources")
+	}
+	dir := filepath.Join(root, "Helpers")
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return "", errNotBuilt
+	}
+	path := filepath.Join(dir, "pi-worker")
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return "", errNotBuilt
+	}
+	return path, nil
+}
+
+func locate() (string, error) {
+	// Source builds (including go test) use the local compiled target when
+	// available. MyGo packages use -trimpath and always require their helper.
+	_, file, _, ok := runtime.Caller(0)
+	if ok && filepath.IsAbs(file) {
+		path := filepath.Join(filepath.Dir(file), "assets", runtime.GOOS+"-"+runtime.GOARCH, "build", "worker")
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+		return "", errNotBuilt
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return desktopWorker(exe, runtime.GOOS)
+}
+
+func extract() (string, error) {
 	name := "assets/" + runtime.GOOS + "-" + runtime.GOARCH + "/build/worker"
 	file, err := assets.Open(name)
 	if os.IsNotExist(err) {
@@ -76,7 +122,7 @@ var prepare = sync.OnceValues(func() (string, error) {
 		return "", err
 	}
 	return path, os.Rename(tmp.Name(), path)
-})
+}
 
 // Packaged builds never resolve executables through PATH. Before the first
 // native build a source checkout can run the pinned modules using local Bun.

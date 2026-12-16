@@ -1,3 +1,5 @@
+import contract from "../internal/piworker/protocol.json";
+
 // Keep side-effecting or unknown tools behind a serial barrier. Only the
 // host can authorize and execute the original model proposals.
 export function toolGroups<T extends { name: string }>(calls: T[]): T[][] {
@@ -10,7 +12,7 @@ export function toolGroups<T extends { name: string }>(calls: T[]): T[][] {
       : name === "web_search" || name === "fetch_content" || name.startsWith("read_skill_")
         ? "read"
         : "";
-    if (!kind || kind !== last || groups.at(-1)!.length === 4) groups.push([]);
+    if (!kind || kind !== last || groups.at(-1)!.length === contract.maxToolBatch) groups.push([]);
     groups.at(-1)!.push(call);
     last = kind;
   }
@@ -25,7 +27,14 @@ export type Work = {
   prompt: string;
   plan: Plan;
 };
-type Job = { kind: string; target: number; step: number; needs: number[]; instructions: string };
+type Job = {
+  kind: string;
+  target: number;
+  step: number;
+  needs: number[];
+  minResults: number;
+  instructions: string;
+};
 
 const answer =
   "Answer the user's task directly. This is a text-only task. Do not claim to have used tools or taken external actions.";
@@ -50,7 +59,16 @@ export function schedule({ mode, count, prompt, plan }: Work): { waves: Job[][] 
     step: number,
     needs: number[],
     instructions: string,
-  ): Job => ({ kind, target, step, needs, instructions });
+  ): Job => ({
+    kind,
+    target,
+    step,
+    needs,
+    instructions,
+    // A synthesis can use the surviving answers. A plan step needs every
+    // unfinished prerequisite, and independent jobs require no prior reply.
+    minResults: kind === "synthesis" ? 1 : needs.length,
+  });
   if (mode === "route") return { waves: [[job("route", route(prompt, count), 1, [], answer)]] };
   if (mode === "assist")
     return { waves: [[job("answer", 0, 1, [], answer), job("assistant", 1, 2, [], assist)]] };

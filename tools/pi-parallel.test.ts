@@ -67,3 +67,10 @@ test("compare and assistance never send sibling output without synthesis", () =>
     expect(schedule({ ...args, mode: "route", prompt }).waves[0]?.[0]?.target).toBe(index);
   }
 });
+
+test("only synthesis can proceed with partial predecessor results", () => {
+  const join = schedule({ ...args, mode: "synthesize", count: 3 }).waves[1]![0]!;
+  expect(join.minResults).toBe(1);
+  const jobs = schedule(args).waves.flat();
+  expect(jobs.map((job) => job.minResults)).toEqual([0, 0, 2, 1]);
+});

@@ -1,3 +1,4 @@
+import contract from "../internal/piworker/protocol.json";
 import { expect, test } from "vitest";
 import { compact, decide, fit, layers, planViews, type Measure, type Plan } from "./pi-policy";
 
@@ -8,7 +9,7 @@ const plan: Plan = {
     { text: "now", done: false, inProgress: true },
   ],
 };
-const frame = { protocol: 2, type: "policy", seq: 1 } as const;
+const frame = { protocol: contract.version, type: "policy", seq: 1 } as const;
 const noMeasure: Measure = async () => {
   throw Error("unexpected measurement");
 };

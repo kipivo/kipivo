@@ -28,10 +28,12 @@ const (
 
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
-	pool       *callPool
-	extraTools func(context.Context, string) ([]tools.ToolSpec, error)
-	store      storage.Store
-	adapters   map[string]provider.Adapter
+	openRunWorker func(context.Context) (*piworker.Session, error)
+	standby       piworker.Standby
+	pool          *callPool
+	extraTools    func(context.Context, string) ([]tools.ToolSpec, error)
+	store         storage.Store
+	adapters      map[string]provider.Adapter
 
 	mu      sync.Mutex
 	active  map[string]*activeRun
@@ -133,23 +135,27 @@ func (m *Manager) getApprovalTimeout() time.Duration {
 	return d
 }
 
+// WarmWorker prepares a single use worker for an interactive workspace.
+func (m *Manager) WarmWorker() { m.standby.Warm() }
+
 // Shutdown stops accepting new runs, cancels all active runs (including waiting approvals),
 // and waits for workers to commit terminal states before returning.
 func (m *Manager) Shutdown(ctx context.Context) error {
 	m.mu.Lock()
 	m.shuttingDown = true
-	cancels := make([]context.CancelFunc, 0, len(m.active))
+	runs := make([]*activeRun, 0, len(m.active))
 	for _, ar := range m.active {
-		cancels = append(cancels, ar.cancel)
+		runs = append(runs, ar)
 	}
 	m.mu.Unlock()
 
-	for _, cancel := range cancels {
-		cancel()
+	for _, ar := range runs {
+		ar.requestCancel()
 	}
 
 	done := make(chan struct{})
 	go func() {
+		m.standby.Close()
 		m.wg.Wait()
 		close(done)
 	}()
@@ -255,12 +261,20 @@ func NewManager(store storage.Store, adapters ...provider.Adapter) *Manager {
 			byID[a.ID()] = a
 		}
 	}
-	return &Manager{
+	m := &Manager{
 		pool:     newPool(),
 		store:    store,
 		adapters: byID,
 		active:   make(map[string]*activeRun),
 	}
+	m.openRunWorker = func(ctx context.Context) (*piworker.Session, error) {
+		w, err := m.standby.Open(ctx)
+		if err != nil {
+			return nil, policyError(ctx, err)
+		}
+		return w, nil
+	}
+	return m
 }
 
 // Wait blocks until all in-flight background runs have settled (useful in tests and shutdown).
@@ -650,7 +664,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		// No SQL transaction is held while waiting for the worker. Re-enter
 		// admission exactly once, including idempotency and selection checks.
 		stop := context.AfterFunc(ctx, cancel)
-		worker, err = openPolicy(runCtx)
+		worker, err = m.openRunWorker(runCtx)
 		if err == nil {
 			skill, err = m.store.Skills().ResolveWith(ctx, worker, catalog)
 		}

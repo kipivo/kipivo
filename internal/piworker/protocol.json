@@ -1,0 +1,22 @@
+{
+  "version": 4,
+  "pluginVersion": 1,
+  "maxFrameBytes": 16777216,
+  "maxToolBatch": 4,
+  "maxTurns": 64,
+  "host": {
+    "policy": ["op", "args"],
+    "tokens": ["tokens"],
+    "run": ["limit", "model", "provider", "window", "output", "instructions", "messages", "tools"],
+    "turn": ["step", "text", "reason", "calls"],
+    "results": ["step", "results"]
+  },
+  "worker": {
+    "decision": ["value"],
+    "measure": ["value"],
+    "model": ["step", "limit"],
+    "tools": ["step", "calls"],
+    "limit": ["step"],
+    "complete": ["step"]
+  }
+}

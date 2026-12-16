@@ -38,6 +38,7 @@ type workPlan struct {
 type workJob struct {
 	Kind, Instructions string
 	Step, Target       int
+	MinResults         int
 	Needs              []int
 }
 type workAnswer struct {
@@ -165,7 +166,7 @@ func (p *workPlan) validate(waves [][]workJob) bool {
 					return false
 				}
 			}
-			if !slices.Equal(j.Needs, deps) {
+			if !slices.Equal(j.Needs, deps) || j.MinResults < min(1, len(deps)) || j.MinResults > len(deps) {
 				return false
 			}
 			for _, d := range deps {
@@ -236,19 +237,46 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 			}
 			events[i] = map[string]any{"callId": ids[i], "toolName": "model_work", "displaySummary": title, "destination": t.ProviderID + ":" + t.ModelID, "needs": j.Needs, "step": j.Step}
 			inputs[i] = p.input(j, answers)
-			if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolRequested, events[i]); err != nil {
-				return err
-			}
 		}
-		err := runWave(ctx, ar, ids, func(child context.Context, i int) workAnswer {
-			start := time.Now()
-			if inputs[i] == "" {
-				return workAnswer{err: apperr.New(apperr.CodeContextChanged, "work.missing_dependency")}
+		// Only a shared token cap requires ordered preparation. Otherwise
+		// resolve models and count their inputs concurrently as well.
+		ordered := ar.team.budget.tokens.limit > 0
+		slots := make([]struct {
+			call preparedCall
+			err  *apperr.Error
+		}, len(wave))
+		prepareCall := func(child context.Context, i int) {
+			slots[i].call, slots[i].err = m.prepareWorkCall(child, run, p, wave[i], inputs[i])
+		}
+		prepare := func(children []context.Context) error {
+			for _, event := range events {
+				if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolRequested, event); err != nil {
+					return err
+				}
 			}
-			r := m.workCall(child, run, p, wave[i], inputs[i])
+			if ordered {
+				for i, child := range children {
+					prepareCall(child, i)
+				}
+			}
+			return nil
+		}
+		err := runWave(ctx, ar, ids, prepare, func(child context.Context, i int) workAnswer {
+			if !ordered {
+				prepareCall(child, i)
+			}
+			if slots[i].err != nil {
+				return workAnswer{err: slots[i].err}
+			}
+			start := time.Now()
+			r := workCall(child, slots[i].call)
 			r.duration = time.Since(start).Milliseconds()
 			return r
-		}, func(i int, r workAnswer) error {
+		}, func(i int, r workAnswer, cancelled bool) error {
+			if cancelled {
+				r.text = ""
+				r.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+			}
 			j := wave[i]
 			answers[j.Step] = r
 			event := maps.Clone(events[i])
@@ -260,7 +288,7 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 				code := errorCodeOr(r.err, apperr.CodeProviderUnavailable)
 				event["status"] = "failed"
 				event["errorCode"] = code
-				if inputs[i] == "" {
+				if inputs[i] == "" && !cancelled {
 					event["status"] = "blocked"
 				} else if code == apperr.CodeRunCancelled {
 					event["status"] = "cancelled"
@@ -320,43 +348,52 @@ func (p *workPlan) input(j workJob, answers map[int]workAnswer) string {
 		data.Step = p.plan.Steps[j.Step-1].Text
 	}
 	for _, d := range j.Needs {
-		if answers[d].err != nil {
-			if j.Kind == "plan_step" {
-				return ""
-			}
+		if prior, ok := answers[d]; !ok || prior.err != nil {
 			data.Missing = append(data.Missing, d)
 		} else {
-			data.Results[d] = answers[d].text
+			data.Results[d] = prior.text
 		}
 	}
-	if j.Kind == "synthesis" && len(data.Results) == 0 {
+	if len(data.Results) < j.MinResults {
 		return ""
 	}
 	raw, _ := json.Marshal(data)
 	return string(raw)
 }
 
-func (m *Manager) workCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input string) workAnswer {
+func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input string) (preparedCall, *apperr.Error) {
+	if input == "" {
+		return preparedCall{}, apperr.New(apperr.CodeContextChanged, "work.missing_dependency")
+	}
+	if parent.Err() != nil {
+		return preparedCall{}, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 	t := p.Targets[j.Target]
 	a, ok := m.getAdapter(t.ProviderID)
 	bad := apperr.New(apperr.CodeProviderUnavailable, "work.incomplete")
 	if !ok {
-		return workAnswer{err: bad}
+		return preparedCall{}, bad
 	}
 	spec, err := a.ResolveModel(ctx, t.ModelID)
 	if err != nil || spec.ModelID != t.ModelID || spec.ProviderID != t.ProviderID || spec.Capabilities.MaxOutputTokens <= 0 {
-		return workAnswer{err: bad}
+		return preparedCall{}, bad
 	}
 	req := provider.Request{Model: spec, MaxOutputTokens: spec.Capabilities.MaxOutputTokens, Instructions: j.Instructions,
 		Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: input}},
 		Snapshot: storage.ContextSnapshot{MessageIDs: []string{run.InputMessageID}, PlanAnchor: p.PlanAnchor, PlanRevision: p.PlanRevision}}
+	return m.record(a, run.ConversationID, run.ID, j.Kind, j.Step).prepare(ctx, req)
+}
+
+func workCall(parent context.Context, call preparedCall) workAnswer {
+	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
+	defer cancel()
+	bad := apperr.New(apperr.CodeProviderUnavailable, "work.incomplete")
 	var b strings.Builder
 	invalid := false
-	call := m.record(a, run.ConversationID, run.ID, j.Kind, j.Step)
-	call.validateText = func() bool { return !invalid && strings.TrimSpace(b.String()) != "" }
-	out := call.Stream(ctx, req, func(ev provider.StreamEvent) error {
+	call.adapter.validateText = func() bool { return !invalid && strings.TrimSpace(b.String()) != "" }
+	out := call.dispatch(ctx, func(ev provider.StreamEvent) error {
 		if ev.Kind == provider.StreamEventUsage {
 			return nil
 		}

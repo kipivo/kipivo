@@ -1,6 +1,7 @@
 // One isolated Pi loop per Run. Only Go can call providers, grant permissions
 // or dispatch a tool. No extensions from the host filesystem are loaded.
-import { decide, type Policy } from "./pi-policy";
+import { decide } from "./pi-policy";
+import { parseRequest, encodeReply } from "./pi-protocol";
 import { createInterface } from "node:readline";
 import { toolGroups } from "./pi-parallel";
 import { runAgentLoopContinue, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
@@ -14,64 +15,42 @@ import {
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const lines = input[Symbol.asyncIterator]();
-async function read<T>(): Promise<T> {
-  const line = await lines.next();
-  if (line.done || line.value.length > 16 * 1024 * 1024) throw Error("invalid frame");
-  return JSON.parse(line.value) as T;
-}
-function send(data: object) {
-  process.stdout.write(JSON.stringify(data) + "\n");
-}
-interface Setup {
-  plugin?: import("./pi-plugin").PluginRequest;
-  protocol: number;
-  type: "run";
-  limit: number;
-  model: string;
-  provider: string;
-  window: number;
-  output: number;
-  instructions: string;
-  messages: { role: string; content: string }[];
-  tools: { name: string; description: string; parameters: object }[];
-}
-// Between model turns the host can request a projection on the same pipe.
-// A policy probe can never become a tool, plugin or model invocation.
 let sequence = 0;
-async function next<T>(): Promise<T> {
+let failed = false;
+async function read() {
+  const line = await lines.next();
+  if (line.done) throw Error("closed pipe");
+  return parseRequest(line.value, ++sequence);
+}
+function send(reply: Parameters<typeof encodeReply>[0]) {
+  if (failed) throw Error("closed exchange");
+  process.stdout.write(encodeReply(reply, sequence));
+}
+
+// Only the host can initiate policy probes, before setup or a model reply.
+async function next() {
   for (;;) {
-    const frame = await read<Policy | { type?: undefined } | Setup>();
-    if (frame.type !== "policy") return frame as T;
-    if (frame.protocol !== 2 || frame.seq !== ++sequence) throw Error("invalid sequence");
+    const frame = await read();
+    if (frame.type !== "policy") return frame;
     const value = await decide(frame, async (query) => {
-      send({ type: "measure", seq: frame.seq, value: query });
-      const reply = await read<{ type: string; seq: number; tokens: number }>();
-      if (
-        reply.type !== "tokens" ||
-        reply.seq !== frame.seq ||
-        !Number.isSafeInteger(reply.tokens) ||
-        reply.tokens < 0
-      )
-        throw Error("invalid cost");
+      send({ type: "measure", value: query });
+      const reply = await read();
+      if (reply.type !== "tokens") throw Error("expected tokens");
       return reply.tokens;
     });
-    send({ type: "decision", seq: frame.seq, value });
+    send({ type: "decision", value });
   }
 }
 async function main() {
-  const setup = await next<Setup>();
-  if (setup.protocol === 1 && setup.plugin && sequence === 0) {
+  const setup = await next();
+  if (setup.type === "plugin") {
     const { runPlugin } = await import("./pi-plugin");
-    send({ type: "plugin", result: await runPlugin(setup.plugin) });
+    process.stdout.write(
+      JSON.stringify({ type: "plugin", result: await runPlugin(setup.plugin) }) + "\n",
+    );
     return;
   }
-  if (
-    setup.protocol !== 2 ||
-    setup.type !== "run" ||
-    !Number.isSafeInteger(setup.limit) ||
-    setup.limit < 0
-  )
-    throw Error("incompatible worker");
+  if (setup.type !== "run") throw Error("expected run");
   const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const model: Model<"openai-completions"> = {
     id: setup.model,
@@ -123,20 +102,21 @@ async function main() {
         tail = tail.then(async () => {
           try {
             for (const batch of toolGroups(entries)) {
-              if (batch.length === 1) {
-                const call = batch[0]!;
-                send({ type: "tool", id: call.id, name: call.name });
-                call.resolve((await read<{ text: string }>()).text);
-              } else {
-                send({ type: "tools", calls: batch.map(({ id, name }) => ({ id, name })) });
-                const { results } = await read<{ results: string[] }>();
-                if (results.length !== batch.length) throw Error("invalid tool batch");
-                batch.forEach((c, i) => c.resolve(results[i]!));
-              }
+              send({ type: "tools", step, calls: batch.map(({ id, name }) => ({ id, name })) });
+              const reply = await read();
+              if (
+                reply.type !== "results" ||
+                reply.step !== step ||
+                reply.results.length !== batch.length
+              )
+                throw Error("invalid tool batch");
+              batch.forEach((c, i) => c.resolve(reply.results[i]!));
             }
           } catch (error) {
+            // Pi may translate tool exceptions into model feedback. A broken
+            // pipe must instead stop the loop, including queued siblings.
+            failed = true;
             for (const entry of entries) entry.reject(error);
-            throw error;
           }
         });
       });
@@ -159,7 +139,8 @@ async function main() {
       throw Error("turn limit");
     }
     send({ type: "model", step: ++step, limit });
-    const turn = await next<{ text: string; calls: ToolCall[]; reason: string }>();
+    const turn = await next();
+    if (turn.type !== "turn" || turn.step !== step) throw Error("invalid turn");
     finished = turn.reason !== "tool_calls";
     const message = answer(turn.text, turn.calls);
     const events = createAssistantMessageEventStream();
@@ -178,11 +159,10 @@ async function main() {
     undefined,
     stream,
   );
-  send({ type: "complete" });
+  send({ type: "complete", step });
 }
 main()
   .catch(() => {
-    send({ type: "error" });
     process.exitCode = 1;
   })
   .finally(() => input.close());

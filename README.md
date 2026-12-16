@@ -41,7 +41,7 @@ For login, run [the local API](#database-and-authentication) against a developme
 
 ## Pi, skills, plugins and background tasks
 
-Kipivo runs the upstream Pi agent loop in a Bun worker. The same worker selects context, plans summaries and handles intent, plan and memory suggestions. Go checks permissions, counts tokens, calls the provider and owns local storage and native actions. Desktop and CLI builds include the worker for the target architecture. Install the pinned dependencies first. For a standalone smoke test, run
+Kipivo runs the upstream Pi agent loop in a Bun worker. The same worker selects context, plans summaries and handles intent, plan and memory suggestions. Go checks permissions, counts tokens, calls the provider and owns local storage and native actions. MyGo packages a separate Pi executable for the desktop. The standalone CLI embeds it. See [packaging and startup measurements](internal/piworker/README.md). Install the pinned dependencies first. For a standalone smoke test, run
 
 ```sh
 bun install --frozen-lockfile

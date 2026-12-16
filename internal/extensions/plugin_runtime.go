@@ -85,7 +85,7 @@ func runPlugin(ctx context.Context, req pluginRequest) (pluginResponse, error) {
 	data, err := json.Marshal(struct {
 		Protocol int           `json:"protocol"`
 		Plugin   pluginRequest `json:"plugin"`
-	}{1, req})
+	}{piworker.PluginVersion(), req})
 	if err != nil {
 		return empty, pluginError("invalid_input")
 	}

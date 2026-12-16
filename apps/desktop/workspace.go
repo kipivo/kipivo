@@ -191,6 +191,9 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 		return err
 	}
 	sched.Start(ctx)
+	if !h.headless {
+		runs.WarmWorker()
+	}
 	return nil
 }
 

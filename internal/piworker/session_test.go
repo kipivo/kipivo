@@ -6,6 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -20,15 +23,17 @@ func TestPolicyRejectsInvalidExchanges(t *testing.T) {
 		"wrong sequence":   `{"type":"decision","seq":2,"value":{}}`,
 		"missing decision": `{"type":"decision","seq":1,"value":null}`,
 		"unexpected probe": `{"type":"measure","seq":1,"value":{}}`,
-		"dispatch":         `{"type":"tool","seq":1,"value":{}}`,
-		"model":            `{"type":"model","seq":1,"value":{}}`,
+		"dispatch":         `{"type":"tools","seq":1,"step":1,"calls":[{"id":"a","name":"fake"}]}`,
+		"model":            `{"type":"model","seq":1,"step":1,"limit":2}`,
 		"truncated":        `{"type":"decision"`,
+		"extra":            `{"type":"decision","seq":1,"value":{},"step":1}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			input := &capturePipe{}
-			w := &Session{ctx: ctx, cancel: cancel, input: input, output: bufio.NewScanner(strings.NewReader(frame))}
+			raw := fmt.Sprintf(`{"protocol":%d,%s`, contract.Version, frame[1:]) + "\n"
+			w := &Session{ctx: ctx, cancel: cancel, timeout: time.Second, input: input, output: bufio.NewScanner(strings.NewReader(raw))}
 			if err := w.Decide("label", struct{}{}, &struct{}{}, nil); !errors.Is(err, ErrProtocol) || ctx.Err() == nil {
 				t.Fatal("did not abort a failed exchange")
 			}
@@ -66,26 +71,20 @@ func TestPolicySharesOnePiRun(t *testing.T) {
 			t.Fatal("invalid policy response", err)
 		}
 	}
-	exchange := func(raw, kind string, step int) {
+	exchange := func(input map[string]any, kind string, step int) {
 		t.Helper()
-		if err := w.Send(json.RawMessage(raw)); err != nil {
-			t.Fatal(err)
-		}
-		var frame struct {
-			Type string
-			Step int
-		}
-		if err := w.Read(&frame); err != nil || frame.Type != kind || frame.Step != step {
-			t.Fatalf("expected %s at step %d", kind, step)
+		frame, err := w.Next(input)
+		if err != nil || frame.Type != kind || frame.Step != step {
+			t.Fatalf("expected %s at step %d: %v", kind, step, err)
 		}
 	}
 	fit()
-	exchange(`{"protocol":2,"type":"run","limit":2,"provider":"test","model":"fixture","window":1024,"output":32,"instructions":"","messages":[{"role":"user","content":"test"}],"tools":[{"name":"echo","description":"test","parameters":{"type":"object"}}]}`, "model", 1)
-	exchange(`{"reason":"tool_calls","text":"","calls":[{"type":"toolCall","id":"one","name":"echo","arguments":{}}]}`, "tool", 0)
-	exchange(`{"text":"ok"}`, "model", 2)
+	exchange(testSetup(2), "model", 1)
+	exchange(testTurn(1), "tools", 1)
+	exchange(map[string]any{"type": "results", "step": 1, "results": []string{"ok"}}, "model", 2)
 	fit()
-	exchange(`{"reason":"tool_calls","text":"","calls":[{"type":"toolCall","id":"two","name":"echo","arguments":{}}]}`, "tool", 0)
-	exchange(`{"text":"ok"}`, "limit", 2)
+	exchange(testTurn(2), "tools", 2)
+	exchange(map[string]any{"type": "results", "step": 2, "results": []string{"ok"}}, "limit", 2)
 }
 
 func TestCancellationDuringPolicyProbe(t *testing.T) {
@@ -115,14 +114,93 @@ func TestDefaultTurnLimitComesFromWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	if err = w.Send(json.RawMessage(`{"protocol":2,"type":"run","limit":0,"provider":"test","model":"fixture","window":1024,"output":32,"instructions":"","messages":[{"role":"user","content":"test"}],"tools":[]}`)); err != nil {
-		t.Fatal(err)
-	}
-	var frame struct {
-		Type        string
-		Step, Limit int
-	}
-	if err = w.Read(&frame); err != nil || frame.Type != "model" || frame.Step != 1 || frame.Limit != 6 {
+	frame, err := w.Next(testSetup(0))
+	if err != nil || frame.Type != "model" || frame.Step != 1 || frame.Limit != 6 {
 		t.Fatal("missing default model turn budget", err)
+	}
+}
+
+func testSetup(limit int) map[string]any {
+	return map[string]any{"type": "run", "limit": limit, "provider": "test", "model": "fixture", "window": 1024, "output": 32, "instructions": "",
+		"messages": []any{map[string]string{"role": "user", "content": "test"}},
+		"tools":    []any{map[string]any{"name": "echo", "description": "test", "parameters": map[string]string{"type": "object"}}}}
+}
+
+func testTurn(step int) map[string]any {
+	return map[string]any{"type": "turn", "step": step, "reason": "tool_calls", "text": "", "calls": []any{map[string]any{"name": "echo", "id": fmt.Sprint(step), "type": "toolCall", "arguments": struct{}{}}}}
+}
+
+// A separate process allows exercising real pipe EOF, hung reads, and an
+// exit failure even when the final frame looked successful.
+func TestBrokenWorkerChild(t *testing.T) {
+	mode := os.Getenv("KIPIVO_TEST_CHILD")
+	if mode == "" {
+		return
+	}
+	rd := bufio.NewScanner(os.Stdin)
+	send := func(seq int, body string) {
+		if !rd.Scan() {
+			os.Exit(3)
+		}
+		fmt.Printf(`{"protocol":%d,"seq":%d,%s}`+"\n", contract.Version, seq, body)
+	}
+	send(1, `"type":"model","step":1,"limit":2`)
+	send(2, `"type":"tools","step":1,"calls":[{"id":"1","name":"echo"}]`)
+	if !rd.Scan() {
+		os.Exit(3)
+	}
+	switch mode {
+	case "hang":
+		time.Sleep(20 * time.Second)
+	case "crash":
+		os.Exit(4)
+	case "replay":
+		fmt.Printf(`{"protocol":%d,"seq":2,"type":"tools","step":1,"calls":[{"id":"1","name":"echo"}]}`+"\n", contract.Version)
+	case "wrong-version":
+		fmt.Println(`{"protocol":0,"seq":3,"type":"model","step":2,"limit":2}`)
+	case "torn":
+		fmt.Printf(`{"protocol":%d,"seq":3,"type":"model","step":2,"limit":2}`, contract.Version)
+	case "unclean":
+		fmt.Printf(`{"protocol":%d,"seq":3,"type":"complete","step":1}`+"\n", contract.Version)
+		os.Exit(5)
+	}
+	os.Exit(0)
+}
+
+func TestSessionFailureAfterToolIsTerminal(t *testing.T) {
+	for _, mode := range []string{"crash", "hang", "replay", "wrong-version", "torn", "unclean"} {
+		t.Run(mode, func(t *testing.T) {
+			w, err := open(t.Context(), func(ctx context.Context) (*exec.Cmd, error) {
+				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestBrokenWorkerChild$")
+				cmd.Env = []string{"KIPIVO_TEST_CHILD=" + mode}
+				return cmd, nil
+			}, 10*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			if frame, err := w.Next(testSetup(2)); err != nil || frame.Type != "model" {
+				t.Fatal("missing first turn", err)
+			}
+			if frame, err := w.Next(testTurn(1)); err != nil || frame.Type != "tools" {
+				t.Fatal("missing dispatch", err)
+			}
+			want := ErrProtocol
+			if mode == "hang" {
+				w.timeout = 100 * time.Millisecond
+				want = ErrTimeout
+			}
+			_, err = w.Next(map[string]any{"type": "results", "step": 1, "results": []string{"ok"}})
+			if !errors.Is(err, want) || w.ctx.Err() == nil {
+				t.Fatal("expected terminal failure", err)
+			}
+			if _, err := w.Next(testSetup(2)); err == nil || w.seq != 3 {
+				t.Fatal("reused failed worker")
+			}
+			w.Close()
+			if w.cmd != nil {
+				t.Fatal("worker not reaped")
+			}
+		})
 	}
 }

@@ -3,9 +3,12 @@ package agent
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
 )
 
 func TestLimitsAreAtomicAndCancellable(t *testing.T) {
@@ -43,6 +46,53 @@ func TestLimitsAreAtomicAndCancellable(t *testing.T) {
 		t.Fatal("leaked slots")
 	}
 }
+
+func TestCancelQueuedCallReturnsReservation(t *testing.T) {
+	db, m, c := openTaskTest(t)
+	a := provider.NewFixtureAdapter("work")
+	spec, err := a.ResolveModel(t.Context(), provider.FixtureModelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := m.record(a, c.ID, "", "compare", 1)
+	rec.budget = &tokenBudget{limit: 1024}
+	synctest.Test(t, func(t *testing.T) {
+		rec.pool = newPool()
+		rec.pool.limits = Limits{1, 1, 1}
+		release, err := rec.pool.acquire(t.Context(), spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		call, failure := rec.prepare(ctx, provider.Request{
+			Model: spec, MaxOutputTokens: 1024,
+			Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: "test"}},
+		})
+		if failure != nil || rec.budget.spent != 1024 {
+			t.Fatal("expected a full reservation", failure)
+		}
+		result := make(chan provider.Outcome, 1)
+		go func() {
+			result <- call.dispatch(ctx, func(provider.StreamEvent) error { return nil })
+		}()
+		synctest.Wait() // The only slot is occupied and dispatch is waiting.
+		cancel()
+		out := <-result
+		if out.Err == nil || out.Err.Code != apperr.CodeRunCancelled || rec.budget.spent != 0 || rec.pool.total != 1 {
+			t.Fatal("cancelled waiter retained tokens or disturbed the active slot")
+		}
+		release()
+		if rec.pool.total != 0 || len(rec.pool.models) != 0 || len(rec.pool.providers) != 0 {
+			t.Fatal("leaked capacity")
+		}
+	})
+	calls, err := db.Conversations().Calls(t.Context(), c.ID, 1)
+	if err != nil || len(calls) != 0 || a.CallCount() != 0 {
+		t.Fatal("queued request reached dispatch", err)
+	}
+}
+
 func TestBudgetKeepsUnknownUsageAndSettlesReceipts(t *testing.T) {
 	b := &tokenBudget{limit: 100}
 	if !b.reserve(80) || b.reserve(21) {
@@ -107,9 +157,20 @@ func TestHostRejectsUndeclaredCrossModelData(t *testing.T) {
 	}
 	p.Mode = "synthesize"
 	b.Needs = nil
-	join := workJob{Step: 3, Target: 0, Kind: "synthesis", Instructions: "join", Needs: []int{1, 2}}
+	join := workJob{Step: 3, Target: 0, Kind: "synthesis", Instructions: "join", Needs: []int{1, 2}, MinResults: 1}
 	if !p.validate([][]workJob{{a, b}, {join}}) || p.validate([][]workJob{{a, b, join}}) {
 		t.Fatal("invalid fan-in")
+	}
+	for _, minResults := range []int{-1, 0, 3} {
+		invalid := join
+		invalid.MinResults = minResults
+		if p.validate([][]workJob{{a, b}, {invalid}}) {
+			t.Fatal("accepted invalid result threshold", minResults)
+		}
+	}
+	partial := map[int]workAnswer{1: {text: "ok"}}
+	if p.input(join, partial) == "" || p.input(join, nil) != "" {
+		t.Fatal("synthesis did not respect result threshold")
 	}
 	join.Target = 1
 	if p.validate([][]workJob{{a, b}, {join}}) {

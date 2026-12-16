@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -63,27 +64,20 @@ func (p *piRun) loop(ctx context.Context) error {
 	for _, def := range req.Tools {
 		defs = append(defs, map[string]any{"name": def.Name, "description": def.Description, "parameters": json.RawMessage(def.SchemaJSON)})
 	}
-	if err := worker.Send(map[string]any{
-		"protocol": piworker.Protocol, "type": "run", "limit": p.limit, "instructions": req.Instructions, "messages": messages, "tools": defs,
+	request := map[string]any{
+		"type": "run", "limit": p.limit, "instructions": req.Instructions, "messages": messages, "tools": defs,
 		"model": req.Model.ModelID, "provider": req.Model.ProviderID,
 		"window": req.Model.Capabilities.ContextWindow, "output": req.MaxOutputTokens,
-	}); err != nil {
-		return err
 	}
-
 	invalid := apperr.New(apperr.CodeProviderUnavailable, "pi.invalid_frame")
 	for {
-		var frame struct {
-			Type, ID, Name string
-			Step, Limit    int
-			Calls          []toolRef
-		}
-		if worker.Read(&frame) != nil {
-			return invalid
+		frame, err := worker.Next(request)
+		if err != nil {
+			return err
 		}
 		switch frame.Type {
 		case "complete":
-			if p.step == 0 || p.outcome.StopReason == "tool_calls" && len(p.exchanges) > 0 {
+			if frame.Step != p.step || p.outcome.StopReason == "tool_calls" {
 				return invalid
 			}
 			return nil
@@ -96,7 +90,7 @@ func (p *piRun) loop(ctx context.Context) error {
 		case "model":
 			// Bun chooses the default. Go enforces the explicit host ceiling
 			// and rejects any renegotiation after the first turn.
-			if p.step == 0 && p.limit == 0 && frame.Limit > 0 && frame.Limit <= 64 {
+			if p.step == 0 && p.limit == 0 {
 				p.limit = frame.Limit
 			}
 			if frame.Limit != p.limit || frame.Step != p.step+1 || p.step >= p.limit {
@@ -114,15 +108,15 @@ func (p *piRun) loop(ctx context.Context) error {
 			if p.outcome.Err != nil {
 				return nil
 			}
-			if err := worker.Send(map[string]any{"text": p.text.String(), "calls": calls, "reason": p.outcome.StopReason}); err != nil {
-				return err
+			request = map[string]any{"type": "turn", "step": p.step, "text": p.text.String(), "calls": calls, "reason": p.outcome.StopReason}
+		case "tools":
+			if frame.Step != p.step || len(p.exchanges) == 0 {
+				return invalid
 			}
-		case "tool", "tools":
-			refs := frame.Calls
-			if frame.Type == "tool" {
-				refs = []toolRef{{frame.ID, frame.Name}}
+			values, err := p.tools(ctx, frame.Calls)
+			if errors.Is(err, piworker.ErrProtocol) {
+				return invalid
 			}
-			values, err := p.tools(ctx, refs)
 			if err != nil {
 				p.outcome.Err = apperr.New(errorCodeOr(err, apperr.CodeToolDenied), "pi.tool_failed")
 				return nil
@@ -130,13 +124,7 @@ func (p *piRun) loop(ctx context.Context) error {
 			if p.state.runBlocked {
 				return nil
 			}
-			var reply any = map[string]any{"results": values}
-			if frame.Type == "tool" {
-				reply = map[string]string{"text": values[0]}
-			}
-			if err := worker.Send(reply); err != nil {
-				return err
-			}
+			request = map[string]any{"type": "results", "step": p.step, "results": values}
 		default:
 			return invalid
 		}
