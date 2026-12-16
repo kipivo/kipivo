@@ -440,6 +440,215 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 	return m.startRun(ctx, in, nil)
 }
 
+var errNeedSkillPolicy = errors.New("resolve skill before admission")
+
+type runAdmitter struct {
+	in        StartRunInput
+	job       *delegatedJob
+	fp        string
+	modelSpec provider.ModelSpec
+	worker    *piworker.Session
+	catalog   skills.Catalog
+	skill     skills.Selection
+
+	runID     string
+	reused    bool
+	runRecord storage.Run
+	botRecord storage.Bot
+	address   *addressPlan
+	work      *workPlan
+}
+
+func (a *runAdmitter) checkIdempotency(ctx context.Context, tx storage.Tx) (bool, error) {
+	existing, err := tx.Runs().FindByClientRequest(ctx, a.in.ClientRequestID)
+	if err != nil || existing == nil {
+		return false, err
+	}
+	if a.job != nil {
+		return false, unavailable()
+	}
+	// Trigger is stored alongside the legacy fingerprint. Compare both
+	// without invalidating scheduled retries created by older builds.
+	if existing.Trigger == a.in.Trigger && existing.RequestFingerprint == a.fp {
+		a.runID = existing.ID
+		a.reused = true
+		return true, nil
+	}
+	e := apperr.New(apperr.CodeRequestConflict, "chat.request_conflict")
+	e.RequestID = a.in.ClientRequestID
+	return false, e
+}
+
+func (a *runAdmitter) loadConversationAndBot(ctx context.Context, tx storage.Tx) (storage.Conversation, []storage.Message, error) {
+	if a.job != nil {
+		if err := a.job.prepare(ctx, tx, a.in.ConversationID); err != nil {
+			return storage.Conversation{}, nil, err
+		}
+	}
+	active, err := tx.Runs().FindActiveByConversation(ctx, a.in.ConversationID)
+	if err != nil {
+		return storage.Conversation{}, nil, err
+	}
+	if active != nil {
+		e := apperr.New(apperr.CodeRunBusy, "chat.run_busy")
+		e.RunID = active.ID
+		return storage.Conversation{}, nil, e
+	}
+	conv, err := tx.Conversations().Get(ctx, a.in.ConversationID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return storage.Conversation{}, nil, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+		}
+		return storage.Conversation{}, nil, err
+	}
+	if conv.SelectionRevision != a.in.ExpectedRevision {
+		return storage.Conversation{}, nil, apperr.New(apperr.CodeStaleSelection, "chat.stale_selection")
+	}
+	bot, err := tx.Bots().Get(ctx, conv.BotID)
+	if err != nil {
+		return storage.Conversation{}, nil, err
+	}
+	a.botRecord = bot
+	msgs, err := tx.Messages().ListByConversation(ctx, a.in.ConversationID)
+	if err != nil {
+		return storage.Conversation{}, nil, err
+	}
+	return conv, msgs, nil
+}
+
+func (a *runAdmitter) resolveTurnFeatures(ctx context.Context, tx storage.Tx, conv storage.Conversation, inputText string) error {
+	var err error
+	// Only an interactive user's own input can address other conversations.
+	if a.job == nil && a.in.Trigger == storage.TriggerInteractive {
+		a.address, err = parseAddress(ctx, tx, conv, inputText)
+		if err != nil {
+			return err
+		}
+	}
+	if a.in.Work != nil {
+		if a.address != nil {
+			return unavailable()
+		}
+		a.work, err = loadWork(ctx, tx, a.in)
+		if err != nil {
+			return err
+		}
+	}
+	// Peer-generated text cannot invoke a manual slash command or template.
+	if a.job == nil && a.address == nil && a.work == nil {
+		current, e := tx.Skills().Catalog(ctx, a.botRecord.ID, inputText, a.in.Trigger == storage.TriggerScheduled)
+		if e != nil {
+			return e
+		}
+		if a.worker != nil {
+			if !a.catalog.Same(current) {
+				return apperr.New(apperr.CodeContextChanged, "context.source_removed")
+			}
+		} else if current.NeedsPolicy() {
+			a.catalog = current
+			return errNeedSkillPolicy
+		}
+	}
+	return nil
+}
+
+func (a *runAdmitter) persistRun(ctx context.Context, tx storage.Tx, inputMsgID string, previousRunID *string, convRevision int64) error {
+	if a.skill.Name != "" {
+		a.botRecord.Instructions = strings.TrimSpace(a.botRecord.Instructions + "\n\n" + a.skill.Instructions)
+	}
+	a.runID = "run_" + uuid.NewString()
+	now := time.Now().UTC()
+	a.runRecord = storage.Run{
+		ID:                 a.runID,
+		ConversationID:     a.in.ConversationID,
+		InputMessageID:     inputMsgID,
+		ClientRequestID:    a.in.ClientRequestID,
+		RequestFingerprint: a.fp,
+		BotID:              a.botRecord.ID,
+		BotRevision:        a.botRecord.Revision,
+		Trigger:            a.in.Trigger,
+		ProviderID:         a.in.ProviderID,
+		ModelID:            a.in.ModelID,
+		CapabilityRevision: a.modelSpec.CapabilityRevision,
+		Status:             storage.RunStatusQueued,
+		LastSeq:            1,
+		PreviousRunID:      previousRunID,
+		CreatedAt:          now,
+	}
+	if err := tx.Runs().Create(ctx, a.runRecord); err != nil {
+		return err
+	}
+	if a.job != nil {
+		if err := tx.Bots().LinkDelegation(ctx, a.job.parent.run.ID, a.job.callID, a.runID); err != nil {
+			return err
+		}
+	}
+	if a.job == nil && a.in.Trigger == storage.TriggerInteractive && a.in.Intent == IntentSend {
+		if err := tx.Conversations().ClearAcceptedDraft(ctx, a.in.ConversationID, strings.TrimSpace(a.in.Content)); err != nil {
+			return err
+		}
+	}
+	// An explicitly addressed turn does not use the sender's web grant.
+	if a.address != nil && len(a.address.recipients) > 0 {
+		a.in.WebScope = ""
+	}
+	startPayload, err := json.Marshal(map[string]any{
+		"conversationId":    a.in.ConversationID,
+		"inputMessageId":    inputMsgID,
+		"selectionRevision": convRevision,
+		"webScope":          a.in.WebScope,
+		"skill":             a.skill,
+	})
+	if err != nil {
+		return err
+	}
+	return tx.Runs().AppendEvent(ctx, storage.RunEvent{
+		RunID:     a.runID,
+		Seq:       1,
+		Kind:      storage.EventRunStarted,
+		Payload:   startPayload,
+		CreatedAt: now,
+	})
+}
+
+func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
+	if reused, err := a.checkIdempotency(ctx, tx); err != nil || reused {
+		return err
+	}
+	conv, msgs, err := a.loadConversationAndBot(ctx, tx)
+	if err != nil {
+		return err
+	}
+	// Regeneration is read-only. Delay appending a new user message until
+	// after any policy preflight has completed and been revalidated.
+	var inputMsgID string
+	var previousRunID *string
+	var convRevision int64
+	inputText := a.in.Content
+	if a.in.Intent == IntentRegenerate {
+		inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, a.in)
+		if err != nil {
+			return err
+		}
+		for _, msg := range msgs {
+			if msg.ID == inputMsgID {
+				inputText = joinTextParts(msg.Parts)
+				break
+			}
+		}
+	}
+	if err := a.resolveTurnFeatures(ctx, tx, conv, inputText); err != nil {
+		return err
+	}
+	if a.in.Intent != IntentRegenerate {
+		inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, a.in)
+		if err != nil {
+			return err
+		}
+	}
+	return a.persistRun(ctx, tx, inputMsgID, previousRunID, convRevision)
+}
+
 func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegatedJob) (string, error) {
 	m.mu.Lock()
 	if m.shuttingDown {
@@ -463,19 +672,10 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	if err != nil {
 		return "", err
 	}
-
 	fp, err := requestFingerprint(in)
 	if err != nil {
 		return "", err
 	}
-	var (
-		runID     string
-		reused    bool
-		runRecord storage.Run
-		botRecord storage.Bot
-		skill     skills.Selection
-		address   *addressPlan
-	)
 
 	// Root runs outlive the originating bridge call. A child belongs to its parent.
 	parent := ctx
@@ -483,210 +683,39 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		parent = context.Background()
 	}
 	runCtx, cancel := context.WithCancel(parent)
-	var worker *piworker.Session
+	admitter := &runAdmitter{in: in, job: job, fp: fp, modelSpec: modelSpec}
 	handedOff := false
 	defer func() {
 		if !handedOff {
 			cancel()
-			if worker != nil {
-				worker.Close()
+			if admitter.worker != nil {
+				admitter.worker.Close()
 			}
 		}
 	}()
-	var catalog skills.Catalog
-	var work *workPlan
-	needSkill := errors.New("resolve skill before admission")
-	admit := func(ctx context.Context, tx storage.Tx) error {
-		// 1. Idempotency check BEFORE busy or revision checks.
-		existing, err := tx.Runs().FindByClientRequest(ctx, in.ClientRequestID)
-		if err != nil {
-			return err
-		}
-		if existing != nil {
-			if job != nil {
-				return unavailable()
-			}
-			// Trigger is stored alongside the legacy fingerprint. Compare both
-			// without invalidating scheduled retries created by older builds.
-			if existing.Trigger == in.Trigger && existing.RequestFingerprint == fp {
-				runID = existing.ID
-				reused = true
-				return nil
-			}
-			e := apperr.New(apperr.CodeRequestConflict, "chat.request_conflict")
-			e.RequestID = in.ClientRequestID
-			return e
-		}
 
-		if job != nil {
-			if err := job.prepare(ctx, tx, in.ConversationID); err != nil {
-				return err
-			}
-		}
-		// 2. Single active run per conversation.
-		active, err := tx.Runs().FindActiveByConversation(ctx, in.ConversationID)
-		if err != nil {
-			return err
-		}
-		if active != nil {
-			e := apperr.New(apperr.CodeRunBusy, "chat.run_busy")
-			e.RunID = active.ID
-			return e
-		}
-
-		// 3. Optimistic selection revision check.
-		conv, err := tx.Conversations().Get(ctx, in.ConversationID)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
-			}
-			return err
-		}
-		if conv.SelectionRevision != in.ExpectedRevision {
-			return apperr.New(apperr.CodeStaleSelection, "chat.stale_selection")
-		}
-
-		bot, err := tx.Bots().Get(ctx, conv.BotID)
-		if err != nil {
-			return err
-		}
-		botRecord = bot
-
-		msgs, err := tx.Messages().ListByConversation(ctx, in.ConversationID)
-		if err != nil {
-			return err
-		}
-		// Regeneration is read-only. Delay appending a new user message until
-		// after any policy preflight has completed and been revalidated.
-		var inputMsgID string
-		var previousRunID *string
-		var convRevision int64
-		inputText := in.Content
-		if in.Intent == IntentRegenerate {
-			inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, in)
-			if err != nil {
-				return err
-			}
-			for _, msg := range msgs {
-				if msg.ID == inputMsgID {
-					inputText = joinTextParts(msg.Parts)
-					break
-				}
-			}
-		}
-		// Only an interactive user's own input can address other conversations.
-		if job == nil && in.Trigger == storage.TriggerInteractive {
-			address, err = parseAddress(ctx, tx, conv, inputText)
-			if err != nil {
-				return err
-			}
-		}
-		// Peer-generated text cannot invoke a manual slash command or template.
-		if in.Work != nil {
-			if address != nil {
-				return unavailable()
-			}
-			work, err = loadWork(ctx, tx, in)
-			if err != nil {
-				return err
-			}
-		}
-		if job == nil && address == nil && work == nil {
-			current, e := tx.Skills().Catalog(ctx, bot.ID, inputText, in.Trigger == storage.TriggerScheduled)
-			if e != nil {
-				return e
-			}
-			if worker != nil {
-				if !catalog.Same(current) {
-					return apperr.New(apperr.CodeContextChanged, "context.source_removed")
-				}
-			} else if current.NeedsPolicy() {
-				catalog = current
-				return needSkill
-			}
-		}
-		if in.Intent != IntentRegenerate {
-			inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, in)
-			if err != nil {
-				return err
-			}
-		}
-		if skill.Name != "" {
-			botRecord.Instructions = strings.TrimSpace(botRecord.Instructions + "\n\n" + skill.Instructions)
-		}
-		runID = "run_" + uuid.NewString()
-		now := time.Now().UTC()
-		runRecord = storage.Run{
-			ID:                 runID,
-			ConversationID:     in.ConversationID,
-			InputMessageID:     inputMsgID,
-			ClientRequestID:    in.ClientRequestID,
-			RequestFingerprint: fp,
-			BotID:              bot.ID,
-			BotRevision:        bot.Revision,
-			Trigger:            in.Trigger,
-			ProviderID:         in.ProviderID,
-			ModelID:            in.ModelID,
-			CapabilityRevision: modelSpec.CapabilityRevision,
-			Status:             storage.RunStatusQueued,
-			LastSeq:            1,
-			PreviousRunID:      previousRunID,
-			CreatedAt:          now,
-		}
-		if err := tx.Runs().Create(ctx, runRecord); err != nil {
-			return err
-		}
-		if job != nil {
-			if err := tx.Bots().LinkDelegation(ctx, job.parent.run.ID, job.callID, runID); err != nil {
-				return err
-			}
-		}
-		if job == nil && in.Trigger == storage.TriggerInteractive && in.Intent == IntentSend {
-			if err := tx.Conversations().ClearAcceptedDraft(ctx, in.ConversationID, strings.TrimSpace(in.Content)); err != nil {
-				return err
-			}
-		}
-		// An explicitly addressed turn does not use the sender's web grant.
-		if address != nil && len(address.recipients) > 0 {
-			in.WebScope = ""
-		}
-		startPayload, _ := json.Marshal(map[string]any{
-			"conversationId":    in.ConversationID,
-			"inputMessageId":    inputMsgID,
-			"selectionRevision": convRevision,
-			"webScope":          in.WebScope,
-			"skill":             skill,
-		})
-		return tx.Runs().AppendEvent(ctx, storage.RunEvent{
-			RunID:     runID,
-			Seq:       1,
-			Kind:      storage.EventRunStarted,
-			Payload:   startPayload,
-			CreatedAt: now,
-		})
-	}
-	err = m.store.WithinTx(ctx, admit)
-	if errors.Is(err, needSkill) {
+	err = m.store.WithinTx(ctx, admitter.admit)
+	if errors.Is(err, errNeedSkillPolicy) {
 		// No SQL transaction is held while waiting for the worker. Re-enter
 		// admission exactly once, including idempotency and selection checks.
 		stop := context.AfterFunc(ctx, cancel)
-		worker, err = m.openRunWorker(runCtx)
+		admitter.worker, err = m.openRunWorker(runCtx)
 		if err == nil {
-			skill, err = m.store.Skills().ResolveWith(ctx, worker, catalog)
+			admitter.skill, err = m.store.Skills().ResolveWith(ctx, admitter.worker, admitter.catalog)
 		}
 		stop()
 		if err == nil {
-			err = m.store.WithinTx(ctx, admit)
+			err = m.store.WithinTx(ctx, admitter.admit)
 		}
 	}
 	if err != nil {
 		return "", err
 	}
-	if reused {
-		return runID, nil
+	if admitter.reused {
+		return admitter.runID, nil
 	}
 
-	resolvedInput := skill.Request
+	resolvedInput := admitter.skill.Request
 	if job != nil && job.quote != nil {
 		resolvedInput = job.quote.withTask(in.Content)
 	}
@@ -694,17 +723,17 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	return m.launchRunWorker(runLaunch{
 		ctx:           runCtx,
 		cancel:        cancel,
-		worker:        worker,
-		run:           runRecord,
-		bot:           botRecord,
+		worker:        admitter.worker,
+		run:           admitter.runRecord,
+		bot:           admitter.botRecord,
 		adapter:       adapter,
 		modelSpec:     modelSpec,
-		webScope:      in.WebScope,
+		webScope:      admitter.in.WebScope,
 		resolvedInput: resolvedInput,
-		skill:         skill,
+		skill:         admitter.skill,
 		job:           job,
-		address:       address,
-		work:          work,
+		address:       admitter.address,
+		work:          admitter.work,
 		tokenLimit:    in.TokenLimit,
 	})
 }
