@@ -1,0 +1,42 @@
+docs/adr/0012-workspace-task-center.md
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 23-29
+  s_5693907ac18d9b::t_acd55fd6a789d8 1-22,30-39
+docs/adr/README.md
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 5-18
+ROADMAP.md
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 60
+docs/README.md
+  s_5693907ac18d9b::t_b70c86db8d65df 11
+docs/adr/0010-durable-plan-tasks.md
+  s_5693907ac18d9b::t_5c09380b0606de 5
+docs/adr/0011-plan-replay.md
+  s_5693907ac18d9b::t_aca27aa0d8a451 37
+docs/plans/task-execution.md
+  s_ba44c98fff9d69::t_c9d645073dd3c4 5,7,11-18,144-151,177
+docs/task-execution.md
+  s_5693907ac18d9b::t_ff482391df23ec 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e87edd1f0e6c18e9f6f9784895f9ec7960202858",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
