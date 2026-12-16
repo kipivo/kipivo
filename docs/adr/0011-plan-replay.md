@@ -1,6 +1,6 @@
 # 0011 — Replay affected steps after a plan edit
 
-**Adopted · 2026-12-16.** Extends [ADR 0010](0010-durable-plan-tasks.md) and [message branches](0004-message-branches.md). Implemented in `561afff`. See the [execution contract](../task-execution.md#replay-across-revisions) and [verification record](../verification/task-execution.md#replay-verification).
+**Adopted · 2026-12-16.** Extends [ADR 0010](0010-durable-plan-tasks.md) and [message branches](0004-message-branches.md). Implemented in `561afff`. See the [execution contract](../task-execution.md#replay-across-revisions) and [verification record](../verification/task-execution.md#replay-verification). The [stricter lineage rule](#plan-lineage-and-explicit-restore) remains proposed.
 
 ## Context
 
@@ -31,6 +31,24 @@ When an edit lives on a different message, admission saves a linked plan revisio
 - Copying only the newest step bodies loses provenance. Keeping each version increases storage until the conversation is deleted.
 
 The current gate compares the effective plan key and goal on an eligible branch. It does not walk every parent link to prove descent. The [delivery plan](../plans/task-execution.md#replay-qualification) tracks that distinction and the branch cases still to verify.
+
+## Plan lineage and explicit restore
+
+**Proposed extension · 2026-12-16 · P0.** An offline probe on `22edb03` changed B twice in a plan where C depended on A and B. After the second replay, selecting the first answer exposed an ancestor of the latest pinned revision. The current gate accepted a replay preview estimating two new calls. The preview itself dispatched zero calls. Selecting an older answer should let a user inspect it without implicitly choosing a rollback.
+
+| Action  | Proposed eligibility                                                         | Effect                                                                                                  |
+| ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Resume  | Exact plan key pinned by the latest eligible attempt                         | Finish missing work after a fresh review of the latest attempt.                                         |
+| Replay  | A strict descendant of that pinned plan with the same goal                   | Preview reuse against the latest attempt and admit a new attempt only after confirmation.               |
+| Restore | An explicitly selected historical revision from this task's verified history | Show the diff and save a new revision on the current plan line. Create no run, reservation or approval. |
+
+Identify a plan by conversation, anchor and revision. Follow [stored parent links](../../internal/storage/sqlite/context.go) from the candidate back to the pinned key, including the copy saved on the original question during replay. Revision numbers are local to an anchor. Comparing numbers, text or goals cannot prove descent. Bound traversal and reject a missing parent, cycle, foreign conversation or unprovable path. Keep historical reads available.
+
+For an ancestor or sibling, offer [Compare](0012-workspace-task-center.md#compare) first. Restore requires returning to the latest plan line, reviewing the target revision and confirming the copy. Recheck both revisions in the save transaction. Use the current head as the new revision's parent and record the historical source separately.
+
+Preserve valid step identities under the [plan editor rules](../../internal/agent/task.go). Assign fresh IDs to reintroduced steps absent from the current plan. Keep the link to each source step so a fresh ID cannot hide an uncertain prior call. Carry all prior spending forward. Running the result requires a fresh replay review. A different goal still starts a separate task.
+
+Recheck lineage and selection at preview and inside admission. Bind confirmation to the source attempt and target plan key. Use the [original receipt](0021-command-admission.md) on duplicate submission. Cover edits and moves, cross-anchor descendants, ancestors, siblings, an unrelated same-goal plan, stale confirmation and a crash after restore in [R06–R08](../plans/task-execution.md#replay-qualification). These cases remain open.
 
 ## Revisit when
 

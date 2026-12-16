@@ -24,8 +24,14 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0018](0018-daemon-first.md)              | Make the local daemon the single execution owner                     | Proposed |
 | [0019](0019-remote-clients.md)            | Pair remote clients with explicit, revocable capabilities            | Proposed |
 | [0020](0020-encrypted-sync.md)            | Opt in to client-encrypted synchronization across devices            | Proposed |
+| [0021](0021-command-admission.md)         | Admit one run per user intent across local clients                   | Proposed |
+| [0022](0022-event-delivery.md)            | Deliver committed updates to independent readers                     | Proposed |
+| [0023](0023-workspace-recovery.md)        | Verify local backups before replacing a workspace                    | Proposed |
+| [0024](0024-resource-governance.md)       | Persist workspace limits and bound queued model calls                | Proposed |
 
-Start with [the P0–P3 delivery order](0012-workspace-task-center.md#delivery-order) for the proposed workspace changes. Each row has a separate adoption decision. The [deferred scope](0012-workspace-task-center.md#deferred-scope) lists ideas that do not block task recovery.
+The status column covers each original decision. [Native provider adapters](0005-provider-contract.md#native-provider-adapters) and [plan lineage and explicit restore](0011-plan-replay.md#plan-lineage-and-explicit-restore) are proposed extensions to adopted records. Each needs its own review.
+
+Start with [the P0–P3 delivery order](0012-workspace-task-center.md#delivery-order) for runtime and workspace proposals. The [deferred scope](0012-workspace-task-center.md#deferred-scope) lists ideas that do not block task recovery.
 
 The [0.1.0 archive](../archive/0.1.0.md) lists the original decisions through 0005. Adoption describes the architectural boundary. Each user journey still needs its own acceptance evidence.
 

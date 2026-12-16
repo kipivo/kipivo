@@ -17,7 +17,7 @@ Move execution into one local Go daemon per mounted workspace. Keep the window, 
 
 ### Migration
 
-First prove feature parity in optional daemon mode. Then offer an explicit background mode with visible status, stop and upgrade controls. Consider changing the default only after measuring startup, idle cost and recovery. A fallback to embedded mode requires a confirmed owner shutdown and a newly acquired profile lock.
+First prove feature parity in optional daemon mode. Exercise the same [admission and receipt rules](0021-command-admission.md), [independent subscriptions](0022-event-delivery.md) and [workspace limits](0024-resource-governance.md) in both modes. Then offer an explicit background mode with visible status, stop and upgrade controls. Consider changing the default only after measuring startup, idle cost and recovery. A fallback to embedded mode requires a confirmed owner shutdown and a newly acquired profile lock.
 
 ## Alternatives and consequences
 

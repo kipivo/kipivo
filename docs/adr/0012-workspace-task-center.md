@@ -49,15 +49,23 @@ For `A,B,C,D` with C depending on A and B, editing B should show A and D reused,
 
 ## Delivery order
 
-Priority sets review order. Each linked record remains a proposal until separately adopted. The current text-plan contract continues to apply.
+Priority sets review order. Each proposal needs a separate adoption decision. Keep the current text-plan contract until the proposed extension is adopted.
+
+Start with retry behavior, event delivery and plan lineage. Persisting the current concurrency limits can proceed alongside read-only task discovery. Validate actions against the same admission rules in both owner modes. Add run comparison and usage reporting before expanding artifact retention, team execution or multi-device access.
 
 | Priority | Decision                                                                                    | First evidence                                                                                                                             |
 | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0       | [Command admission](0021-command-admission.md)                                              | Retry a lost receipt with one run and one call. Reject an invalid model without creating an empty conversation.                            |
+| P0       | [Event delivery and incremental reads](0022-event-delivery.md)                              | Let two clients converge after a missed wakeup. Measure snapshot reads and event writes on a long thread.                                  |
+| P0       | [Plan lineage and explicit restore](0011-plan-replay.md#plan-lineage-and-explicit-restore)  | Reject direct replay of an ancestor. Restore it as a new revision with zero dispatches.                                                    |
 | P0       | Task Center discovery, then actions                                                         | Find an interrupted task without a report. Recover missed events. Reject a stale cancellation. Duplicate confirmation creates one attempt. |
 | P0       | Run Explorer and Trace                                                                      | Reconstruct a parallel wave after restart. Show an uncertain call once and follow a reused artifact to its producer.                       |
 | P0       | Compare                                                                                     | Verify both call vectors above, unchanged branch and draft, zero dispatches and no access after account switch.                            |
 | P1       | [Usage Dashboard and budgets](0013-usage-and-budgets.md)                                    | Explain the difference between measured tokens and reserved budget across attempts.                                                        |
 | P1       | [Evaluation and regression](0014-evaluation-and-regression.md)                              | Compare repeatable cases locally without calling a model.                                                                                  |
+| P1       | [Workspace limits and queued calls](0024-resource-governance.md)                            | Reload limits before the first scheduled call. Cancel a waiter without leaking capacity or spending tokens.                                |
+| P1       | [Native provider adapters](0005-provider-contract.md#native-provider-adapters)              | Qualify a second protocol against common fixtures. Keep existing destinations and model settings intact.                                   |
+| P1       | [Workspace backup and recovery](0023-workspace-recovery.md)                                 | Restore a database and its managed files together. Keep schedules paused and the previous generation recoverable.                          |
 | P1       | [Published artifacts and recurring plans](0015-artifact-publication.md)                     | Verify deletion, revocation and separate budgets for two periods.                                                                          |
 | P2       | [Agent Teams and handoff](0016-agent-teams.md)                                              | Review a transfer, interrupt it and verify that a completed child never runs twice.                                                        |
 | P2       | [History and hybrid retrieval](0017-local-knowledge.md)                                     | Preview authorized sources offline. Remove revoked material from both retrieval paths.                                                     |
