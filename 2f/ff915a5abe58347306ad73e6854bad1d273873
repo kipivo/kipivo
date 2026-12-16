@@ -1,7 +1,7 @@
-pnpm-lock.yaml
-  h_f0766e80fd3864 241-242,374,748,2271-2272,2279,2287-2288,4946
 pnpm-workspace.yaml
   h_f0766e80fd3864 18,57
+pnpm-lock.yaml
+  h_f0766e80fd3864 241-242,374,748,2271-2272,2279,2287-2288,4946
 ---
 {
   "schema_version": "authorship/3.0.0",
