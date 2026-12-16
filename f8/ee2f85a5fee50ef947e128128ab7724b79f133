@@ -1,0 +1,40 @@
+internal/storage/sqlite/context.go
+  s_5693907ac18d9b::t_614c7190afb0ba 55
+  s_5693907ac18d9b::t_e077143565f1dd 57
+internal/agent/model_calls.go
+  s_5693907ac18d9b::t_e077143565f1dd 53,168-174,186-188,217-220
+  s_5693907ac18d9b::t_f548a35e18392a 221
+internal/agent/task_checkpoint.go
+  s_5693907ac18d9b::t_e077143565f1dd 4,11,147-197,201-241,246-375
+  s_5693907ac18d9b::t_614c7190afb0ba 144-146,198-200,242-245
+internal/agent/work_test.go
+  s_5693907ac18d9b::t_12765984dfa955 17,21,679-693
+internal/storage/sqlite/store.go
+  s_5693907ac18d9b::t_e077143565f1dd 54-58
+internal/agent/task_checkpoint_test.go
+  s_5693907ac18d9b::t_12765984dfa955 1-53
+internal/storage/sqlite/tasks.go
+  s_5693907ac18d9b::t_12765984dfa955 153-156
+internal/agent/lifecycle.go
+  s_5693907ac18d9b::t_e077143565f1dd 177-179
+internal/agent/work.go
+  s_5693907ac18d9b::t_e077143565f1dd 46,171-173,273,296-310,313-320,334-338,346-360,370,373-374,377-382,451,473-489,498,510
+internal/agent/execute.go
+  s_5693907ac18d9b::t_e077143565f1dd 155-156,192-198,226,229,636-645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f8ee2f85a5fee50ef947e128128ab7724b79f133",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
