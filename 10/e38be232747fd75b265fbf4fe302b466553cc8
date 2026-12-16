@@ -1,0 +1,29 @@
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_207c4d22ad5c90 1277-1281
+apps/desktop/src/features/conversations/search-dialog.tsx
+  s_5693907ac18d9b::t_cb9cfddc16243e 1,4,36
+apps/desktop/src/features/settings/settings-dialog.tsx
+  s_5693907ac18d9b::t_b99986f56f74e4 1,3,16
+apps/desktop/src/features/settings/workspace-settings-dialog.tsx
+  s_5693907ac18d9b::t_5ebbd314cf98de 1,17,199
+apps/desktop/src/layouts/modal-layer.tsx
+  s_5693907ac18d9b::t_22d5cc98cc22ed 1-78
+apps/desktop/src/routes/__root.tsx
+  s_5693907ac18d9b::t_2d9e1b1a9a7ef8 3,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "10e38be232747fd75b265fbf4fe302b466553cc8",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
