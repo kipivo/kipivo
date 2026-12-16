@@ -1,0 +1,24 @@
+internal/agent/address.go
+  h_f0766e80fd3864 335
+internal/agent/execute.go
+  h_f0766e80fd3864 39-41
+internal/agent/runner.go
+  h_f0766e80fd3864 285,296-299,309,467-470,694-709,712-756,758,763-765,768,779-780,782-783,786,792-794,796
+internal/agent/tool_batch.go
+  h_f0766e80fd3864 118,121
+internal/agent/wave.go
+  h_f0766e80fd3864 93-100,104-105,138,141,143,146
+internal/agent/work.go
+  h_f0766e80fd3864 203-303,322,358-360,362,371,399-402
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "14a09f77239ba16abd15849c8501eee4d74fdaa8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
