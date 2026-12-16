@@ -1,10 +1,10 @@
 # Delivery plan for durable tasks, artifacts and checkpoints
 
-**Proposed · 2026-12-16 · Next `5e42152`** · [Architecture and schema](../task-execution.md) · [ADR 0010](../adr/0010-durable-plan-tasks.md) · [Current parallel tasks](../parallel.md)
+**Phases 0–3 implemented · 2026-12-16 · Next baseline `5e42152`** · [Architecture and schema](../task-execution.md) · [ADR 0010](../adr/0010-durable-plan-tasks.md) · [Current parallel tasks](../parallel.md)
 
 A user should be able to reopen a text-only plan, inspect saved results and finish the missing steps without paying again for successful work. Before sending anything, show the recipients, remaining budget and any calls that could incur a second charge.
 
-**Phases 0–3 form the first release.** The PR numbers describe dependencies. They do not reserve release versions or indicate completed work.
+**Phases 0–3 form the first release.** The six work packages below describe the original delivery order. See the [verification record](../verification/task-execution.md) for scope, results and release limits. Phases 4–6 remain proposals.
 
 [Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Rollout and rollback](#rollout-and-rollback) · [Later phases](#later-phases)
 

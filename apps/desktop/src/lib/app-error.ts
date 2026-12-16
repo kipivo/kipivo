@@ -12,6 +12,7 @@ const errorMessages: Record<string, string> = {
   "task.return_to_branch": "请先回到原问题，再预览续跑。",
   "task.preview_changed": "执行记录或确认项已变更，请返回并重新预览。",
   "task.unavailable": "当前无法读取任务，请检查本地工作区。",
+  "task.creation_disabled": "此工作区已暂停创建计划任务。",
   "task.resume_disabled": "此工作区已暂停续跑，仍可查看之前的结果。",
   "work.token_limit": "任务剩余预算不足。已保存的结果仍可查看。",
   "task.duplicate_memory": "这条记忆已存在。",

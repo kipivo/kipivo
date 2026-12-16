@@ -1,9 +1,8 @@
 package sqlite
 
 import (
-	"testing"
-
 	"strings"
+	"testing"
 )
 
 func TestTaskMigrationAndCallRetention(t *testing.T) {

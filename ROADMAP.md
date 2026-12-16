@@ -54,6 +54,9 @@ Each target includes its own [release checks](#closing-a-patch). Pull a fix forw
 
 ## Conversation recovery
 
+- [x] Save interactive plan results per step. Review and resume the latest attempt with a cumulative budget. See [ADR 0010](docs/adr/0010-durable-plan-tasks.md) and [local qualification](docs/verification/task-execution.md).
+- [ ] Qualify additional platforms and provider transports before a wider rollout. Keep [replay across revisions and external effects](docs/plans/task-execution.md#later-phases) separate.
+
 - [x] Keep in-memory drafts and pending send IDs separate for identical text in two conversations. Extract the composer and tool timeline views.
 - [x] Extract [workspace features](docs/plans/0.1.8.md) from the panel. Check model, Bot, approval, schedule and keyboard interactions.
 - [x] Save drafts only in the local Next profile. Restore branch reading position during navigation and reconcile duplicate events and ambiguous acknowledgments. See [0.1.9](docs/plans/0.1.9.md).

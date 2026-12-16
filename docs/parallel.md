@@ -10,7 +10,7 @@ incur separate charges from each provider.
 | 对比并综合 | After comparison the primary model receives the task and successful replies for one additional synthesis.                                                                       |
 | 辅助检查   | The primary model answers. A second model independently suggests checks and risks using only the task.                                                                          |
 | 自动选模   | A local rule chooses one of two selected models. Short translation, rewrite, extraction and summary requests go to the lightweight model. Other requests use the primary model. |
-| 执行计划   | Each unfinished step gets the task, goal, step text and results from its declared predecessors in this run.                                                                     |
+| 执行计划   | Each unfinished step gets the task, goal, step text and verified results from its declared predecessors in this task.                                                           |
 | 常规对话   | Apply a shared token budget to the next ordinary send in this conversation, including tool follow-ups and handoffs. The composer keeps its normal approval flow.                |
 
 The first five modes are text-only. They exclude conversation history, Bot
@@ -32,13 +32,33 @@ dependencies. Steps that join results run on the primary model. A failed
 prerequisite blocks its dependents. Independent steps can finish. Mark steps
 complete yourself after reviewing the output.
 
+## Resume an interrupted plan
+
+Open **执行记录** in the original conversation. The saved count includes verified
+results from previous attempts. A partial report can exist while steps are
+missing. Inspect a step, its original model call or an earlier report without
+moving the active branch. **回到原问题** deliberately selects the original input.
+
+Choose **预览续跑** on the latest attempt. Check the models, direct dependencies,
+remaining budget and maximum number of new requests. A call with an unknown
+outcome may already have been billed. Confirm each possible repeat and each
+stopped step. If all step results survived, **生成报告** assembles the answer
+locally. The new answer is a sibling of earlier answers. A draft stays intact.
+
+Only interactive text plans created with [durable tasks](task-execution.md)
+can resume. Keep the original plan, Bot and provider settings. To change the
+assignment, start a separate task. Deleting a conversation removes its saved
+results. Existing chats, scheduled runs, tools and Bot handoffs have no task
+continuation action.
+
 ## Limits and failure handling
 
 - Open **工作区并发上限** and apply new limits for the current workspace session.
   Defaults are 8 concurrent requests overall, 4 per provider and 4 per model
   within a provider. Reducing a limit lets in-flight calls finish. Waiting
   for authorization or tools releases model capacity.
-- The optional per-run budget reserves estimated input plus maximum output
+- The optional budget applies across all attempts of one plan task. Other modes
+  apply it to one run. It reserves estimated input plus maximum output
   before each request. Within a parallel model batch, reservations follow selection
   or plan order before any model starts. Unused tokens become available to later
   batches, including synthesis. Cancelling before dispatch returns the reservation.

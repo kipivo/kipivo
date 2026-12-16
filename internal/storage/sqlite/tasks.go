@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/storage"
 )

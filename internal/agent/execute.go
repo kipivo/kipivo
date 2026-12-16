@@ -615,7 +615,7 @@ func (m *Manager) finishRun(
 	}
 
 	var committedEvent storage.RunEvent
-	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+	commit := func(ctx context.Context, tx storage.Tx) error {
 		if err := tx.Runs().UpdateStatus(ctx, runID, fromStatus, toStatus, errCodePtr); err != nil {
 			return err
 		}
@@ -651,7 +651,13 @@ func (m *Manager) finishRun(
 			CreatedAt: time.Now().UTC(),
 		}
 		return tx.Runs().AppendEvent(ctx, committedEvent)
-	})
+	}
+	err := m.store.WithinTx(ctx, commit)
+	if err != nil && ar.work != nil && ar.work.task != nil {
+		// Retry only the local transaction. The status CAS prevents a second
+		// report or terminal event if a commit succeeded without a response.
+		err = m.store.WithinTx(ctx, commit)
+	}
 	close(settling)
 	if err == nil {
 		m.emitEvent(ar, committedEvent)

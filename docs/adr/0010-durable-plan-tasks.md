@@ -1,12 +1,12 @@
 # 0010 — Resume a plan from committed step results
 
-**Proposed · 2026-12-16.** Extends [run ownership](0003-run-ownership.md), [message branches](0004-message-branches.md), [Pi and daemon ownership](0008-pi-and-daemon.md) and [bounded parallel execution](0009-parallel-runs.md). See the [design](../task-execution.md) and [delivery plan](../plans/task-execution.md).
+**Adopted · 2026-12-16.** Extends [run ownership](0003-run-ownership.md), [message branches](0004-message-branches.md), [Pi and daemon ownership](0008-pi-and-daemon.md) and [bounded parallel execution](0009-parallel-runs.md). See the [design](../task-execution.md) and [delivery plan](../plans/task-execution.md).
 
 ## Context
 
 A user runs two independent analyses and asks a third step to combine them. One analysis completes before a rate limit or process exit. The user wants to inspect that result, pay only for necessary new calls and decide whether to retry a request whose outcome is unknown.
 
-Today [the run owner](../../internal/agent/work.go) retains the answers in memory until the combined message. A call manifest records an operation, a checked plan item records a user decision and a terminal run records the outcome of one attempt. None of these alone establishes that a result can be supplied to another step.
+Before this decision, [the run owner](../../internal/agent/work.go) retained the answers in memory until the combined message. A call manifest records an operation, a checked plan item records a user decision and a terminal run records the outcome of one attempt. None of these alone establishes that a result can be supplied to another step.
 
 ## Decision
 

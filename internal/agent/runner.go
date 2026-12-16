@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -28,12 +29,14 @@ const (
 
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
-	openRunWorker func(context.Context) (*piworker.Session, error)
-	standby       piworker.Standby
-	pool          *callPool
-	extraTools    func(context.Context, string) ([]tools.ToolSpec, error)
-	store         storage.Store
-	adapters      map[string]provider.Adapter
+	disablePlanTasks  bool
+	disableTaskResume bool
+	openRunWorker     func(context.Context) (*piworker.Session, error)
+	standby           piworker.Standby
+	pool              *callPool
+	extraTools        func(context.Context, string) ([]tools.ToolSpec, error)
+	store             storage.Store
+	adapters          map[string]provider.Adapter
 
 	mu      sync.Mutex
 	active  map[string]*activeRun
@@ -262,10 +265,12 @@ func NewManager(store storage.Store, adapters ...provider.Adapter) *Manager {
 		}
 	}
 	m := &Manager{
-		pool:     newPool(),
-		store:    store,
-		adapters: byID,
-		active:   make(map[string]*activeRun),
+		disablePlanTasks:  os.Getenv("KIPIVO_DISABLE_PLAN_TASKS") == "1",
+		disableTaskResume: os.Getenv("KIPIVO_DISABLE_TASK_RESUME") == "1",
+		pool:              newPool(),
+		store:             store,
+		adapters:          byID,
+		active:            make(map[string]*activeRun),
 	}
 	m.openRunWorker = func(ctx context.Context) (*piworker.Session, error) {
 		w, err := m.standby.Open(ctx)
@@ -674,6 +679,27 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	if err != nil {
 		return "", err
 	}
+	fp, err := requestFingerprint(in)
+	if err != nil {
+		return "", err
+	}
+
+	isPlan := in.Work != nil && in.Work.Mode == "plan"
+	if isPlan {
+		// Lost acknowledgements still resolve after the provider is removed or
+		// creation is suspended. Recheck in the admission transaction on a miss.
+		earlier := runAdmitter{in: in, fp: fp}
+		err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+			_, err := earlier.checkIdempotency(ctx, tx)
+			return err
+		})
+		if err != nil || earlier.reused {
+			return earlier.runID, err
+		}
+		if m.disablePlanTasks {
+			return "", apperr.New(apperr.CodeUnsupportedCapability, "task.creation_disabled")
+		}
+	}
 	adapter, ok := m.getAdapter(in.ProviderID)
 	if !ok {
 		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.not_configured")
@@ -682,13 +708,8 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	if err != nil {
 		return "", err
 	}
-	fp, err := requestFingerprint(in)
-	if err != nil {
-		return "", err
-	}
-
 	var task *planExecution
-	if in.Work != nil && in.Work.Mode == "plan" {
+	if isPlan {
 		task, err = m.resolveTaskTargets(ctx, in.Work.Targets)
 		if err != nil {
 			return "", err

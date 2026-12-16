@@ -177,3 +177,24 @@ func TestHostRejectsUndeclaredCrossModelData(t *testing.T) {
 		t.Fatal("synthesis sent to secondary")
 	}
 }
+
+func TestPlanJoinsRequireAllResultsAndPrimaryModel(t *testing.T) {
+	p := workPlan{WorkOptions: WorkOptions{Mode: "plan", Targets: []WorkTarget{{ModelID: "primary"}, {ModelID: "secondary"}}},
+		plan: storage.TaskPlan{Steps: []storage.PlanStep{{ID: "A"}, {ID: "B"}, {ID: "C", DependsOn: []int{1, 2}}}}}
+	a := workJob{Kind: "plan_step", Step: 1, Instructions: "a"}
+	b := workJob{Kind: "plan_step", Step: 2, Instructions: "b"}
+	c := workJob{Kind: "plan_step", Step: 3, Instructions: "join", Needs: []int{1, 2}, MinResults: 2}
+	check := func(job workJob) bool { return p.validate([][]workJob{{a, b}, {job}}) }
+	if !check(c) {
+		t.Fatal("valid plan rejected")
+	}
+	c.MinResults = 1
+	if check(c) {
+		t.Fatal("relaxed threshold")
+	}
+	c.MinResults = 2
+	c.Target = 1
+	if check(c) {
+		t.Fatal("changed join recipient")
+	}
+}

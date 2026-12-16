@@ -54,6 +54,20 @@ Validate parent links and the selected endpoint against the same conversation. T
 
 Tie [grants](permissions.md#grant-identity) to a non-null trigger from the start. Snapshot model settings without secret material. Revocation and policy changes remain live checks throughout the run.
 
+## Local plan results
+
+[Schema 17](task-execution.md#sqlite-schema) stores tasks, ordered attempts,
+step checkpoints and immutable artifacts in each account's SQLite database.
+Each successful step retains up to 128 KiB of UTF-8 text. A report references
+the original assistant message. Reused checkpoints reference the original
+artifact and add no charge. Deleting a referenced model call alone fails.
+Deleting the conversation in one statement clears all related records. Both
+single and bulk deletion skip active work at the database write boundary.
+
+Migration preserves historical messages and calls. Earlier runs have no
+checkpoints. The read-only CLI never upgrades a profile. Do not lower
+`user_version` to run an older binary. See [rollout and rollback](plans/task-execution.md#rollout-and-rollback).
+
 ## Transaction boundaries
 
 | Operation           | Commit together                                                                                                                                                                                                                                         |

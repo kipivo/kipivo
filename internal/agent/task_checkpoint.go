@@ -212,6 +212,17 @@ func (d *taskDispatch) register(ctx context.Context, tx storage.Tx, call storage
 		return err
 	}
 	a := d.task.attempt
+	run, err := tx.Runs().Get(ctx, a.RunID)
+	if err != nil {
+		return err
+	}
+	bot, err := tx.Bots().Get(ctx, run.BotID)
+	if err != nil {
+		return err
+	}
+	if bot.Revision != run.BotRevision {
+		return taskChanged()
+	}
 	if a.TokenLimit > 0 {
 		spent, err := tx.Tasks().Spent(ctx, a.TaskID)
 		if err != nil {

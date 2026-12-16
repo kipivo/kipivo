@@ -175,7 +175,7 @@ func (p *workPlan) validate(waves [][]workJob) bool {
 					return false
 				}
 			}
-			if p.Mode == "plan" && j.MinResults != len(deps) {
+			if p.Mode == "plan" && (j.MinResults != len(deps) || len(deps) > 0 && j.Target != 0) {
 				return false
 			}
 			if !slices.Equal(j.Needs, deps) || j.MinResults < min(1, len(deps)) || j.MinResults > len(deps) {

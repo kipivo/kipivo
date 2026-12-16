@@ -53,6 +53,22 @@ Use a new request ID for a new user intent. Retry a lost response with the same 
 
 Deduplicate before checking the selection revision so a retry can succeed after the first write advanced it. For a new request, reject a stale revision with `STALE_SELECTION`. The [branch contract](conversations.md) defines immutable parents and regeneration. The caller cannot supply a trusted trigger. The interactive bridge and scheduler set it independently.
 
+## Durable plan attempts
+
+The [plan owner](../internal/agent/task_checkpoint.go) commits a checkpoint
+for each step before publishing the result to a dependent step. The task spans
+attempts. A run owns one attempt, its events and its model calls. Reopening the
+profile reconciles dispatched calls with no recorded outcome as uncertain.
+The user can [review the latest attempt](parallel.md#resume-an-interrupted-plan)
+before creating another run. The desktop and optional daemon use the same
+[Chat methods](../apps/desktop/task_bridge.go) and session checks.
+
+Set `KIPIVO_DISABLE_PLAN_TASKS=1` on the owner process to suspend new plan
+tasks. Set `KIPIVO_DISABLE_TASK_RESUME=1` to suspend continuation independently.
+Restart the owner to apply a change. Both switches preserve historical reads,
+original receipts and startup reconciliation. They leave ordinary sends and
+regeneration available. See [ADR 0010](adr/0010-durable-plan-tasks.md).
+
 ## Requests within a run
 
 Capture the Bot revision, model, [capabilities](providers.md) and input path at acceptance. Build [bounded context](context.md) for each provider request. A complete tool proposal goes through [policy](permissions.md#grant-identity). Only a permitted result or a structured denial can feed the next iteration. Check cancellation, time, step and size budgets before any new dispatch.

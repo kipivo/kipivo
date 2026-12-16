@@ -121,6 +121,9 @@ func (s TaskResumeSource) sourceTx(ctx context.Context, tx storage.Tx) (*workPla
 }
 
 func (m *Manager) reviewResume(ctx context.Context, s TaskResumeSource) (*resumeReview, error) {
+	if m.disableTaskResume {
+		return nil, apperr.New(apperr.CodeUnsupportedCapability, "task.resume_disabled")
+	}
 	if !s.valid() {
 		return nil, taskChanged()
 	}
