@@ -1,16 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthView } from "../auth/auth-view";
-import {
-  CalendarClock,
-  Check,
-  ChevronDown,
-  Download,
-  PanelLeft,
-  Pin,
-  PinOff,
-  Search,
-  Settings2,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { KipivoIcon } from "@kipivo/ui";
 import { Bots, Schedules, events, type BotView } from "../../mygo.gen";
 import { DesktopVersion } from "../home/desktop-version";
@@ -38,6 +28,7 @@ import { TaskPanel } from "./task-panel";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
 import { MessageComposer } from "./message-composer";
+import { WorkspaceHeader } from "./workspace-header";
 
 export function LocalConversationsPanel({
   client,
@@ -176,89 +167,20 @@ export function LocalConversationsPanel({
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-12 items-center gap-1 border-b border-line px-3 text-xs text-secondary [&_button]:flex [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-2 [&_button]:py-1.5 [&_button:hover]:bg-hover">
-          <button
-            type="button"
-            aria-label="打开会话列表"
-            className="md:!hidden"
-            onClick={() => setPanel("对话")}
-          >
-            <PanelLeft size={16} />
-          </button>
-          <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
-            {selected?.title || "本地对话"}
-          </h2>
-          {selected && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                title={selected.pinnedAt ? "取消置顶" : "置顶对话"}
-                aria-label={selected.pinnedAt ? "取消置顶" : "置顶对话"}
-                onClick={() => void chat.handleTogglePin(selected.id, !selected.pinnedAt)}
-              >
-                {selected.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
-                <span className="hidden min-[940px]:inline">
-                  {selected.pinnedAt ? "取消置顶" : "置顶"}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label="复制会话 ID"
-                title={
-                  chat.copiedId === selected.id ? "已复制会话 ID" : "复制会话 ID · " + selected.id
-                }
-                onClick={() => void chat.handleCopy(selected.id, selected.id)}
-              >
-                {chat.copiedId === selected.id ? (
-                  <Check size={14} />
-                ) : (
-                  <span className="font-mono">ID</span>
-                )}
-              </button>
-              <button
-                type="button"
-                title="导出为 Markdown"
-                aria-label="导出为 Markdown"
-                onClick={handleExportMarkdown}
-              >
-                {exported ? <Check size={14} /> : <Download size={14} />}
-                <span className="hidden min-[940px]:inline">{exported ? "已导出" : "导出"}</span>
-              </button>
-              <button className="whitespace-nowrap" disabled={busy} onClick={chat.leave}>
-                返回列表
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            title="全局搜索 (⌘K)"
-            aria-label="全局搜索"
-            onClick={() => setPanel("搜索")}
-          >
-            <Search size={14} />
-            <span className="hidden sm:inline">搜索</span>
-            <kbd className="hidden rounded border border-line px-1 text-[10px] text-secondary sm:inline">
-              ⌘K
-            </kbd>
-          </button>
-          {currentBot && (
-            <button disabled={busy} className="max-w-32" onClick={() => setPanel("Bot")}>
-              <span className="truncate">Bot · {currentBot.name}</span>
-            </button>
-          )}
-          <button aria-label="定时" title="定时" onClick={() => setPanel("定时")}>
-            <CalendarClock size={14} />
-            <span className="hidden min-[940px]:inline">定时</span>
-          </button>
-          <button aria-label="模型" title="模型" onClick={() => setPanel("模型")}>
-            <Settings2 size={14} />
-            <span className="hidden min-[940px]:inline">模型</span>
-          </button>
-          <button className="whitespace-nowrap hover:text-accent" onClick={() => setPanel("账号")}>
-            账号设置
-          </button>
-        </header>
+        <WorkspaceHeader
+          selected={selected}
+          currentBot={currentBot}
+          busy={busy}
+          exported={exported}
+          copiedId={chat.copiedId}
+          onOpenDrawer={() => setPanel("对话")}
+          onTogglePin={(id, pinned) => void chat.handleTogglePin(id, pinned)}
+          onCopyId={(id) => void chat.handleCopy(id, id)}
+          onExport={handleExportMarkdown}
+          onLeave={chat.leave}
+          onOpenSearch={() => setPanel("搜索")}
+          onOpenSettings={(tab) => setPanel(tab)}
+        />
         {cleanup.count !== 0 && (
           <output className="flex justify-between bg-hover px-4 py-2 text-xs">
             {cleanup.count === null
