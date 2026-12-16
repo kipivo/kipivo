@@ -3,6 +3,12 @@ import { uiButton, uiField } from "@kipivo/ui";
 import { sqliteDev } from "../../lib/dev-storage";
 import type { SaveProviderInput } from "../../mygo.gen";
 
+const providerInputProps = {
+  autoCapitalize: "off",
+  autoCorrect: "off",
+  spellCheck: false,
+} as const;
+
 export function AddProviderForm({
   guided,
   busy,
@@ -49,6 +55,7 @@ export function AddProviderForm({
         </div>
       )}
       <input
+        {...providerInputProps}
         type="text"
         value={provName}
         onChange={(event) => setProvName(event.target.value)}
@@ -57,6 +64,7 @@ export function AddProviderForm({
         className={uiField}
       />
       <input
+        {...providerInputProps}
         type="url"
         value={provEndpoint}
         onChange={(event) => {
@@ -69,6 +77,7 @@ export function AddProviderForm({
       />
       <div className="flex gap-2">
         <input
+          {...providerInputProps}
           type="password"
           autoComplete="off"
           value={provApiKey}

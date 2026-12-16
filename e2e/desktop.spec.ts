@@ -1380,6 +1380,12 @@ test("E09 first launch configures a model without sending a prompt and keeps def
   await page.goto("/");
   await page.getByRole("button", { name: "配置模型服务" }).click();
   await page.getByRole("button", { name: "自定义" }).click();
+  for (const label of ["模型服务名称", "模型服务端点", "API 密钥"]) {
+    const field = page.getByLabel(label);
+    await expect(field).toHaveAttribute("spellcheck", "false");
+    await expect(field).toHaveAttribute("autocorrect", "off");
+    await expect(field).toHaveAttribute("autocapitalize", "off");
+  }
   await page.getByLabel("模型服务名称").fill("Test");
   await page.getByLabel("模型服务端点").fill("https://provider.example.invalid/v1");
   await page.getByLabel("API 密钥").fill(crypto.randomUUID());
