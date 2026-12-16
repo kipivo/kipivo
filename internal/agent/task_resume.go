@@ -431,6 +431,8 @@ func (m *Manager) ResumeTask(ctx context.Context, in ResumeTaskInput) (TaskAccep
 			return resumeConflict()
 		}
 		p := v.work.task
+		// A resume can inherit a replay's plan and artifacts, but has its own kind.
+		p.attempt.Kind = "resume"
 		p.attempt.Number++
 		admit.task, admit.work, admit.botRecord = p, v.work, v.bot
 		admit.modelSpec = p.targets[0].Model

@@ -302,3 +302,76 @@ func TestReplayDeletedStepReusesUnaffectedSteps(t *testing.T) {
 		t.Fatalf("expected attempt 2, got %d", accepted.AttemptNo)
 	}
 }
+
+func TestResumeAfterReplayRecordsResumeAttempt(t *testing.T) {
+	ctx := t.Context()
+	f := new(reviewFixture)
+	_, svc, m, _, _, c := openToolTestEnv(t, f.adapter(t))
+	plan, err := m.SaveTaskPlan(ctx, c.ID, c.SelectionRevision, storage.TaskPlan{
+		Goal: "Review", Steps: []storage.PlanStep{{Text: "A"}, {Text: "D"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := workInput(c, "plan")
+	in.Work.PlanAnchor, in.Work.PlanRevision = plan.Anchor, plan.Revision
+	first, err := m.StartRun(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+
+	snap, err := svc.GetConversation(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := m.ListTasks(ctx, c.ID, "", 1)
+	if err != nil || len(page.Items) != 1 {
+		t.Fatal("missing original task", err)
+	}
+	source := agent.TaskResumeSource{
+		ConversationID: c.ID, TaskID: page.Items[0].TaskID, SourceRunID: first,
+		ExpectedRevision: snap.Conversation.SelectionRevision,
+	}
+	plan.Steps[1].Text = "B"
+	if _, err := m.SaveTaskPlan(ctx, c.ID, source.ExpectedRevision, plan); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := m.PreviewTaskReplay(ctx, source)
+	if err != nil || preview.NewCalls != 1 {
+		t.Fatal("expected only the edited step to run", err)
+	}
+	f.before = func(context.Context, string) *apperr.Error {
+		return apperr.New(apperr.CodeRateLimited, "fixture.limited")
+	}
+	replay, err := m.ReplayTask(ctx, agent.ResumeTaskInput{
+		Source: source, ClientRequestID: "replay", PreviewHash: preview.PreviewHash,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	f.before = nil
+
+	req, retry := reviewRequest(t, m, svc, c.ID)
+	if req.Source.SourceRunID != replay.RunID || retry.NewCalls != 1 {
+		t.Fatal("expected the failed replay step to remain pending")
+	}
+	resume, err := m.ResumeTask(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	previous, err := m.GetTask(ctx, c.ID, source.TaskID, replay.RunID)
+	if err != nil || previous.Kind != "replay" || previous.Previous != first || previous.Next != resume.RunID {
+		t.Fatal("replay history changed", previous.Kind, err)
+	}
+	latest, err := m.GetTask(ctx, c.ID, source.TaskID, "")
+	if err != nil || latest.Kind != "resume" || latest.AttemptNo != 3 || latest.Previous != replay.RunID {
+		t.Fatal("expected a resume after replay", latest.Kind, err)
+	}
+	if latest.PlanAnchor != previous.PlanAnchor || latest.PlanRevision != previous.PlanRevision ||
+		latest.ReportID == "" || f.calls() != [4]int32{1, 2, 0, 1} {
+		t.Fatal("resume lost the revised plan or repeated saved work", f.calls())
+	}
+}
