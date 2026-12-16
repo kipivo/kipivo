@@ -1,0 +1,30 @@
+apps/desktop/schedules_bridge.go
+  h_f0766e80fd3864 202-206,214-218,226-230,234,249
+apps/desktop/src/features/bots/bot-panel.tsx
+  h_f0766e80fd3864 2,5-7,222,224,229-270,272-311,313-328,330-343,345-361,373,385,388,405,422-423,425-436,439-441,443,445-484,487-488,490-492,495-499,501-527,529-531
+apps/desktop/src/features/bots/delegation-card.tsx
+  h_f0766e80fd3864 2,5,8-18,38-39,41-45,54-58,62-69,72,74
+apps/desktop/src/features/providers/add-provider-form.tsx
+  h_f0766e80fd3864 2,26,28,33,57,68,80,88
+apps/desktop/src/features/providers/provider-panel.tsx
+  h_f0766e80fd3864 1,111,113,118-119,122,131-179,181-213,215-244,246-284,289,293-342,386-387,390-400,404
+apps/desktop/src/features/schedules/schedule-panel.tsx
+  h_f0766e80fd3864 2-4,9,28-43,99,102-103,105-109,124,128-132,136-149,152-154,252,261,265-269,271-274,276-278,280-282,284-357,359-360,362,364-402,404-412,414-434,436-490,492-494,496-497
+apps/desktop/src/features/schedules/task-inbox.tsx
+  h_f0766e80fd3864 2-3,47-54,72-76,79-93,96-98
+apps/desktop/src/features/skills/plugin-panel.tsx
+  h_f0766e80fd3864 2-3,24,27-51,118-121,125,139-140,149-150,161,166-249,251-256,258,260,262-322,324
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 1172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "39d0b4a74baeac915099b2fdb59eb924eea3d7a7",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
