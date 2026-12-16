@@ -1,0 +1,56 @@
+docs/adr/0021-command-admission.md
+  s_5693907ac18d9b::t_c27e88402bdef5 20
+  s_5693907ac18d9b::t_230aaed04c7625 1-19,21,28-38
+  s_5693907ac18d9b::t_c27bf98a8519ff 22-27
+docs/adr/0012-workspace-task-center.md
+  s_5693907ac18d9b::t_c27bf98a8519ff 58-60,66-68
+  s_5693907ac18d9b::t_2a8c6ed500f2dd 52-54
+docs/adr/0011-plan-replay.md
+  s_5693907ac18d9b::t_7d935913e2f2d9 3,35-38,43-46,50-51
+  s_5693907ac18d9b::t_8541add374785c 41
+  s_5693907ac18d9b::t_c27e88402bdef5 47-49
+  s_5693907ac18d9b::t_c27bf98a8519ff 39-40,42
+  s_5693907ac18d9b::t_60c6e5346e906a 52
+docs/adr/0018-daemon-first.md
+  s_5693907ac18d9b::t_2a8c6ed500f2dd 20
+docs/adr/README.md
+  s_5693907ac18d9b::t_c27bf98a8519ff 27-30
+  s_5693907ac18d9b::t_2a8c6ed500f2dd 32-34
+docs/adr/0024-resource-governance.md
+  s_5693907ac18d9b::t_c27e88402bdef5 24
+  s_5693907ac18d9b::t_51526d6528bae4 1-12,19-23,25-39
+  s_5693907ac18d9b::t_c27bf98a8519ff 13-18
+docs/adr/0005-provider-contract.md
+  s_5693907ac18d9b::t_9cd22d09ebcb4b 3,19-28
+  s_ba44c98fff9d69::t_69e3d39593f744 29
+docs/adr/0022-event-delivery.md
+  s_5693907ac18d9b::t_c27e88402bdef5 21
+  s_5693907ac18d9b::t_c27bf98a8519ff 15-19,29-33
+  s_5693907ac18d9b::t_4fc766d909c517 1-14,20,22-28,34-43
+docs/adr/0023-workspace-recovery.md
+  s_5693907ac18d9b::t_ed7f9270e688c6 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a755561ee7af08cdb5585097b4bcf7c9d3b53f0f",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
