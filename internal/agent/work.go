@@ -31,6 +31,7 @@ type WorkOptions struct {
 	PlanRevision int64        `json:"planRevision,omitempty"`
 }
 type workPlan struct {
+	task *planExecution
 	WorkOptions
 	prompt string
 	plan   storage.TaskPlan

@@ -443,6 +443,7 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 var errNeedSkillPolicy = errors.New("resolve skill before admission")
 
 type runAdmitter struct {
+	task      *planExecution
 	in        StartRunInput
 	job       *delegatedJob
 	fp        string
@@ -592,13 +593,22 @@ func (a *runAdmitter) persistRun(ctx context.Context, tx storage.Tx, inputMsgID 
 	if a.address != nil && len(a.address.recipients) > 0 {
 		a.in.WebScope = ""
 	}
-	startPayload, err := json.Marshal(map[string]any{
+	fields := map[string]any{
 		"conversationId":    a.in.ConversationID,
 		"inputMessageId":    inputMsgID,
 		"selectionRevision": convRevision,
 		"webScope":          a.in.WebScope,
 		"skill":             a.skill,
-	})
+	}
+	if a.task != nil {
+		if err := a.persistTask(ctx, tx, convRevision); err != nil {
+			return err
+		}
+		fields["taskId"] = a.task.attempt.TaskID
+		fields["attemptNo"] = a.task.attempt.Number
+		fields["sourceRunId"] = previousRunID
+	}
+	startPayload, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}
@@ -677,13 +687,20 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		return "", err
 	}
 
+	var task *planExecution
+	if in.Work != nil && in.Work.Mode == "plan" {
+		task, err = m.resolveTaskTargets(ctx, in.Work.Targets)
+		if err != nil {
+			return "", err
+		}
+	}
 	// Root runs outlive the originating bridge call. A child belongs to its parent.
 	parent := ctx
 	if job == nil {
 		parent = context.Background()
 	}
 	runCtx, cancel := context.WithCancel(parent)
-	admitter := &runAdmitter{in: in, job: job, fp: fp, modelSpec: modelSpec}
+	admitter := &runAdmitter{in: in, job: job, fp: fp, modelSpec: modelSpec, task: task}
 	handedOff := false
 	defer func() {
 		if !handedOff {

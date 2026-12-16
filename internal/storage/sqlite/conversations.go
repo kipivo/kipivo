@@ -232,26 +232,28 @@ func (r *conversationRepo) UpdateSelection(ctx context.Context, id string, activ
 }
 
 func (r *conversationRepo) Delete(ctx context.Context, id string) error {
-	var activeRunID string
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id FROM runs
-		WHERE conversation_id = ? AND status IN ('queued', 'running', 'waiting_approval')
-		LIMIT 1
-	`, id).Scan(&activeRunID)
-	if err == nil {
-		e := apperr.New(apperr.CodeRunBusy, "chat.delete_active_run")
-		e.RunID = activeRunID
-		return e
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return wrapStorageErr("storage.conversation_delete_check_failed", err)
-	}
-
-	_, err = r.q.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id)
+	result, err := r.q.ExecContext(ctx, `DELETE FROM conversations WHERE id=? AND NOT EXISTS
+ (SELECT 1 FROM runs WHERE conversation_id=? AND status IN ('queued','running','waiting_approval'))`, id, id)
 	if err != nil {
 		return wrapStorageErr("storage.conversation_delete_failed", err)
 	}
-	return nil
+	if n, e := result.RowsAffected(); e != nil || n != 0 {
+		return e
+	}
+	// A zero count can also mean that an earlier delete already succeeded.
+	var activeRunID string
+	err = r.q.QueryRowContext(ctx, `SELECT id FROM runs WHERE conversation_id=? AND status IN ('queued','running','waiting_approval') LIMIT 1`, id).Scan(&activeRunID)
+	if errors.Is(err, sql.ErrNoRows) {
+		var exists bool
+		if err = r.q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM conversations WHERE id=?)", id).Scan(&exists); err != nil || !exists {
+			return err
+		}
+	} else if err != nil {
+		return wrapStorageErr("storage.conversation_delete_check_failed", err)
+	}
+	e := apperr.New(apperr.CodeRunBusy, "chat.delete_active_run")
+	e.RunID = activeRunID
+	return e
 }
 
 // Summary returns the last generated prefix, or a zero value on a cache miss.

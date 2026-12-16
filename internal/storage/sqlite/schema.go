@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 16
+	CurrentSchemaVersion = 17
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -447,5 +447,93 @@ DROP TABLE task_plans_v15;
 ALTER TABLE bot_memories ADD COLUMN source_message_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE bot_memories ADD COLUMN replaces_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE model_settings ADD COLUMN token_counter TEXT NOT NULL DEFAULT '' CHECK(token_counter IN ('','estimate','cl100k_base','o200k_base'));
+`},
+	{version: 17, sql: `
+CREATE TABLE tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  input_message_id TEXT NOT NULL UNIQUE,
+  token_limit INTEGER NOT NULL CHECK (token_limit BETWEEN 0 AND 100000000),
+  created_at TEXT NOT NULL,
+  UNIQUE (id, conversation_id),
+  FOREIGN KEY (conversation_id, input_message_id)
+    REFERENCES messages(conversation_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_tasks_history ON tasks(conversation_id, created_at DESC, id DESC);
+
+CREATE TABLE task_runs (
+  run_id TEXT PRIMARY KEY NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  attempt_no INTEGER NOT NULL CHECK (attempt_no >= 1),
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'resume')),
+  plan_anchor TEXT NOT NULL,
+  plan_revision INTEGER NOT NULL CHECK (plan_revision >= 1),
+  selection_revision INTEGER NOT NULL,
+  policy_version INTEGER NOT NULL,
+  targets BLOB NOT NULL,
+  graph BLOB,
+  UNIQUE (task_id, run_id),
+  UNIQUE (task_id, attempt_no),
+  CHECK ((kind = 'start') = (attempt_no = 1)),
+  FOREIGN KEY (task_id, conversation_id)
+    REFERENCES tasks(id, conversation_id) ON DELETE CASCADE,
+  FOREIGN KEY (conversation_id, plan_anchor, plan_revision)
+    REFERENCES task_plans(conversation_id, anchor, revision)
+);
+CREATE INDEX idx_task_runs_plan
+  ON task_runs(conversation_id, plan_anchor, plan_revision);
+
+CREATE TABLE task_artifacts (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL,
+  producer_run_id TEXT NOT NULL,
+  step_id TEXT NOT NULL,
+  body TEXT,
+  message_id TEXT UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+  digest TEXT NOT NULL CHECK (length(digest) = 64),
+  UNIQUE (producer_run_id, step_id),
+  UNIQUE (task_id, step_id, id),
+  FOREIGN KEY (task_id, producer_run_id)
+    REFERENCES task_runs(task_id, run_id) ON DELETE CASCADE,
+  CHECK (
+    (step_id <> '' AND message_id IS NULL AND body IS NOT NULL
+     AND length(CAST(body AS BLOB)) BETWEEN 1 AND 131072)
+    OR (step_id = '' AND body IS NULL AND message_id IS NOT NULL)
+  )
+);
+
+CREATE TABLE task_checkpoints (
+  task_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  step_id TEXT NOT NULL CHECK (step_id <> ''),
+  position INTEGER NOT NULL CHECK (position BETWEEN 1 AND 16),
+  state TEXT NOT NULL CHECK (state IN (
+    'pending', 'dispatched', 'succeeded', 'reused',
+    'failed', 'blocked', 'cancelled', 'uncertain'
+  )),
+  branch_id TEXT UNIQUE,
+  model_call_id TEXT UNIQUE REFERENCES model_calls(id) ON DELETE NO ACTION,
+  input_hash TEXT CHECK (input_hash IS NULL OR length(input_hash) = 64),
+  artifact_id TEXT,
+  reserved_tokens INTEGER NOT NULL DEFAULT 0 CHECK (reserved_tokens >= 0),
+  charged_tokens INTEGER NOT NULL DEFAULT 0 CHECK (charged_tokens >= 0),
+  error_code TEXT,
+  PRIMARY KEY (run_id, step_id),
+  UNIQUE (run_id, position),
+  FOREIGN KEY (task_id, run_id)
+    REFERENCES task_runs(task_id, run_id) ON DELETE CASCADE,
+  FOREIGN KEY (task_id, step_id, artifact_id)
+    REFERENCES task_artifacts(task_id, step_id, id),
+  CHECK ((state IN ('succeeded', 'reused')) = (artifact_id IS NOT NULL)),
+  CHECK (state NOT IN ('succeeded', 'reused') OR input_hash IS NOT NULL),
+  CHECK (state NOT IN ('dispatched', 'succeeded', 'uncertain')
+         OR (model_call_id IS NOT NULL AND input_hash IS NOT NULL)),
+  CHECK (state NOT IN ('pending', 'blocked', 'reused') OR model_call_id IS NULL),
+  CHECK (model_call_id IS NOT NULL OR (reserved_tokens = 0 AND charged_tokens = 0))
+);
+CREATE INDEX idx_task_checkpoints_budget ON task_checkpoints(task_id, run_id);
+CREATE INDEX idx_task_checkpoints_artifact
+  ON task_checkpoints(task_id, step_id, artifact_id);
 `},
 }

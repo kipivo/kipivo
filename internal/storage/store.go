@@ -17,6 +17,7 @@ type Store interface {
 	Conversations() ConversationRepository
 	Messages() MessageRepository
 	Runs() RunRepository
+	Tasks() TaskRepository
 	Providers() ProviderRepository
 	Memories() MemoryRepository
 	Attachments() AttachmentRepository
@@ -33,6 +34,7 @@ type Tx interface {
 	Conversations() ConversationRepository
 	Messages() MessageRepository
 	Runs() RunRepository
+	Tasks() TaskRepository
 	Providers() ProviderRepository
 	Memories() MemoryRepository
 	Attachments() AttachmentRepository

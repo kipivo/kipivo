@@ -517,3 +517,8 @@ func parseRetryAfterMs(raw string) *int64 {
 	}
 	return nil
 }
+
+// MatchesDestination lets admission verify a saved adapter without exposing its key.
+func (a *OpenAIAdapter) MatchesDestination(p storage.ProviderRecord) bool {
+	return p.ID == a.id && strings.TrimRight(p.Endpoint, "/") == a.endpoint && p.CredentialRef == a.credentialRef
+}
