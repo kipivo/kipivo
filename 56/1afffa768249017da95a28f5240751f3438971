@@ -1,0 +1,46 @@
+apps/desktop/src/features/chat/bridge.ts
+  h_f0766e80fd3864 246-253
+apps/desktop/src/features/chat/task-history.tsx
+  h_f0766e80fd3864 3,120,130-134,141-163,227-235,355,358-362,366-405,416-417,423
+apps/desktop/src/features/chat/task-panel.tsx
+  h_f0766e80fd3864 36
+apps/desktop/src/features/chat/task-resume-dialog.tsx
+  h_f0766e80fd3864 42,47,51,63-66,71-80,86,130,143-145,219-225
+apps/desktop/src/features/chat/useConversation.ts
+  h_f0766e80fd3864 266,271-275
+apps/desktop/src/mygo.gen.ts
+  h_f0766e80fd3864 794-797,980,985
+apps/desktop/task_bridge.go
+  h_f0766e80fd3864 153-168
+apps/desktop/task_bridge_test.go
+  h_f0766e80fd3864 100-143
+e2e/desktop.spec.ts
+  h_f0766e80fd3864 327-330,370-383,2502-2536
+internal/agent/task_artifact.go
+  h_f0766e80fd3864 32-35,172-173
+internal/agent/task_replay.go
+  h_f0766e80fd3864 1-444
+internal/agent/task_replay_test.go
+  h_f0766e80fd3864 1-304
+internal/storage/sqlite/schema.go
+  h_f0766e80fd3864 12,20-23,539-569
+internal/storage/sqlite/store.go
+  h_f0766e80fd3864 157-170,173,182-191,194,202,209,214-218
+internal/storage/sqlite/tasks.go
+  h_f0766e80fd3864 31,38-39,49-50,163-165
+internal/storage/sqlite/tasks_test.go
+  h_f0766e80fd3864 84-138
+internal/storage/tasks.go
+  h_f0766e80fd3864 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "561afffa768249017da95a28f5240751f3438971",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
