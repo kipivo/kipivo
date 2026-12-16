@@ -1,0 +1,56 @@
+docs/storage.md
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 59,61-63
+docs/task-execution.md
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 101,104,243-244,246-251,396-401
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 3,5,7,31,33,133-135,155,245,329-331,335,364,377-379,381-385,387,408
+  s_5693907ac18d9b::t_144c0ef575f952 393-395,407
+docs/plans/task-execution.md
+  s_5693907ac18d9b::t_6b74df0090f716 3,5,7,124,128,130,143,165-167
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 11-18,132-141
+  s_ba44c98fff9d69::t_4f2132fab12e44 19,32,56,168
+docs/verification/task-execution.md
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 5,7,55-70
+  s_5693907ac18d9b::t_7ab88f75e8c579 9,74
+  s_5693907ac18d9b::t_96b0a9f370c35a 8,71
+docs/runtime.md
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 63-66,70
+docs/README.md
+  s_5693907ac18d9b::t_6b74df0090f716 9-11
+docs/parallel.md
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 49-65
+docs/adr/0011-plan-replay.md
+  s_5693907ac18d9b::t_acd55fd6a789d8 1-12,17-37
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 13-16
+docs/adr/0010-durable-plan-tasks.md
+  s_5693907ac18d9b::t_6b74df0090f716 5-6
+docs/interactions.md
+  s_5693907ac18d9b::t_e4fe6bf5fcb986 53
+ROADMAP.md
+  s_5693907ac18d9b::t_bbcd68c8e77e6e 58-60
+docs/adr/README.md
+  s_5693907ac18d9b::t_fce885611fbace 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cc4d8190a27920412170634236f6ceb58f9129d7",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_ba44c98fff9d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e06-7bdb-7201-b166-8827a48fe977",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
