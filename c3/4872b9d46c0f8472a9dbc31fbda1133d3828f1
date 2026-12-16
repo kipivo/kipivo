@@ -1,0 +1,16 @@
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  h_f0766e80fd3864 3,31,170-183
+apps/desktop/src/features/chat/workspace-header.tsx
+  h_f0766e80fd3864 1-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c34872b9d46c0f8472a9dbc31fbda1133d3828f1",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
