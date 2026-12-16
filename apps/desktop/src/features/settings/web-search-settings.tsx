@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
+import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { Providers, type SearchSettingsView } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 
@@ -10,8 +11,7 @@ const engines = [
   ["searxng", "SearXNG"],
 ] as const;
 
-const field =
-  "w-full rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40 disabled:opacity-60";
+const field = `${uiField} w-full`;
 const emptyKeys = { braveKey: "", tavilyKey: "", removeBraveKey: false, removeTavilyKey: false };
 
 export function WebSearchSettings() {
@@ -99,9 +99,8 @@ export function WebSearchSettings() {
       onChange={() => setMessage("")}
     >
       <fieldset disabled={busy} className="space-y-6">
-        <section aria-label="搜索源" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">搜索源</h3>
-          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <SettingsSection title="搜索源">
+          <SettingsCard>
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <label htmlFor="search-primary" className="font-medium text-ink">
@@ -166,13 +165,12 @@ export function WebSearchSettings() {
                 指定了自定义搜索地址。
               </div>
             )}
-          </div>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
 
         {showCredentials && (
-          <section aria-label="服务凭证与实例" className="space-y-2.5">
-            <h3 className="text-xs font-medium text-secondary">服务凭证与实例</h3>
-            <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+          <SettingsSection title="服务凭证与实例">
+            <SettingsCard>
               {(uses("searxng") || config.searxUrl) && (
                 <div className="space-y-2 px-4 py-3">
                   <label className="block space-y-1.5">
@@ -230,8 +228,8 @@ export function WebSearchSettings() {
                   </div>
                 );
               })}
-            </div>
-          </section>
+            </SettingsCard>
+          </SettingsSection>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -240,10 +238,7 @@ export function WebSearchSettings() {
           </p>
           <div className="flex items-center gap-3">
             {message && <output className="text-[11px] text-secondary">{message}</output>}
-            <button
-              type="submit"
-              className="shrink-0 rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
+            <button type="submit" className={uiButton.primary}>
               {busy ? "保存中…" : "保存搜索设置"}
             </button>
           </div>

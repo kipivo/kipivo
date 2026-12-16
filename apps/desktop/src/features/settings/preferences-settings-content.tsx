@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import type { Theme } from "@kipivo/ui";
+import { SettingsCard, SettingsSection, type Theme } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { Desktop, events } from "../../mygo.gen";
 import { desktopDev } from "../../lib/dev-storage";
@@ -72,9 +72,8 @@ export function PreferencesSettingsContent() {
 
   return (
     <div className="space-y-6">
-      <section aria-label="外观" className="space-y-2.5">
-        <h3 className="text-xs font-medium text-secondary">外观</h3>
-        <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+      <SettingsSection title="外观">
+        <SettingsCard>
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
             <div className="min-w-0">
               <p className="text-xs font-medium text-ink">界面主题</p>
@@ -102,13 +101,12 @@ export function PreferencesSettingsContent() {
               })}
             </fieldset>
           </div>
-        </div>
-      </section>
+        </SettingsCard>
+      </SettingsSection>
 
       {!desktopDev && isMyGo() && (
-        <section aria-label="桌面应用" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">桌面应用</h3>
-          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <SettingsSection title="桌面应用">
+          <SettingsCard>
             <div className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-ink">登录时自动启动</p>
@@ -137,20 +135,19 @@ export function PreferencesSettingsContent() {
                 />
               </button>
             </div>
-          </div>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
       )}
 
       {user && (
-        <section aria-label="云端同步" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">云端同步</h3>
+        <SettingsSection title="云端同步">
           <PreferencePanel
             baseUrl={apiUrl.trim()}
             accountId={user.id}
             native={native}
             onExpired={expire}
           />
-        </section>
+        </SettingsSection>
       )}
     </div>
   );

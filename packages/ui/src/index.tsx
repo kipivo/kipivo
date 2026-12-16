@@ -1,3 +1,51 @@
+import type { ReactNode } from "react";
+
+export const uiField =
+  "min-w-0 rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40 disabled:opacity-60";
+
+export const uiButton = {
+  primary:
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
+  secondary:
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50",
+  danger:
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-accent/40 bg-surface px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-50",
+} as const;
+
+export function SettingsSection({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-medium text-secondary">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function SettingsCard({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={
+        className
+          ? `divide-y divide-line rounded-xl border border-line bg-surface ${className}`
+          : "divide-y divide-line rounded-xl border border-line bg-surface"
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
 export function KipivoIcon({ size = 96, className }: { size?: number; className?: string }) {
   return (
     <svg

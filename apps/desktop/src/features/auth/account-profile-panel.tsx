@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import type { AuthUser } from "./client";
 import {
@@ -28,10 +29,8 @@ function userInitial(user: AuthUser) {
   return source.slice(0, 1).toUpperCase();
 }
 
-const secondaryButton =
-  "shrink-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
-const inputField =
-  "w-full rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink outline-none transition-colors focus:border-ink/40";
+const secondaryButton = uiButton.secondary;
+const inputField = `${uiField} w-full`;
 
 export function AccountProfilePanel({
   user,
@@ -179,9 +178,8 @@ export function AccountProfilePanel({
 
   return (
     <div className="space-y-6">
-      <section aria-label="详细信息" className="space-y-2.5">
-        <h3 className="text-xs font-medium text-secondary">详细信息</h3>
-        <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+      <SettingsSection title="详细信息">
+        <SettingsCard>
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <span className="text-xs font-medium text-ink">头像</span>
             <span
@@ -253,13 +251,12 @@ export function AccountProfilePanel({
             <span className="text-xs font-medium text-ink">电子邮件</span>
             <span className="truncate text-xs text-secondary">{user.email}</span>
           </div>
-        </div>
-      </section>
+        </SettingsCard>
+      </SettingsSection>
 
       {hasSecurityRows && (
-        <section aria-label="安全" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">安全</h3>
-          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <SettingsSection title="安全">
+          <SettingsCard>
             {hasPassword !== null && (
               <div className="px-4 py-3">
                 <div className="flex items-center justify-between gap-4">
@@ -357,21 +354,15 @@ export function AccountProfilePanel({
             )}
             {loginMethods}
             {sessions}
-          </div>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
       )}
 
-      {preferences && (
-        <section aria-label="云端偏好" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">云端偏好</h3>
-          {preferences}
-        </section>
-      )}
+      {preferences && <SettingsSection title="云端偏好">{preferences}</SettingsSection>}
 
       {(onSignOut || hasPassword !== null) && (
-        <section aria-label="系统" className="space-y-2.5">
-          <h3 className="text-xs font-medium text-secondary">系统</h3>
-          <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <SettingsSection title="系统">
+          <SettingsCard>
             {onSignOut && (
               <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div className="min-w-0">
@@ -402,7 +393,7 @@ export function AccountProfilePanel({
                   </div>
                   <button
                     type="button"
-                    className="shrink-0 rounded-lg border border-accent/40 bg-surface px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/10"
+                    className={uiButton.danger}
                     onClick={() => {
                       setDeleteOpen((open) => !open);
                       setDeleteEmail("");
@@ -468,8 +459,8 @@ export function AccountProfilePanel({
                 )}
               </div>
             )}
-          </div>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
       )}
 
       {error && (
