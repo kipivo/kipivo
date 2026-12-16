@@ -1,24 +1,18 @@
 .github/workflows/windows-installer.yml
-  s_d4677f991ef9c9::t_b554f1699774c6 1-69
-tools/packaging/desktop-bundle.mjs
-  s_d4677f991ef9c9::t_b554f1699774c6 3,11-21,23-24
-  s_d4677f991ef9c9::t_03c93393ade099 25,30,42-44,51,53
+  h_f0766e80fd3864 1-69
 apps/desktop/tests/windows/installed.mjs
-  s_d4677f991ef9c9::t_f1a7f2f0001381 1-171
+  h_f0766e80fd3864 1-171
+tools/packaging/desktop-bundle.mjs
+  h_f0766e80fd3864 3,11-21,23-25,30,42-44,51,53
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.24",
   "base_commit_sha": "a93c863200d663955453849f90ac4f00d9f16292",
   "prompts": {},
-  "sessions": {
-    "s_d4677f991ef9c9": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
-        "model": "gpt-6.3-astra"
-      },
-      "human_author": "Zack <heyloyep@gmail.com>"
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
     }
   }
 }
