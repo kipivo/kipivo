@@ -49,7 +49,7 @@ func locate() (string, error) {
 	// available. MyGo packages use -trimpath and always require their helper.
 	_, file, _, ok := runtime.Caller(0)
 	if ok && filepath.IsAbs(file) {
-		path := filepath.Join(filepath.Dir(file), "assets", runtime.GOOS+"-"+runtime.GOARCH, "build", "worker")
+		path := filepath.Join(filepath.Dir(file), workerPath)
 		if _, err := os.Stat(path); err == nil {
 			return path, nil
 		}
@@ -63,8 +63,7 @@ func locate() (string, error) {
 }
 
 func extract() (string, error) {
-	name := "assets/" + runtime.GOOS + "-" + runtime.GOARCH + "/build/worker"
-	file, err := assets.Open(name)
+	file, err := assets.Open(workerPath)
 	if os.IsNotExist(err) {
 		return "", errNotBuilt
 	}
@@ -100,7 +99,7 @@ func extract() (string, error) {
 			}
 		}
 	}
-	src, err := assets.Open(name)
+	src, err := assets.Open(workerPath)
 	if err != nil {
 		return "", err
 	}
@@ -138,7 +137,7 @@ func Command(ctx context.Context) (*exec.Cmd, error) {
 	if err == nil {
 		cmd = exec.CommandContext(ctx, path)
 		cmd.Dir = filepath.Dir(path)
-	} else if errors.Is(err, errNotBuilt) {
+	} else if allowSourceFallback && errors.Is(err, errNotBuilt) {
 		_, file, _, ok := runtime.Caller(0)
 		if !ok || !filepath.IsAbs(file) {
 			return nil, err

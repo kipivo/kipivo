@@ -51,6 +51,8 @@ printf '%s\n' 'Hello' | ./dist/kipivo pi -fixture
 
 After editing the worker, run `bun run build:pi` before invoking Go tests directly. The workspace desktop tests and live suites build the worker automatically. See the [worker protocol](docs/adr/0008-pi-and-daemon.md) for the runtime boundaries.
 
+Standard is the default for development, builds and releases. To try the experimental native [Slim worker](internal/piworker/README.md#experimental-slim-build), run `bun run build:slim` for the desktop or `bun run build:cli:slim` for the CLI. Run `bun run test:slim` for offline Go tests and vet. Slim uses a pinned preview of Bun with AOT and Trim. It writes separate artifacts and keeps the same desktop identity.
+
 The fixture is deterministic and never contacts a model. To check a live OpenAI-compatible model, set `MODEL_API_URL` (API base URL), `MODEL_TYPE` (model ID) and `MODEL_API_KEY` (raw key) in the root `.env` (see [.env.example](./.env.example)) or your shell. Run `bun run test:model` from the repository root. A bare origin defaults to `/v1`. A custom base path or a full `/chat/completions` URL also works.
 
 The command first checks local conversation suggestions, then makes multiple billable requests through Pi. Use a model that supports streamed tool calls. The suite checks the following behavior in temporary workspaces with public web tools disabled.

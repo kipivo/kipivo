@@ -87,6 +87,35 @@ func TestPolicySharesOnePiRun(t *testing.T) {
 	exchange(map[string]any{"type": "results", "step": 2, "results": []string{"ok"}}, "limit", 2)
 }
 
+func TestFullLengthPiSession(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	w, err := Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	request := testSetup(contract.MaxTurns)
+	for step := 1; step <= contract.MaxTurns; step++ {
+		model, err := w.Next(request)
+		if err != nil || model.Type != "model" || model.Step != step || model.Limit != contract.MaxTurns {
+			t.Fatalf("expected model at step %d: %v", step, err)
+		}
+		if step == contract.MaxTurns {
+			done, err := w.Next(map[string]any{"type": "turn", "step": step, "reason": "stop", "text": "done", "calls": []any{}})
+			if err != nil || done.Type != "complete" || done.Step != step || w.cmd != nil {
+				t.Fatalf("expected clean exit after %d turns: %v", step, err)
+			}
+			return
+		}
+		tools, err := w.Next(testTurn(step))
+		if err != nil || tools.Type != "tools" || tools.Step != step || len(tools.Calls) != 1 || tools.Calls[0] != (ToolRef{fmt.Sprint(step), "echo"}) {
+			t.Fatalf("unexpected tool dispatch at step %d: %v", step, err)
+		}
+		request = map[string]any{"type": "results", "step": step, "results": []string{"ok"}}
+	}
+}
+
 func TestCancellationDuringPolicyProbe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

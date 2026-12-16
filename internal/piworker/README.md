@@ -6,11 +6,51 @@ Build from the repository root with `bun run build:pi`. The desktop and CLI use 
 - The [CLI entry point](../../apps/cli/main.go) selects the embedded copy from `assets/<platform>/build/worker`. This is the only executable that links the worker into its Go binary. The CLI verifies its cached copy on startup.
 - Source builds use the local compiled target when present and can fall back to Bun with the pinned dependencies. Generated binaries stay out of Git.
 
+## Experimental Slim build
+
+Standard uses the workspace Bun and remains the default, including cross-builds and release packaging. Slim uses `bun compile --trim --minify` on the host OS and architecture. It preserves function source, the worker protocol and the existing Go host. Both builds disable automatic dotenv and bunfig loading in the packaged worker.
+
+| Command                    | Result                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `bun run build:pi:slim`    | Native worker in `internal/piworker/build/slim/<platform>/worker`            |
+| `bun run build:cli:slim`   | Self-contained `dist/kipivo-slim` with only the matching worker              |
+| `bun run build:slim`       | MyGo desktop in `apps/desktop/build/slim/<platform>/`                        |
+| `bun run package:mac:slim` | macOS app, verified DMG and SHA-256 file in that directory                   |
+| `bun run test:slim`        | Rebuild the native worker, run offline Go tests and vet with `-tags=pi_slim` |
+
+The first Slim build downloads the platform-specific `@oven/bun-*` package at `1.4.5-canary.20261215.1+835db4a` into a temporary project with install scripts disabled. Bun can reuse its package cache. To build offline with dependencies already installed, set `KIPIVO_SLIM_BUN` to the absolute path of that compiler. The build checks its full source revision and host architecture, then exercises the new executable before publishing it. An unavailable compiler, unsupported cross-target or failed smoke test stops the build. Standard is never substituted.
+
+Slim stages a private MyGo resource tree. It shares the desktop bundle identifier and data locations with Standard, so use an isolated test home when launching the app. For repeated offline coverage after building, run
+
+```sh
+go test -race -tags=pi_slim -count=1 -timeout=240s ./...
+go test -tags=pi_slim -count=20 -timeout=240s ./internal/piworker ./internal/extensions
+```
+
+The tests cover the 64-turn protocol limit, tool dispatch, standby handoff, cancellation, failure handling and plugin execution. A manual CI run with `test_slim` enabled also runs native Linux and macOS tests and packaging. The regular artifact upload still selects Standard. The optional checks use local fixtures and do not call a live provider.
+
 ## Measuring startup
 
 Run `bun run build:pi`, then `go test -run '^$' -bench '^BenchmarkWorkerStartup$' -benchtime=25x ./internal/piworker`. The benchmark measures the interval from opening a session through Pi's first model request, including a health check on handoff. It excludes background preparation, model latency and shutdown. Use fixed iteration counts because each sample starts a separate process. For the CLI, run `bun run build:cli` and pipe a short test string to `./dist/kipivo pi -fixture -web=false` twice in a temporary home directory.
 
-### Local comparison on macOS arm64
+### Standard and Slim on macOS arm64
+
+Kipivo 0.1.23, Go 1.27.5, Apple M5 Pro, local ad hoc signing. Standard used Bun 1.4.5 and Slim used the preview pinned above. Sizes count logical bytes.
+
+| Measurement                | Standard |  Slim |
+| -------------------------- | -------: | ----: |
+| Packaged Pi worker (MiB)   |    86.43 | 55.21 |
+| Complete app (MiB)         |   124.27 | 93.05 |
+| DMG (MiB)                  |    37.23 | 26.83 |
+| Standalone CLI (MiB)       |   125.03 | 93.56 |
+| Worker startup median (ms) |    19.41 | 14.65 |
+| Worker startup p95 (ms)    |    23.16 | 18.45 |
+
+Each of 500 pairs launched the two packaged helpers in alternating order with OS caches intact. Timing started before spawning a new process and ended at its first model request for a one-turn offline fixture. All 1,000 runs returned a valid completion and exited cleanly. The measurements exclude the desktop window, standby, network and inference.
+
+The worker, agent, CLI, skills and extension tests also passed on Linux arm64 and on macOS x64 under Rosetta. The preview compiler crashed during Linux x64 compilation under QEMU, including with the baseline compiler. Verify on a native x64 runner before using Slim there.
+
+### Earlier desktop packaging comparison on macOS arm64
 
 Both builds used Kipivo 0.1.23, Bun 1.4.5, Go 1.27.5 and local ad hoc signing. The baseline included the protocol 3 and cancellation fixes. Sizes are logical file bytes in MiB. The desktop cache row counts one newly created worker on a clean installation. Existing CLI caches remain untouched.
 

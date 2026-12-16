@@ -1,3 +1,5 @@
+//go:build !pi_slim
+
 package piworker
 
 import "embed"

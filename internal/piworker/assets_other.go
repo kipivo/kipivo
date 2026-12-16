@@ -1,4 +1,4 @@
-//go:build (!linux && !darwin) || (!arm64 && !amd64)
+//go:build !pi_slim && ((!linux && !darwin) || (!arm64 && !amd64))
 
 package piworker
 
