@@ -7,6 +7,7 @@ This guide applies to the entire Kipivo Next workspace. Before starting, use `gi
 Read the relevant skill in the Next checkout as needed. Paths are relative to the repository root.
 
 - Use [`$kipivo-desktop`](./.agents/skills/kipivo-desktop/SKILL.md) for MyGo bindings, React UI, offline windows, and desktop packaging.
+- Follow [`DESIGN.md`](./DESIGN.md) for all desktop and shared UI work (tokens, `@kipivo/ui` primitives, `@kipivo/ui/icons` Hugeicons, dialog layout, and anti-patterns).
 - Use [`$kipivo-api`](./.agents/skills/kipivo-api/SKILL.md) for the Bun API, Better Auth, Drizzle schemas, and migrations.
 
 Consult upstream skills as needed. Give the repository's technology choices and architectural boundaries priority.
