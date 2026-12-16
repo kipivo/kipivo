@@ -1,0 +1,21 @@
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_e9bf83e07f3b75 1383-1388
+apps/desktop/src/features/providers/add-provider-form.tsx
+  s_5693907ac18d9b::t_e9bf83e07f3b75 6-11,58,67,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "23ecf0d457a25ccfb153d17d7cf1a7cae494f762",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
