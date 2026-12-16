@@ -1,0 +1,29 @@
+docs/adr/0016-agent-teams.md
+  s_5693907ac18d9b::t_386411fff4cf3d 1-31
+docs/adr/0017-local-knowledge.md
+  s_5693907ac18d9b::t_386411fff4cf3d 1-33
+docs/adr/0014-evaluation-and-regression.md
+  s_5693907ac18d9b::t_5acb77c04b49c1 1-32
+docs/adr/0015-artifact-publication.md
+  s_5693907ac18d9b::t_5acb77c04b49c1 1-30
+docs/adr/0013-usage-and-budgets.md
+  s_5693907ac18d9b::t_5acb77c04b49c1 1-42
+docs/adr/0012-workspace-task-center.md
+  s_5693907ac18d9b::t_e262ca1c9dae8a 1,3,7,9,13,15-48,52,54-65,69-77,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b01ebb969c16f679867a4a6840ec231578e0cc71",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
