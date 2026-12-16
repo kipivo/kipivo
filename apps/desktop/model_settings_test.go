@@ -57,3 +57,71 @@ func TestCatalogDistinguishesLockedAndMissingKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
+	a := testHost(t)
+	if err := a.activate(a.windowContext(), preferenceOwner("https://one.invalid", "catalog")); err != nil {
+		t.Fatal(err)
+	}
+	p := &a.host.providers
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"a","capabilities":{"tool_calls":true}},{"id":"b","supported_parameters":["tools"]},{"id":"c","capabilities":{"tool_calls":false},"supported_parameters":["tools"]},{"id":"d"}]}`)
+	}))
+	defer srv.Close()
+	rec, err := p.SaveProvider(SaveProviderInput{DisplayName: "fixture", Endpoint: srv.URL, APIKey: "synthetic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(model string, want bool) {
+		t.Helper()
+		spec, err := p.ResolveModelCapabilities(rec.ID, model)
+		if err != nil || spec.Capabilities.ToolCalls != want {
+			t.Fatal("wrong capability", model, want, err)
+		}
+	}
+	if _, err := p.InspectModel(rec.ID, "a"); err != nil {
+		t.Fatal(err)
+	}
+	check("a", false)
+	if _, err := p.ListModels(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("a", true)
+	check("b", true)
+	check("c", false)
+	check("d", false)
+	check("unknown", false)
+	if _, err := p.SaveModelSettings(storage.ModelSettings{ProviderID: rec.ID, ModelID: "a", ContextWindow: 8192, MaxOutputTokens: 1024, ToolCalls: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ListModels(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("a", false)
+	settings := storage.ModelSettings{ProviderID: rec.ID, ModelID: "a", ContextWindow: 8192, MaxOutputTokens: 1024, TokenCounter: "o200k_base"}
+	configured, err := p.SaveModelSettings(settings)
+	if err != nil || !configured.CounterOverride || configured.TokenCounter != "o200k_base" {
+		t.Fatal("custom tokenizer setting lost", err)
+	}
+	settings.TokenCounter = "unsupported"
+	if _, err = p.SaveModelSettings(settings); err == nil {
+		t.Fatal("unsupported tokenizer accepted")
+	}
+	peer, err := p.ResolveModelCapabilities(rec.ID, "b")
+	if err != nil || peer.CounterOverride || peer.TokenCounter != "estimate" {
+		t.Fatal("tokenizer crossed model", err)
+	}
+	repo := a.host.store.Providers()
+	old, err := repo.Get(t.Context(), rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SaveProvider(SaveProviderInput{ID: rec.ID, DisplayName: "fixture", Endpoint: srv.URL + "/v2", APIKey: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	check("b", false)
+	if err := repo.CacheToolModels(t.Context(), rec.ID, old.CredentialRef, []string{"b"}); err == nil {
+		t.Fatal("stale catalog accepted")
+	}
+	check("b", false)
+}

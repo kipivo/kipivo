@@ -55,6 +55,7 @@ type SiblingInfo struct {
 
 // Snapshot is the atomic view of a conversation's selected path and active state.
 type Snapshot struct {
+	DelegatedFrom          string               `json:"delegatedFrom,omitempty"`
 	Conversation           storage.Conversation `json:"conversation"`
 	SelectedPath           []storage.Message    `json:"selectedPath"`
 	Siblings               []SiblingInfo        `json:"siblings"`

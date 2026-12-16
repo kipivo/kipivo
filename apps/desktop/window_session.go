@@ -76,7 +76,11 @@ func (a *Account) checkBackgroundSession(ctx context.Context) {
 		a.deactivate()
 		return
 	}
-	user, err := a.client.Session(ctx, origin)
+	session := a.client.Session
+	if a.host.headless {
+		session = a.client.CheckSession
+	}
+	user, err := session(ctx, origin)
 	if ctx.Err() != nil {
 		return
 	}
@@ -117,7 +121,11 @@ func (a *Account) verifyLoginLocked(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	user, err := a.client.Session(ctx, origin)
+	session := a.client.Session
+	if a.host.headless {
+		session = a.client.CheckSession
+	}
+	user, err := session(ctx, origin)
 	if ctx.Err() != nil {
 		return
 	}

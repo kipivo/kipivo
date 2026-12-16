@@ -9,6 +9,7 @@ type AppErrorCode =
   | "STALE_SELECTION"
   | "UNSUPPORTED_CAPABILITY"
   | "CONTEXT_OVERFLOW"
+  | "CONTEXT_CHANGED"
   | "INVALID_CREDENTIALS"
   | "RATE_LIMITED"
   | "PROVIDER_UNAVAILABLE"
@@ -32,6 +33,7 @@ interface MessagePart {
 }
 
 export interface Message {
+  delegatedFrom?: string;
   id: string;
   conversationId: string;
   parentMessageId?: string | null;
@@ -103,6 +105,7 @@ interface SiblingInfo {
 }
 
 export interface ConversationSnapshot {
+  delegatedFrom?: string;
   id: string;
   botId: string;
   title: string;

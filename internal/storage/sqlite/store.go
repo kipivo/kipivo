@@ -10,9 +10,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"kipivo.local/kipivo/internal/apperr"
-	"kipivo.local/kipivo/internal/storage"
 	_ "modernc.org/sqlite"
+
+	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/extensions"
+	"kipivo.local/kipivo/internal/mcp"
+	"kipivo.local/kipivo/internal/skills"
+	"kipivo.local/kipivo/internal/storage"
 )
 
 const dbFileName = "kipivo.db"
@@ -38,7 +42,16 @@ type openOptions struct {
 
 // Open initializes or opens the local SQLite store in dir with exclusive writer ownership.
 func Open(ctx context.Context, dir string) (*Store, error) {
-	return openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations})
+	s, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations})
+	if err != nil {
+		return nil, err
+	}
+	// No request survives reacquiring the exclusive profile lock.
+	if _, err = s.db.ExecContext(ctx, "UPDATE model_calls SET status='interrupted' WHERE status='running'"); err != nil {
+		_ = s.Close()
+		return nil, wrapStorageErr("storage.call_recovery_failed", err)
+	}
+	return s, nil
 }
 
 func openWithOptions(ctx context.Context, dir string, opts openOptions) (*Store, error) {
@@ -82,7 +95,7 @@ func openWithOptions(ctx context.Context, dir string, opts openOptions) (*Store,
 	}
 
 	s := &Store{dir: dir, db: db, lock: lock}
-	if _, err := s.Bots().EnsureDefault(ctx); err != nil {
+	if err := (&botRepo{q: db}).ensureDefaultRow(ctx); err != nil {
 		return cleanup(err)
 	}
 	return s, nil
@@ -142,7 +155,11 @@ func applyMigrations(ctx context.Context, db *sql.DB, migrations []migration) er
 			e.Cause = err
 			return e
 		}
-		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+		_, err = tx.ExecContext(ctx, m.sql)
+		if err == nil && m.after != nil {
+			err = m.after(ctx, tx)
+		}
+		if err != nil {
 			_ = tx.Rollback()
 			e := apperr.New(apperr.CodeStorageUnavailable, "storage.migration_failed")
 			e.Details = map[string]any{"targetVersion": m.version}
@@ -165,6 +182,11 @@ func applyMigrations(ctx context.Context, db *sql.DB, migrations []migration) er
 	}
 	return nil
 }
+
+func (s *Store) Plugins() extensions.PluginLibrary { return extensions.PluginLibrary{DB: s.db} }
+func (s *Store) MCP() mcp.Hub                      { return mcp.Hub{DB: s.db} }
+func (s *Store) Skills() skills.Library            { return skills.Library{DB: s.db} }
+func (t *sqliteTx) Skills() skills.Library         { return skills.Library{DB: t.tx} }
 
 // Bots returns the Bot repository.
 func (s *Store) Bots() storage.BotRepository { return &botRepo{q: s.db} }

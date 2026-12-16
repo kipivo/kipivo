@@ -29,6 +29,7 @@ var (
 // SSRF-guarded bounded HTTP clients, distinguishing offline, blocked, failed, and empty outcomes.
 type LiveWebExecutor struct {
 	searchEndpoint string
+	settings       SearchSettingsFunc
 	lookupIP       IPLookupFunc
 	httpClient     *http.Client // optional override for controlled transport tests
 }
@@ -66,69 +67,6 @@ func (l *LiveWebExecutor) Execute(ctx context.Context, call ValidatedCall, spec 
 	default:
 		return ToolResult{}, apperr.New(apperr.CodeUnsupportedCapability, "tools.unknown_tool")
 	}
-}
-
-func (l *LiveWebExecutor) executeSearch(ctx context.Context, call ValidatedCall, spec ToolSpec) (ToolResult, error) {
-	var args webSearchArgs
-	if err := json.Unmarshal(call.CanonicalJSON, &args); err != nil {
-		return ToolResult{}, apperr.New(apperr.CodeUnsupportedCapability, "tools.invalid_arguments")
-	}
-	u, err := url.Parse(l.searchEndpoint)
-	if err != nil {
-		return ToolResult{}, apperr.New(apperr.CodeToolDenied, "tools.invalid_url")
-	}
-	q := u.Query()
-	q.Set("q", args.Query)
-	u.RawQuery = q.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return ToolResult{}, apperr.New(apperr.CodeToolDenied, "tools.invalid_url")
-	}
-	req.Header.Set("User-Agent", "Kipivo/0.1")
-
-	resp, err := l.clientFor(spec).Do(req)
-	if err != nil {
-		return ToolResult{}, classifyNetError(ctx, err, "tools.search_offline", "tools.search_failed")
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return ToolResult{}, apperr.New(apperr.CodeProviderUnavailable, "tools.search_http_error")
-	}
-
-	maxBytes := spec.MaxOutputBytes
-	if maxBytes <= 0 {
-		maxBytes = 32 * 1024
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)*4))
-	if err != nil {
-		return ToolResult{}, apperr.New(apperr.CodeProviderUnavailable, "tools.search_read_failed")
-	}
-
-	sources := parseSearchResults(string(raw), args.Limit, l.lookupIP)
-	if len(sources) == 0 {
-		return ToolResult{
-			Content: "No public web results found.",
-			Sources: nil,
-		}, nil
-	}
-
-	var sb strings.Builder
-	sb.WriteString("Search results:")
-	for _, src := range sources {
-		sb.WriteString("\n- ")
-		sb.WriteString(src.Title)
-		sb.WriteString(" (")
-		sb.WriteString(src.URL)
-		sb.WriteString(")")
-	}
-	content, _, _ := storage.TruncateUTF8(sb.String(), maxBytes)
-	return ToolResult{
-		Content: content,
-		Sources: sources,
-	}, nil
 }
 
 func (l *LiveWebExecutor) executeFetch(ctx context.Context, call ValidatedCall, spec ToolSpec) (ToolResult, error) {
@@ -199,6 +137,9 @@ func parseSearchResults(body string, limit int, lookupIP IPLookupFunc) []SourceR
 	}
 	matches := reDDGLink.FindAllStringSubmatch(body, limit*2)
 	if len(matches) == 0 {
+		matches = liteLink.FindAllStringSubmatch(body, limit*2)
+	}
+	if len(matches) == 0 && !strings.Contains(body, "anomaly-modal") {
 		matches = reGenericA.FindAllStringSubmatch(body, limit*2)
 	}
 	out := make([]SourceRef, 0, limit)
@@ -209,6 +150,9 @@ func parseSearchResults(body string, limit int, lookupIP IPLookupFunc) []SourceR
 		}
 		rawHref := html.UnescapeString(strings.TrimSpace(m[1]))
 		rawHref = unwrapDDGRedirect(rawHref)
+		if len(rawHref) > 2048 {
+			continue
+		}
 		parsed, err := ValidatePublicHTTPURL(rawHref, lookupIP)
 		if err != nil {
 			continue

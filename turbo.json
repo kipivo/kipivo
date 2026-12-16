@@ -31,6 +31,9 @@
         "package.json"
       ]
     },
+    "//#build:pi": { "cache": false },
+    "desktop#test": { "dependsOn": ["//#build:pi"], "cache": false },
+    "desktop#build:web": { "dependsOn": ["^typecheck", "//#build:pi"], "cache": false },
     "test": { "cache": false },
     "api#test": {
       "dependsOn": ["@kipivo/email#test"],
@@ -38,7 +41,7 @@
       "passThroughEnv": ["TEST_DATABASE_URL"]
     },
     "//#test:tools": { "cache": false },
-    "build:web": { "dependsOn": ["^typecheck"], "outputs": ["dist/**"] },
+    "build:web": { "dependsOn": ["^typecheck"], "cache": false },
     "build": { "dependsOn": ["typecheck", "test"], "cache": false }
   }
 }

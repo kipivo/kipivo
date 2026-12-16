@@ -1,0 +1,43 @@
+import { useEffect, useMemo, useState } from "react";
+import { isMyGo } from "mygo-runtime";
+import { Chat, type ConversationPreview } from "../../mygo.gen";
+import { formatAppError } from "../../lib/app-error";
+
+type Result = { key: object; preview?: ConversationPreview; error?: string };
+
+export function useConversationPreview(current: string, id?: string) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Result>();
+  // A fresh lookup of the same ID after removal must not reuse a prior result.
+  const key = useMemo(() => ({ current, id, attempt }), [current, id, attempt]);
+  const self = current === id;
+  useEffect(() => {
+    if (!id || self) return;
+    let live = true;
+    async function load(target: string) {
+      if (!isMyGo()) {
+        setResult({ key, error: "请在桌面应用中预览会话。" });
+        return;
+      }
+      try {
+        const preview = await Chat.previewConversation(target);
+        if (preview.id !== target) throw new Error("unexpected conversation");
+        if (live) setResult({ key, preview });
+      } catch (cause) {
+        if (live)
+          setResult({ key, error: formatAppError(cause, "无法预览此会话，请检查 ID 后重试。") });
+      }
+    }
+    void load(id);
+    return () => {
+      live = false;
+    };
+  }, [id, key, self]);
+
+  const value = result?.key === key ? result : undefined;
+  return {
+    preview: value?.preview,
+    error: self ? "这是当前会话，请选择其他会话。" : value?.error,
+    retry: self ? undefined : () => setAttempt((n) => n + 1),
+  };
+}

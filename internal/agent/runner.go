@@ -12,26 +12,30 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/skills"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
 )
 
 const (
-	defaultMaxToolSteps    = 6
 	defaultApprovalTimeout = 2 * time.Minute
 )
 
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
-	store    storage.Store
-	adapters map[string]provider.Adapter
+	extraTools func(context.Context, string) ([]tools.ToolSpec, error)
+	store      storage.Store
+	adapters   map[string]provider.Adapter
 
-	mu              sync.Mutex
-	active          map[string]*activeRun
-	onEvent         func(storage.RunEvent)
+	mu      sync.Mutex
+	active  map[string]*activeRun
+	onEvent func(storage.RunEvent)
+
 	toolRegistry    *tools.Registry
 	evaluator       *permissions.Evaluator
 	toolExecutor    tools.Executor
@@ -40,6 +44,42 @@ type Manager struct {
 	now             func() time.Time
 	shuttingDown    bool
 	wg              sync.WaitGroup
+}
+
+// SetBotTools installs a per-Bot catalog before accepting runs.
+func (m *Manager) SetBotTools(fn func(context.Context, string) ([]tools.ToolSpec, error)) {
+	m.extraTools = fn
+}
+func (m *Manager) registryFor(ctx context.Context, bot, runID string, base *tools.Registry, trigger storage.RunTrigger) (*tools.Registry, error) {
+	if base == nil {
+		return nil, nil
+	}
+	if m.extraTools != nil {
+		specs, err := m.extraTools(ctx, bot)
+		if err != nil {
+			return nil, err
+		}
+		base = base.With(specs)
+	}
+	if trigger == storage.TriggerInteractive {
+		list, err := m.store.Skills().List(ctx, bot)
+		if err != nil {
+			return nil, err
+		}
+		var readers []tools.ToolSpec
+		for _, info := range list {
+			if info.Enabled && info.Automatic && !info.ManualOnly && !info.Template {
+				readers = append(readers, skillReader(m.store.Skills(), bot, info))
+			}
+		}
+		base = base.With(readers)
+		peers, err := m.partnerTools(ctx, bot, runID)
+		if err != nil {
+			return nil, err
+		}
+		base = base.With(peers)
+	}
+	return base, nil
 }
 
 // SetToolRuntime attaches the tool registry, permission evaluator, and controlled executor.
@@ -124,11 +164,7 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 func (m *Manager) getToolRuntime() (*tools.Registry, *permissions.Evaluator, tools.Executor, int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	maxSteps := m.maxToolSteps
-	if maxSteps <= 0 {
-		maxSteps = defaultMaxToolSteps
-	}
-	return m.toolRegistry, m.evaluator, m.toolExecutor, maxSteps
+	return m.toolRegistry, m.evaluator, m.toolExecutor, max(0, m.maxToolSteps)
 }
 
 // ResolveApproval delivers an explicit user decision for a run currently waiting on approval.
@@ -264,6 +300,9 @@ func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
 	if in.Trigger == "" {
 		in.Trigger = storage.TriggerInteractive
 	}
+	if in.Trigger != storage.TriggerInteractive && in.Trigger != storage.TriggerScheduled {
+		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
+	}
 	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
 		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
 	}
@@ -372,6 +411,10 @@ func resolveInputMessageTx(
 }
 
 func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error) {
+	return m.startRun(ctx, in, nil)
+}
+
+func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegatedJob) (string, error) {
 	m.mu.Lock()
 	if m.shuttingDown {
 		m.mu.Unlock()
@@ -401,16 +444,41 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		reused    bool
 		runRecord storage.Run
 		botRecord storage.Bot
+		skill     skills.Selection
+		address   *addressPlan
 	)
 
-	err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+	// Root runs outlive the originating bridge call. A child belongs to its parent.
+	parent := ctx
+	if job == nil {
+		parent = context.Background()
+	}
+	runCtx, cancel := context.WithCancel(parent)
+	var worker *piworker.Session
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			cancel()
+			if worker != nil {
+				worker.Close()
+			}
+		}
+	}()
+	var catalog skills.Catalog
+	needSkill := errors.New("resolve skill before admission")
+	admit := func(ctx context.Context, tx storage.Tx) error {
 		// 1. Idempotency check BEFORE busy or revision checks.
 		existing, err := tx.Runs().FindByClientRequest(ctx, in.ClientRequestID)
 		if err != nil {
 			return err
 		}
 		if existing != nil {
-			if existing.RequestFingerprint == fp {
+			if job != nil {
+				return unavailable()
+			}
+			// Trigger is stored alongside the legacy fingerprint. Compare both
+			// without invalidating scheduled retries created by older builds.
+			if existing.Trigger == in.Trigger && existing.RequestFingerprint == fp {
 				runID = existing.ID
 				reused = true
 				return nil
@@ -420,6 +488,11 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 			return e
 		}
 
+		if job != nil {
+			if err := job.prepare(ctx, tx, in.ConversationID); err != nil {
+				return err
+			}
+		}
 		// 2. Single active run per conversation.
 		active, err := tx.Runs().FindActiveByConversation(ctx, in.ConversationID)
 		if err != nil {
@@ -453,11 +526,55 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		if err != nil {
 			return err
 		}
-		inputMsgID, previousRunID, convRevision, err := resolveInputMessageTx(ctx, tx, conv, msgs, in)
-		if err != nil {
-			return err
+		// Regeneration is read-only. Delay appending a new user message until
+		// after any policy preflight has completed and been revalidated.
+		var inputMsgID string
+		var previousRunID *string
+		var convRevision int64
+		inputText := in.Content
+		if in.Intent == IntentRegenerate {
+			inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, in)
+			if err != nil {
+				return err
+			}
+			for _, msg := range msgs {
+				if msg.ID == inputMsgID {
+					inputText = joinTextParts(msg.Parts)
+					break
+				}
+			}
 		}
-
+		// Only an interactive user's own input can address other conversations.
+		if job == nil && in.Trigger == storage.TriggerInteractive {
+			address, err = parseAddress(ctx, tx, conv, inputText)
+			if err != nil {
+				return err
+			}
+		}
+		// Peer-generated text cannot invoke a manual slash command or template.
+		if job == nil && address == nil {
+			current, e := tx.Skills().Catalog(ctx, bot.ID, inputText, in.Trigger == storage.TriggerScheduled)
+			if e != nil {
+				return e
+			}
+			if worker != nil {
+				if !catalog.Same(current) {
+					return apperr.New(apperr.CodeContextChanged, "context.source_removed")
+				}
+			} else if current.NeedsPolicy() {
+				catalog = current
+				return needSkill
+			}
+		}
+		if in.Intent != IntentRegenerate {
+			inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, in)
+			if err != nil {
+				return err
+			}
+		}
+		if skill.Name != "" {
+			botRecord.Instructions = strings.TrimSpace(botRecord.Instructions + "\n\n" + skill.Instructions)
+		}
 		runID = "run_" + uuid.NewString()
 		now := time.Now().UTC()
 		runRecord = storage.Run{
@@ -480,16 +597,26 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		if err := tx.Runs().Create(ctx, runRecord); err != nil {
 			return err
 		}
-		if in.Trigger == storage.TriggerInteractive && in.Intent == IntentSend {
+		if job != nil {
+			if err := tx.Bots().LinkDelegation(ctx, job.parent.run.ID, job.callID, runID); err != nil {
+				return err
+			}
+		}
+		if job == nil && in.Trigger == storage.TriggerInteractive && in.Intent == IntentSend {
 			if err := tx.Conversations().ClearAcceptedDraft(ctx, in.ConversationID, strings.TrimSpace(in.Content)); err != nil {
 				return err
 			}
+		}
+		// An explicitly addressed turn does not use the sender's web grant.
+		if address != nil && len(address.recipients) > 0 {
+			in.WebScope = ""
 		}
 		startPayload, _ := json.Marshal(map[string]any{
 			"conversationId":    in.ConversationID,
 			"inputMessageId":    inputMsgID,
 			"selectionRevision": convRevision,
 			"webScope":          in.WebScope,
+			"skill":             skill,
 		})
 		return tx.Runs().AppendEvent(ctx, storage.RunEvent{
 			RunID:     runID,
@@ -498,7 +625,21 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 			Payload:   startPayload,
 			CreatedAt: now,
 		})
-	})
+	}
+	err = m.store.WithinTx(ctx, admit)
+	if errors.Is(err, needSkill) {
+		// No SQL transaction is held while waiting for the worker. Re-enter
+		// admission exactly once, including idempotency and selection checks.
+		stop := context.AfterFunc(ctx, cancel)
+		worker, err = openPolicy(runCtx)
+		if err == nil {
+			skill, err = m.store.Skills().ResolveWith(ctx, worker, catalog)
+		}
+		stop()
+		if err == nil {
+			err = m.store.WithinTx(ctx, admit)
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -506,25 +647,42 @@ func (m *Manager) StartRun(ctx context.Context, in StartRunInput) (string, error
 		return runID, nil
 	}
 
-	return m.launchRunWorker(runRecord, botRecord, adapter, modelSpec, in.WebScope)
+	resolvedInput := skill.Request
+	if job != nil && job.quote != nil {
+		resolvedInput = job.quote.withTask(in.Content)
+	}
+	handedOff = true
+	return m.launchRunWorker(runCtx, cancel, worker, runRecord, botRecord, adapter, modelSpec, in.WebScope, resolvedInput, skill, job, address)
 }
 
 func (m *Manager) launchRunWorker(
+	runCtx context.Context, cancel context.CancelFunc, worker *piworker.Session,
 	runRecord storage.Run,
 	botRecord storage.Bot,
 	adapter provider.Adapter,
 	modelSpec provider.ModelSpec,
 	webScope string,
+	resolvedInput string,
+	skill skills.Selection,
+	job *delegatedJob,
+	address *addressPlan,
 ) (string, error) {
 	runID := runRecord.ID
-	runCtx, cancel := context.WithCancel(context.Background())
 	ar := newActiveRun(cancel)
+	ar.team = newTeamPath(runRecord, job)
+	ar.skillName, ar.skillVersion, ar.skillActivation = skill.Name, skill.Version, skill.Activation
 	m.mu.Lock()
 	if m.shuttingDown {
 		// The transaction has committed. Settle the queued run instead of orphaning it.
 		m.mu.Unlock()
 		cancel()
+		if worker != nil {
+			worker.Close()
+		}
 		_, err := m.CancelRun(context.Background(), runID)
+		if job != nil && err == nil {
+			err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+		}
 		return runID, err
 	}
 	m.active[runID] = ar
@@ -533,6 +691,12 @@ func (m *Manager) launchRunWorker(
 
 	go func() {
 		defer m.wg.Done()
+		if worker != nil {
+			defer worker.Close()
+		}
+		if job != nil {
+			defer close(job.done)
+		}
 		defer func() {
 			cancel()
 			ar.finish()
@@ -557,7 +721,7 @@ func (m *Manager) launchRunWorker(
 				return
 			}
 		}
-		m.executeRun(runCtx, ar, runRecord, botRecord, adapter, modelSpec)
+		m.executeRun(runCtx, worker, ar, runRecord, botRecord, adapter, modelSpec, resolvedInput, address)
 	}()
 
 	return runID, nil

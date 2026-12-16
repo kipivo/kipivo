@@ -59,7 +59,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	if _, err = h.bots.CreateBot(CreateBotInput{Name: "Private"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.permissions.SetDefaultBotWebPermission(SetBotWebPermissionInput{Capability: "web_search", Enabled: true}); err != nil {
+	if _, err = h.permissions.SetDefaultBotWebPermission(SetBotWebPermissionInput{Capability: "web_search", Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = h.schedules.CreateSchedule(CreateScheduleInput{Name: "Private", CronExpr: "0 9 * * *", Timezone: "UTC", Prompt: "sample"}); err != nil {
@@ -87,8 +87,8 @@ func TestAccountWorkspaces(t *testing.T) {
 		if list, err := h.bots.ListBots(); err != nil || len(list) != 1 {
 			t.Fatal("unexpected bots", err)
 		}
-		if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || grant.WebSearch {
-			t.Fatal("cross-profile grant", err)
+		if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || !grant.WebSearch {
+			t.Fatal("cross-profile revocation", err)
 		}
 		if list, err := h.schedules.ListSchedules(); err != nil || len(list) != 0 {
 			t.Fatal("cross-profile schedule", err)
@@ -116,8 +116,8 @@ func TestAccountWorkspaces(t *testing.T) {
 	if list, err := h.schedules.ListSchedules(); err != nil || len(list) != 1 {
 		t.Fatal("missing original schedule", err)
 	}
-	if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || !grant.WebSearch {
-		t.Fatal("missing original grant", err)
+	if grant, err := h.permissions.GetDefaultBotWebPermissions(); err != nil || grant.WebSearch {
+		t.Fatal("missing original revocation", err)
 	}
 	if len(a.queue.Pending(first)) != 1 {
 		t.Fatal("missing original queue")

@@ -109,6 +109,22 @@ describe("applyRunEventsToTimeline", () => {
     });
   });
 
+  it("keeps an expired handoff terminal during replay", () => {
+    const event = {
+      runId: "parent",
+      seq: 3,
+      kind: "tool.finished" as const,
+      createdAt: "2026-12-15T00:00:00Z",
+      payload: { callId: "c1", toolName: "delegate_bot_peer", status: "expired" },
+    };
+    const items = applyRunEventsToTimeline(
+      [],
+      [event, { ...event, seq: 2, kind: "approval.required" }],
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.status).toBe("expired");
+  });
+
   it("handles denied tool calls and clears pending approval state", () => {
     const step1 = applyRunEventsToTimeline(
       [],

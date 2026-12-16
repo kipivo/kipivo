@@ -1,6 +1,6 @@
 # Tool permissions
 
-**Policy contract.** The [evaluator](../internal/permissions/evaluator.go) handles grants. [Live research](../ROADMAP.md#research) and [scheduled grant controls](../ROADMAP.md#scheduled-runs) remain in the patch plan. Go decides whether a specific operation can proceed. The model proposes an action, the UI presents the decision, and the tool adapter accepts only a validated request. These rules apply to built-in tools and any later Pi, MCP, or scheduled adapters.
+**Policy contract.** The [evaluator](../internal/permissions/evaluator.go) handles grants. The [web settings](pi-resources.md#web-access) provide separate interactive and scheduled controls. Go decides whether a specific operation can proceed. The model proposes an action, the UI presents the decision, and the tool adapter accepts only a validated request. These rules apply to built-in tools and any later Pi, MCP, or scheduled adapters.
 
 ## Mode and scope
 
@@ -12,7 +12,7 @@ A mode sets the default response to a new operation. A grant records exactly wha
 | Assisted approval | Automatically allow only explicitly classified low-risk actions. Ask on unknown risk.                                                   |
 | Full access       | Automatically allow eligible actions inside a clearly displayed user-selected boundary. Retain hard denials and required confirmations. |
 
-Start with ask mode and explicit grants. Introduce broader modes only after their boundaries can be explained and verified. Changing to a broader mode requires an explicit user action. Model output cannot change the mode.
+Start with ask mode for unmatched requests. Schema version 12 grants `web_search` and `fetch_content` to each new Bot for interactive turns. The upgrade adds a grant only if that Bot has no interactive grant history for that capability. Disabling either grant restores the approval prompt for unmatched calls. Scheduled work always requires its own grant. Introduce broader modes only after their boundaries can be explained and verified. Changing to a broader mode requires an explicit user action. Model output cannot change the mode.
 
 | Choice                    | Match                                             | Expiration                                      |
 | ------------------------- | ------------------------------------------------- | ----------------------------------------------- |
@@ -65,7 +65,7 @@ Test both orderings by pausing immediately before the handoff and immediately af
 
 ## Worked example — one research turn
 
-A Bot has no saved grants. The user asks a question. The model proposes `web_search`. Display the actual search terms and offer **Allow search and public page reads for this turn**. Explain that terms go to the search provider, URLs go to the destination sites, and extracted text can be sent to the model.
+A user has turned off both automatic web permissions for a Bot. The user asks a question. The model proposes `web_search`. Display the actual search terms and offer **Allow search and public page reads for this turn**. Explain that terms go to the search provider, URLs go to the destination sites, and extracted text can be sent to the model.
 
 | Event                                                 | Expected result                                                            |
 | ----------------------------------------------------- | -------------------------------------------------------------------------- |

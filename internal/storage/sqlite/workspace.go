@@ -157,7 +157,7 @@ type memoryRepo struct{ q querier }
 
 func (r *memoryRepo) ListByBot(ctx context.Context, botID string) ([]storage.BotMemory, error) {
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, bot_id, content, created_at, updated_at
+		SELECT id, bot_id, content, created_at, updated_at, source_message_id, replaces_id
 		FROM bot_memories
 		WHERE bot_id = ?
 		ORDER BY created_at DESC, id DESC
@@ -174,7 +174,7 @@ func (r *memoryRepo) ListByBot(ctx context.Context, botID string) ([]storage.Bot
 			createdRaw string
 			updatedRaw string
 		)
-		if err := rows.Scan(&m.ID, &m.BotID, &m.Content, &createdRaw, &updatedRaw); err != nil {
+		if err := rows.Scan(&m.ID, &m.BotID, &m.Content, &createdRaw, &updatedRaw, &m.SourceMessageID, &m.ReplacesID); err != nil {
 			return nil, wrapStorageErr("storage.memory_scan_failed", err)
 		}
 		if m.CreatedAt, err = parseTime(createdRaw); err != nil {
@@ -200,9 +200,9 @@ func (r *memoryRepo) Create(ctx context.Context, mem storage.BotMemory) error {
 		mem.UpdatedAt = mem.CreatedAt
 	}
 	_, err := r.q.ExecContext(ctx, `
-		INSERT INTO bot_memories (id, bot_id, content, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, mem.ID, mem.BotID, mem.Content, formatTime(mem.CreatedAt), formatTime(mem.UpdatedAt))
+		INSERT INTO bot_memories (id, bot_id, content, created_at, updated_at,source_message_id,replaces_id)
+		VALUES (?, ?, ?, ?, ?,?,?)
+	`, mem.ID, mem.BotID, mem.Content, formatTime(mem.CreatedAt), formatTime(mem.UpdatedAt), mem.SourceMessageID, mem.ReplacesID)
 	if err != nil {
 		return wrapStorageErr("storage.memory_create_failed", err)
 	}

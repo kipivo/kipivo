@@ -31,17 +31,17 @@ func TestPermissionsBridgeIndependentWebTogglesPersistAcrossReopen(t *testing.T)
 	if err != nil {
 		t.Fatalf("initial get: %v", err)
 	}
-	if initial.WebSearch || initial.FetchContent {
-		t.Fatalf("expected both permissions off initially, got %+v", initial)
+	if !initial.WebSearch || !initial.FetchContent {
+		t.Fatalf("expected both permissions on initially, got %+v", initial)
 	}
 
-	// Enable web_search only; fetch_content must remain false.
+	// Revoke page reads without changing search.
 	afterSearch, err := bridge1.SetDefaultBotWebPermission(SetBotWebPermissionInput{
-		Capability: "web_search",
-		Enabled:    true,
+		Capability: "fetch_content",
+		Enabled:    false,
 	})
 	if err != nil {
-		t.Fatalf("enable web_search: %v", err)
+		t.Fatalf("revoke fetch_content: %v", err)
 	}
 	if !afterSearch.WebSearch || afterSearch.FetchContent {
 		t.Fatalf("expected web_search=true, fetch_content=false, got %+v", afterSearch)

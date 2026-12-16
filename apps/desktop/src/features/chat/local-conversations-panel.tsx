@@ -14,7 +14,10 @@ import {
 import { KipivoIcon } from "@kipivo/ui";
 import { Bots, Schedules, events, type BotView } from "../../mygo.gen";
 import { DesktopVersion } from "../home/desktop-version";
+import { isAddressed } from "./conversation-address";
+import { PartnerPicker } from "../bots/partner-picker";
 import { BotPanel } from "../bots/bot-panel";
+import { Integrations } from "../skills/skills-panel";
 import { SchedulePanel } from "../schedules/schedule-panel";
 import { ProviderPanel } from "../providers/provider-panel";
 import { useModels } from "../providers/useModels";
@@ -31,6 +34,7 @@ import {
 import { useConversation } from "./useConversation";
 import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ApprovalPicker } from "./approval-picker";
+import { TaskPanel } from "./task-panel";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
 import { MessageComposer } from "./message-composer";
@@ -44,6 +48,7 @@ export function LocalConversationsPanel({
 }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
   const [panel, setPanel] = useState<SettingsTab | "对话" | "首次配置" | "搜索" | null>(null);
+  const [contextVersion, setContextVersion] = useState(0);
   const [exported, setExported] = useState(false);
   const exportTimerRef = useRef<number | null>(null);
   const [focusId, setFocusId] = useState("");
@@ -193,7 +198,23 @@ export function LocalConversationsPanel({
                 onClick={() => void chat.handleTogglePin(selected.id, !selected.pinnedAt)}
               >
                 {selected.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
-                {selected.pinnedAt ? "取消置顶" : "置顶"}
+                <span className="hidden min-[940px]:inline">
+                  {selected.pinnedAt ? "取消置顶" : "置顶"}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="复制会话 ID"
+                title={
+                  chat.copiedId === selected.id ? "已复制会话 ID" : "复制会话 ID · " + selected.id
+                }
+                onClick={() => void chat.handleCopy(selected.id, selected.id)}
+              >
+                {chat.copiedId === selected.id ? (
+                  <Check size={14} />
+                ) : (
+                  <span className="font-mono">ID</span>
+                )}
               </button>
               <button
                 type="button"
@@ -202,9 +223,9 @@ export function LocalConversationsPanel({
                 onClick={handleExportMarkdown}
               >
                 {exported ? <Check size={14} /> : <Download size={14} />}
-                {exported ? "已导出" : "导出"}
+                <span className="hidden min-[940px]:inline">{exported ? "已导出" : "导出"}</span>
               </button>
-              <button disabled={busy} onClick={chat.leave}>
+              <button className="whitespace-nowrap" disabled={busy} onClick={chat.leave}>
                 返回列表
               </button>
             </>
@@ -226,13 +247,13 @@ export function LocalConversationsPanel({
               <span className="truncate">Bot · {currentBot.name}</span>
             </button>
           )}
-          <button onClick={() => setPanel("定时")}>
+          <button aria-label="定时" title="定时" onClick={() => setPanel("定时")}>
             <CalendarClock size={14} />
-            定时
+            <span className="hidden min-[940px]:inline">定时</span>
           </button>
-          <button onClick={() => setPanel("模型")}>
+          <button aria-label="模型" title="模型" onClick={() => setPanel("模型")}>
             <Settings2 size={14} />
-            模型
+            <span className="hidden min-[940px]:inline">模型</span>
           </button>
           <button className="whitespace-nowrap hover:text-accent" onClick={() => setPanel("账号")}>
             账号设置
@@ -311,7 +332,27 @@ export function LocalConversationsPanel({
           </div>
         ) : (
           <>
+            <TaskPanel
+              key={JSON.stringify([
+                selected.id,
+                selected.selectionRevision,
+                activeRunId,
+                model.selectedProviderId,
+                model.effectiveModel,
+              ])}
+              id={selected.id}
+              botId={selected.botId}
+              revision={selected.selectionRevision}
+              active={!!activeRunId}
+              model={
+                modelReady && selectedProvider && !selectedProvider.builtIn
+                  ? { providerId: selectedProvider.id, modelId: model.effectiveModel }
+                  : undefined
+              }
+              changed={() => setContextVersion((v) => v + 1)}
+            />
             <MessageHistory
+              botName={currentBot?.name}
               chat={chat}
               selected={selected}
               providers={model.providers}
@@ -319,6 +360,19 @@ export function LocalConversationsPanel({
             />
             <div className="relative mx-auto mb-3 w-[calc(100%-1.5rem)] max-w-3xl rounded-2xl border border-line bg-surface px-3 pt-1 pb-2 shadow-picker focus-within:border-secondary">
               <MessageComposer
+                key={selected.id}
+                intentModel={
+                  modelReady && selectedProvider && !selectedProvider.builtIn
+                    ? {
+                        providerId: selectedProvider.id,
+                        modelId: model.effectiveModel,
+                      }
+                    : undefined
+                }
+                bots={bots}
+                conversations={chat.items}
+                current={selected.id}
+                bot={currentBot?.id ?? ""}
                 draft={chat.currentDraft}
                 busy={busy || (!activeRunId && !modelReady)}
                 activeRunId={activeRunId}
@@ -330,29 +384,49 @@ export function LocalConversationsPanel({
                 onDeleteAttachment={chat.handleDeleteAttachment}
                 controls={
                   <div className="flex items-center gap-1 text-xs text-secondary">
-                    <ApprovalPicker
-                      scope={chat.webScope}
-                      disabled={
-                        !!activeRunId || busy || !model.currentModel?.capabilities.toolCalls
-                      }
-                      setScope={chat.setWebScope}
-                    />
-                    <ContextPreview
-                      key={JSON.stringify([
-                        selected.id,
-                        selected.selectionRevision,
-                        model.selectedProviderId,
-                        model.effectiveModel,
-                        chat.attachments.length,
-                        chat.draftVersion,
-                        currentBot?.revision,
-                        panel,
-                      ])}
-                      id={selected.id}
-                      providerId={model.selectedProviderId}
-                      modelId={model.effectiveModel}
-                      draft={chat.currentDraft}
-                    />
+                    {isAddressed(chat.currentDraft) ? (
+                      <span className="truncate px-1 text-secondary">发送前将确认接收方和内容</span>
+                    ) : (
+                      <>
+                        <PartnerPicker
+                          partners={bots.filter((b) => currentBot?.partnerIds?.includes(b.id))}
+                          supported={!!model.currentModel?.capabilities.toolCalls}
+                          disabled={busy || !!activeRunId}
+                          insert={(line) =>
+                            chat.changeDraft(
+                              chat.currentDraft ? chat.currentDraft + "\n" + line : line + "\n",
+                            )
+                          }
+                        />
+                        <ApprovalPicker
+                          scope={chat.webScope}
+                          autoSearch={!!currentBot?.webSearch}
+                          autoFetch={!!currentBot?.fetchContent}
+                          supported={!!model.currentModel?.capabilities.toolCalls}
+                          disabled={
+                            !!activeRunId || busy || !model.currentModel?.capabilities.toolCalls
+                          }
+                          setScope={chat.setWebScope}
+                        />
+                        <ContextPreview
+                          key={JSON.stringify([
+                            selected.id,
+                            selected.selectionRevision,
+                            model.selectedProviderId,
+                            model.effectiveModel,
+                            chat.attachments.length,
+                            chat.draftVersion,
+                            contextVersion,
+                            currentBot?.revision,
+                            panel,
+                          ])}
+                          id={selected.id}
+                          providerId={model.selectedProviderId}
+                          modelId={model.effectiveModel}
+                          draft={chat.currentDraft}
+                        />
+                      </>
+                    )}
                     <button
                       className="ml-auto flex min-w-0 items-center gap-1 rounded-full px-2 py-1 hover:bg-hover"
                       onClick={() => setPanel("模型")}
@@ -388,6 +462,10 @@ export function LocalConversationsPanel({
         panel === "偏好" ||
         panel === "模型" ||
         panel === "Bot" ||
+        panel === "联网" ||
+        panel === "技能" ||
+        panel === "插件" ||
+        panel === "MCP" ||
         panel === "定时" ||
         panel === "关于") && (
         <WorkspaceSettingsDialog
@@ -413,8 +491,19 @@ export function LocalConversationsPanel({
               />
             ) : null
           }
+          renderIntegrations={(kind) => (
+            <Integrations bots={bots} current={currentBot?.id ?? ""} kind={kind} />
+          )}
           renderSchedules={() => (
             <SchedulePanel
+              key={currentBot?.id}
+              openResult={async (id, message) => {
+                if (await chat.handleOpen(id, message)) {
+                  close();
+                  return true;
+                }
+                return false;
+              }}
               focusId={focusId}
               selectedBotId={currentBot?.id ?? ""}
               selectedProviderId={model.selectedProviderId}

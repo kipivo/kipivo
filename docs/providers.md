@@ -12,7 +12,7 @@ Model discovery and generation stop before contacting the provider if the key ca
 
 ## Model settings
 
-In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. Discovery does not save settings or grant web permission.
+In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. This inspection leaves settings unchanged. **测试连接并获取模型** caches the models that explicitly advertise tool support. A saved model configuration always takes precedence over discovery, including an explicit choice to disable tools. The next successful catalog request replaces this cache. Replacing an endpoint clears it. Web permissions remain separate from model capabilities.
 
 `保存模型设置` stores limits per provider and model in SQLite. The [adapter](../apps/desktop/model_settings.go) uses the same settings for subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with a 32,768-token window and 4,096 reserved output tokens. These defaults are estimates. A name alone never enables tools.
 

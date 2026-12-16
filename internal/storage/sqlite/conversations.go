@@ -253,3 +253,26 @@ func (r *conversationRepo) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// Summary returns the last generated prefix, or a zero value on a cache miss.
+func (r *conversationRepo) Summary(ctx context.Context, id string) (storage.ConversationSummary, error) {
+	var s storage.ConversationSummary
+	err := r.q.QueryRowContext(ctx, `SELECT conversation_id,end_message_id,message_count,bot_revision,
+		provider_id,model_id,version,fingerprint,content FROM conversation_summaries WHERE conversation_id=?`, id).
+		Scan(&s.ConversationID, &s.EndMessageID, &s.MessageCount, &s.BotRevision, &s.ProviderID, &s.ModelID, &s.Version, &s.Fingerprint, &s.Text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.ConversationSummary{}, nil
+	}
+	return s, err
+}
+
+func (r *conversationRepo) SaveSummary(ctx context.Context, s storage.ConversationSummary) error {
+	_, err := r.q.ExecContext(ctx, `INSERT INTO conversation_summaries
+		(conversation_id,end_message_id,message_count,bot_revision,provider_id,model_id,version,fingerprint,content)
+		VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET
+		end_message_id=excluded.end_message_id,message_count=excluded.message_count,bot_revision=excluded.bot_revision,
+		provider_id=excluded.provider_id,model_id=excluded.model_id,version=excluded.version,
+		fingerprint=excluded.fingerprint,content=excluded.content`,
+		s.ConversationID, s.EndMessageID, s.MessageCount, s.BotRevision, s.ProviderID, s.ModelID, s.Version, s.Fingerprint, s.Text)
+	return err
+}

@@ -90,13 +90,32 @@ export function useConversation(
     }
   }
 
-  async function handleOpen(id: string) {
+  async function handleOpen(id: string, messageId?: string) {
     const seq = ++openSeq.current;
     setBusy(true);
     setErrorMessage(null);
     try {
-      const snap = await gateway.getConversation(id);
-      if (seq === openSeq.current) openSnapshot(snap);
+      let snap = await gateway.getConversation(id);
+      if (seq !== openSeq.current) return false;
+      if (messageId && !snap.selectedPath.some((m) => m.id === messageId)) {
+        snap = await gateway.selectBranch({
+          conversationId: id,
+          targetMessageId: messageId,
+          mode: "restore_subtree",
+          expectedRevision: snap.selectionRevision,
+        });
+      }
+      if (seq !== openSeq.current) return false;
+      openSnapshot(snap);
+      if (messageId)
+        requestAnimationFrame(() => {
+          const target = document.querySelector<HTMLElement>(
+            '[data-message="' + CSS.escape(messageId) + '"]',
+          );
+          target?.scrollIntoView({ block: "center" });
+          target?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 500 });
+        });
+      return true;
     } catch (error) {
       if (seq !== openSeq.current) return;
       if (isNotFoundError(error)) {
@@ -181,6 +200,11 @@ export function useConversation(
         /* Leave the draft intact when the bridge is offline. */
       }
       const detail = String(cause);
+      if (detail.includes("bot.") && detail.includes("TOOL_DENIED")) {
+        pending.current.delete(id);
+        setErrorMessage(formatAppError(cause, "请检查接收方和引用会话。"));
+        return;
+      }
       if (
         /STALE_SELECTION|RUN_BUSY|REQUEST_CONFLICT|UNSUPPORTED_CAPABILITY|PROVIDER_UNAVAILABLE|INVALID_CREDENTIALS|CONTEXT_OVERFLOW/.test(
           detail,

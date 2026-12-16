@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
@@ -22,20 +25,26 @@ type toolExchange struct {
 }
 
 type runExecutionState struct {
-	seq            int64
-	assistantMsgID string
-	nextPartOrd    int
-	currentStatus  storage.RunStatus
-	runBlocked     bool
+	worker           *piworker.Session
+	views            []planView
+	sources          storage.ContextSnapshot
+	seq              int64
+	assistantMsgID   string
+	nextPartOrd      int
+	currentStatus    storage.RunStatus
+	runBlocked       bool
+	summaryAttempted bool
 }
 
 func (m *Manager) executeRun(
-	runCtx context.Context,
+	runCtx context.Context, worker *piworker.Session,
 	ar *activeRun,
 	run storage.Run,
 	bot storage.Bot,
 	adapter provider.Adapter,
 	modelSpec provider.ModelSpec,
+	resolvedInput string,
+	address *addressPlan,
 ) {
 	bg := context.Background()
 	if !CanTransition(storage.RunStatusQueued, storage.RunStatusRunning) {
@@ -46,119 +55,96 @@ func (m *Manager) executeRun(
 		return
 	}
 
-	req, err := m.prepareInitialRequest(runCtx, bg, run, bot, modelSpec, adapter)
+	state := &runExecutionState{seq: 1, currentStatus: storage.RunStatusRunning}
+	if worker == nil && (address == nil || address.quote != nil) {
+		var err error
+		worker, err = openPolicy(runCtx)
+		if err != nil {
+			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "pi.runtime_failed")})
+			return
+		}
+		defer worker.Close()
+	}
+	state.worker = worker
+	if address != nil {
+		runHere, err := m.executeAddress(runCtx, ar, state, address)
+		if err != nil || !runHere {
+			var outcome provider.Outcome
+			if runCtx.Err() != nil {
+				outcome.Err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+			} else if err != nil {
+				outcome.Err = apperr.New(errorCodeOr(err, apperr.CodeToolDenied), "bot.delivery_failed")
+			}
+			m.settleRunOutcome(bg, ar, run.ID, state, outcome)
+			return
+		}
+		resolvedInput = address.quote.withTask(address.task)
+	}
+	plan, err := m.prepareInitialRequest(runCtx, bg, worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
+	if runCtx.Err() != nil {
+		m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")})
+		return
+	}
 	if err != nil {
-		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, errorCodeOr(err, apperr.CodeStorageUnavailable), 2)
+		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, errorCodeOr(err, apperr.CodeStorageUnavailable), state.seq+1)
 		return
 	}
 
-	_, _, _, maxToolSteps := m.getToolRuntime()
-	inputCap := resolveInputCapacity(modelSpec.Capabilities)
-	state := &runExecutionState{seq: 1, currentStatus: storage.RunStatusRunning}
-	var outcome provider.Outcome
-
-	for step := 1; step <= maxToolSteps; step++ {
-		var (
-			stepText      strings.Builder
-			stepExchanges []toolExchange
-		)
-
-		outcome = adapter.Stream(runCtx, req, func(ev provider.StreamEvent) error {
-			switch ev.Kind {
-			case provider.StreamEventToolProposal:
-				if !modelSpec.Capabilities.ToolCalls || len(req.Tools) == 0 {
-					return apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")
-				}
-				if ev.ToolProposal == nil {
-					return nil
-				}
-				resultText, blocked, err := m.handleToolProposal(runCtx, bg, ar, run, ev.ToolProposal, &state.seq, &state.currentStatus)
-				if blocked {
-					state.runBlocked = true
-				}
-				if err != nil {
-					return err
-				}
-				stepExchanges = append(stepExchanges, toolExchange{
-					proposal: *ev.ToolProposal,
-					content:  resultText,
-				})
-				return nil
-			case provider.StreamEventTextDelta:
-				if ev.TextDelta == "" {
-					return nil
-				}
-				stepText.WriteString(ev.TextDelta)
-				return m.appendAssistantDelta(bg, ar, run, state, ev.TextDelta)
-			default:
-				return nil
-			}
-		})
-
-		// Missing usage in a multi-step run must not make the partial total look complete.
-		if outcome.Usage != nil || step > 1 || outcome.StopReason == "tool_calls" {
-			usage := map[string]any{"step": step}
-			if u := outcome.Usage; u != nil {
-				usage["input"], usage["output"], usage["estimated"] = u.InputTokens, u.OutputTokens, u.Estimated
-			}
-			if err := m.appendRunEvent(bg, ar, run.ID, &state.seq, storage.EventUsage, usage); err != nil && outcome.Err == nil {
-				outcome.Err = apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")
-			}
-		}
-		if state.runBlocked || outcome.Err != nil || outcome.StopReason != "tool_calls" || len(stepExchanges) == 0 {
-			break
-		}
-		if step >= maxToolSteps {
-			// Stop within the configured step budget and fail explicitly rather than
-			// reporting a completed run without a final assistant answer.
-			outcome = provider.Outcome{
-				Usage: outcome.Usage,
-				Err:   apperr.New(apperr.CodeUnsupportedCapability, "run.max_tool_steps"),
-			}
-			break
-		}
-
-		nextReq, err := buildNextToolStepRequest(runCtx, adapter, req, stepText.String(), stepExchanges, inputCap)
-		if err != nil {
-			outcome = provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
-			break
-		}
-		req = nextReq
+	req := plan.Request
+	state.views, state.sources = plan.views, req.Snapshot
+	if ar.skillActivation != "" {
+		state.sources.SkillActivations = []string{ar.skillActivation}
 	}
-
+	if pending := plan.pending; pending != nil {
+		state.summaryAttempted = true
+		compact, usage, ok := pending.run(runCtx, m.record(adapter, run.ConversationID, run.ID, "summary", 0))
+		payload := usagePayload(0, usage)
+		payload["summary"] = true
+		payload["applied"] = ok
+		err := m.appendRunEvent(bg, ar, run.ID, &state.seq, storage.EventUsage, payload)
+		if runCtx.Err() != nil {
+			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")})
+			return
+		}
+		if err != nil {
+			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")})
+			return
+		}
+		if ok {
+			req = compact
+			// A lost cache write must not prevent the actual answer.
+			_ = m.store.Conversations().SaveSummary(runCtx, pending.record)
+		}
+	}
+	req.Snapshot.SkillName, req.Snapshot.SkillVersion = ar.skillName, ar.skillVersion
+	_, _, _, maxToolSteps := m.getToolRuntime()
+	outcome := m.executePi(runCtx, ar, run, adapter, req, state, maxToolSteps)
 	m.settleRunOutcome(bg, ar, run.ID, state, outcome)
 }
 
 func (m *Manager) prepareInitialRequest(
 	runCtx context.Context,
 	bg context.Context,
+	worker *piworker.Session, child bool,
 	run storage.Run,
 	bot storage.Bot,
 	modelSpec provider.ModelSpec,
 	adapter provider.Adapter,
-) (provider.Request, error) {
+	resolvedInput string,
+) (requestPlan, error) {
 	// Build ancestor branch context from original parts (never LocalEdit).
 	msgs, err := m.store.Messages().ListByConversation(bg, run.ConversationID)
 	if err != nil {
-		return provider.Request{}, err
+		return requestPlan{}, err
 	}
 	branch, err := chat.WalkBranch(run.ConversationID, msgs, run.InputMessageID)
 	if err != nil {
-		return provider.Request{}, err
+		return requestPlan{}, err
 	}
-	return m.buildRequest(runCtx, run.ID, run.ConversationID, bot, modelSpec, adapter, branch)
-}
-
-func resolveInputCapacity(caps provider.Capabilities) int {
-	budget := ContextBudget{
-		ContextWindow:  caps.ContextWindow,
-		ReservedOutput: caps.MaxOutputTokens,
-		SafetyMargin:   defaultSafetyMarginTokens,
+	if resolvedInput != "" && len(branch) > 0 {
+		branch[len(branch)-1].Parts = []storage.MessagePart{{Kind: storage.PartKindText, Content: resolvedInput}}
 	}
-	if budget.SafetyMargin >= budget.ContextWindow-budget.ReservedOutput {
-		budget.SafetyMargin = 0
-	}
-	return budget.InputCapacity()
+	return m.planRequest(runCtx, worker, child, run.ID, run.ConversationID, bot, modelSpec, adapter, branch, run.Trigger)
 }
 
 func (m *Manager) appendAssistantDelta(
@@ -243,13 +229,14 @@ func (m *Manager) appendAssistantDelta(
 	return nil
 }
 
-func buildNextToolStepRequest(
+func nextToolRequest(worker *piworker.Session,
 	runCtx context.Context,
 	adapter provider.Adapter,
 	req provider.Request,
 	assistantText string,
 	stepExchanges []toolExchange,
 	inputCap int,
+	views ...planView,
 ) (provider.Request, error) {
 	// Preserve each call and result pair for the follow-up model request.
 	proposals := make([]provider.ToolProposal, 0, len(stepExchanges))
@@ -272,13 +259,10 @@ func buildNextToolStepRequest(
 
 	nextReq := req
 	nextReq.Messages = nextMessages
-	if inputCap > 0 {
-		tokens, err := adapter.EstimateTokens(runCtx, nextReq)
-		if err != nil || tokens > inputCap {
-			return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
-		}
+	if inputCap <= 0 {
+		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}
-	return nextReq, nil
+	return fitContext(runCtx, worker, nextReq, adapter.EstimateTokens, inputCap, views)
 }
 
 func (m *Manager) settleRunOutcome(
@@ -352,6 +336,7 @@ func (m *Manager) handleToolProposal(
 	bg context.Context,
 	ar *activeRun,
 	run storage.Run,
+	sources *storage.ContextSnapshot,
 	prop *provider.ToolProposal,
 	seq *int64,
 	currentStatus *storage.RunStatus,
@@ -369,6 +354,13 @@ func (m *Manager) handleToolProposal(
 		callID = "call_" + uuid.NewString()
 	}
 
+	if _, builtin := reg.Get(prop.ToolName); !builtin {
+		var err error
+		reg, err = m.registryFor(runCtx, run.BotID, run.ID, reg, run.Trigger)
+		if err != nil {
+			return "", false, err
+		}
+	}
 	validated, spec, valErr := reg.ValidateProposal(prop.ToolName, prop.ArgumentsJSON)
 	if valErr != nil {
 		code := errorCodeOr(valErr, apperr.CodeToolDenied)
@@ -399,9 +391,15 @@ func (m *Manager) handleToolProposal(
 		ArgumentDigest: validated.ArgumentDigest,
 	}
 
-	decision, err := eval.Evaluate(bg, evalReq)
-	if err != nil {
-		return "", false, err
+	// Delegation is confirmed for the exact task each time. Persistent or
+	// turn-wide grants must not silently disclose data across Bots.
+	decision := permissions.Decision{Outcome: permissions.DecisionAsk}
+	if !isDelegation(validated.ToolName) {
+		var err error
+		decision, err = eval.Evaluate(bg, evalReq)
+		if err != nil {
+			return "", false, err
+		}
 	}
 
 	if decision.Outcome == permissions.DecisionBlocked {
@@ -413,6 +411,7 @@ func (m *Manager) handleToolProposal(
 	}
 
 	if decision.Outcome == permissions.DecisionAsk {
+		var err error
 		var shortCircuit string
 		decision, shortCircuit, err = m.awaitToolApproval(runCtx, bg, ar, run, eval, evalReq, callID, validated, seq, currentStatus)
 		if err != nil || shortCircuit != "" {
@@ -428,7 +427,11 @@ func (m *Manager) handleToolProposal(
 		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
 	}
 
-	return m.dispatchValidatedTool(runCtx, bg, ar, run, exec, callID, validated, spec, seq)
+	if err := m.store.Conversations().ValidateSources(runCtx, run.ConversationID, *sources); err != nil {
+		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{"status": "blocked", "errorCode": errorCodeOr(err, apperr.CodeStorageUnavailable)}))
+		return "", false, err
+	}
+	return m.dispatchValidatedTool(runCtx, bg, ar, run, exec, callID, validated, spec, seq, sources)
 }
 
 func (m *Manager) awaitToolApproval(
@@ -464,16 +467,24 @@ func (m *Manager) awaitToolApproval(
 		expiresAt:      expiresAt,
 		ch:             make(chan approvalResolution, 1),
 	}
+	if isDelegation(validated.ToolName) {
+		var args taskInput
+		if json.Unmarshal(validated.CanonicalJSON, &args) != nil {
+			return permissions.Decision{}, "", unavailable()
+		}
+		pending.task = args.Task
+	}
 	ar.setPending(pending)
 	defer ar.clearPending(callID)
 
+	suggested := []tools.Capability{tools.CapWebSearch, tools.CapFetchContent}
+	if validated.Capability != tools.CapWebSearch && validated.Capability != tools.CapFetchContent {
+		suggested = []tools.Capability{validated.Capability}
+	}
 	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventApprovalRequired, validatedToolPayload(callID, validated, map[string]any{
-		"approvalId": approvalID,
-		"expiresAt":  expiresAt.Format(time.RFC3339),
-		"suggestedCapabilities": []tools.Capability{
-			tools.CapWebSearch,
-			tools.CapFetchContent,
-		},
+		"approvalId":            approvalID,
+		"expiresAt":             expiresAt.Format(time.RFC3339),
+		"suggestedCapabilities": suggested,
 	})); err != nil {
 		return permissions.Decision{}, "", err
 	}
@@ -517,8 +528,14 @@ func (m *Manager) awaitToolApproval(
 		return permissions.Decision{}, `{"status":"denied","errorCode":"TOOL_DENIED"}`, nil
 	}
 
+	if isDelegation(validated.ToolName) {
+		if res.choice != permissions.ChoiceAllowOnce {
+			return permissions.Decision{}, "", unavailable()
+		}
+		return permissions.Decision{Outcome: permissions.DecisionAllow, Scope: permissions.ScopeCall}, "", nil
+	}
 	caps := res.capabilities
-	if len(caps) == 0 {
+	if len(caps) == 0 || validated.Capability != tools.CapWebSearch && validated.Capability != tools.CapFetchContent {
 		caps = []tools.Capability{validated.Capability}
 	}
 	if err := eval.ResolveApproval(bg, permissions.ResolveInput{
@@ -548,9 +565,16 @@ func (m *Manager) dispatchValidatedTool(
 	callID string,
 	validated tools.ValidatedCall,
 	spec tools.ToolSpec,
-	seq *int64,
+	seq *int64, sources *storage.ContextSnapshot,
 ) (string, bool, error) {
-	result, execErr := exec.Execute(tools.WithProviderID(runCtx, run.ProviderID), validated, spec)
+	var result tools.ToolResult
+	var execErr error
+	if spec.Dispatch != nil {
+		validated.CallID = callID
+		result, execErr = spec.Dispatch(runCtx, validated)
+	} else {
+		result, execErr = exec.Execute(tools.WithProviderID(runCtx, run.ProviderID), validated, spec)
+	}
 	if runCtx.Err() != nil {
 		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
@@ -563,9 +587,16 @@ func (m *Manager) dispatchValidatedTool(
 		return `{"status":"failed","errorCode":"` + string(code) + `"}`, false, nil
 	}
 
+	if result.SkillActivation != "" && !slices.Contains(sources.SkillActivations, result.SkillActivation) {
+		sources.SkillActivations = append(sources.SkillActivations, result.SkillActivation)
+	}
+	logged := result.Content
+	if isDelegation(validated.ToolName) || strings.HasPrefix(validated.ToolName, "read_skill_") {
+		logged = ""
+	}
 	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 		"status":  "completed",
-		"content": result.Content,
+		"content": logged,
 		"sources": result.Sources,
 	})); err != nil {
 		return "", false, err

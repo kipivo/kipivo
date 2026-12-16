@@ -36,8 +36,17 @@ func (p *researchProbe) Execute(ctx context.Context, call tools.ValidatedCall, s
 }
 
 func TestE2EResearch(t *testing.T) {
+	t.Run("automatic", func(t *testing.T) { testResearch(t, true) })
+	t.Run("ask", func(t *testing.T) { testResearch(t, false) })
+}
+
+func testResearch(t *testing.T, automatic bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	wantOutput := 2048
+	if automatic {
+		wantOutput = 4096
+	}
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer local-test" {
@@ -58,7 +67,7 @@ func TestE2EResearch(t *testing.T) {
 				Content    string
 			}
 		}
-		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Tools) != 2 || body.MaxTokens != 2048 {
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Tools) != 2 || body.MaxTokens != wantOutput {
 			t.Error("unexpected provider request or missing limits")
 			w.WriteHeader(400)
 			return
@@ -105,7 +114,7 @@ data: [DONE]
 		}
 	})
 	probe := &researchProbe{}
-	if os.Getenv("KIPIVO_E2E_LIVE_WEB") == "1" {
+	if automatic && os.Getenv("KIPIVO_E2E_LIVE_WEB") == "1" {
 		probe.live = tools.NewLiveWebExecutor(os.Getenv("KIPIVO_SEARCH_ENDPOINT"), nil)
 	}
 	fixture := tools.NewFixtureWebExecutor()
@@ -124,19 +133,31 @@ data: [DONE]
 		t.Fatal("model metadata missing")
 	}
 	spec, err := providers.ResolveModelCapabilities(saved.ID, "custom")
-	if err != nil || spec.Capabilities.ToolCalls {
-		t.Fatal("preview enabled tools before save")
+	if err != nil || !spec.Capabilities.ToolCalls || spec.CapabilityRevision != "catalog-tools" {
+		t.Fatal("catalog tool support missing")
 	}
-	_, err = providers.SaveModelSettings(storage.ModelSettings{ProviderID: saved.ID, ModelID: "custom", ContextWindow: *hints.ContextWindow, MaxOutputTokens: *hints.MaxOutputTokens, ToolCalls: *hints.ToolCalls})
-	if err != nil {
-		t.Fatal(err)
+	if !automatic {
+		_, err = providers.SaveModelSettings(storage.ModelSettings{ProviderID: saved.ID, ModelID: "custom", ContextWindow: *hints.ContextWindow, MaxOutputTokens: *hints.MaxOutputTokens, ToolCalls: *hints.ToolCalls})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	bridge := &Chat{service: chat.NewService(store), store: store, runs: mgr, dataDir: dir}
 	conv, err := bridge.CreateConversation(chat.CreateInput{Title: "Research"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := bridge.StartRun(agent.StartRunInput{ClientRequestID: "research", ConversationID: conv.ID, ExpectedRevision: conv.SelectionRevision, Intent: agent.IntentSend, Content: "Research example domains", ProviderID: saved.ID, ModelID: "custom"})
+	wantApprovals := 0
+	if !automatic {
+		wantApprovals = 1
+		eval := permissions.NewEvaluator(store.GrantStore())
+		for _, capability := range []tools.Capability{tools.CapWebSearch, tools.CapFetchContent} {
+			if err := eval.RevokeBotCapability(ctx, conv.BotID, storage.TriggerInteractive, capability); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	id, err := bridge.StartRun(agent.StartRunInput{ClientRequestID: "research", ConversationID: conv.ID, ExpectedRevision: conv.SelectionRevision, Intent: agent.IntentSend, Content: "/research example domains", ProviderID: saved.ID, ModelID: "custom"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +176,7 @@ data: [DONE]
 				t.Fatal("the conversation list did not reflect the pending decision")
 			}
 			approvals++
-			if approvals != 1 || probe.calls.Load() != 0 {
+			if approvals != wantApprovals || probe.calls.Load() != 0 {
 				t.Fatal("unexpected dispatch or approval")
 			}
 			if err := bridge.ResolveToolApproval(ResolveToolApprovalInput{RunID: id, CallID: "s", Choice: "allow_run", Capabilities: []string{"web_search", "fetch_content"}}); err != nil {
@@ -165,8 +186,8 @@ data: [DONE]
 			done = true
 		}
 	}
-	if !done || approvals != 1 {
-		t.Fatal("expected one approved and completed run")
+	if !done || approvals != wantApprovals {
+		t.Fatal("unexpected number of approvals or incomplete run")
 	}
 	list, err := bridge.ListConversations(chat.ListInput{})
 	if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != "" {
@@ -185,9 +206,15 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	settings, err := reopened.Providers().ModelSettings(ctx, saved.ID, "custom")
-	if err != nil || settings.ContextWindow != 65536 || !settings.ToolCalls {
-		t.Fatal("lost model setting")
+	if automatic {
+		if enabled, err := reopened.Providers().AdvertisesTools(ctx, saved.ID, "custom"); err != nil || !enabled {
+			t.Fatal("lost catalog", err)
+		}
+	} else {
+		settings, err := reopened.Providers().ModelSettings(ctx, saved.ID, "custom")
+		if err != nil || settings.ContextWindow != 65536 || !settings.ToolCalls {
+			t.Fatal("lost model setting")
+		}
 	}
 	snap, err := chat.NewService(reopened).GetConversation(ctx, conv.ID)
 	if err != nil {

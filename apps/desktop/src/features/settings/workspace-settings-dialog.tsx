@@ -7,13 +7,37 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Bot, CalendarClock, Cpu, Info, Search, SlidersHorizontal, User, X } from "lucide-react";
+import {
+  Globe,
+  Blocks,
+  Plug,
+  Puzzle,
+  Bot,
+  CalendarClock,
+  Cpu,
+  Info,
+  Search,
+  SlidersHorizontal,
+  User,
+  X,
+} from "lucide-react";
 import { KipivoIcon } from "@kipivo/ui";
 import { useSession } from "../auth/session-gate";
 import { DesktopVersion } from "../home/desktop-version";
+import { WebSearchSettings } from "./web-search-settings";
 import { PreferencesSettingsContent } from "./preferences-settings-content";
 
-export type SettingsTab = "账号" | "偏好" | "模型" | "Bot" | "定时" | "关于";
+export type SettingsTab =
+  | "账号"
+  | "偏好"
+  | "模型"
+  | "联网"
+  | "Bot"
+  | "定时"
+  | "技能"
+  | "插件"
+  | "MCP"
+  | "关于";
 
 type NavItem = {
   id: SettingsTab;
@@ -50,12 +74,44 @@ const NAV_ITEMS: NavItem[] = [
     icon: Cpu,
   },
   {
+    id: "联网",
+    group: "工作区",
+    label: "联网搜索",
+    dialogTitle: "联网搜索",
+    keywords: "搜索源 备用源 DuckDuckGo Brave Tavily SearXNG 网页",
+    icon: Globe,
+  },
+  {
     id: "Bot",
     group: "工作区",
     label: "Bot 管理",
     dialogTitle: "Bot设置",
     keywords: "bot 助手 提示词 记忆 网页搜索 权限 默认模型",
     icon: Bot,
+  },
+  {
+    id: "技能",
+    group: "工作区",
+    label: "技能",
+    dialogTitle: "技能管理",
+    keywords: "skill pi 资源 提示词 模板 prompts",
+    icon: Blocks,
+  },
+  {
+    id: "插件",
+    group: "工作区",
+    label: "插件",
+    dialogTitle: "插件管理",
+    keywords: "Pi extensions plugin 本地工具",
+    icon: Puzzle,
+  },
+  {
+    id: "MCP",
+    group: "工作区",
+    label: "MCP 服务",
+    dialogTitle: "MCP 服务",
+    keywords: "工具 mcp",
+    icon: Plug,
   },
   {
     id: "定时",
@@ -135,6 +191,7 @@ export function WorkspaceSettingsDialog({
   renderAccount,
   renderProviders,
   renderBots,
+  renderIntegrations,
   renderSchedules,
 }: {
   tab: SettingsTab;
@@ -143,6 +200,7 @@ export function WorkspaceSettingsDialog({
   renderAccount: () => ReactNode;
   renderProviders: () => ReactNode;
   renderBots: () => ReactNode;
+  renderIntegrations: (kind: "技能" | "插件" | "MCP") => ReactNode;
   renderSchedules: () => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -198,8 +256,14 @@ export function WorkspaceSettingsDialog({
         return <PreferencesSettingsContent />;
       case "模型":
         return renderProviders();
+      case "联网":
+        return <WebSearchSettings />;
       case "Bot":
         return renderBots();
+      case "技能":
+      case "插件":
+      case "MCP":
+        return renderIntegrations(tab);
       case "定时":
         return renderSchedules();
       case "关于":

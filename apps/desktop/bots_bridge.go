@@ -6,8 +6,10 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/permissions"
 	"kipivo.local/kipivo/internal/storage"
@@ -16,6 +18,8 @@ import (
 
 // BotView combines a Bot profile with its independent interactive and scheduled web grants.
 type BotView struct {
+	Specialty             string    `json:"specialty"`
+	PartnerIDs            []string  `json:"partnerIds"`
 	ID                    string    `json:"id"`
 	Revision              int64     `json:"revision"`
 	Name                  string    `json:"name"`
@@ -32,6 +36,7 @@ type BotView struct {
 
 // CreateBotInput defines parameters for creating a named Bot workspace.
 type CreateBotInput struct {
+	Specialty       string `json:"specialty"`
 	Name            string `json:"name"`
 	Instructions    string `json:"instructions"`
 	DefaultModelRef string `json:"defaultModelRef"`
@@ -39,6 +44,7 @@ type CreateBotInput struct {
 
 // UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults.
 type UpdateBotInput struct {
+	Specialty       string `json:"specialty"`
 	ID              string `json:"id"`
 	Name            string `json:"name"`
 	Instructions    string `json:"instructions"`
@@ -54,12 +60,14 @@ type SetBotScopedWebPermissionInput struct {
 
 // AddMemoryInput adds one explicit memory note strictly scoped to one Bot.
 type AddMemoryInput struct {
-	BotID   string `json:"botId"`
-	Content string `json:"content"`
+	ReplacesID string `json:"replacesId,omitempty"`
+	BotID      string `json:"botId"`
+	Content    string `json:"content"`
 }
 
 // Bots exposes multi-Bot management and isolated per-Bot permissions over MyGo.
 type Bots struct {
+	runs      *agent.Manager
 	store     storage.Store
 	grants    permissions.GrantStore
 	evaluator *permissions.Evaluator
@@ -93,7 +101,17 @@ func (b *Bots) toView(ctx context.Context, grants permissions.GrantStore, bot st
 	if err != nil {
 		return BotView{}, err
 	}
+	peers, err := b.store.Bots().Partners(ctx, bot.ID)
+	if err != nil {
+		return BotView{}, err
+	}
+	ids := make([]string, 0, len(peers))
+	for _, peer := range peers {
+		ids = append(ids, peer.ID)
+	}
 	return BotView{
+		Specialty:             bot.Specialty,
+		PartnerIDs:            ids,
 		ID:                    bot.ID,
 		Revision:              bot.Revision,
 		Name:                  bot.Name,
@@ -134,13 +152,25 @@ func (b *Bots) ListBots() ([]BotView, error) {
 	return views, nil
 }
 
-// CreateBot creates a new named Bot with zero inherited grants or context.
+func botSpecialty(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > 160 || strings.ContainsAny(text, "\x00\n\r") {
+		return "", apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_specialty")
+	}
+	return text, nil
+}
+
+// CreateBot creates a new named Bot with its own defaults and no collaboration partners.
 func (b *Bots) CreateBot(in CreateBotInput) (BotView, error) {
 	store, grants, _, err := b.ready()
 	if err != nil {
 		return BotView{}, err
 	}
 	name := strings.TrimSpace(in.Name)
+	specialty, err := botSpecialty(in.Specialty)
+	if err != nil {
+		return BotView{}, err
+	}
 	if name == "" || len(name) > 80 {
 		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
 	}
@@ -149,6 +179,7 @@ func (b *Bots) CreateBot(in CreateBotInput) (BotView, error) {
 		ID:              "bot_" + uuid.NewString(),
 		Revision:        1,
 		Name:            name,
+		Specialty:       specialty,
 		Instructions:    strings.TrimSpace(in.Instructions),
 		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
 		IsDefault:       false,
@@ -170,6 +201,10 @@ func (b *Bots) UpdateBot(in UpdateBotInput) (BotView, error) {
 	}
 	id := strings.TrimSpace(in.ID)
 	name := strings.TrimSpace(in.Name)
+	specialty, err := botSpecialty(in.Specialty)
+	if err != nil {
+		return BotView{}, err
+	}
 	if id == "" || name == "" || len(name) > 80 {
 		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
 	}
@@ -177,6 +212,7 @@ func (b *Bots) UpdateBot(in UpdateBotInput) (BotView, error) {
 	updated, err := store.Bots().Update(ctx, storage.Bot{
 		ID:              id,
 		Name:            name,
+		Specialty:       specialty,
 		Instructions:    strings.TrimSpace(in.Instructions),
 		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
 	})
@@ -306,7 +342,10 @@ func (b *Bots) AddMemory(in AddMemoryInput) (storage.BotMemory, error) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := store.Memories().Create(ctx, mem); err != nil {
+	mem.ReplacesID = strings.TrimSpace(in.ReplacesID)
+	if err := store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		return agent.StoreMemory(ctx, tx, mem)
+	}); err != nil {
 		return storage.BotMemory{}, err
 	}
 	return mem, nil
@@ -323,4 +362,41 @@ func (b *Bots) DeleteMemory(botID string, memoryID string) error {
 		return apperr.New(apperr.CodeStorageUnavailable, "memory.not_found")
 	}
 	return err
+}
+
+// SetPartnership enables discovery in both directions. It never grants a dispatch.
+func (b *Bots) SetPartnership(bot, partner string, enabled bool) ([]BotView, error) {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return nil, err
+	}
+	if err := store.Bots().SetPartnership(context.Background(), strings.TrimSpace(bot), strings.TrimSpace(partner), enabled); err != nil {
+		return nil, err
+	}
+	return b.ListBots()
+}
+
+type DelegationView struct {
+	Task           string `json:"task"`
+	ConversationID string `json:"conversationId"`
+	Status         string `json:"status"`
+}
+
+// GetDelegation returns the proposed text only during approval. After dispatch
+// the receiving conversation owns the task, transcript and any further approvals.
+func (b *Bots) GetDelegation(run, call string) (DelegationView, error) {
+	store, _, _, err := b.ready()
+	if err != nil {
+		return DelegationView{}, err
+	}
+	if b.runs != nil {
+		if task := b.runs.PendingDelegation(run, call); task != "" {
+			return DelegationView{Task: task, Status: "pending"}, nil
+		}
+	}
+	link, err := store.Bots().Delegation(context.Background(), run, call)
+	if err != nil {
+		return DelegationView{}, err
+	}
+	return DelegationView{ConversationID: link.ConversationID, Status: string(link.Status)}, nil
 }

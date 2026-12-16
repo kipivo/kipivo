@@ -2,8 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/storage"
 )
 
@@ -86,15 +88,38 @@ func (r *providerRepo) List(ctx context.Context) ([]storage.ProviderRecord, erro
 	return providers, rows.Err()
 }
 
+// Bind discovery to the credential reference used for the HTTP request. A
+// response for a previous endpoint cannot alter a replacement provider.
+func (r *providerRepo) CacheToolModels(ctx context.Context, providerID, credentialRef string, models []string) error {
+	raw, err := json.Marshal(models)
+	if err != nil {
+		return err
+	}
+	res, err := r.q.ExecContext(ctx, `UPDATE providers SET tool_models=? WHERE id=? AND credential_ref=?`, string(raw), providerID, credentialRef)
+	if err != nil {
+		return wrapStorageErr("storage.model_settings_failed", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return apperr.New(apperr.CodeStaleSelection, "provider.metadata_unavailable")
+	}
+	return nil
+}
+
+func (r *providerRepo) AdvertisesTools(ctx context.Context, providerID, modelID string) (bool, error) {
+	var enabled bool
+	err := r.q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM providers p,json_each(p.tool_models) m WHERE p.id=? AND m.value=?)`, providerID, modelID).Scan(&enabled)
+	return enabled, err
+}
+
 func (r *providerRepo) ModelSettings(ctx context.Context, providerID, modelID string) (storage.ModelSettings, error) {
 	m := storage.ModelSettings{ProviderID: providerID, ModelID: modelID}
-	err := r.q.QueryRowContext(ctx, `SELECT context_window,max_output_tokens,tool_calls FROM model_settings WHERE provider_id=? AND model_id=?`, providerID, modelID).Scan(&m.ContextWindow, &m.MaxOutputTokens, &m.ToolCalls)
+	err := r.q.QueryRowContext(ctx, `SELECT context_window,max_output_tokens,tool_calls,token_counter FROM model_settings WHERE provider_id=? AND model_id=?`, providerID, modelID).Scan(&m.ContextWindow, &m.MaxOutputTokens, &m.ToolCalls, &m.TokenCounter)
 	return m, err
 }
 
 func (r *providerRepo) SaveModelSettings(ctx context.Context, m storage.ModelSettings) error {
-	_, err := r.q.ExecContext(ctx, `INSERT INTO model_settings (provider_id,model_id,context_window,max_output_tokens,tool_calls) VALUES (?,?,?,?,?)
- ON CONFLICT(provider_id,model_id) DO UPDATE SET context_window=excluded.context_window,max_output_tokens=excluded.max_output_tokens,tool_calls=excluded.tool_calls`, m.ProviderID, m.ModelID, m.ContextWindow, m.MaxOutputTokens, m.ToolCalls)
+	_, err := r.q.ExecContext(ctx, `INSERT INTO model_settings (provider_id,model_id,context_window,max_output_tokens,tool_calls,token_counter) VALUES (?,?,?,?,?,?)
+ ON CONFLICT(provider_id,model_id) DO UPDATE SET context_window=excluded.context_window,max_output_tokens=excluded.max_output_tokens,tool_calls=excluded.tool_calls,token_counter=excluded.token_counter`, m.ProviderID, m.ModelID, m.ContextWindow, m.MaxOutputTokens, m.ToolCalls, m.TokenCounter)
 	if err != nil {
 		return wrapStorageErr("storage.model_settings_failed", err)
 	}

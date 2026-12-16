@@ -5,12 +5,14 @@ import (
 	"time"
 
 	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/skills"
 )
 
 // Store owns the local database lifecycle, exclusive writer lock, and
 // transactional boundaries. Concrete SQLite implementations live behind this
 // interface so higher layers remain testable without CGO or disk I/O.
 type Store interface {
+	Skills() skills.Library
 	Bots() BotRepository
 	Conversations() ConversationRepository
 	Messages() MessageRepository
@@ -26,6 +28,7 @@ type Store interface {
 
 // Tx exposes the same repository boundaries scoped to one active transaction.
 type Tx interface {
+	Skills() skills.Library
 	Bots() BotRepository
 	Conversations() ConversationRepository
 	Messages() MessageRepository
@@ -38,6 +41,11 @@ type Tx interface {
 
 // BotRepository manages the profile's default Bot and later named Bots.
 type BotRepository interface {
+	Partners(ctx context.Context, bot string) ([]BotPartner, error)
+	SetPartnership(ctx context.Context, bot, partner string, enabled bool) error
+	LinkDelegation(ctx context.Context, parent, call, child string) error
+	Delegation(ctx context.Context, parent, call string) (Delegation, error)
+	DelegationOrigins(ctx context.Context, conversation string) (map[string]string, error)
 	EnsureDefault(ctx context.Context) (Bot, error)
 	Get(ctx context.Context, id string) (Bot, error)
 	List(ctx context.Context) ([]Bot, error)
@@ -48,6 +56,9 @@ type BotRepository interface {
 
 // ConversationRepository manages conversation headers and cascade deletion.
 type ConversationRepository interface {
+	ContextRepository
+	Summary(ctx context.Context, id string) (ConversationSummary, error)
+	SaveSummary(ctx context.Context, summary ConversationSummary) error
 	Draft(ctx context.Context, id string) (string, error)
 	SaveDraft(ctx context.Context, id, content string) error
 	ClearAcceptedDraft(ctx context.Context, id, content string) error
@@ -121,6 +132,7 @@ type RunRepository interface {
 
 // ModelSettings holds explicit limits for one model on one provider.
 type ModelSettings struct {
+	TokenCounter    string `json:"tokenCounter,omitempty"`
 	ProviderID      string `json:"providerId"`
 	ModelID         string `json:"modelId"`
 	ContextWindow   int    `json:"contextWindow"`
@@ -129,6 +141,8 @@ type ModelSettings struct {
 }
 
 type ProviderRepository interface {
+	CacheToolModels(ctx context.Context, providerID, credentialRef string, models []string) error
+	AdvertisesTools(ctx context.Context, providerID, modelID string) (bool, error)
 	ModelSettings(ctx context.Context, providerID, modelID string) (ModelSettings, error)
 	SaveModelSettings(ctx context.Context, m ModelSettings) error
 	Upsert(ctx context.Context, record ProviderRecord) error

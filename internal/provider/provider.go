@@ -23,6 +23,9 @@ type Capabilities struct {
 
 // ModelSpec pairs a provider model identifier with its resolved capability snapshot.
 type ModelSpec struct {
+	CounterOverride bool `json:"counterOverride,omitempty"`
+	// Filled by the adapter for offline previews. Empty means adapter-specific.
+	TokenCounter       string       `json:"tokenCounter,omitempty"`
 	ProviderID         string       `json:"providerId"`
 	ModelID            string       `json:"modelId"`
 	DisplayName        string       `json:"displayName"`
@@ -32,6 +35,8 @@ type ModelSpec struct {
 
 // TurnMessage is one normalized message in a bounded outbound model request.
 type TurnMessage struct {
+	SourceID   string `json:"-"`
+	Summary    bool   `json:"-"`
 	Role       storage.MessageRole
 	Content    string
 	ToolCallID string
@@ -47,6 +52,9 @@ type ToolDefinition struct {
 
 // Request is one bounded outbound provider call owned by the run manager.
 type Request struct {
+	BranchLength int `json:"-"`
+	// Local provenance only. Adapters explicitly serialize provider fields.
+	Snapshot        storage.ContextSnapshot `json:"-"`
 	RequestID       string
 	Model           ModelSpec
 	Instructions    string
@@ -88,10 +96,13 @@ type StreamEvent struct {
 
 // Outcome summarizes the single terminal result of one provider request.
 type Outcome struct {
-	StopReason            string
-	Usage                 *Usage
-	RemoteCancelConfirmed bool
-	Err                   *apperr.Error
+	ProviderRequestID      string
+	ProviderMessageID      string
+	ProviderConversationID string
+	StopReason             string
+	Usage                  *Usage
+	RemoteCancelConfirmed  bool
+	Err                    *apperr.Error
 }
 
 // Adapter translates bounded requests to one model provider without owning

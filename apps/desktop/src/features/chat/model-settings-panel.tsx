@@ -13,9 +13,13 @@ export function ModelSettingsPanel({
   onSaved: (model: ModelSpec) => void;
 }) {
   const { providerId, modelId, capabilities } = model;
+  const [tokenCounter, setCounter] = useState(
+    model.counterOverride ? (model.tokenCounter ?? "") : "",
+  );
   const [size, setSize] = useState(String(capabilities.contextWindow));
   const [output, setOutput] = useState(String(capabilities.maxOutputTokens));
-  const [tools, setTools] = useState(capabilities.toolCalls);
+  const [toolOverride, setTools] = useState<boolean>();
+  const tools = toolOverride ?? capabilities.toolCalls;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const valid =
@@ -57,6 +61,7 @@ export function ModelSettingsPanel({
         contextWindow: +size,
         maxOutputTokens: +output,
         toolCalls: tools,
+        tokenCounter: tokenCounter || undefined,
       });
       onSaved(updated);
       setNotice("已保存，新对话和后续请求将使用这些设置。");
@@ -99,12 +104,31 @@ export function ModelSettingsPanel({
               className={control + " w-28"}
             />
           </label>
+          <label className="grid gap-1">
+            离线 Token 计数
+            <select
+              value={tokenCounter}
+              className={control}
+              onChange={(e) => setCounter(e.target.value)}
+            >
+              <option value="">自动识别</option>
+              <option value="o200k_base">o200k_base</option>
+              <option value="cl100k_base">cl100k_base</option>
+              <option value="estimate">近似估算</option>
+            </select>
+          </label>
           <label className="inline-flex items-center gap-1">
             <input type="checkbox" checked={tools} onChange={(e) => setTools(e.target.checked)} />
             支持工具调用
           </label>
         </div>
+        <p className="text-secondary">
+          自动识别失败时使用近似估算。自定义模型别名可按服务说明选择词表。
+        </p>
         <p className="text-secondary">仅用于当前服务的 {modelId}。联网授权仍由 Bot 单独管理。</p>
+        <p className="text-secondary">
+          对话超出窗口时，可能会将较早的消息发给当前模型生成摘要，每轮最多额外调用一次。原文保留在本机。
+        </p>
         {!valid && <p role="alert">请填写整数，输出后须保留超过 256 个输入 token。</p>}
         <div className="flex gap-2">
           <button type="button" className={control} onClick={() => void inspect()}>

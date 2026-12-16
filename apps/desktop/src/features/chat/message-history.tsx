@@ -9,11 +9,13 @@ import type { ConversationController } from "./useConversation";
 import type { ConversationSnapshot } from "./types";
 
 export function MessageHistory({
+  botName,
   chat,
   selected,
   providers,
   selection,
 }: {
+  botName?: string;
   providers: ProviderView[];
   selection: Selection;
   chat: ConversationController;
@@ -78,6 +80,7 @@ export function MessageHistory({
         activeRunId={activeRunId}
         resolvingCallId={resolvingCallId}
         onResolveApproval={handleResolveApproval}
+        openConversation={(id) => void chat.handleOpen(id)}
       />
     );
   }
@@ -106,7 +109,9 @@ export function MessageHistory({
             </p>
           )}
           <ul className="space-y-6">
-            {selected.selectedPath.map((msg) => {
+            {selected.selectedPath.map((msg, index) => {
+              const origin =
+                msg.delegatedFrom ?? (index === 0 ? selected.delegatedFrom : undefined);
               const rawText = msg.parts
                 .filter((part) => part.kind === "text")
                 .map((part) => part.content)
@@ -119,6 +124,14 @@ export function MessageHistory({
               );
 
               const rid = msg.producingRunId;
+              const directReply =
+                rid &&
+                toolTimeline.some(
+                  (item) =>
+                    item.runId === rid &&
+                    (item.toolName === "delegate_bot_direct" ||
+                      item.toolName === "delegate_bot_session"),
+                );
               const sources = rid
                 ? toolTimeline
                     .filter((item) => item.runId === rid)
@@ -137,7 +150,25 @@ export function MessageHistory({
                   {rid && tools(rid)}
                   <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
                     <div className="flex items-center gap-2">
-                      <span>{msg.role === "user" ? "我" : "Kipivo"}</span>
+                      <span>
+                        {msg.role === "user"
+                          ? origin
+                            ? "委派任务"
+                            : "我"
+                          : directReply
+                            ? "协作回复"
+                            : (botName ?? "Kipivo")}
+                      </span>
+                      {origin && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="text-xs text-accent"
+                          onClick={() => void chat.handleOpen(origin)}
+                        >
+                          ← 返回委派对话
+                        </button>
+                      )}
                       {msg.completionState === "interrupted" && (
                         <span>生成中断，已保留部分内容</span>
                       )}
@@ -246,19 +277,23 @@ export function MessageHistory({
                   )}
 
                   {failedRuns.map((run) => (
-                    <div
-                      key={run.id}
-                      className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] text-secondary"
-                    >
-                      <span>上次生成未完成（{run.errorCode ?? run.status}）</span>
-                      <button
-                        type="button"
-                        disabled={busy || Boolean(activeRunId)}
-                        onClick={() => setRetry(msg.id)}
-                        className="font-medium text-accent hover:underline disabled:opacity-50"
-                      >
-                        重试
-                      </button>
+                    <div key={run.id} className="mt-2 space-y-2">
+                      {tools(run.id)}
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] text-secondary">
+                        <span>
+                          {run.errorCode === "CONTEXT_CHANGED"
+                            ? "记忆、附件或 Bot 配置已变更，已停止本轮。重新发送前请检查已执行的工具。"
+                            : `上次生成未完成（${run.errorCode ?? run.status}）`}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy || Boolean(activeRunId)}
+                          onClick={() => setRetry(msg.id)}
+                          className="font-medium text-accent hover:underline disabled:opacity-50"
+                        >
+                          重试
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </li>

@@ -271,3 +271,39 @@ func TestOpenAICredentialReadFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAIRequestAndResponseIDs(t *testing.T) {
+	ctx := t.Context()
+	creds := NewMemoryCredentialStore()
+	if err := creds.Put(ctx, "local", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Request-Id", "upstream-request")
+		switch r.Header.Get("X-Client-Request-Id") {
+		case "local1":
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"id\":\"remote-reply\",\"conversation_id\":\"remote-thread\",\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		case "local2":
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "local3":
+			fmt.Fprint(w, "data: {\"id\":12,\"conversation_id\":{},\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		default:
+			t.Error("missing local correlation ID")
+		}
+	}))
+	defer srv.Close()
+	a := NewOpenAIAdapter(OpenAIConfig{ID: "openai", Endpoint: srv.URL, Credentials: creds, CredentialRef: "local", HTTPClient: srv.Client()})
+	send := func(id string) Outcome {
+		return a.Stream(ctx, Request{RequestID: id, Model: testOpenAIModel(), Messages: []TurnMessage{{Role: storage.RoleUser, Content: "test"}}}, func(StreamEvent) error { return nil })
+	}
+	if out := send("local1"); out.Err != nil || out.ProviderRequestID != "upstream-request" || out.ProviderMessageID != "remote-reply" || out.ProviderConversationID != "remote-thread" {
+		t.Fatal("missing platform IDs")
+	}
+	if out := send("local2"); out.Err == nil || out.ProviderRequestID != "upstream-request" || out.ProviderMessageID != "" {
+		t.Fatal("HTTP failure correlation lost")
+	}
+	if out := send("local3"); out.Err != nil || out.ProviderMessageID != "" || out.ProviderConversationID != "" {
+		t.Fatal("unsupported metadata affected normal completion")
+	}
+}

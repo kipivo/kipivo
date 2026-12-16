@@ -53,3 +53,14 @@ test("usage distinguishes a missing step or field from reported zero", () => {
     "部分用量 · Token 0 入 / — 出",
   );
 });
+
+test("summary usage is counted once, including unsuccessful attempts", () => {
+  const summary = {
+    ...event(1),
+    payload: { summary: true, applied: true, input: 31, output: 8, step: 0 },
+  };
+  expect(usageLabel([summary, summary, event(2)], "a")).toBe("已生成摘要 · Token 42 入 / 13 出");
+  expect(
+    usageLabel([{ ...summary, payload: { summary: true, applied: false } }, event(2)], "a"),
+  ).toBe("摘要未采用 · 部分用量 · Token 11 入 / 5 出");
+});

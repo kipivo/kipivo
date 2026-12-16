@@ -1,0 +1,147 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/localrpc"
+	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
+)
+
+func TestDaemonAccountAndGUIReconnect(t *testing.T) {
+	a := windowTestAccount(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"user":{"id":"fixture"}}`) })
+	h := a.host
+	h.headless = true
+	h.events = make(chan wake, 10)
+	owner := preferenceOwner(a.baseURL, "fixture")
+	// A readiness deadline must not tear down the daemon during a cold Pi
+	// launch or while checking the profile lock after a GUI reconnect.
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { done <- localrpc.Serve(ctx, h.root, a.daemonHandler(stop), func() { close(ready) }) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("daemon startup timed out")
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "activate"); err == nil {
+		t.Fatal("activated unverified owner")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Automations.ListPlugins", "fixture"); err == nil {
+		t.Fatal("locked plugin library accessible")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Bots.ListBots"); err == nil {
+		t.Fatal("locked workspace accessible")
+	}
+	connect := func() *Account {
+		gui := testHost(t)
+		gui.host.root = h.root
+		gui.host.remote = true
+		if err := gui.activate(gui.windowContext(), owner); err != nil {
+			t.Fatal(err)
+		}
+		if gui.host.store != nil {
+			t.Fatal("GUI became writer")
+		}
+		return gui
+	}
+	gui := connect()
+	for _, method := range []string{"Account.Session", "Desktop.Info", "Chat.SaveDraft", "Schedules.TakeFocus", "invalid"} {
+		if _, err := localrpc.Call(ctx, h.root, owner, method); err == nil {
+			t.Errorf("accepted %s", method)
+		}
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Bots.ListBots"); err == nil {
+		t.Fatal("cross profile access")
+	}
+	result, err := gui.requireSession(ctx, mygo.CallInfo{Method: "Bots.ListBots"}, func(context.Context) (any, error) { t.Fatal("local workspace call"); return nil, nil })
+	var bots []BotView
+	if err != nil || json.Unmarshal(result.(json.RawMessage), &bots) != nil || len(bots) != 1 {
+		t.Fatal("remote call", err)
+	}
+	if !bots[0].WebSearch || !bots[0].FetchContent || bots[0].ScheduledWebSearch || bots[0].ScheduledFetchContent {
+		t.Fatal("daemon web permissions")
+	}
+	raw, err := localrpc.Call(ctx, h.root, owner, "Bots.CreateBot", CreateBotInput{Name: "Peer", Specialty: "review"})
+	var peer BotView
+	if err != nil || json.Unmarshal(raw, &peer) != nil || peer.Specialty != "review" {
+		t.Fatal("remote bot", err)
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Bots.SetPartnership", bots[0].ID, peer.ID, true); err == nil {
+		t.Fatal("cross-profile partnership")
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Bots.GetDelegation", "run", "call"); err == nil {
+		t.Fatal("cross-profile approval detail")
+	}
+	var team []BotView
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Bots.SetPartnership", bots[0].ID, peer.ID, true); err != nil || json.Unmarshal(raw, &team) != nil || len(team) != 2 || len(team[0].PartnerIDs) != 1 || len(team[1].PartnerIDs) != 1 {
+		t.Fatal("remote partnership", err)
+	}
+	var target storage.Conversation
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.CreateConversation", chat.CreateInput{Title: "Read only", BotID: peer.ID}); err != nil || json.Unmarshal(raw, &target) != nil || target.ID == "" {
+		t.Fatal("remote conversation", err)
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat.PreviewConversation", target.ID); err == nil {
+		t.Fatal("cross-profile preview")
+	}
+	var preview ConversationPreview
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.PreviewConversation", target.ID); err != nil || json.Unmarshal(raw, &preview) != nil || preview.BotName != peer.Name || preview.Title != target.Title || preview.ID != target.ID {
+		t.Fatal("remote preview", err)
+	}
+	searchInput := SaveSearchSettingsInput{Primary: "searxng", SearxURL: "https://search.example.org", Fallback: "none"}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Providers.SaveSearchSettings", searchInput); err == nil {
+		t.Fatal("cross-profile search settings")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Providers.SaveSearchSettings", searchInput); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Automations.ListPlugins", bots[0].ID); err == nil {
+		t.Fatal("cross-profile plugin access")
+	}
+	if catalog, err := localrpc.Call(ctx, h.root, owner, "Automations.ListPlugins", bots[0].ID); err != nil || string(catalog) != "[]" {
+		t.Fatal("remote plugin catalog", err)
+	}
+	gui.shutdown()
+	if s, err := localrpc.Inspect(ctx, h.root); err != nil || s.Owner != owner {
+		t.Fatal("GUI quit stopped the daemon")
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "run", localrpc.Run{Bot: bots[0].ID, Prompt: "hello", Model: provider.FixtureModelID, Provider: provider.FixtureProviderID}); err != nil {
+		t.Fatal(err)
+	}
+	second := connect()
+	var settings SearchSettingsView
+	if data, err := localrpc.Call(ctx, h.root, owner, "Providers.GetSearchSettings"); err != nil || json.Unmarshal(data, &settings) != nil || settings.Primary != "searxng" {
+		t.Fatal("daemon lost search settings", err)
+	}
+	second.deactivate()
+	if s, err := localrpc.Inspect(ctx, h.root); err != nil {
+		t.Fatal("inspect after sign-out", err)
+	} else if s.Owner != "" {
+		t.Fatal("sign-out didn't release the profile")
+	}
+	if _, err := localrpc.Call(t.Context(), h.root, "", "stop"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("daemon shutdown timed out")
+	}
+}

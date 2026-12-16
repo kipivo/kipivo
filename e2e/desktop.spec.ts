@@ -18,14 +18,50 @@ async function installBridge(page: Page) {
       selectionRevision: 0,
       lastActivityAt: new Date().toISOString(),
     }));
+    const plugin = {
+      name: "text-stats",
+      version: "12345678",
+      tools: [{ name: "text_stats", description: "统计文本", schema: '{"type":"object"}' }],
+    };
+    let pluginSource = "";
+    let pluginEnabled = false;
+    const translate = {
+      name: "translate",
+      version: "abc",
+      template: true,
+      manualOnly: true,
+      builtin: true,
+      enabled: true,
+      hint: "[目标语言] [文本]",
+      description: "翻译",
+    };
+    let installed = false,
+      enabled = false,
+      unread = true,
+      ran = false;
+    const demo = {
+      name: "weekly-review",
+      description: "周报示例",
+      version: "12345678",
+      triggers: ["周报"],
+    };
     let cancelled = false;
+    let botLoaded = false;
+    let searchSettings = {
+      primary: "duckduckgo",
+      fallback: "auto",
+      searxUrl: "",
+      hasBraveKey: false,
+      hasTavilyKey: false,
+      customDuckDuckGo: false,
+    };
     const bot = {
       id: "bot",
       name: "Test",
       isDefault: true,
       instructions: "",
-      webSearch: false,
-      fetchContent: false,
+      webSearch: true,
+      fetchContent: true,
       scheduledWebSearch: false,
       scheduledFetchContent: false,
     };
@@ -33,22 +69,52 @@ async function installBridge(page: Page) {
     let active = false;
     let accepted = "";
     let approved = false;
+    let paired = false;
+    const delivery = () => localStorage.getItem("delivery");
+    const team = () => !!localStorage.getItem("team") || !!delivery();
+    const members = () => [
+      { ...bot, partnerIds: paired ? ["peer"] : [] },
+      {
+        ...bot,
+        id: "peer",
+        name: "资料员",
+        isDefault: false,
+        specialty: "核实来源",
+        partnerIds: paired ? ["bot"] : [],
+      },
+    ];
     const events = () =>
-      ["web_search", "fetch_content"].map((toolName, i) => ({
-        runId: "live",
-        seq: i + 1,
-        kind: !approved && i === 1 ? "approval.required" : "tool.finished",
-        payload: btoa(
-          JSON.stringify({
-            toolName,
-            callId: "c" + i,
-            capability: toolName,
-            displaySummary: toolName,
-            status: "completed",
-            sources: i === 0 ? [{ id: "s", url: "https://example.com/", title: "Source" }] : [],
-          }),
-        ),
-      }));
+      team()
+        ? [
+            {
+              runId: "live",
+              seq: approved ? 2 : 1,
+              kind: approved ? "tool.finished" : "approval.required",
+              payload: JSON.stringify({
+                toolName: "delegate_bot_" + (delivery() || "test"),
+                callId: "delegate",
+                displaySummary:
+                  delivery() === "reference" ? "当前对话 · 引用 #conv_source" : "资料员",
+                destination: "demo:research",
+                status: "completed",
+              }),
+            },
+          ]
+        : ["web_search", "fetch_content"].map((toolName, i) => ({
+            runId: "live",
+            seq: i + 1,
+            kind: !approved && i === 1 ? "approval.required" : "tool.finished",
+            payload: btoa(
+              JSON.stringify({
+                toolName,
+                callId: "c" + i,
+                capability: toolName,
+                displaySummary: toolName,
+                status: "completed",
+                sources: i === 0 ? [{ id: "s", url: "https://example.com/", title: "Source" }] : [],
+              }),
+            ),
+          }));
     const calls: string[] = [];
     const workspaceCalls: string[] = [];
     Object.assign(window, { testCalls: calls, workspaceCalls });
@@ -127,6 +193,79 @@ async function installBridge(page: Page) {
                     expiresAt: "2026-02-01",
                   },
                 ];
+          case "Automations.ListPlugins":
+            return pluginSource ? [{ ...plugin, enabled: pluginEnabled }] : [];
+          case "Automations.InspectPlugin":
+            if (first !== plugin.name || !String(args[1]).includes("pi.registerTool"))
+              throw Error("plugin.runtime_failed");
+            return plugin;
+          case "Automations.InstallPlugin":
+            if (first !== plugin.name || args[2] !== plugin.version || args[3] !== "")
+              throw Error("plugin.conflict");
+            pluginSource = String(args[1]);
+            return;
+          case "Automations.BindPlugin":
+            if (first !== "bot" || args[1] !== plugin.name || args[2] !== plugin.version)
+              throw Error("plugin.conflict");
+            pluginEnabled = Boolean(args[3]);
+            return;
+          case "Automations.PluginSource":
+            return pluginSource;
+          case "Automations.RemovePlugin":
+            if (first !== plugin.name || args[1] !== plugin.version) throw Error("plugin.conflict");
+            pluginSource = "";
+            return;
+          case "Automations.ListSkills":
+            return installed ? [translate, { ...demo, enabled }] : [translate];
+          case "Automations.DiscoverPiResources":
+            return [
+              { id: "fixture", origin: "~/.pi/agent/skills/weekly-review/SKILL.md", info: demo },
+            ];
+          case "Automations.PreviewPiResource":
+            if (first !== "fixture") throw Error("invalid resource");
+            return { files: [{ path: "SKILL.md", content: "Review this local fixture" }] };
+          case "Automations.MatchSkill":
+            if (String(args[1]).startsWith("/translate "))
+              return { name: "translate", template: true };
+            return {
+              name:
+                enabled && String(args[1]).startsWith("/skill:weekly-review")
+                  ? "weekly-review"
+                  : "",
+            };
+          case "Automations.InspectSkill":
+            return demo;
+          case "Automations.InstallSkill":
+            installed = true;
+            return demo;
+          case "Automations.BindSkill":
+            if (first !== "bot" || args[1] !== demo.name || args[2] !== demo.version)
+              throw Error("wrong binding");
+            enabled = Boolean(args[3]);
+            return;
+          case "Automations.Inbox":
+            return !ran
+              ? []
+              : [
+                  {
+                    id: "finished",
+                    name: "Test result",
+                    status: "completed",
+                    unread,
+                    time: new Date().toISOString(),
+                    conversationId: "Alpha",
+                  },
+                ];
+          case "Automations.Unread":
+            return ran && unread ? 1 : 0;
+          case "Automations.MarkRead":
+            unread = false;
+            return;
+          case "Schedules.RunNow":
+            ran = true;
+            return;
+          case "Automations.ListServers":
+            return [];
           case "Schedules.NotificationsEnabled":
             return false;
           case "Schedules.TakeFocus":
@@ -141,9 +280,97 @@ async function installBridge(page: Page) {
           case "Chat.SaveDraft":
             localStorage.setItem("draft:" + String(first), String(args[1]));
             return;
+          case "Chat.TaskState":
+            return {
+              plan: JSON.parse(
+                localStorage.getItem("task-plan:" + String(first)) ??
+                  '{"anchor":"","revision":0,"goal":"","steps":[]}',
+              ),
+              candidates: localStorage.getItem("memory-suggestion")
+                ? [{ messageId: "one", content: "文档默认使用中文" }]
+                : [],
+            };
+          case "Chat.SaveTaskPlan": {
+            const previous = JSON.parse(
+              localStorage.getItem("task-plan:" + String(first)) ?? '{"revision":0}',
+            );
+            localStorage.setItem("previous-plan", JSON.stringify(previous));
+            const plan = {
+              ...(args[2] as object),
+              revision: previous.revision + 1,
+              parentRevision: previous.revision,
+            };
+            localStorage.setItem("task-plan:" + String(first), JSON.stringify(plan));
+            return plan;
+          }
+          case "Chat.PlanVersion":
+            return JSON.parse(localStorage.getItem("previous-plan") ?? "null");
+          case "Chat.SuggestTask":
+            return {
+              plan: {
+                anchor: "",
+                revision: 0,
+                goal: "核对清单",
+                steps: [{ text: "整理资料", done: false }],
+              },
+              candidates: [],
+            };
+          case "Chat.ReviewMemory":
+            localStorage.removeItem("memory-suggestion");
+            localStorage.setItem("memory-choice", String(args[3]));
+            localStorage.setItem(
+              "memory-replaced",
+              String((args[2] as { replacesId?: string }).replacesId ?? ""),
+            );
+            return;
+          case "Chat.ModelCalls":
+            return {
+              items: [
+                {
+                  id: args[1] ? "older-call" : "local-call",
+                  modelId: args[1] ? "earlier-model" : "test-model",
+                  kind: "chat",
+                  status: "completed",
+                  createdAt: new Date().toISOString(),
+                  durationMs: 18,
+                  inputTokens: 48,
+                  outputTokens: 6,
+                },
+              ],
+              next: args[1] ? "" : "local-call",
+            };
+          case "Chat.ModelCallDetail":
+            localStorage.setItem("expanded-call", String(args[1]));
+            return {
+              id: "local-call",
+              modelId: "test-model",
+              providerId: "demo",
+              kind: "chat",
+              status: "completed",
+              createdAt: new Date().toISOString(),
+              providerMessageId: "reply-42",
+              durationMs: 18,
+              inputTokens: 48,
+              outputTokens: 6,
+              snapshot: {
+                messageIds: ["one"],
+                omitted: 0,
+                summaryCount: 4,
+                planRevision: 2,
+                estimatedInput: 50,
+                maxOutput: 500,
+                window: 4096,
+                toolResults: 0,
+              },
+            };
           case "Chat.PreviewContext":
             return {
               instructions: "Synthetic context",
+              expandedPrompt: String(args[3]).startsWith("/translate ")
+                ? "Translate to English · Hello"
+                : undefined,
+              summarized: args[2] === "other" ? 18 : 0,
+              summaryPending: args[2] === "other",
               estimatedTokens: 25,
               window: 4096,
               retained: 1,
@@ -162,6 +389,14 @@ async function installBridge(page: Page) {
             return threads[0];
           case "Chat.ListConversations":
             if (localStorage.getItem("fresh")) return { items: [] };
+            if (delivery())
+              return {
+                items: [
+                  ...threads,
+                  { ...threads[1], id: "conv_target", title: "项目进度", botId: "peer" },
+                  { ...threads[1], id: "conv_source", title: "原始资料" },
+                ],
+              };
             return {
               items: [...threads]
                 .sort((a, b) => {
@@ -220,21 +455,92 @@ async function installBridge(page: Page) {
             }
             return { deletedIds, skippedActiveIds };
           }
+          case "Chat.SuggestConversationIntent": {
+            const input = first as {
+              currentId: string;
+              targetId: string;
+              providerId: string;
+              modelId: string;
+              task: string;
+            };
+            if (
+              input.currentId !== "Alpha" ||
+              input.providerId !== "demo" ||
+              input.modelId !== "custom" ||
+              input.targetId !== "conv_550e8400-e29b-41d4-a716-446655440000" ||
+              input.task.includes("conv_")
+            )
+              throw Error("wrong intent input");
+            if (input.task === "等一下") {
+              await new Promise<void>((resolve) =>
+                window.addEventListener("release-intent", () => resolve(), { once: true }),
+              );
+              calls.push("old-intent-finished");
+              return "send";
+            }
+            if (input.task === "暂时断网") throw Error("offline");
+            if (input.task === "提炼重点") return "quote";
+            if (input.task === "替我问问那边") return "send";
+            return "ask";
+          }
+          case "Chat.PreviewConversation": {
+            const id = String(first);
+            if (id.endsWith("0009"))
+              throw Error("STORAGE_UNAVAILABLE: chat.conversation_not_found");
+            if (id.endsWith("0003")) {
+              await new Promise<void>((resolve) => {
+                window.addEventListener("release-preview", () => resolve(), { once: true });
+              });
+              calls.push("old-preview-finished");
+            }
+            return {
+              id,
+              title: id.endsWith("0003") ? "过期请求" : "迭代记录",
+              botName: "资料员",
+              excerpt: id.endsWith("0002") ? "" : "周四确认交付日期。",
+              busy: id.endsWith("0004"),
+            };
+          }
           case "Chat.GetConversation":
+            if (team() && first === "Beta")
+              return {
+                conversation: { ...threads[1], botId: "peer" },
+                cursorSeq: 0,
+                delegatedFrom: "Alpha",
+                selectedPath: [
+                  {
+                    id: "task",
+                    role: "user",
+                    completionState: "complete",
+                    parts: [{ kind: "text", content: "核实文献日期" }],
+                  },
+                ],
+              };
             return {
               conversation: threads.find((t) => t.id === first),
-              cursorSeq: active && first === "Alpha" ? 2 : 0,
-              selectedPath: localStorage.getItem("answer")
-                ? [
-                    {
-                      id: "answer",
-                      role: "assistant",
-                      completionState: "complete",
-                      producingRunId: "done",
-                      parts: [{ kind: "text", content: localStorage.getItem("answer") }],
-                    },
-                  ]
-                : [],
+              cursorSeq: active && first === "Alpha" ? (delivery() ? 1 : 2) : 0,
+              selectedPath:
+                team() && approved && first === "Alpha"
+                  ? [
+                      {
+                        id: "summary",
+                        role: "assistant",
+                        producingRunId: "live",
+                        completionState: "complete",
+                        parts: [{ kind: "text", content: "已汇总资料" }],
+                      },
+                    ]
+                  : localStorage.getItem("answer")
+                    ? [
+                        {
+                          id: "answer",
+                          role: "assistant",
+                          completionState: "complete",
+                          producingRunId: "done",
+                          parts: [{ kind: "text", content: localStorage.getItem("answer") }],
+                        },
+                      ]
+                    : [],
               activeRun:
                 active && first === "Alpha"
                   ? { id: "live", status: "waiting_approval" }
@@ -258,7 +564,11 @@ async function installBridge(page: Page) {
             if (
               !cmd.clientRequestId ||
               cmd.conversationId !== "Alpha" ||
-              cmd.content !== "line 1\nline 2"
+              (delivery()
+                ? cmd.content !== localStorage.getItem("expectedAddress")
+                : team()
+                  ? !cmd.content.includes("「资料员」")
+                  : cmd.content !== "line 1\nline 2")
             )
               throw Error("wrong intent");
             calls.push(cmd.webScope ?? "send");
@@ -280,6 +590,16 @@ async function installBridge(page: Page) {
               choice: string;
               capabilities: string[];
             };
+            if (
+              team() &&
+              cmd.runId === "live" &&
+              cmd.callId === "delegate" &&
+              cmd.choice === "allow_once"
+            ) {
+              approved = true;
+              active = false;
+              return;
+            }
             if (
               cmd.runId !== "live" ||
               cmd.callId !== "c1" ||
@@ -305,9 +625,30 @@ async function installBridge(page: Page) {
           case "Chat.ListAttachments":
             return [...attachments];
           case "Bots.ListBots":
-            return [{ ...bot }];
+            if (!botLoaded) {
+              bot.webSearch = bot.fetchContent = !!localStorage.getItem("autoWeb");
+              botLoaded = true;
+            }
+            return team() ? members() : [{ ...bot }];
+          case "Bots.SetPartnership":
+            if (!team() || first !== "bot" || args[1] !== "peer") throw Error("wrong pair");
+            paired = !!args[2];
+            return members();
+          case "Bots.GetDelegation":
+            if (first !== "live" || args[1] !== "delegate") throw Error("wrong delegation");
+            return approved
+              ? { conversationId: delivery() === "reference" ? "" : "Beta", status: "completed" }
+              : {
+                  task:
+                    delivery() && delivery() !== "session"
+                      ? "摘录内容 · 核实文献日期"
+                      : "核实文献日期",
+                  status: "pending",
+                };
           case "Bots.ListMemories":
-            return [];
+            return localStorage.getItem("saved-memory")
+              ? [{ id: "old-note", content: "文档默认使用英文" }]
+              : [];
           case "Bots.SetBotWebPermission":
           case "Bots.SetBotScheduledWebPermission": {
             const cmd = first as { botId: string; capability: string; enabled: boolean };
@@ -318,6 +659,29 @@ async function installBridge(page: Page) {
           }
           case "Permissions.GetDefaultBotWebPermissions":
             return { botId: "bot", webSearch: false, fetchContent: false };
+          case "Providers.GetSearchSettings":
+            return { ...searchSettings };
+          case "Providers.SaveSearchSettings": {
+            const cmd = first as {
+              primary: string;
+              fallback: string;
+              searxUrl: string;
+              braveKey: string;
+              tavilyKey: string;
+              removeBraveKey: boolean;
+              removeTavilyKey: boolean;
+            };
+            searchSettings = {
+              primary: cmd.primary,
+              fallback: cmd.fallback,
+              searxUrl: cmd.searxUrl,
+              customDuckDuckGo: false,
+              hasBraveKey: !cmd.removeBraveKey && (!!cmd.braveKey || searchSettings.hasBraveKey),
+              hasTavilyKey:
+                !cmd.removeTavilyKey && (!!cmd.tavilyKey || searchSettings.hasTavilyKey),
+            };
+            return { ...searchSettings };
+          }
           case "Providers.SaveProvider": {
             const input = first as {
               id?: string;
@@ -368,12 +732,14 @@ async function installBridge(page: Page) {
               providerId: string;
               modelId: string;
               toolCalls: boolean;
+              tokenCounter?: string;
               contextWindow: number;
             };
             if (
               m.modelId !== "custom" ||
               m.providerId !== "demo" ||
               m.contextWindow !== 65536 ||
+              m.tokenCounter !== "cl100k_base" ||
               !m.toolCalls
             )
               throw Error("wrong model");
@@ -618,6 +984,7 @@ test("E09 review model metadata and persist the exact selection", async ({ page 
   await page.getByText("从服务读取").click();
   await expect(page.getByLabel("上下文窗口")).toHaveValue("65536");
   await expect(page.getByLabel("支持工具调用")).toBeChecked();
+  await page.getByLabel("离线 Token 计数").selectOption("cl100k_base");
   await page.getByText("保存模型设置").click();
   await expect(page.getByText(/已保存，新对话/)).toBeVisible();
 });
@@ -797,6 +1164,8 @@ test("E09 discover a model and preview local context without starting a run", as
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "上下文", exact: true }).click();
   await expect(page.getByText("Synthetic context")).toBeVisible();
+  await expect(page.getByText(/预计摘要\s*18\s*条/)).toBeVisible();
+  await expect(page.getByText(/发送时会额外调用一次当前模型/)).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
 });
 
@@ -818,7 +1187,7 @@ test("E12 offline Markdown renders code without loading remote media", async ({ 
   await expect(page.getByRole("heading", { name: "分析结果" })).toBeVisible();
   await expect(page.locator("pre .hljs-keyword")).toHaveText("const");
   await expect(page.getByRole("link", { name: "invalid" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "复制" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "复制", exact: true })).toBeVisible();
   expect(external).toBe(0);
   if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/answer.png" });
 });
@@ -1399,4 +1768,478 @@ test("login preference follows the tray and refreshes on focus", async ({ page }
   await expect(control).not.toBeChecked();
   await control.click();
   await expect(control).toBeChecked();
+});
+
+test("Pi skills require review and Bot enablement before slash selection", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByRole("button", { name: "技能", exact: true }).click();
+  await page.getByText("试用周报示例").click();
+  await expect(page.getByText("SKILL.md", { exact: true })).toBeVisible();
+  await page.getByText("确认安装").click();
+  const toggle = page.getByRole("checkbox", { name: "启用 /weekly-review", exact: true });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  const box = page.getByLabel("消息输入框");
+  await box.fill("/week");
+  await page.getByRole("button", { name: /weekly-review/ }).click();
+  await expect(box).toHaveValue("/skill:weekly-review ");
+  await expect(page.getByText("已选择 /weekly-review")).toBeVisible();
+});
+
+test("Run now updates the task inbox and marks a result read", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByText("立即运行").click();
+  await expect(page.getByText("任务中心 · 1 未读")).toBeVisible();
+  await page.getByText("标为已读").click();
+  await expect(page.getByText("任务中心 · 0 未读")).toBeVisible();
+  await page.getByText("打开对话").click();
+  await expect(page.getByRole("heading", { name: "Alpha" })).toBeVisible();
+});
+
+test("Pi plugins require review and explicit Bot activation", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByRole("button", { name: "插件", exact: true }).click();
+  await page.getByLabel("导入插件").setInputFiles({
+    name: "bad.ts",
+    mimeType: "text/plain",
+    buffer: Buffer.from("export default 1"),
+  });
+  await page.getByText("检查插件").click();
+  await expect(page.getByRole("alert")).toContainText("插件未能运行");
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByText("试用文本统计示例").click();
+  await expect(page.getByLabel("插件源码")).toHaveValue(/pi\.registerTool/);
+  await expect(page.getByText("确认安装")).toHaveCount(0);
+  await page.getByText("检查插件").click();
+  await expect(page.getByText("text_stats", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("插件源码")).not.toBeEditable();
+  await page.getByText("确认安装").click();
+  const toggle = page.getByRole("checkbox", { name: "启用 text-stats" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  await page.getByText("查看源码").click();
+  await expect(page.getByLabel("插件源码")).toHaveValue(/pi\.registerTool/);
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByText("卸载", { exact: true }).click();
+  await expect(toggle).toHaveCount(0);
+  await expect(page.getByText(/尚未安装插件/)).toBeVisible();
+});
+
+test("Pi defaults, local discovery, command completion and prompt preview", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByRole("button", { name: "技能", exact: true }).click();
+  await expect(page.getByText("内置 · 提示词模板")).toBeVisible();
+  await page.getByText("发现本机 Pi 资源").click();
+  await page.getByRole("button", { name: /weekly-review.*审阅/ }).click();
+  await expect(page.getByText("Review this local fixture")).toBeVisible();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  const box = page.getByLabel("消息输入框");
+  await box.fill("/tra");
+  await expect(page.getByRole("button", { name: /translate/ })).toBeVisible();
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  await expect(box).toHaveValue("/translate ");
+  await box.fill("/translate English Hello");
+  await expect(page.getByText("将展开模板 /translate")).toBeVisible();
+  await page.getByRole("button", { name: "上下文", exact: true }).click();
+  await expect(page.getByText("Translate to English · Hello")).toBeVisible();
+  await box.fill("another draft");
+  await expect(page.getByText("Translate to English · Hello")).toHaveCount(0);
+});
+
+test("Automatic web permissions and search failover settings stay separate from schedules", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("autoWeb", "1");
+    localStorage.setItem("tools", "1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const web = page.getByRole("button", { name: "本轮联网审批" });
+  await expect(web).toHaveText("自动联网");
+  await page.getByRole("button", { name: "Bot · Test" }).click();
+  await expect(page.getByRole("checkbox", { name: /定时任务允许网页搜索/ })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: /自动允许网页搜索/ }).uncheck();
+  await page.getByRole("button", { name: "联网搜索", exact: true }).click();
+  const primary = page.getByRole("combobox", { name: "首选搜索源" });
+  const fallback = page.getByRole("combobox", { name: "备用搜索源" });
+  await expect(primary).toHaveValue("duckduckgo");
+  await expect(fallback).toHaveValue("auto");
+  await primary.selectOption("brave");
+  await fallback.selectOption("searxng");
+  await page.getByLabel("SearXNG 实例地址").fill("https://search.example.org/search");
+  const key = page.getByLabel("Brave Search API Key");
+  await key.fill("synthetic");
+  const save = page.getByRole("button", { name: "保存搜索设置" });
+  await save.click();
+  await expect(page.getByText(/搜索设置已保存/)).toBeVisible();
+  await expect(key).toHaveValue("");
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  await expect(web).toHaveText("自动读网页");
+  await page.getByRole("button", { name: "Bot · Test" }).click();
+  await page.getByRole("button", { name: "联网搜索", exact: true }).click();
+  await expect(primary).toHaveValue("brave");
+  await expect(fallback).toHaveValue("searxng");
+  await expect(key).toHaveAttribute("placeholder", /已保存/);
+  await primary.selectOption("tavily");
+  await page.getByLabel("删除已保存的 Brave Search 密钥").check();
+  await page.getByLabel("Tavily API Key").fill("fixture");
+  await fallback.selectOption("none");
+  await save.click();
+  await expect(page.getByText(/搜索设置已保存/)).toBeVisible();
+  await expect(key).toHaveCount(0);
+});
+
+test("Bot collaboration pairs, reviews the exact handoff and opens both conversations", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("tools", "1");
+    localStorage.setItem("team", "1");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  await expect(page.getByLabel("Bot 协作")).toHaveCount(0);
+  await page.getByRole("button", { name: "Bot · Test" }).click();
+  const pair = page.getByLabel("与 资料员 互相委派");
+  await pair.check();
+  await expect(pair).toBeChecked();
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  const input = page.getByLabel("消息输入框");
+  await input.fill("整理参考资料");
+  await page.getByLabel("Bot 协作").click();
+  await page.getByRole("button", { name: /资料员.*核实来源/ }).click();
+  await expect(input).toHaveValue(/^整理参考资料\n.*「资料员」/);
+  await input.press("Enter");
+  const timeline = page.getByLabel("工具调用记录");
+  await expect(timeline).toContainText("委派给 资料员");
+  await expect(timeline).toContainText("demo:research");
+  await expect(timeline).toContainText("核实文献日期");
+  await expect(timeline.getByText("本轮允许")).toHaveCount(0);
+  await timeline.getByRole("button", { name: "确认委派" }).click();
+  await timeline.getByRole("button", { name: /查看子任务/ }).click();
+  await expect(page.getByRole("heading", { name: "Beta" })).toBeVisible();
+  await expect(page.getByText("委派任务", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /返回委派对话/ }).click();
+  await expect(page.getByText("已汇总资料")).toBeVisible();
+  await expect(timeline).toContainText("已返回结果");
+});
+
+for (const [mode, command, title, confirm] of [
+  ["direct", "@资料员 #conv_source 核实文献日期", "发给 Bot", "确认发送"],
+  ["session", "@conv_target 核实文献日期", "发送至会话", "确认发送"],
+  ["reference", "#conv_source 核实文献日期", "只读引用", "确认引用"],
+] as const) {
+  test("Address picker routes an unpaired " + mode + " request", async ({ page }) => {
+    await installBridge(page);
+    await page.addInitScript(
+      ([kind, expected]) => {
+        localStorage.setItem("delivery", kind!);
+        localStorage.setItem("expectedAddress", expected!);
+      },
+      [mode, command],
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Alpha", exact: true }).click();
+    const input = page.getByLabel("消息输入框");
+    if (mode === "direct") {
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async (s: string) => localStorage.setItem("copied", s) },
+        }),
+      );
+      await page.getByLabel("复制会话 ID").click();
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("copied"))).toBe("Alpha");
+      await input.fill("@资");
+      await expect(page.getByRole("button", { name: /资料员.*核实来源/ })).toBeVisible();
+      await input.press("ArrowDown");
+      await input.press("Tab");
+      await expect(input).toHaveValue("@资料员 ");
+      await input.pressSequentially("#");
+      await page.getByRole("button", { name: /原始资料.*引用会话/ }).click();
+      await input.pressSequentially("核实文献日期");
+    } else {
+      await input.fill("核实文献日期");
+      await page
+        .getByLabel(mode === "session" ? "发送给 Bot 或会话" : "引用会话", { exact: true })
+        .click();
+      await page
+        .getByRole("button", {
+          name: mode === "session" ? /项目进度.*发到会话/ : /原始资料.*引用会话/,
+        })
+        .click();
+    }
+    await expect(input).toHaveValue(command);
+    await input.press("Enter");
+    const timeline = page.getByLabel("工具调用记录");
+    await expect(timeline).toContainText(title);
+    await expect(timeline).toContainText("核实文献日期");
+    if (mode !== "session") await expect(timeline).toContainText("摘录内容");
+    await timeline.getByRole("button", { name: confirm }).click();
+    if (mode === "reference") {
+      await expect(timeline).toContainText("已引用");
+      await expect(timeline.getByRole("button", { name: /查看子任务/ })).toHaveCount(0);
+    } else
+      await expect(
+        timeline.getByRole("button", { name: mode === "session" ? /查看接收会话/ : /查看子任务/ }),
+      ).toBeVisible();
+  });
+}
+
+const previewID = "conv_550e8400-e29b-41d4-a716-446655440000";
+
+async function pasteID(page: Page, id: string) {
+  await page.getByLabel("消息输入框").evaluate((input, text) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", text);
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }),
+    );
+  }, id);
+}
+
+for (const mode of ["session", "reference"] as const) {
+  test("Pasted conversation preview lets the user choose " + mode, async ({ page }) => {
+    const marker = mode === "session" ? "@" : "#";
+    const task = mode === "session" ? "追问进展" : "总结要点";
+    const command = marker + previewID + " " + task;
+    await installBridge(page);
+    await page.addInitScript(
+      ([kind, expected]) => {
+        localStorage.setItem("delivery", kind!);
+        localStorage.setItem("expectedAddress", expected!);
+      },
+      [mode, command],
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Alpha", exact: true }).click();
+    const box = page.getByLabel("消息输入框");
+    const card = page.getByRole("region", { name: "会话预览" });
+    await pasteID(page, previewID);
+    await expect(card).toContainText("迭代记录");
+    await expect(card).toContainText("资料员");
+    await expect(card).toContainText("周四确认交付日期");
+    const send = page.getByRole("button", { name: "发送", exact: true });
+    await expect(send).toBeDisabled();
+    const to = card.getByRole("button", { name: "发送到此会话" });
+    const quote = card.getByRole("button", { name: "引用此会话" });
+    await expect(to).toHaveAttribute("aria-pressed", "false");
+    await expect(quote).toHaveAttribute("aria-pressed", "false");
+    await box.press("Enter");
+    await box.pressSequentially(task);
+    await expect(mode === "session" ? to : quote).toContainText("建议");
+    await (mode === "session" ? quote : to).click();
+    await (mode === "session" ? to : quote).click();
+    await expect(box).toHaveValue(command);
+    await expect(box).toBeFocused();
+    const calls: string[] = await page.evaluate(() => Reflect.get(window, "workspaceCalls"));
+    expect(calls.filter((method) => method === "Chat.PreviewConversation")).toHaveLength(1);
+    expect(calls).not.toContain("Chat.StartRun");
+    await box.press("Enter");
+    await expect(
+      page.getByRole("button", { name: mode === "session" ? "确认发送" : "确认引用" }),
+    ).toBeVisible();
+  });
+}
+
+test("Pasted conversation preview handles stale lookups and unusable sources", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const box = page.getByLabel("消息输入框");
+  const card = page.getByRole("region", { name: "会话预览" });
+  const other = (n: string) => previewID.slice(0, -1) + n;
+  await box.fill(other("3"));
+  await expect(card).toContainText("正在读取");
+  await box.fill("#" + other("2") + " 总结");
+  await expect(card.getByRole("button", { name: "引用此会话" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  await card.getByRole("button", { name: "发送到此会话" }).click();
+  await expect(box).toHaveValue("@" + other("2") + " 总结");
+  await card.getByLabel("移除会话 ID").click();
+  await expect(box).toHaveValue("总结");
+  await expect(card).toHaveCount(0);
+  await box.fill(other("4"));
+  await expect(card).toContainText("正在生成");
+  await box.fill(other("9"));
+  await expect(card).toContainText("不存在或已被删除");
+  await box.fill("参考资料");
+  await pasteID(page, previewID);
+  await expect(card).toContainText("迭代记录");
+  await expect(card.getByRole("button", { name: "引用此会话" })).toContainText("建议");
+  await card.getByRole("button", { name: "引用此会话" }).click();
+  await expect(box).toHaveValue("#" + previewID + " 参考资料");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-preview")));
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
+    .toContain("old-preview-finished");
+  await expect(card).toContainText("迭代记录");
+  await expect(card).not.toContainText("过期请求");
+});
+
+async function openIntentComposer(page: Page) {
+  await installBridge(page);
+  await page.addInitScript((id) => {
+    localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom");
+    localStorage.setItem("draft:Alpha", id + " 恢复的草稿");
+  }, previewID);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const box = page.getByLabel("消息输入框");
+  const card = page.getByRole("region", { name: "会话预览" });
+  await expect(box).toHaveValue(previewID + " 恢复的草稿");
+  await expect(card).toContainText("迭代记录");
+  const requests = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
+      (x) => x === "Chat.SuggestConversationIntent" || x === "Chat.StartRun",
+    );
+  return {
+    box,
+    card,
+    requests,
+    send: card.getByRole("button", { name: "发送到此会话" }),
+    quote: card.getByRole("button", { name: "引用此会话" }),
+  };
+}
+
+test("Intent fallback leaves restored drafts and local decisions private", async ({ page }) => {
+  const { box, card, requests, quote } = await openIntentComposer(page);
+  await page.clock.install();
+  await page.clock.fastForward(1500);
+  for (const draft of [
+    previewID,
+    previewID + " 别转发",
+    previewID + " 总结再发送到原会话",
+    "@" + previewID + " 提炼重点",
+    previewID + " 总结要点",
+  ]) {
+    await box.fill(draft);
+    await page.clock.fastForward(1500);
+  }
+  await expect(quote).toContainText("建议");
+  await expect(card).not.toContainText("模型建议");
+  expect(await requests()).toEqual([]);
+});
+
+test("Intent fallback debounces edits, keeps Enter blocked and lets the user override", async ({
+  page,
+}) => {
+  const { box, requests, quote, send } = await openIntentComposer(page);
+  await box.fill("提炼");
+  await pasteID(page, previewID);
+  await box.fill(previewID + " 提炼重点");
+  await expect(quote).toContainText("模型建议");
+  await expect(quote).toHaveAttribute("aria-pressed", "false");
+  await expect(box).toHaveValue(previewID + " 提炼重点");
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  await box.press("Enter");
+  await send.click();
+  await expect(box).toHaveValue("@" + previewID + " 提炼重点");
+  await expect(send).toHaveAttribute("aria-pressed", "true");
+  expect(await requests()).toEqual(["Chat.SuggestConversationIntent"]);
+});
+
+test("Intent fallback ignores late answers and fails back to manual selection", async ({
+  page,
+}) => {
+  const { box, card, requests, send, quote } = await openIntentComposer(page);
+  await box.fill(previewID + " 等一下");
+  await expect.poll(requests).toHaveLength(1);
+  await box.fill(previewID + " 总结");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-intent")));
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
+    .toContain("old-intent-finished");
+  await expect(quote).toContainText("建议");
+  await expect(send).not.toContainText("建议");
+  await box.fill(previewID + " 替我问问那边");
+  await expect(send).toContainText("模型建议");
+  await box.fill(previewID + " 看看这个");
+  await expect(card).toContainText("请选择发送或引用");
+  await expect(card).not.toContainText("建议");
+  await box.fill(previewID + " 暂时断网");
+  await expect(card).toContainText("请手动选择");
+  await quote.click();
+  await expect(box).toHaveValue("#" + previewID + " 暂时断网");
+  expect(await requests()).toEqual(Array(4).fill("Chat.SuggestConversationIntent"));
+});
+
+test("Task plan, memory review and model call snapshot", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("memory-suggestion", "yes"));
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await expect(page.getByText("1 条待确认记忆")).toBeVisible();
+  await page.getByRole("button", { name: "目标与计划" }).click();
+  const dialog = page.getByRole("dialog", { name: "目标与计划" });
+  await dialog.getByLabel("目标", { exact: true }).fill("可恢复任务");
+  await dialog.getByText("添加步骤").click();
+  await dialog.getByLabel("步骤 1", { exact: true }).fill("检查记录");
+  await dialog.getByRole("button", { name: "当前步骤 1" }).click();
+  await expect(dialog.getByText("进行中", { exact: true })).toBeVisible();
+  await dialog.getByLabel("完成步骤 1").check();
+  await expect(dialog.getByText("进行中", { exact: true })).toHaveCount(0);
+  await dialog.getByText("保存计划").click();
+  await expect(dialog.getByText(/已保存，后续/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBeNull();
+  await dialog.getByText("记入长期记忆").click();
+  await expect(dialog.getByText(/已保存到当前 Bot/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBe("true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("可恢复任务")).toBeVisible();
+  await expect(page.getByText("1 条待确认记忆")).toHaveCount(0);
+  await page.getByRole("button", { name: "调用记录" }).click();
+  await page.getByText("加载更早的记录").click();
+  await expect(page.getByText("对话 · earlier-model · 完成")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("expanded-call"))).toBeNull();
+  await page.getByText("对话 · test-model · 完成").click();
+  await expect(page.getByText(/reply-42/)).toBeVisible();
+  await expect(page.getByText(/原文 1 条 · 摘要 4 条/)).toBeVisible();
+});
+
+test("Review a plan revision and explicitly replace a remembered preference", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("saved-memory", "yes");
+    localStorage.setItem("memory-suggestion", "yes");
+  });
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "目标与计划" }).click();
+  const dialog = page.getByRole("dialog", { name: "目标与计划" });
+  const goal = dialog.getByRole("textbox", { name: "目标", exact: true });
+  await goal.fill("第一版");
+  await dialog.getByText("保存计划").click();
+  await expect(dialog.getByText("当前版本 1")).toBeVisible();
+  await goal.fill("第二版");
+  await dialog.getByText("保存计划").click();
+  await dialog.getByText("查看上一版").click();
+  await expect(dialog.getByText("版本 1 · 第一版")).toBeVisible();
+  await dialog.getByText("载入为草稿").click();
+  await expect(goal).toHaveValue("第一版");
+  await expect(dialog.getByText("当前版本 2")).toBeVisible();
+  await dialog.getByLabel("记忆保存方式").selectOption("old-note");
+  await dialog.getByText("确认替换").click();
+  await expect(dialog.getByText(/已替换旧记忆/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("memory-replaced"))).toBe("old-note");
 });

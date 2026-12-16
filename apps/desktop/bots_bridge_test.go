@@ -35,17 +35,17 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 	}
 	defaultBot := initial[0]
 
-	// Grant web_search to the default Bot only.
+	// Disable reading on the default Bot only.
 	defaultUpdated, err := bridge.SetBotWebPermission(SetBotScopedWebPermissionInput{
 		BotID:      defaultBot.ID,
-		Capability: "web_search",
-		Enabled:    true,
+		Capability: "fetch_content",
+		Enabled:    false,
 	})
 	if err != nil || !defaultUpdated.WebSearch || defaultUpdated.FetchContent {
 		t.Fatalf("expected default bot web_search=true, fetch_content=false; got %+v err=%v", defaultUpdated, err)
 	}
 
-	// Create a named Bot; it must NOT inherit the default Bot's web_search grant.
+	// Create a named Bot; its default permissions are independent.
 	researchBot, err := bridge.CreateBot(CreateBotInput{
 		Name:            "Researcher",
 		Instructions:    "Cite sources concisely.",
@@ -54,7 +54,7 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create bot: %v", err)
 	}
-	if researchBot.IsDefault || researchBot.Revision != 1 || researchBot.WebSearch || researchBot.FetchContent {
+	if researchBot.IsDefault || researchBot.Revision != 1 || !researchBot.WebSearch || !researchBot.FetchContent || researchBot.ScheduledWebSearch || researchBot.ScheduledFetchContent {
 		t.Fatalf("unexpected new named bot state: %+v", researchBot)
 	}
 
@@ -96,5 +96,57 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 	}
 	if err := bridge.DeleteBot(researchBot.ID); err != nil {
 		t.Fatalf("delete unused named bot: %v", err)
+	}
+}
+
+func TestBotPartnershipsStayInProfile(t *testing.T) {
+	a := testHost(t)
+	activate := func(id string) *Bots {
+		t.Helper()
+		if err := a.activate(a.windowContext(), preferenceOwner("https://test.invalid", id)); err != nil {
+			t.Fatal(err)
+		}
+		return &a.host.bots
+	}
+	b := activate("one")
+	if _, err := b.CreateBot(CreateBotInput{Name: "invalid", Specialty: "multi\nline"}); err == nil {
+		t.Fatal("invalid specialty accepted")
+	}
+	peer, err := b.CreateBot(CreateBotInput{Name: "Peer", Specialty: " research "})
+	if err != nil || peer.Specialty != "research" || len(peer.PartnerIDs) != 0 {
+		t.Fatal("unexpected new bot", err)
+	}
+	for _, id := range []string{"", "missing", peer.ID} {
+		if _, err := b.SetPartnership(peer.ID, id, true); err == nil {
+			t.Fatal("invalid partner accepted")
+		}
+	}
+	check := func(list []BotView, err error) {
+		t.Helper()
+		if err != nil || len(list) != 2 {
+			t.Fatal("missing pair", err)
+		}
+		for i, item := range list {
+			if len(item.PartnerIDs) != 1 || item.PartnerIDs[0] != list[1-i].ID {
+				t.Fatal("not reciprocal")
+			}
+		}
+	}
+	check(b.SetPartnership(sqlite.DefaultBotID, peer.ID, true))
+	check(b.SetPartnership(peer.ID, sqlite.DefaultBotID, true))
+	a.deactivate()
+	if list, err := activate("two").ListBots(); err != nil || len(list) != 1 || len(list[0].PartnerIDs) != 0 {
+		t.Fatal("cross-profile exposure", err)
+	}
+	a.deactivate()
+	b = activate("one")
+	check(b.ListBots())
+	updated, err := b.UpdateBot(UpdateBotInput{ID: peer.ID, Name: "Peer", Specialty: "review"})
+	if err != nil || updated.Specialty != "review" || len(updated.PartnerIDs) != 1 {
+		t.Fatal("lost partner on update", err)
+	}
+	list, err := b.SetPartnership(peer.ID, sqlite.DefaultBotID, false)
+	if err != nil || len(list) != 2 || len(list[0].PartnerIDs)+len(list[1].PartnerIDs) != 0 {
+		t.Fatal("removal failed", err)
 	}
 }

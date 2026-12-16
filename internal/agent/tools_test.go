@@ -85,9 +85,16 @@ func openToolTestEnv(t *testing.T, adapter provider.Adapter) (*sqlite.Store, cha
 
 	reg := tools.NewDefaultRegistry(nil)
 	eval := permissions.NewEvaluator(store.GrantStore())
+	// These approval tests exercise a Bot with automatic web access turned off.
+	for _, capability := range []tools.Capability{tools.CapWebSearch, tools.CapFetchContent} {
+		if err := eval.RevokeBotCapability(ctx, sqlite.DefaultBotID, storage.TriggerInteractive, capability); err != nil {
+			t.Fatal(err)
+		}
+	}
 	exec := tools.NewFixtureWebExecutor()
 
 	mgr := agent.NewManager(store, adapter)
+	t.Cleanup(func() { _ = mgr.Shutdown(context.Background()) })
 	mgr.SetToolRuntime(reg, eval, exec)
 
 	svc := chat.NewService(store)
@@ -100,7 +107,8 @@ func openToolTestEnv(t *testing.T, adapter provider.Adapter) (*sqlite.Store, cha
 
 func waitForEventKind(t *testing.T, sub agent.Subscription, target storage.RunEventKind) storage.RunEvent {
 	t.Helper()
-	timeout := time.After(3 * time.Second)
+	// Include cold extraction and native signature checks of the embedded Pi worker.
+	timeout := time.After(12 * time.Second)
 	for {
 		select {
 		case ev, ok := <-sub.Events():
@@ -792,6 +800,9 @@ func TestPhase3NamedBotIsolationGrantsAndInstructions(t *testing.T) {
 	if err := store.Bots().Create(ctx, botB); err != nil {
 		t.Fatalf("create bot B: %v", err)
 	}
+	if err := eval.RevokeBotCapability(ctx, botB.ID, storage.TriggerInteractive, tools.CapWebSearch); err != nil {
+		t.Fatal(err)
+	}
 	convB, err := svc.CreateConversation(ctx, chat.CreateInput{
 		BotID: botB.ID,
 		Title: "Bot B Chat",
@@ -828,8 +839,8 @@ func TestPhase3NamedBotIsolationGrantsAndInstructions(t *testing.T) {
 	mu.Lock()
 	gotPrompt := lastSystemPrompt
 	mu.Unlock()
-	if gotPrompt != "BOT_B_ONLY_INSTRUCTIONS" {
-		t.Fatalf("expected Bot B instructions only, got %q", gotPrompt)
+	if !strings.HasPrefix(gotPrompt,"BOT_B_ONLY_INSTRUCTIONS") || strings.Contains(gotPrompt,"SECRET_BOT_A_INSTRUCTIONS") || !strings.Contains(gotPrompt,"web_search") {
+		t.Fatal("missing web guidance or cross-Bot instructions")
 	}
 
 	if err := mgr.ResolveApproval(ctx, runID, "call_iso", permissions.ChoiceDeny, nil); err != nil {

@@ -1,8 +1,15 @@
 package sqlite
 
+import (
+	"context"
+	"database/sql"
+
+	"kipivo.local/kipivo/internal/skills"
+)
+
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 8
+	CurrentSchemaVersion = 16
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -12,6 +19,7 @@ const (
 type migration struct {
 	version int
 	sql     string
+	after   func(context.Context, *sql.Tx) error
 }
 
 var defaultMigrations = []migration{
@@ -285,5 +293,159 @@ CREATE TABLE schedule_retries (
 ALTER TABLE conversations ADD COLUMN pinned_at TEXT;
 CREATE INDEX idx_conversations_pinned_activity
 	ON conversations(pinned_at DESC, last_activity_at DESC, id DESC);
+`},
+	{version: 9, sql: `
+CREATE TABLE skills(name TEXT PRIMARY KEY, version TEXT NOT NULL, meta BLOB NOT NULL, package BLOB NOT NULL);
+CREATE TABLE bot_skills(
+ bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+ name TEXT NOT NULL REFERENCES skills(name) ON DELETE CASCADE,
+ automatic INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(bot_id,name)
+);
+CREATE TRIGGER disable_changed_skills AFTER UPDATE OF version ON skills
+WHEN OLD.version != NEW.version BEGIN DELETE FROM bot_skills WHERE name=OLD.name; END;
+CREATE TABLE mcp_servers(
+ id TEXT PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+ label TEXT NOT NULL, endpoint TEXT NOT NULL, tools BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(bot_id,endpoint)
+);
+CREATE TABLE automation_settings(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
+ALTER TABLE schedule_occurrences ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
+UPDATE schedule_occurrences SET seen=1 WHERE status NOT IN ('running','pending');
+CREATE INDEX idx_inbox ON schedule_occurrences(seen,updated_at DESC);
+`},
+	{version: 10, sql: `
+CREATE TABLE plugins (
+ name TEXT PRIMARY KEY, version TEXT NOT NULL, source TEXT NOT NULL, tools BLOB NOT NULL,
+ UNIQUE(name,version)
+);
+CREATE TABLE bot_plugins (
+ bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, version TEXT NOT NULL, activation TEXT NOT NULL UNIQUE,
+ PRIMARY KEY(bot_id,name),
+ FOREIGN KEY(name,version) REFERENCES plugins(name,version) ON DELETE CASCADE
+);
+CREATE TRIGGER disable_changed_plugins BEFORE UPDATE OF version ON plugins
+WHEN OLD.version != NEW.version BEGIN DELETE FROM bot_plugins WHERE name=OLD.name; END;
+`},
+	{version: 11, sql: `
+ALTER TABLE bot_skills ADD COLUMN activation TEXT NOT NULL DEFAULT '';
+UPDATE bot_skills SET activation=lower(hex(randomblob(16)));
+ALTER TABLE mcp_servers ADD COLUMN activation TEXT NOT NULL DEFAULT '';
+UPDATE mcp_servers SET activation=lower(hex(randomblob(16)));
+CREATE TRIGGER bind_default_commands AFTER INSERT ON bots BEGIN
+ INSERT INTO bot_skills(bot_id,name,automatic,activation)
+ SELECT NEW.id,name,0,lower(hex(randomblob(16))) FROM skills WHERE json_extract(CAST(meta AS TEXT),'$.builtin')=1;
+END;
+`, after: func(ctx context.Context, tx *sql.Tx) error {
+		return (skills.Library{DB: tx}).SeedDefaults(ctx, skills.InitialDefaults())
+	}},
+	{version: 12, sql: `
+ALTER TABLE providers ADD COLUMN tool_models TEXT NOT NULL DEFAULT '[]';
+CREATE TRIGGER clear_tool_models AFTER UPDATE OF endpoint,credential_ref ON providers
+WHEN NEW.endpoint != OLD.endpoint OR NEW.credential_ref != OLD.credential_ref BEGIN
+ UPDATE providers SET tool_models='[]' WHERE id=NEW.id;
+END;
+CREATE TABLE search_settings (
+ id INTEGER PRIMARY KEY CHECK (id=1),
+ primary_engine TEXT NOT NULL,
+ fallback_engine TEXT NOT NULL,
+ searx_url TEXT NOT NULL,
+ brave_ref TEXT NOT NULL,
+ tavily_ref TEXT NOT NULL
+);
+-- Backfill only where the user has never made a grant (even a revoked or temporary one).
+INSERT INTO grants(id,bot_id,trigger,capability,scope,scope_id,policy_version,created_at)
+ SELECT 'grant_'||lower(hex(randomblob(16))),b.id,'interactive',c.cap,'bot',b.id,1,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ FROM bots b CROSS JOIN (SELECT 'web_search' cap UNION ALL SELECT 'fetch_content') c
+ WHERE NOT EXISTS (SELECT 1 FROM grants g WHERE g.bot_id=b.id AND g.trigger='interactive' AND g.capability=c.cap);
+CREATE TRIGGER grant_interactive_web AFTER INSERT ON bots BEGIN
+ INSERT INTO grants(id,bot_id,trigger,capability,scope,scope_id,policy_version,created_at) VALUES
+ ('grant_'||lower(hex(randomblob(16))),NEW.id,'interactive','web_search','bot',NEW.id,1,NEW.created_at),
+ ('grant_'||lower(hex(randomblob(16))),NEW.id,'interactive','fetch_content','bot',NEW.id,1,NEW.created_at);
+END;
+`, after: func(ctx context.Context, tx *sql.Tx) error {
+		return (skills.Library{DB: tx}).SeedDefaults(ctx, skills.WebDefaults())
+	}},
+	{version: 13, sql: `
+ALTER TABLE bots ADD COLUMN specialty TEXT NOT NULL DEFAULT '';
+CREATE TABLE bot_partners (
+ first_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+ second_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+ activation TEXT NOT NULL UNIQUE,
+ PRIMARY KEY(first_id,second_id),
+ CHECK(first_id<second_id)
+);
+CREATE INDEX idx_partners_second ON bot_partners(second_id);
+CREATE INDEX idx_runs_conversation ON runs(conversation_id);
+CREATE TABLE bot_delegations (
+ parent_run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+ call_id TEXT NOT NULL,
+ child_run_id TEXT NOT NULL UNIQUE REFERENCES runs(id) ON DELETE CASCADE,
+ PRIMARY KEY(parent_run_id,call_id)
+);
+`},
+	{version: 14, sql: `
+CREATE TABLE conversation_summaries (
+ conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+ end_message_id TEXT NOT NULL,
+ message_count INTEGER NOT NULL CHECK(message_count>0),
+ bot_revision INTEGER NOT NULL,
+ provider_id TEXT NOT NULL,
+ model_id TEXT NOT NULL,
+ version INTEGER NOT NULL,
+ fingerprint TEXT NOT NULL,
+ content TEXT NOT NULL,
+ FOREIGN KEY(conversation_id,end_message_id) REFERENCES messages(conversation_id,id) ON DELETE CASCADE
+);
+CREATE TRIGGER invalidate_provider_summaries AFTER UPDATE OF endpoint,credential_ref ON providers
+WHEN OLD.endpoint!=NEW.endpoint OR OLD.credential_ref!=NEW.credential_ref
+BEGIN DELETE FROM conversation_summaries WHERE provider_id=OLD.id; END;
+CREATE TRIGGER remove_provider_summaries AFTER DELETE ON providers
+BEGIN DELETE FROM conversation_summaries WHERE provider_id=OLD.id; END;
+`},
+	{version: 15, sql: `
+CREATE TABLE model_calls (
+ id TEXT PRIMARY KEY,
+ conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ run_id TEXT REFERENCES runs(id) ON DELETE CASCADE,
+ status TEXT NOT NULL,
+ metadata BLOB NOT NULL
+);
+CREATE INDEX idx_model_calls_conversation ON model_calls(conversation_id);
+CREATE INDEX idx_model_calls_run ON model_calls(run_id);
+CREATE INDEX idx_messages_producing_run ON messages(producing_run_id);
+CREATE TABLE task_plans (
+ conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ anchor TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ goal TEXT NOT NULL,
+ steps BLOB NOT NULL,
+ PRIMARY KEY(conversation_id,anchor)
+);
+CREATE TABLE memory_decisions (
+ conversation_id TEXT NOT NULL,
+ message_id TEXT PRIMARY KEY,
+ FOREIGN KEY(conversation_id,message_id) REFERENCES messages(conversation_id,id) ON DELETE CASCADE
+);
+`},
+	{version: 16, sql: `
+ALTER TABLE task_plans RENAME TO task_plans_v15;
+CREATE TABLE task_plans (
+ conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ anchor TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ parent_anchor TEXT NOT NULL DEFAULT '',
+ parent_revision INTEGER NOT NULL DEFAULT 0,
+ goal TEXT NOT NULL,
+ steps BLOB NOT NULL,
+ PRIMARY KEY(conversation_id,anchor,revision)
+);
+INSERT INTO task_plans(conversation_id,anchor,revision,goal,steps)
+ SELECT conversation_id,anchor,revision,goal,steps FROM task_plans_v15;
+DROP TABLE task_plans_v15;
+ALTER TABLE bot_memories ADD COLUMN source_message_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE bot_memories ADD COLUMN replaces_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE model_settings ADD COLUMN token_counter TEXT NOT NULL DEFAULT '' CHECK(token_counter IN ('','estimate','cl100k_base','o200k_base'));
 `},
 }

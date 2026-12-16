@@ -34,6 +34,7 @@ type OpenAIAdapter struct {
 	credentialRef string
 	credentials   CredentialStore
 	models        map[string]ModelSpec
+	counts        tokenCache
 	client        *http.Client
 }
 
@@ -46,6 +47,7 @@ func NewOpenAIAdapter(cfg OpenAIConfig) *OpenAIAdapter {
 		if m.ProviderID == "" {
 			m.ProviderID = cfg.ID
 		}
+		m.TokenCounter = counterFor(m.ModelID)
 		models[m.ModelID] = m
 	}
 	client := cfg.HTTPClient
@@ -87,6 +89,7 @@ func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSp
 	if len(a.models) == 0 {
 		// Keep text available until the user configures this provider and model.
 		return ModelSpec{
+			TokenCounter:       counterFor(modelID),
 			ProviderID:         a.id,
 			ModelID:            modelID,
 			DisplayName:        modelID,
@@ -100,30 +103,6 @@ func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSp
 		}, nil
 	}
 	return ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.model_not_found")
-}
-
-func (a *OpenAIAdapter) EstimateTokens(_ context.Context, req Request) (int, error) {
-	total := 0
-	if req.Instructions != "" {
-		total += estimateTextTokens(req.Instructions) + 4
-	}
-	for _, msg := range req.Messages {
-		total += estimateTextTokens(msg.Content) + 4
-		for _, tc := range msg.ToolCalls {
-			total += estimateTextTokens(tc.ToolName) + estimateTextTokens(string(tc.ArgumentsJSON)) + 6
-		}
-	}
-	for _, tool := range req.Tools {
-		total += estimateTextTokens(tool.Name) + estimateTextTokens(tool.Description) + estimateTextTokens(string(tool.SchemaJSON)) + 8
-	}
-	return total, nil
-}
-
-func estimateTextTokens(s string) int {
-	if s == "" {
-		return 0
-	}
-	return (len(s) + 3) / 4
 }
 
 type openAIChatRequest struct {
@@ -178,7 +157,9 @@ type openAIToolCallDelta struct {
 }
 
 type openAIStreamChunk struct {
-	Choices []struct {
+	ID             json.RawMessage `json:"id"`
+	ConversationID json.RawMessage `json:"conversation_id"`
+	Choices        []struct {
 		Delta struct {
 			Content   string                `json:"content"`
 			ToolCalls []openAIToolCallDelta `json:"tool_calls"`
@@ -236,10 +217,12 @@ func (a *OpenAIAdapter) Stream(ctx context.Context, req Request, emit func(Strea
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Drain bounded body without logging raw upstream payloads or secrets.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return Outcome{Err: mapHTTPStatusError(resp.StatusCode, resp.Header.Get("Retry-After"))}
+		return Outcome{ProviderRequestID: resp.Header.Get("X-Request-Id"), Err: mapHTTPStatusError(resp.StatusCode, resp.Header.Get("Retry-After"))}
 	}
 
-	return consumeOpenAISSEStream(ctx, resp.Body, emit)
+	out := consumeOpenAISSEStream(ctx, resp.Body, emit)
+	out.ProviderRequestID = resp.Header.Get("X-Request-Id")
+	return out
 }
 
 func buildOpenAIChatRequestBody(req Request) ([]byte, error) {
@@ -299,7 +282,12 @@ func buildOpenAIChatRequestBody(req Request) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
-func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(StreamEvent) error) Outcome {
+func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(StreamEvent) error) (out Outcome) {
+	var responseID, conversationID string
+	defer func() {
+		out.ProviderMessageID = responseID
+		out.ProviderConversationID = conversationID
+	}()
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
@@ -332,6 +320,14 @@ func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(Strea
 			return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.malformed_stream")}
 		}
 
+		// IDs are optional on compatible endpoints. Unsupported metadata
+		// must not make an otherwise valid answer fail.
+		if responseID == "" && len(chunk.ID) > 0 {
+			_ = json.Unmarshal(chunk.ID, &responseID)
+		}
+		if conversationID == "" && len(chunk.ConversationID) > 0 {
+			_ = json.Unmarshal(chunk.ConversationID, &conversationID)
+		}
 		if chunk.Usage != nil && (chunk.Usage.PromptTokens != nil || chunk.Usage.CompletionTokens != nil) {
 			u := &Usage{
 				InputTokens:  chunk.Usage.PromptTokens,

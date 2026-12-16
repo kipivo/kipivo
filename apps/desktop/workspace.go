@@ -12,6 +12,7 @@ import (
 	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/permissions"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/scheduler"
@@ -23,16 +24,20 @@ import (
 // MyGo binds these receivers once. The account gate leases them to each call
 // and takes exclusive ownership while replacing the underlying services.
 type workspaceHost struct {
-	root        string
-	development bool
-	credentials func(string) provider.CredentialStore
-	owner       string
-	chat        Chat
-	providers   Providers
-	permissions Permissions
-	bots        Bots
-	schedules   Schedules
-	store       *sqlite.Store
+	headless, remote bool
+	events           chan wake
+	unsubscribe      context.CancelFunc
+	root             string
+	development      bool
+	credentials      func(string) provider.CredentialStore
+	owner            string
+	chat             Chat
+	providers        Providers
+	permissions      Permissions
+	bots             Bots
+	automations      Automations
+	schedules        Schedules
+	store            *sqlite.Store
 }
 
 // Account.mu serializes identity changes. Never acquire it from a workspace
@@ -93,6 +98,17 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 			return err
 		}
 	}
+	if h.remote {
+		if _, err := localrpc.Call(cancelCtx, h.root, owner, "activate"); err != nil {
+			return err
+		}
+		h.owner = owner
+		a.queue, _ = account.OpenOfflineSyncQueue(dir)
+		watch, stop := context.WithCancel(ctx)
+		h.unsubscribe = stop
+		go a.subscribe(watch, owner)
+		return nil
+	}
 	store, err := sqlite.Open(ctx, dir)
 	if err != nil {
 		return err
@@ -100,12 +116,30 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	grants := store.GrantStore()
 	policy := permissions.NewEvaluator(grants)
 	runs := agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID))
+
+	runs.SetBotTools(func(ctx context.Context, bot string) ([]tools.ToolSpec, error) {
+		local, err := store.Plugins().Tools(ctx, bot)
+		if err != nil {
+			return nil, err
+		}
+		mcp, err := store.MCP().Tools(ctx, bot)
+		if err != nil {
+			return nil, err
+		}
+		return append(local, mcp...), nil
+	})
+	endpoint := strings.TrimSpace(os.Getenv("KIPIVO_SEARCH_ENDPOINT"))
+	search := &webSearch{store: store, creds: h.credentials(storage.DesktopIdentifier + ".search." + owner), customEndpoint: endpoint != ""}
 	runs.SetToolRuntime(tools.NewDefaultRegistry(nil), policy, &tools.ProviderScopedExecutor{
 		FixtureProviderID: provider.FixtureProviderID,
 		Fixture:           tools.NewFixtureWebExecutor(),
-		Live:              tools.NewLiveWebExecutor(os.Getenv("KIPIVO_SEARCH_ENDPOINT"), nil),
+		Live:              tools.NewConfiguredWebExecutor(endpoint, search.load),
 	})
 	runs.SetEventSink(func(ev storage.RunEvent) {
+		if h.headless {
+			h.publish(wake{Owner: owner, RunID: ev.RunID, Seq: ev.Seq})
+			return
+		}
 		if a.owns(owner) {
 			_ = ChatRunEvent.Broadcast(ev)
 		}
@@ -114,12 +148,24 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	sched := scheduler.NewService(store, chatSvc, runs)
 	h.store = store
 	h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir}
-	h.providers = Providers{store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
+	h.providers = Providers{search: search, store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
 	h.permissions = Permissions{store: store, grants: grants, evaluator: policy}
-	h.bots = Bots{store: store, grants: grants, evaluator: policy}
+	h.bots = Bots{runs: runs, store: store, grants: grants, evaluator: policy}
+	h.automations = Automations{store: store}
+	h.schedules.headless = h.headless
 	h.schedules.store = store
 	h.schedules.service = sched
-	sched.OnResult = func(id string) { h.schedules.notify(owner + ":" + id) }
+	enabled, _ := store.Notifications(ctx)
+	h.schedules.notifications.Store(enabled)
+	sched.OnResult = func(id string) {
+		if h.headless {
+			if h.schedules.notifications.Load() {
+				h.publish(wake{Owner: owner, Occurrence: id})
+			}
+			return
+		}
+		h.schedules.notify(owner + ":" + id)
+	}
 	if err = runs.RecoverInterrupted(ctx); err == nil {
 		err = h.providers.loadSaved(ctx)
 	}
@@ -133,7 +179,9 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	if _, _, err := sqlite.SweepPendingCleanups(ctx, store, dir, os.Remove); err != nil {
 		log.Print("pending attachment cleanup deferred")
 	}
-	a.queue, err = account.OpenOfflineSyncQueue(dir)
+	if !h.headless {
+		a.queue, err = account.OpenOfflineSyncQueue(dir)
+	}
 	if err != nil {
 		log.Print("preference queue unavailable")
 	}
@@ -148,6 +196,19 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 
 func (a *Account) closeLocked() {
 	h := a.host
+	if h != nil && h.remote && h.owner != "" {
+		if h.unsubscribe != nil {
+			h.unsubscribe()
+			h.unsubscribe = nil
+		}
+		if !a.stopped {
+			_, _ = localrpc.Call(context.Background(), h.root, h.owner, "lock")
+		}
+		h.schedules.TakeFocus()
+		h.owner = ""
+		a.queue = nil
+		return
+	}
 	if h == nil || h.store == nil {
 		return
 	}
@@ -165,6 +226,7 @@ func (a *Account) closeLocked() {
 	h.providers = Providers{}
 	h.permissions = Permissions{}
 	h.bots = Bots{}
+	h.automations = Automations{}
 	h.store = nil
 	h.owner = ""
 	a.queue = nil
@@ -211,8 +273,8 @@ func (a *Account) workspaceSignedIn() bool {
 }
 
 type workSummary struct {
-	signedIn                     bool
-	activeRuns, enabledSchedules int
+	signedIn                             bool
+	activeRuns, enabledSchedules, unread int
 }
 
 // The quit listener runs on the native UI thread. Don't wait for an account
@@ -222,6 +284,15 @@ func (a *Account) activeWorkSummary() (workSummary, error) {
 		return workSummary{}, apperr.New(apperr.CodeStorageUnavailable, "workspace.unavailable")
 	}
 	defer a.gate.RUnlock()
+	if h := a.host; h != nil && h.remote && h.owner != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		s, err := localrpc.Inspect(ctx, h.root)
+		if err != nil || s.Owner != h.owner {
+			return workSummary{}, localrpc.ErrUnavailable
+		}
+		return workSummary{signedIn: true, activeRuns: s.Runs, enabledSchedules: s.Schedules, unread: s.Unread}, nil
+	}
 	if a.host == nil || a.host.store == nil {
 		return workSummary{}, nil
 	}
@@ -231,5 +302,6 @@ func (a *Account) activeWorkSummary() (workSummary, error) {
 	if err != nil {
 		return workSummary{}, err
 	}
-	return workSummary{signedIn: true, activeRuns: active, enabledSchedules: enabled}, nil
+	unread, err := a.host.store.Unread(ctx)
+	return workSummary{signedIn: true, activeRuns: active, enabledSchedules: enabled, unread: unread}, err
 }

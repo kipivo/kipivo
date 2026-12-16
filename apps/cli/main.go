@@ -40,6 +40,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		printUsage(stdout)
 		return 0
+	case "daemon":
+		return daemonCommand(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "plugin":
+		return pluginCommand(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "pi":
+		return runPi(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "status":
 		return runStatus(ctx, args[1:], stdout, stderr)
 	default:
@@ -56,6 +62,9 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  kipivo <command> [flags]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
+	fmt.Fprintln(w, "  daemon     Connect to the desktop daemon (status, stop, bots, tasks, skills, plugins, run-now, run)")
+	fmt.Fprintln(w, "  plugin     Inspect or test a local Pi tool plugin offline (inspect, test)")
+	fmt.Fprintln(w, "  pi         Run Pi from stdin without a desktop account (-model or -fixture)")
 	fmt.Fprintln(w, "  status     Inspect local Kipivo data directory and profiles")
 	fmt.Fprintln(w, "  version    Show build and runtime version")
 	fmt.Fprintln(w, "  help       Show this help message")

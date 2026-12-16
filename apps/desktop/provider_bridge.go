@@ -39,6 +39,7 @@ type SaveProviderInput struct {
 type Providers struct {
 	// Serialize metadata changes with credential rotation and adapter publication.
 	writeMu sync.Mutex
+	search  *webSearch
 	store   storage.Store
 	creds   provider.CredentialStore
 	runs    *agent.Manager

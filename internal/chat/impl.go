@@ -167,6 +167,11 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 			runOrder = append(runOrder, activeRun.ID)
 		}
 	}
+	// A cancelled or failed parent can have children even before its first
+	// assistant delta. Keep their tool cards reachable on the input message.
+	for _, r := range unattached {
+		runOrder = append(runOrder, r.ID)
+	}
 	var toolEvents []storage.RunEvent
 	for _, rid := range runOrder {
 		evs, evErr := tx.Runs().ListEventsAfter(ctx, rid, 0)
@@ -180,7 +185,19 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 		}
 	}
 
+	origins, err := tx.Bots().DelegationOrigins(ctx, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	var parent string
+	for i := range selectedPath {
+		selectedPath[i].DelegatedFrom = origins[selectedPath[i].ID]
+		if i == 0 {
+			parent = selectedPath[i].DelegatedFrom
+		}
+	}
 	return Snapshot{
+		DelegatedFrom:          parent,
 		Conversation:           conv,
 		SelectedPath:           selectedPath,
 		Siblings:               siblings,

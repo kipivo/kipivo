@@ -1,6 +1,6 @@
 # Building model context
 
-**Context contract · D3.** See the [implemented builder](../internal/agent/context.go) and [remaining file and memory work](../ROADMAP.md#bot-context). The local transcript preserves history. The Go context builder derives a bounded request for each model call, including follow-up calls after tools. Selecting a smaller model changes the derived request without changing stored messages.
+**Context contract · D3.** The local transcript preserves history. [Bun](../tools/pi-policy.ts) chooses a bounded projection for each model call, including follow-ups after tools. The [Go host](../internal/agent/context.go) materializes the projection from authorized data. Selecting a smaller model changes the derived request without changing stored messages.
 
 ## Inputs
 
@@ -16,6 +16,8 @@ history budget = input capacity - required request content
 ```
 
 Include serialization overhead, instructions, tool schemas, the current user input and any required in-progress tool exchange in required content. Reserve reasoning tokens according to the adapter's accounting rules. Avoid counting a reservation twice. Use the adapter's tokenizer or a documented conservative estimate with margin. If no defensible limit is available, ask for a model configuration before sending.
+
+Preview and dispatch use the same policy. The worker asks Go to measure proposed selections and returns source indices, byte limits and turn boundaries. Go verifies each selection, keeps the current turn intact and checks the final budget again before provider dispatch. A preview can propose compaction without sending a model request or writing a summary. The OpenAI-compatible adapter counts text locally with [tiktoken-go/tokenizer](https://github.com/tiktoken-go/tokenizer) using embedded `o200k_base` or `cl100k_base` vocabularies for recognized model families. You can override the counter per provider and model in **模型能力**. Other model IDs default to a UTF-8 byte estimate, with extra allowance for digit-heavy IDs. Cached counts use an encoding and content digest, with at most 8,192 keys per adapter. Framing costs remain approximate even with a matching vocabulary.
 
 ### Worked example
 
@@ -33,11 +35,43 @@ In this example the counts are held constant to show the window effect. Recount 
 1. Walk parents from the input to the root. Detect broken ancestry and reject it. Reverse the path to obtain chronological order.
 2. Pin the applicable instructions and current input. Include only capabilities that are enabled for this Bot and model. Treat retrieved documents, memories and tool results as untrusted content.
 3. Bound tool output at extraction. Keep a call together with its corresponding result, stable ID and source references. Mark omissions explicitly. Never splice a tool result into another branch.
-4. Add complete preceding turns newest first while they fit. Stop at the first turn that would break the contiguous suffix. Present retained turns in chronological order. Use remaining space for optional authorized retrieval with provenance.
-5. Recount the fully serialized request. Drop optional context first if over budget, then oldest complete turns. Fail if the required core still cannot fit. Record token counts and omission reasons without logging content.
+4. Count the rendered plan, managed file excerpts and whole memory notes against the remaining input. Shorten a large plan to its goal and current or first unfinished step, then just its goal. If even the goal cannot fit, flag its omission. Preview shows the actual view, excluded notes and trimmed or excluded files.
+5. Add the longest fitting suffix of complete preceding turns. Present retained turns in chronological order. On a tool follow-up, remove older turns as needed. If mandatory content still does not fit, drop optional files and notes and retry shorter plan views. Count the final request again before dispatch.
 
-## Later compaction
+The builder trims only at user-message boundaries. It keeps a completed user message selected as an endpoint even if there is no answer. It excludes exchanges with pending, failed, cancelled or interrupted answers. The host marks a provider-truncated or filtered response as failed. The partial text remains visible in its original conversation and cannot be delivered as a completed Bot reply. The full transcript stays in SQLite.
 
-Start with deterministic selection. Introduce summaries only when long conversations justify them. Record the covered message IDs, branch endpoint, Bot revision, summarizer version and source revisions. A summary can replace only a contiguous prefix on the selected path. Never include both a summary and its covered text. Invalidate it when a dependency changes, disappears or loses permission.
+Tool results can grow beyond the space left by the first request. Before each follow-up the builder recalculates the budget and removes the oldest eligible history as needed. The current question, tool calls and corresponding results stay together. If those alone exceed the budget, the run stops with `CONTEXT_OVERFLOW` without resending a tool call.
 
-A summary is derived user data. Apply the same deletion and access rules as the underlying content. A remote summarization request needs the same disclosure as other remote model traffic. Keep original messages available for inspection.
+## Automatic compaction
+
+The worker first fits the full original branch. The [host](../internal/agent/summary.go) verifies summary provenance, executes any approved model request and persists a usable result. If eligible history already fits, it uses the originals even when an older summary exists. Otherwise it can replace an older prefix with a short summary. It skips the offline fixture, histories with fewer than six eligible messages and input capacities under 512 tokens. The required content must fit on its own.
+
+The planner reserves up to a third of input capacity (at most 4,096 tokens) for the summary and room to grow. The prefix ends at a completed assistant response. The latest input and recent turns stay verbatim. The summary is untrusted data in a removable user/assistant pair. A tool follow-up can drop this pair before removing recent turns. No synthetic turn enters the message tree.
+
+**Model traffic and costs.** Preview runs locally and shows the raw, summarized and omitted counts. A pending estimate includes the reserved space. Sending can make one extra billable request to the selected model, with a 20-second deadline and at most 2,048 output tokens, subject to the model limit and remaining window. That request contains only prior notes and the next eligible original messages as JSON, with no tools, Bot instructions, memory, attachment expansion, local edits or current draft. The run records reported usage separately at step zero. The desktop includes it in the total.
+
+**Reuse and deletion.** SQLite stores one replaceable summary per conversation in the current profile. The ending message and its parent chain identify the sources. A SHA-256 fingerprint checks the ordered eligible message IDs, parent IDs, roles and original text. Reuse requires the same Bot and revision, provider, model, summarizer version and prefix on the selected branch. Extending a branch can reuse the shared prefix. The planner rechecks the current window on every turn. Deleting the conversation or source endpoint cascades to the summary. Provider removal and changes to the endpoint or credential reference clear its cached summaries.
+
+**Failure handling.** The planner keeps the original bounded suffix as a fallback. It rejects invalid, empty, truncated, over-budget or tool-producing summaries. Cancelling the run also cancels summarization. If the intervening messages are too large to summarize or generation fails, the worker can keep an existing verified prefix alongside the full recent suffix. It uses the prefix only when both fit, marks the gap explicitly and never retries the model automatically. The call snapshot records the actual coverage, which can differ from a pending preview. A summary can lose details. Consult the original transcript for exact wording.
+
+## Goals, plans and long-term memory
+
+Each profile stores its own plans in SQLite. The closest saved ancestor on the selected path supplies the goal and ordered checklist for a run. A plan saved in an empty conversation applies from the root. Clearing a plan on a branch shadows any inherited plan. Saving checks both the conversation selection revision and the previous plan revision. SQLite schema 16 appends a revision keyed by conversation, anchor and revision, with a link to its parent. The migration preserves the last known version at each anchor. Versions previously overwritten by schema 15 cannot be reconstructed. Loading an older plan creates a draft and saving appends another revision. Step IDs survive edits and completion updates. At most one unfinished step may be in progress. Plan metadata grants no permissions.
+
+**用模型整理** is an explicit, potentially billable request. The planner sees the saved goal and steps plus excerpts from at most 12 recent completed interactive turns. It has no tools and cannot save progress. Review the draft, edit the steps and use **保存计划**. The model can make mistakes about completion.
+
+Local rules recognize reminders and durable preferences such as “请记住” and “I prefer”. The planning request can also suggest verbatim excerpts from user messages. Go checks the selected path, source text, completion, prior reviews and common credential markers. A suggestion requires confirmation before it enters the Bot's memory. Avoid including secrets in chat. Dismissing or accepting a source suppresses repeat suggestions. Scheduled and delegated inputs are excluded.
+
+Confirmed notes belong to the Bot. They remain available in its other conversations after the original conversation is deleted. A user can explicitly replace a note during review or correct it in Bot settings. The transaction removes the old row and inserts a fresh ID with the replaced ID and, for reviewed notes, the source message ID. Failed replacements leave the original note and candidate available. The builder selects recent whole notes within the token allowance and presents them chronologically. Deleting a note removes it from future memory selection. Existing transcript text, summaries of that text and data already sent to a provider are unaffected.
+
+After approval, Go rechecks the Bot revision and immutable memory and attachment IDs before dispatching a tool. Go checks those references again in the same transaction that records a model call. Even if a follow-up drops optional excerpts, earlier tool results may depend on them. A source removed before registration stops that run with `CONTEXT_CHANGED`. No tool is automatically replayed. Network I/O happens after commit.
+
+## Model calls and context snapshots
+
+A run can have several calls. Chat, tool follow-ups, summary generation and delegated responses have separate client request IDs. A delegated response is recorded in the recipient's conversation. Intent classification and plan suggestions are recorded against the current conversation without creating chat messages. Local preview is free of provider calls.
+
+A page contains up to 25 headers ordered by insertion, with the last call ID as a cursor. The desktop requests individual snapshots and plan versions within the selected conversation. A call only owns the assistant message parts it actually appended. The final reply belongs to the run. Older records without part locations retain that run-level reference.
+
+SQLite records the start before dispatch, then updates status, elapsed time and reported token counts. Unfinished calls become interrupted when the exclusive profile reopens. The OpenAI-compatible adapter can capture the response header `X-Request-Id`, streamed completion `id` and optional `conversation_id`. These optional correlation fields do not control history or branch selection. A missing field stays empty.
+
+The snapshot describes the bounded request after trimming. It identifies original message IDs, the summary prefix and gap count, Bot and plan revisions, memory and attachment references, enabled tools, tool result IDs and budget. A summary call records its previous prefix and the additional original messages being compressed. Follow-ups recompute this manifest when a tool result displaces earlier turns. The snapshot contains no message bodies, file text, system prompts, tool arguments or credentials. It does not preserve deleted material for replay. Deleting the conversation cascades to its calls, branch plans and suggestion decisions.

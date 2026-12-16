@@ -104,8 +104,21 @@ const (
 	EventRunInterrupted   RunEventKind = "run.interrupted"
 )
 
+// BotPartner is the public routing profile. It excludes private instructions and memory.
+type BotPartner struct {
+	ID, Name, Specialty, DefaultModelRef, Activation string
+	Revision                                         int64
+}
+
+type Delegation struct {
+	ConversationID string    `json:"conversationId"`
+	RunID          string    `json:"runId"`
+	Status         RunStatus `json:"status"`
+}
+
 // Bot stores profile-scoped instructions and model defaults.
 type Bot struct {
+	Specialty       string    `json:"specialty"`
 	ID              string    `json:"id"`
 	Revision        int64     `json:"revision"`
 	Name            string    `json:"name"`
@@ -129,8 +142,24 @@ type Conversation struct {
 	CreatedAt           time.Time  `json:"createdAt"`
 }
 
+// ConversationSummary is a disposable cache of an immutable ancestor prefix.
+// EndMessageID and the parent links identify its sources. Fingerprint verifies
+// their ordered IDs and contents against the selected path before reuse.
+type ConversationSummary struct {
+	ConversationID string
+	EndMessageID   string
+	MessageCount   int
+	BotRevision    int64
+	ProviderID     string
+	ModelID        string
+	Version        int
+	Fingerprint    string
+	Text           string
+}
+
 // Message represents one immutable node in a conversation message tree.
 type Message struct {
+	DelegatedFrom       string          `json:"delegatedFrom,omitempty"`
 	ID                  string          `json:"id"`
 	ConversationID      string          `json:"conversationId"`
 	ParentMessageID     *string         `json:"parentMessageId,omitempty"`
@@ -206,11 +235,13 @@ type SearchHit struct {
 
 // BotMemory is an explicit user-managed memory note strictly isolated to one Bot.
 type BotMemory struct {
-	ID        string    `json:"id"`
-	BotID     string    `json:"botId"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	SourceMessageID string    `json:"sourceMessageId,omitempty"`
+	ReplacesID      string    `json:"replacesId,omitempty"`
+	ID              string    `json:"id"`
+	BotID           string    `json:"botId"`
+	Content         string    `json:"content"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // Attachment stores metadata for a managed local file copy isolated to one Bot & conversation.

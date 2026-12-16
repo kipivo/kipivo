@@ -2,12 +2,11 @@ import { useId, useRef } from "react";
 import { Check, Hand, Search, Globe, ChevronDown } from "lucide-react";
 
 const choices = [
-  { scope: "", icon: Hand, label: "请求批准", help: "已有授权外的联网操作会先询问。" },
   {
     scope: "search",
     icon: Search,
     label: "本轮允许搜索",
-    help: "允许发送搜索词。读取网页仍需单独授权。",
+    help: "允许发送搜索词。读取网页仍按 Bot 授权执行。",
   },
   {
     scope: "web",
@@ -16,20 +15,41 @@ const choices = [
     help: "允许搜索和读取公开网页，将结果返回模型。",
   },
 ] as const;
-type Scope = (typeof choices)[number]["scope"];
+type Scope = "" | (typeof choices)[number]["scope"];
 
 export function ApprovalPicker({
   scope,
+  autoSearch,
+  autoFetch,
+  supported,
   disabled,
   setScope,
 }: {
   scope: Scope;
+  autoSearch: boolean;
+  autoFetch: boolean;
+  supported: boolean;
   disabled: boolean;
   setScope: (scope: Scope) => void;
 }) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
-  const current = choices.find((c) => c.scope === scope) ?? choices[0];
+  const defaults =
+    autoSearch && autoFetch
+      ? "自动联网"
+      : autoSearch
+        ? "自动搜索"
+        : autoFetch
+          ? "自动读网页"
+          : "请求批准";
+  const botDefaults = {
+    scope: "" as const,
+    icon: autoSearch || autoFetch ? Globe : Hand,
+    label: defaults,
+    help: "沿用 Bot 授权，未授权的联网操作会先询问。",
+  };
+  const options = [botDefaults, ...choices];
+  const current = options.find((c) => c.scope === scope) ?? botDefaults;
   return (
     <>
       <button
@@ -39,10 +59,10 @@ export function ApprovalPicker({
         title={disabled ? "模型暂不可用、未启用工具或正在执行" : "本轮联网审批"}
         aria-label="本轮联网审批"
         className="flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-1 disabled:opacity-60 data-[granted=true]:text-accent"
-        data-granted={!!scope}
+        data-granted={supported && (!!scope || autoSearch || autoFetch)}
       >
         <current.icon size={14} />
-        {current.label}
+        {supported ? current.label : "工具未启用"}
         <ChevronDown size={12} />
       </button>
       <div
@@ -52,7 +72,7 @@ export function ApprovalPicker({
         className="fixed inset-auto bottom-14 left-[max(1rem,calc(50%-11rem))] max-h-[75dvh] w-[min(22rem,90vw)] overflow-y-auto rounded-2xl border border-line bg-surface p-2 text-left shadow-lg"
       >
         <p className="px-2 py-1 text-xs text-secondary">仅下一次发送 · 不改变 Bot 和定时任务权限</p>
-        {choices.map((c) => (
+        {options.map((c) => (
           <button
             type="button"
             key={c.scope}

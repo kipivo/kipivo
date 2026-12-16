@@ -2,6 +2,8 @@
 
 **Run contract.** The [Go manager](../internal/agent/manager.go) exposes `WatchRun` internally. The [desktop bridge](../apps/desktop/src/features/chat/bridge.ts) implements the same subscription pattern with `chatRunEvent` and `listRunEvents`. The [generated client](../apps/desktop/src/mygo.gen.ts) defines the callable API. The lifecycle below includes [pending recovery work](../ROADMAP.md#conversation-recovery).
 
+The [Pi execution decision](adr/0008-pi-and-daemon.md) covers the worker protocol, skill selection, [Pi tool plugins](plugins.md), MCP and daemon lifecycle.
+
 ## One turn, one owner
 
 The Go run manager owns a cancellable context for each active run. A view detaches its own subscription when it navigates away. Stop and [application quit](plans/0.1.1.md#shutdown-and-approval-expiry) have separate responsibilities.

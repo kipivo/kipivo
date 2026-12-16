@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+
 	"kipivo.local/kipivo/internal/account"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
@@ -19,11 +20,12 @@ import (
 // Select the workspace and both credential namespaces before reading a theme,
 // restoring a session or opening a profile.
 type desktopConfig struct {
-	dataDir     string
-	baseURL     string
-	credentials func(string) provider.CredentialStore
-	devSession  string
-	devDB       *provider.DevCredentialDB
+	headless, remote bool
+	dataDir          string
+	baseURL          string
+	credentials      func(string) provider.CredentialStore
+	devSession       string
+	devDB            *provider.DevCredentialDB
 }
 
 func resolveDesktopConfig() (desktopConfig, error) {

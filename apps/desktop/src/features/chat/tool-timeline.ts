@@ -6,7 +6,14 @@ export interface ToolSource {
   url: string;
 }
 
-type ToolStatus = "requested" | "waiting_approval" | "completed" | "denied" | "failed" | "blocked";
+type ToolStatus =
+  | "requested"
+  | "waiting_approval"
+  | "completed"
+  | "denied"
+  | "failed"
+  | "blocked"
+  | "expired";
 
 export interface ToolTimelineItem {
   runId: string;
@@ -83,6 +90,7 @@ function asToolStatus(v: unknown): ToolStatus {
     case "completed":
     case "denied":
     case "failed":
+    case "expired":
     case "blocked":
     case "waiting_approval":
       return v;

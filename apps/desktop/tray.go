@@ -62,6 +62,10 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 			_ = OpenAtLoginEvent.Broadcast(actual)
 		},
 	}
+	inbox := &mygo.MenuItem{ID: "inbox", Label: "任务中心", Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+		a.workspace.schedules.selectOccurrence("inbox")
+		a.openMainWindow()
+	}}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		statusItem,
 		mygo.Separator(),
@@ -72,7 +76,7 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 				a.openMainWindow()
 			},
 		},
-		openAtLoginItem,
+		inbox, openAtLoginItem,
 		mygo.Separator(),
 		{
 			ID:    "quit",
@@ -105,6 +109,10 @@ func (a *desktopApp) setupTray(ctx context.Context) {
 	refresh := func() {
 		work, err := a.account.activeWorkSummary()
 		label, tooltip := formatTrayStatus(work.signedIn, work.activeRuns, work.enabledSchedules)
+		if work.unread > 0 {
+			label += fmt.Sprintf(" · %d 未读", work.unread)
+			tooltip += fmt.Sprintf(" · %d 未读", work.unread)
+		}
 		if err != nil {
 			label, tooltip = "状态：暂时无法获取", "Kipivo · 暂时无法获取任务状态"
 		}

@@ -17,6 +17,7 @@ type approvalResolution struct {
 }
 
 type pendingApproval struct {
+	task           string
 	approvalID     string
 	callID         string
 	toolName       string
@@ -27,11 +28,13 @@ type pendingApproval struct {
 }
 
 type activeRun struct {
-	cancel  context.CancelFunc
-	mu      sync.Mutex
-	subs    map[chan storage.RunEvent]struct{}
-	pending *pendingApproval
-	closed  bool
+	skillName, skillVersion, skillActivation string
+	team                                     *teamPath
+	cancel                                   context.CancelFunc
+	mu                                       sync.Mutex
+	subs                                     map[chan storage.RunEvent]struct{}
+	pending                                  *pendingApproval
+	closed                                   bool
 }
 
 func newActiveRun(cancel context.CancelFunc) *activeRun {
@@ -58,6 +61,9 @@ func (a *activeRun) clearPending(callID string) {
 func (a *activeRun) resolvePending(callID string, res approvalResolution) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.pending != nil && isDelegation(a.pending.toolName) && res.choice != permissions.ChoiceAllowOnce && res.choice != permissions.ChoiceDeny {
+		return unavailable()
+	}
 	if a.closed || a.pending == nil || a.pending.callID != callID {
 		return apperr.New(apperr.CodeStaleApproval, "permissions.no_pending_approval")
 	}

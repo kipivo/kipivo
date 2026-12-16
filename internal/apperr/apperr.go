@@ -12,6 +12,7 @@ const (
 	CodeRequestConflict       Code = "REQUEST_CONFLICT"
 	CodeStaleSelection        Code = "STALE_SELECTION"
 	CodeUnsupportedCapability Code = "UNSUPPORTED_CAPABILITY"
+	CodeContextChanged        Code = "CONTEXT_CHANGED"
 	CodeContextOverflow       Code = "CONTEXT_OVERFLOW"
 	CodeInvalidCredentials    Code = "INVALID_CREDENTIALS"
 	CodeRateLimited           Code = "RATE_LIMITED"

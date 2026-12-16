@@ -4,13 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/egoist/mygo"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/google/uuid"
+
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/scheduler"
@@ -31,6 +32,7 @@ type CreateScheduleInput struct {
 
 // Schedules exposes in-process local automation management over MyGo.
 type Schedules struct {
+	headless      bool
 	notifications atomic.Bool
 	focusMu       sync.Mutex
 	focusID       string
@@ -208,15 +210,35 @@ func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
 	return svc.Retry(context.Background(), scheduleID, occurrenceID)
 }
 
+func (s *Schedules) RunNow(scheduleID string) error {
+	_, svc, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return svc.RunNow(context.Background(), scheduleID)
+}
+
 var ScheduleFocusEvent = mygo.NewEvent[string]("schedule:focus")
 
 func (s *Schedules) SetNotifications(enabled bool) bool {
-	supported := enabled && mygo.NotificationsSupported()
+	supported := enabled && (s.headless || mygo.NotificationsSupported())
+	if db, ok := s.store.(interface {
+		SaveNotifications(context.Context, bool) error
+	}); ok {
+		if db.SaveNotifications(context.Background(), supported) != nil {
+			return s.notifications.Load()
+		}
+	}
 	s.notifications.Store(supported)
 	return supported
 }
 func (s *Schedules) notify(id string) {
 	if s.notifications.Load() {
+		showResult(id)
+	}
+}
+func showResult(id string) {
+	if mygo.NotificationsSupported() {
 		n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo", Body: "定时任务已结束，点击查看执行记录。"})
 		_ = n.Show()
 	}

@@ -11,14 +11,21 @@ import (
 
 type botRepo struct{ q querier }
 
-func (r *botRepo) EnsureDefault(ctx context.Context) (storage.Bot, error) {
+func (r *botRepo) ensureDefaultRow(ctx context.Context) error {
 	now := time.Now().UTC()
 	_, err := r.q.ExecContext(ctx, `
 		INSERT OR IGNORE INTO bots (id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at)
 		VALUES (?, 1, ?, '', '', 1, ?, ?)
 	`, DefaultBotID, DefaultBotName, formatTime(now), formatTime(now))
 	if err != nil {
-		return storage.Bot{}, wrapStorageErr("storage.bot_init_failed", err)
+		return wrapStorageErr("storage.bot_init_failed", err)
+	}
+	return nil
+}
+
+func (r *botRepo) EnsureDefault(ctx context.Context) (storage.Bot, error) {
+	if err := r.ensureDefaultRow(ctx); err != nil {
+		return storage.Bot{}, err
 	}
 	return r.Get(ctx, DefaultBotID)
 }
@@ -31,9 +38,9 @@ func (r *botRepo) Get(ctx context.Context, id string) (storage.Bot, error) {
 		updatedRaw string
 	)
 	err := r.q.QueryRowContext(ctx, `
-		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at
+		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at, specialty
 		FROM bots WHERE id = ?
-	`, id).Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw)
+	`, id).Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw, &b.Specialty)
 	if err != nil {
 		return storage.Bot{}, err
 	}
@@ -49,7 +56,7 @@ func (r *botRepo) Get(ctx context.Context, id string) (storage.Bot, error) {
 
 func (r *botRepo) List(ctx context.Context) ([]storage.Bot, error) {
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at
+		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at, specialty
 		FROM bots
 		ORDER BY is_default DESC, created_at ASC, id ASC
 	`)
@@ -66,7 +73,7 @@ func (r *botRepo) List(ctx context.Context) ([]storage.Bot, error) {
 			createdRaw string
 			updatedRaw string
 		)
-		if err := rows.Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw); err != nil {
+		if err := rows.Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw, &b.Specialty); err != nil {
 			return nil, wrapStorageErr("storage.bot_scan_failed", err)
 		}
 		b.IsDefault = isDefault == 1
@@ -100,9 +107,9 @@ func (r *botRepo) Create(ctx context.Context, bot storage.Bot) error {
 		isDefault = 1
 	}
 	_, err := r.q.ExecContext(ctx, `
-		INSERT INTO bots (id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, bot.ID, bot.Revision, bot.Name, bot.Instructions, bot.DefaultModelRef, isDefault, formatTime(bot.CreatedAt), formatTime(bot.UpdatedAt))
+		INSERT INTO bots (id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at,specialty)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?,?)
+	`, bot.ID, bot.Revision, bot.Name, bot.Instructions, bot.DefaultModelRef, isDefault, formatTime(bot.CreatedAt), formatTime(bot.UpdatedAt), bot.Specialty)
 	if err != nil {
 		return wrapStorageErr("storage.bot_create_failed", err)
 	}
@@ -113,9 +120,9 @@ func (r *botRepo) Update(ctx context.Context, bot storage.Bot) (storage.Bot, err
 	now := time.Now().UTC()
 	res, err := r.q.ExecContext(ctx, `
 		UPDATE bots
-		SET name = ?, instructions = ?, default_model_ref = ?, revision = revision + 1, updated_at = ?
+		SET name = ?, instructions = ?, default_model_ref = ?,specialty=?, revision = revision + 1, updated_at = ?
 		WHERE id = ?
-	`, bot.Name, bot.Instructions, bot.DefaultModelRef, formatTime(now), bot.ID)
+	`, bot.Name, bot.Instructions, bot.DefaultModelRef, bot.Specialty, formatTime(now), bot.ID)
 	if err != nil {
 		return storage.Bot{}, wrapStorageErr("storage.bot_update_failed", err)
 	}

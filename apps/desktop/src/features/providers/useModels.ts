@@ -24,6 +24,7 @@ export function useModels(botRef: string, workspaceId: string) {
 
   const [appRef, setAppRef] = useState(() => readDefault(defaultKey));
   const [choice, setChoice] = useState<{ provider: string; model: string } | null>(null);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [resolvedModel, setResolvedModel] = useState<ModelSpec | null>(null);
   const ref = botRef || appRef;
   const split = ref.indexOf(":");
@@ -80,7 +81,7 @@ export function useModels(botRef: string, workspaceId: string) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [effectiveModel, selectedProviderId]);
+  }, [effectiveModel, selectedProviderId, catalogRevision]);
 
   return {
     providers,
@@ -91,6 +92,7 @@ export function useModels(botRef: string, workspaceId: string) {
     setModelId,
     currentModel,
     setResolvedModel,
+    onCatalogChange: () => setCatalogRevision((n) => n + 1),
     onDefault,
     effectiveModel,
     reset: () => setChoice(null),

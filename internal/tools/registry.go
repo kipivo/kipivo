@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,6 +32,7 @@ const (
 
 // ValidatedCall is a canonicalized, policy-ready tool invocation.
 type ValidatedCall struct {
+	CallID         string     `json:"-"`
 	ToolName       string     `json:"toolName"`
 	Capability     Capability `json:"capability"`
 	ArgumentDigest string     `json:"argumentDigest"`
@@ -41,6 +43,7 @@ type ValidatedCall struct {
 
 // ToolSpec describes a registered tool's contract, limits, and validator.
 type ToolSpec struct {
+	Dispatch       func(context.Context, ValidatedCall) (ToolResult, error)
 	Name           string
 	Description    string
 	SchemaJSON     []byte
@@ -141,6 +144,21 @@ func NewDefaultRegistry(lookupIP IPLookupFunc) *Registry {
 func (r *Registry) Get(name string) (ToolSpec, bool) {
 	spec, ok := r.specs[strings.TrimSpace(name)]
 	return spec, ok
+}
+
+// With creates a run-local registry without mutating shared built-ins.
+func (r *Registry) With(extra []ToolSpec) *Registry {
+	if len(extra) == 0 {
+		return r
+	}
+	next := &Registry{specs: make(map[string]ToolSpec, len(r.specs)+len(extra))}
+	for k, v := range r.specs {
+		next.specs[k] = v
+	}
+	for _, s := range extra {
+		next.specs[s.Name] = s
+	}
+	return next
 }
 
 // Definitions returns deterministic provider tool definitions for all registered tools.

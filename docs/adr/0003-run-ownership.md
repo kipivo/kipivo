@@ -1,6 +1,6 @@
 # 0003 — Run ownership and replaceable execution
 
-**Adopted.** See the [run manager](../../internal/agent/runner.go). See [runtime](../runtime.md) and [permissions](../permissions.md).
+**Adopted.** [ADR 0008](0008-pi-and-daemon.md) updates the engine and background process choice. See the [run manager](../../internal/agent/runner.go). See [runtime](../runtime.md) and [permissions](../permissions.md).
 
 ## Context
 

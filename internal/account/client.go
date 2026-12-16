@@ -211,6 +211,15 @@ func (c *Client) doJSON(ctx context.Context, method, origin, path string, body a
 
 // Session checks the active account session and updates any renewed session cookie.
 func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
+	return c.checkSession(ctx, baseURL, true)
+}
+
+// CheckSession verifies stored credentials without racing a GUI sign-out or
+// account change by overwriting the GUI's cookie after a slow response.
+func (c *Client) CheckSession(ctx context.Context, baseURL string) (*User, error) {
+	return c.checkSession(ctx, baseURL, false)
+}
+func (c *Client) checkSession(ctx context.Context, baseURL string, update bool) (*User, error) {
 	origin, err := ValidateBaseURL(baseURL)
 	if err != nil {
 		return nil, err
@@ -228,7 +237,7 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 		return nil, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		if c.creds != nil {
+		if update && c.creds != nil {
 			_ = c.creds.Delete(ctx, cookieRef(origin))
 		}
 		return nil, nil
@@ -239,7 +248,7 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		if c.creds != nil {
+		if update && c.creds != nil {
 			_ = c.creds.Delete(ctx, cookieRef(origin))
 		}
 		return nil, nil
@@ -247,6 +256,9 @@ func (c *Client) Session(ctx context.Context, baseURL string) (*User, error) {
 	var env authUserEnvelope
 	if err := json.Unmarshal(trimmed, &env); err != nil {
 		return nil, apperr.New(apperr.CodeProviderUnavailable, "account.invalid_response")
+	}
+	if !update {
+		return env.User, nil
 	}
 	if err := c.saveCookies(ctx, origin, resp, false); err != nil {
 		return nil, err

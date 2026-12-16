@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // Minimal Linux installs may not have a zoneinfo database.
 
 	"github.com/google/uuid"
 	"kipivo.local/kipivo/internal/agent"
@@ -362,6 +363,15 @@ func (s *Service) notify(id string) {
 }
 
 func (s *Service) Retry(ctx context.Context, scheduleID, originalID string) error {
+	if originalID == "" {
+		return apperr.New(apperr.CodeStaleSelection, "schedule.retry_busy")
+	}
+	return s.manual(ctx, scheduleID, originalID)
+}
+func (s *Service) RunNow(ctx context.Context, scheduleID string) error {
+	return s.manual(ctx, scheduleID, "")
+}
+func (s *Service) manual(ctx context.Context, scheduleID, originalID string) error {
 	s.mu.Lock()
 	if s.stopping {
 		s.mu.Unlock()
@@ -388,6 +398,9 @@ func (s *Service) Retry(ctx context.Context, scheduleID, originalID string) erro
 		}
 		if !created {
 			return apperr.New(apperr.CodeStaleSelection, "schedule.retry_busy")
+		}
+		if originalID == "" {
+			return nil
 		}
 		return tx.Schedules().LinkRetry(ctx, scheduleID, originalID, id)
 	})

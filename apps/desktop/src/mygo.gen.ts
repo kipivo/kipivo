@@ -6,6 +6,7 @@ import { bind, event } from "mygo-runtime";
 
 /** AddMemoryInput adds one explicit memory note strictly scoped to one Bot. */
 export interface AddMemoryInput {
+  replacesId?: string;
   botId: string;
   content: string;
 }
@@ -38,6 +39,8 @@ export interface AuthCapabilities {
 
 /** BotMemory is an explicit user-managed memory note strictly isolated to one Bot. */
 export interface BotMemory {
+  sourceMessageId?: string;
+  replacesId?: string;
   id: string;
   botId: string;
   content: string;
@@ -47,6 +50,8 @@ export interface BotMemory {
 
 /** BotView combines a Bot profile with its independent interactive and scheduled web grants. */
 export interface BotView {
+  specialty: string;
+  partnerIds: string[];
   id: string;
   revision: number;
   name: string;
@@ -92,6 +97,33 @@ export interface BulkDeleteConversationsResult {
   skippedActiveIds: string[];
 }
 
+export interface CallHeader {
+  id: string;
+  modelId: string;
+  kind: string;
+  status: string;
+  createdAt: string;
+  durationMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimated: boolean;
+}
+
+export interface CallPage {
+  items: CallHeader[];
+  next: string;
+}
+
+/**
+ * Discovery returns metadata only. The desktop can request a preview by
+ * fingerprint, never by supplying a filesystem path.
+ */
+export interface Candidate {
+  id: string;
+  origin: string;
+  info: Info;
+}
+
 /**
  * Capabilities describes what one provider model supports. Unknown optional
  * capabilities default to false and are rejected before dispatch.
@@ -107,16 +139,57 @@ export interface Capabilities {
 }
 
 /** Code identifies a stable failure category used for UI control flow. */
-export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_OVERFLOW" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
+export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
 
 /** CompletionState tracks whether a message finished cleanly or stopped early. */
 export type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
 
 export interface ContextPreview {
+  counter?: string;
+  planView?: string;
+  inputCapacity: number;
+  memoryOmitted: number;
+  attachmentOmitted: number;
+  attachmentTrimmed: number;
+  summarized: number;
+  summaryPending: boolean;
+  expandedPrompt?: string;
   instructions: string;
   retained: number;
   omitted: number;
   estimatedTokens: number;
+  window: number;
+}
+
+/**
+ * ContextSnapshot is a manifest of the actual bounded request. Never store the
+ * serialized request, instructions, tool arguments, or excerpts here.
+ */
+export interface ContextSnapshot {
+  counter?: string;
+  planView?: string;
+  inputCapacity: number;
+  memoryOmitted: number;
+  attachmentOmitted: number;
+  attachmentTrimmed: number;
+  skillName?: string;
+  skillVersion?: string;
+  capabilityRevision?: string;
+  toolCallIds?: string[];
+  messageIds?: string[];
+  omitted: number;
+  summaryEndId?: string;
+  summaryCount: number;
+  summaryFingerprint?: string;
+  botRevision: number;
+  planRevision: number;
+  planAnchor?: string;
+  memoryIds?: string[];
+  attachmentIds?: string[];
+  tools?: string[];
+  toolResults: number;
+  estimatedInput: number;
+  maxOutput: number;
   window: number;
 }
 
@@ -133,8 +206,27 @@ export interface Conversation {
   createdAt: string;
 }
 
+/** Conversation IDs are local checks only. The model gets just the task. */
+export interface ConversationIntentInput {
+  currentId: string;
+  targetId: string;
+  providerId: string;
+  modelId: string;
+  task: string;
+}
+
+/** ConversationPreview is the local, read-only summary used by the composer. */
+export interface ConversationPreview {
+  id: string;
+  title: string;
+  botName: string;
+  excerpt: string;
+  busy: boolean;
+}
+
 /** CreateBotInput defines parameters for creating a named Bot workspace. */
 export interface CreateBotInput {
+  specialty: string;
   name: string;
   instructions: string;
   defaultModelRef: string;
@@ -158,11 +250,35 @@ export interface CreateScheduleInput {
   missedPolicy?: string;
 }
 
+export interface DelegationView {
+  task: string;
+  conversationId: string;
+  status: string;
+}
+
 export interface EmailCodeInput {
   action: string;
   email: string;
   code?: string;
   password?: string;
+}
+
+export interface File {
+  path: string;
+  content: string;
+}
+
+export interface Info {
+  builtin: boolean;
+  template: boolean;
+  hint: string;
+  name: string;
+  description: string;
+  triggers: string[];
+  manualOnly: boolean;
+  version: string;
+  enabled: boolean;
+  automatic: boolean;
 }
 
 export interface LinkedAccount {
@@ -196,8 +312,15 @@ export interface LoginSession {
   expiresAt: string;
 }
 
+export interface MemoryCandidate {
+  replacesId?: string;
+  messageId: string;
+  content: string;
+}
+
 /** Message represents one immutable node in a conversation message tree. */
 export interface Message {
+  delegatedFrom?: string;
   id: string;
   conversationId: string;
   parentMessageId?: string;
@@ -228,6 +351,32 @@ export type MessageRole = "user" | "assistant" | "system";
 /** MissedRunPolicy controls what happens when a schedule wakes up past a due window. */
 export type MissedRunPolicy = "skip" | "run_once";
 
+export interface ModelCall {
+  finalMessageId?: string;
+  firstPart: number;
+  partCount: number;
+  proposedToolIds?: string[];
+  id: string;
+  conversationId: string;
+  runId?: string;
+  messageId?: string;
+  providerId: string;
+  modelId: string;
+  providerRequestId?: string;
+  providerMessageId?: string;
+  providerConversationId?: string;
+  kind: string;
+  step: number;
+  status: string;
+  errorCode?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimated: boolean;
+  createdAt: string;
+  durationMs: number;
+  snapshot: ContextSnapshot;
+}
+
 /** ModelHints contains only fields explicitly advertised by the selected endpoint. */
 export interface ModelHints {
   contextWindow?: number;
@@ -237,6 +386,7 @@ export interface ModelHints {
 
 /** ModelSettings holds explicit limits for one model on one provider. */
 export interface ModelSettings {
+  tokenCounter?: string;
   providerId: string;
   modelId: string;
   contextWindow: number;
@@ -246,6 +396,9 @@ export interface ModelSettings {
 
 /** ModelSpec pairs a provider model identifier with its resolved capability snapshot. */
 export interface ModelSpec {
+  counterOverride?: boolean;
+  /** Filled by the adapter for offline previews. Empty means adapter-specific. */
+  tokenCounter?: string;
   providerId: string;
   modelId: string;
   displayName: string;
@@ -255,6 +408,30 @@ export interface ModelSpec {
 
 /** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
 export type OccurrenceStatus = "pending" | "running" | "completed" | "blocked" | "failed" | "skipped" | "cancelled";
+
+export interface Package {
+  files: File[];
+}
+
+export interface PlanStep {
+  inProgress?: boolean;
+  id?: string;
+  text: string;
+  done: boolean;
+}
+
+export interface PluginInfo {
+  name: string;
+  version: string;
+  enabled: boolean;
+  tools: PluginTool[];
+}
+
+export interface PluginTool {
+  name: string;
+  description: string;
+  schema: string;
+}
 
 /** PreferenceCommand carries the account the view expects. Go verifies ownership independently. */
 export interface PreferenceCommand {
@@ -372,6 +549,16 @@ export interface SaveProviderInput {
   apiKey?: string;
 }
 
+export interface SaveSearchSettingsInput {
+  primary: string;
+  fallback: string;
+  searxUrl: string;
+  braveKey: string;
+  tavilyKey: string;
+  removeBraveKey: boolean;
+  removeTavilyKey: boolean;
+}
+
 /** Schedule defines a recurring local task executed while the desktop app is running. */
 export interface Schedule {
   id: string;
@@ -424,12 +611,36 @@ export interface SearchMessagesInput {
   limit?: number;
 }
 
+export interface SearchSettingsView {
+  primary: string;
+  fallback: string;
+  searxUrl: string;
+  hasBraveKey: boolean;
+  hasTavilyKey: boolean;
+  customDuckDuckGo: boolean;
+}
+
 /** SelectBranchInput switches the active leaf using optimistic revision checks. */
 export interface SelectBranchInput {
   conversationId: string;
   targetMessageId: string;
   mode: BranchSelectionMode;
   expectedRevision: number;
+}
+
+export interface Selection {
+  template: boolean;
+  name: string;
+  version: string;
+  automatic: boolean;
+}
+
+export interface Server {
+  id: string;
+  label: string;
+  endpoint: string;
+  enabled: boolean;
+  methods: string[];
 }
 
 /** SetBotScopedWebPermissionInput toggles one interactive web capability for a specific Bot. */
@@ -481,6 +692,7 @@ export interface SignUpInput {
 
 /** Snapshot is the atomic view of a conversation's selected path and active state. */
 export interface Snapshot {
+  delegatedFrom?: string;
   conversation: Conversation;
   selectedPath: Message[];
   siblings: SiblingInfo[];
@@ -527,8 +739,40 @@ export interface SyncedPreferences {
   updatedAt?: string;
 }
 
+/**
+ * A plan is inherited by descendants of its anchor. An empty anchor applies
+ * at the root. An explicitly cleared plan shadows its ancestors.
+ */
+export interface TaskPlan {
+  parentAnchor?: string;
+  parentRevision?: number;
+  anchor: string;
+  revision: number;
+  goal: string;
+  steps: PlanStep[];
+}
+
+export interface TaskResult {
+  id: string;
+  name: string;
+  scheduleId: string;
+  status: OccurrenceStatus;
+  time: string;
+  unread: boolean;
+  reason: string;
+  conversationId: string;
+  messageId: string;
+  runId: string;
+}
+
+export interface TaskState {
+  plan: TaskPlan;
+  candidates: MemoryCandidate[];
+}
+
 /** UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults. */
 export interface UpdateBotInput {
+  specialty: string;
   id: string;
   name: string;
   instructions: string;
@@ -590,18 +834,28 @@ export const Chat = {
   /** ListRunEvents replays committed run events strictly after afterSeq. */
   listRunEvents: bind<[string, number], RunEvent[]>("Chat.ListRunEvents", (runID: string, afterSeq: number) => [runID, afterSeq]),
   loadDraft: bind<[string], string>("Chat.LoadDraft", (id: string) => [id]),
+  modelCallDetail: bind<[string, string], ModelCall>("Chat.ModelCallDetail", (id: string, callID: string) => [id, callID]),
+  modelCalls: bind<[string, string], CallPage>("Chat.ModelCalls", (id: string, before: string) => [id, before]),
   /** PendingFileCount exposes only profile-level cleanup state. */
   pendingFileCount: bind<[], number>("Chat.PendingFileCount", () => []),
+  planVersion: bind<[string, string, number], TaskPlan>("Chat.PlanVersion", (id: string, anchor: string, revision: number) => [id, anchor, revision]),
   previewContext: bind<[string, string, string, string], ContextPreview>("Chat.PreviewContext", (id: string, providerID: string, modelID: string, draft: string) => [id, providerID, modelID, draft]),
+  /**
+   * PreviewConversation looks up a pasted ID in the active profile, independently
+   * of sidebar pagination. The preview never grants permission to send or quote.
+   */
+  previewConversation: bind<[string], ConversationPreview>("Chat.PreviewConversation", (id: string) => [id]),
   /** RenameConversation updates the title of one local conversation. */
   renameConversation: bind<[RenameConversationInput], Conversation>("Chat.RenameConversation", (in_: RenameConversationInput) => [in_]),
   /** ResolveToolApproval submits the user's explicit choice for a pending tool approval. */
   resolveToolApproval: bind<[ResolveToolApprovalInput], void>("Chat.ResolveToolApproval", (in_: ResolveToolApprovalInput) => [in_]),
   /** RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies. */
   retryPendingFileCleanups: bind<[], number>("Chat.RetryPendingFileCleanups", () => []),
+  reviewMemory: bind<[string, number, MemoryCandidate, boolean], void>("Chat.ReviewMemory", (id: string, revision: number, candidate: MemoryCandidate, accept: boolean) => [id, revision, candidate, accept]),
   saveDraft: bind<[string, string], void>("Chat.SaveDraft", (id: string, content: string) => [id, content]),
   /** SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message. */
   saveLocalAnswerEdit: bind<[SaveLocalAnswerEditInput], Snapshot>("Chat.SaveLocalAnswerEdit", (in_: SaveLocalAnswerEditInput) => [in_]),
+  saveTaskPlan: bind<[string, number, TaskPlan], TaskPlan>("Chat.SaveTaskPlan", (id: string, revision: number, plan: TaskPlan) => [id, revision, plan]),
   /** SearchMessages performs local offline full-text search across stored messages. */
   searchMessages: bind<[SearchMessagesInput], SearchHit[]>("Chat.SearchMessages", (in_: SearchMessagesInput) => [in_]),
   /** SelectBranch switches the selected branch with optimistic revision checks. */
@@ -610,6 +864,9 @@ export const Chat = {
   setConversationPinned: bind<[SetConversationPinnedInput], Conversation>("Chat.SetConversationPinned", (in_: SetConversationPinnedInput) => [in_]),
   /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
   startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
+  suggestConversationIntent: bind<[ConversationIntentInput], string>("Chat.SuggestConversationIntent", (in_: ConversationIntentInput) => [in_]),
+  suggestTask: bind<[string, number, string, string], TaskState>("Chat.SuggestTask", (id: string, revision: number, providerID: string, modelID: string) => [id, revision, providerID, modelID]),
+  taskState: bind<[string, number], TaskState>("Chat.TaskState", (id: string, revision: number) => [id, revision]),
 } as const;
 
 /** Providers exposes provider configuration and credential management over MyGo. */
@@ -619,6 +876,7 @@ export const Providers = {
    * its metadata while leaving historical conversations intact and readable.
    */
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
+  getSearchSettings: bind<[], SearchSettingsView>("Providers.GetSearchSettings", () => []),
   /** InspectModel reads optional metadata on demand. The user reviews it before saving. */
   inspectModel: bind<[string, string], ModelHints>("Providers.InspectModel", (providerID: string, modelID: string) => [providerID, modelID]),
   /** ListModels is an explicit authenticated connectivity check. It never generates text. */
@@ -637,6 +895,7 @@ export const Providers = {
    * The chat profile holds only the provider settings and credential reference.
    */
   saveProvider: bind<[SaveProviderInput], ProviderView>("Providers.SaveProvider", (in_: SaveProviderInput) => [in_]),
+  saveSearchSettings: bind<[SaveSearchSettingsInput], SearchSettingsView>("Providers.SaveSearchSettings", (in_: SaveSearchSettingsInput) => [in_]),
 } as const;
 
 /** Permissions exposes scoped Bot capability settings over the MyGo bridge. */
@@ -651,12 +910,17 @@ export const Permissions = {
 export const Bots = {
   /** AddMemory saves one explicit memory note strictly for botID. */
   addMemory: bind<[AddMemoryInput], BotMemory>("Bots.AddMemory", (in_: AddMemoryInput) => [in_]),
-  /** CreateBot creates a new named Bot with zero inherited grants or context. */
+  /** CreateBot creates a new named Bot with its own defaults and no collaboration partners. */
   createBot: bind<[CreateBotInput], BotView>("Bots.CreateBot", (in_: CreateBotInput) => [in_]),
   /** DeleteBot removes a named Bot when it is not default and owns no conversations. */
   deleteBot: bind<[string], void>("Bots.DeleteBot", (botID: string) => [botID]),
   /** DeleteMemory deletes one remembered note belonging to botID. */
   deleteMemory: bind<[string, string], void>("Bots.DeleteMemory", (botID: string, memoryID: string) => [botID, memoryID]),
+  /**
+   * GetDelegation returns the proposed text only during approval. After dispatch
+   * the receiving conversation owns the task, transcript and any further approvals.
+   */
+  getDelegation: bind<[string, string], DelegationView>("Bots.GetDelegation", (run: string, call_: string) => [run, call_]),
   /** ListBots returns the default Bot and all named Bots along with their isolated web grant states. */
   listBots: bind<[], BotView[]>("Bots.ListBots", () => []),
   /** ListMemories returns explicit remembered notes strictly scoped to botID. */
@@ -665,6 +929,8 @@ export const Bots = {
   setBotScheduledWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotScheduledWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
   /** SetBotWebPermission toggles one interactive web capability strictly for the specified Bot. */
   setBotWebPermission: bind<[SetBotScopedWebPermissionInput], BotView>("Bots.SetBotWebPermission", (in_: SetBotScopedWebPermissionInput) => [in_]),
+  /** SetPartnership enables discovery in both directions. It never grants a dispatch. */
+  setPartnership: bind<[string, string, boolean], BotView[]>("Bots.SetPartnership", (bot: string, partner: string, enabled: boolean) => [bot, partner, enabled]),
   /** UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision. */
   updateBot: bind<[UpdateBotInput], BotView>("Bots.UpdateBot", (in_: UpdateBotInput) => [in_]),
 } as const;
@@ -683,10 +949,39 @@ export const Schedules = {
   listSchedules: bind<[], Schedule[]>("Schedules.ListSchedules", () => []),
   notificationsEnabled: bind<[], boolean>("Schedules.NotificationsEnabled", () => []),
   retryOccurrence: bind<[string, string], void>("Schedules.RetryOccurrence", (scheduleID: string, occurrenceID: string) => [scheduleID, occurrenceID]),
+  runNow: bind<[string], void>("Schedules.RunNow", (scheduleID: string) => [scheduleID]),
   setNotifications: bind<[boolean], boolean>("Schedules.SetNotifications", (enabled: boolean) => [enabled]),
   /** SetScheduleEnabled pauses or resumes a local schedule, recomputing nextRunAt when resumed. */
   setScheduleEnabled: bind<[string, boolean], Schedule>("Schedules.SetScheduleEnabled", (scheduleID: string, enabled: boolean) => [scheduleID, enabled]),
   takeFocus: bind<[], string>("Schedules.TakeFocus", () => []),
+} as const;
+
+/**
+ * Automations is bound only through the verified workspace gate. The page
+ * supplies files as text and cannot request a host file read.
+ */
+export const Automations = {
+  addServer: bind<[string, string, string], void>("Automations.AddServer", (bot: string, label: string, endpoint: string) => [bot, label, endpoint]),
+  bindPlugin: bind<[string, string, string, boolean], void>("Automations.BindPlugin", (bot: string, name: string, version: string, enabled: boolean) => [bot, name, version, enabled]),
+  bindSkill: bind<[string, string, string, boolean, boolean], void>("Automations.BindSkill", (bot: string, name: string, version: string, enabled: boolean, automatic: boolean) => [bot, name, version, enabled, automatic]),
+  configureServer: bind<[string, string, boolean, boolean], void>("Automations.ConfigureServer", (bot: string, id: string, enabled: boolean, remove: boolean) => [bot, id, enabled, remove]),
+  discoverPiResources: bind<[], Candidate[]>("Automations.DiscoverPiResources", () => []),
+  exportSkill: bind<[string, string], Package>("Automations.ExportSkill", (name: string, version: string) => [name, version]),
+  inbox: bind<[string, string, number], TaskResult[]>("Automations.Inbox", (focus: string, filter: string, offset: number) => [focus, filter, offset]),
+  inspectPlugin: bind<[string, string], PluginInfo>("Automations.InspectPlugin", (name: string, source: string) => [name, source]),
+  inspectSkill: bind<[Package], Info>("Automations.InspectSkill", (pkg: Package) => [pkg]),
+  installPlugin: bind<[string, string, string, string], void>("Automations.InstallPlugin", (name: string, source: string, reviewed: string, previous: string) => [name, source, reviewed, previous]),
+  installSkill: bind<[Package, string], Info>("Automations.InstallSkill", (pkg: Package, previous: string) => [pkg, previous]),
+  listPlugins: bind<[string], PluginInfo[]>("Automations.ListPlugins", (bot: string) => [bot]),
+  listServers: bind<[string], Server[]>("Automations.ListServers", (bot: string) => [bot]),
+  listSkills: bind<[string], Info[]>("Automations.ListSkills", (bot: string) => [bot]),
+  markRead: bind<[string], void>("Automations.MarkRead", (id: string) => [id]),
+  matchSkill: bind<[string, string], Selection>("Automations.MatchSkill", (bot: string, text: string) => [bot, text]),
+  pluginSource: bind<[string, string], string>("Automations.PluginSource", (name: string, version: string) => [name, version]),
+  previewPiResource: bind<[string], Package>("Automations.PreviewPiResource", (id: string) => [id]),
+  removePlugin: bind<[string, string], void>("Automations.RemovePlugin", (name: string, version: string) => [name, version]),
+  removeSkill: bind<[string, string], void>("Automations.RemoveSkill", (name: string, version: string) => [name, version]),
+  unread: bind<[], number>("Automations.Unread", () => []),
 } as const;
 
 /**

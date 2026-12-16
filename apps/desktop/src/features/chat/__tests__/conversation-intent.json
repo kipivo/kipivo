@@ -1,0 +1,14 @@
+[
+  { "task": "帮我总结这段对话的三条结论", "mode": "#" },
+  { "task": "参考这段讨论，在这里拟一份提纲", "mode": "#" },
+  { "task": "请在原会话里追问项目进展", "mode": "@" },
+  { "task": "把这条消息发到那边", "mode": "@" },
+  { "task": "别转发这条消息", "mode": null },
+  { "task": "先总结再转发给对方", "mode": null },
+  { "task": "看看这个", "mode": null, "fallback": "ask" },
+  { "task": "从这段讨论里整理出三项待办，列在这里", "mode": null, "fallback": "quote" },
+  { "task": "替我问问那边下周二能否交付", "mode": null, "fallback": "send" },
+  { "task": "Summarize this conversation here.", "mode": "#" },
+  { "task": "Continue the conversation with a follow-up question.", "mode": "@" },
+  { "task": "Don't send to this conversation.", "mode": null }
+]

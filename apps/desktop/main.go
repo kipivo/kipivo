@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+
 	"kipivo.local/kipivo/internal/account"
+	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 )
@@ -144,7 +146,7 @@ func newDesktopApp(ctx context.Context, config desktopConfig) (*desktopApp, cont
 		accountDir = filepath.Join(dataDir, "account")
 	}
 	credentials := config.credentials
-	workspace := &workspaceHost{root: dataDir, credentials: credentials, development: config.devSession != ""}
+	workspace := &workspaceHost{headless: config.headless, remote: config.remote, events: make(chan wake, 128), root: dataDir, credentials: credentials, development: config.devSession != ""}
 	accountBridge := &Account{
 		client:      account.NewProfileClient(credentials(storage.DesktopIdentifier+".account"), accountDir),
 		baseURL:     config.baseURL,
@@ -161,7 +163,9 @@ func newDesktopApp(ctx context.Context, config desktopConfig) (*desktopApp, cont
 	}
 	if config.devSession != "" {
 		// OS login items would relaunch without the dev launcher's environment.
-		app.pageSession = mygo.NewSession(config.devSession)
+		if !config.headless {
+			app.pageSession = mygo.NewSession(config.devSession)
+		}
 		app.devDB = config.devDB
 	} else {
 		app.wasOpenedAtLogin = mygo.App.WasOpenedAtLogin
@@ -210,7 +214,7 @@ func (a *desktopApp) confirmQuitDialog(activeRuns, enabledSchedules int) bool {
 }
 
 func (a *desktopApp) shouldAllowQuit(sessionEnding bool) bool {
-	if sessionEnding {
+	if sessionEnding || a.workspace != nil && a.workspace.remote {
 		return true
 	}
 	work, err := a.account.activeWorkSummary()
@@ -296,6 +300,7 @@ func (a *desktopApp) bindAndRegister(watchCtx context.Context) {
 		&a.workspace.permissions,
 		&a.workspace.bots,
 		&a.workspace.schedules,
+		&a.workspace.automations,
 		a.account,
 	)
 	mygo.App.OnNotificationClick(func(id string) {
@@ -335,6 +340,12 @@ func (a *desktopApp) bindAndRegister(watchCtx context.Context) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--daemon" && os.Getenv("MYGO_GENERATE") == "" {
+		if err := runDaemon(); err != nil {
+			log.Fatal("Kipivo daemon unavailable")
+		}
+		return
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
@@ -352,6 +363,12 @@ func main() {
 		mygo.Theme.SetSource(loadNativeTheme(config.dataDir))
 	}
 
+	if status, err := localrpc.Inspect(context.Background(), config.dataDir); err == nil {
+		if status.Version != mygo.App.Version() {
+			log.Fatal("Incompatible Kipivo daemon. Stop it before opening this version.")
+		}
+		config.remote = true
+	}
 	app, watchCtx := newDesktopApp(context.Background(), config)
 	defer app.cleanup()
 	app.bindAndRegister(watchCtx)

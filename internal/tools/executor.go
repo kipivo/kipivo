@@ -15,15 +15,17 @@ import (
 
 // SourceRef identifies one web source returned by a research tool.
 type SourceRef struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Snippet string `json:"-"`
 }
 
 // ToolResult is the bounded output returned by a controlled tool execution.
 type ToolResult struct {
-	Content string      `json:"content"`
-	Sources []SourceRef `json:"sources,omitempty"`
+	SkillActivation string      `json:"-"` // Set by trusted local readers only.
+	Content         string      `json:"content"`
+	Sources         []SourceRef `json:"sources,omitempty"`
 }
 
 // Executor runs a single validated, policy-approved tool call.

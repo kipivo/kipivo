@@ -23,6 +23,7 @@ export function ProviderPanel({
   currentModel,
   setResolvedModel,
   onDefault,
+  onCatalogChange,
   onStart,
 }: {
   providers: ProviderView[];
@@ -34,6 +35,7 @@ export function ProviderPanel({
   currentModel: ModelSpec | null;
   setResolvedModel: Dispatch<SetStateAction<ModelSpec | null>>;
   onDefault: () => void;
+  onCatalogChange: () => void;
   onStart?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -204,6 +206,7 @@ export function ProviderPanel({
                 id={selectedProviderId}
                 endpoint={chosen.endpoint}
                 select={setModelId}
+                onCatalogChange={onCatalogChange}
               />
             )}
             {!configuring && (
@@ -316,7 +319,9 @@ function Catalog({
   id,
   endpoint,
   select,
+  onCatalogChange,
 }: {
+  onCatalogChange: () => void;
   id: string;
   endpoint: string;
   select: (value: string) => void;
@@ -330,6 +335,7 @@ function Catalog({
     try {
       const models = await Providers.listModels(id);
       setIds(models);
+      onCatalogChange();
       setStatus(
         models.length
           ? "连接正常 · " + models.length + " 个模型"
@@ -352,7 +358,7 @@ function Catalog({
   return (
     <div className="space-y-2">
       <p className="break-all text-secondary">
-        将使用已保存的密钥读取 {endpoint}/models，不生成回答。
+        将使用已保存的密钥读取 {endpoint}/models。服务明确支持工具调用时自动启用，手动设置优先。
       </p>
       <button disabled={busy} className="text-accent" onClick={() => void test()}>
         {busy ? "连接中…" : "测试连接并获取模型"}

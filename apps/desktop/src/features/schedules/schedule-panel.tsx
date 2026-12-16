@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { formatAppError } from "../../lib/app-error";
-import { Schedules, type Schedule, type ScheduleOccurrence } from "../../mygo.gen";
+import { TaskInbox } from "./task-inbox";
+import {
+  Automations,
+  type Info,
+  Schedules,
+  type Schedule,
+  type ScheduleOccurrence,
+} from "../../mygo.gen";
 const HISTORY_LIMIT = 5;
 const POLL_MS = 3000;
 const DEFAULT_PROVIDER_ID = "fixture";
@@ -19,18 +26,49 @@ export function SchedulePanel({
   selectedBotId,
   selectedProviderId,
   modelId,
+  openResult,
   focusId,
 }: {
   selectedBotId: string;
   selectedProviderId: string;
   modelId: string;
+  openResult: (id: string, message: string) => Promise<boolean>;
   focusId: string;
 }) {
+  const [catalog, setCatalog] = useState<{ bot: string; items: Info[] }>();
+  const skills = catalog?.bot === selectedBotId ? catalog.items : [];
+  const [choice, setChoice] = useState<{ bot: string; name: string }>();
+  const skill = skills.find((s) => choice?.bot === selectedBotId && s.name === choice?.name);
+  useEffect(() => {
+    let live = true;
+
+    void Automations.listSkills(selectedBotId).then(
+      (rows) => {
+        if (live) setCatalog({ bot: selectedBotId, items: (rows ?? []).filter((s) => s.enabled) });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [selectedBotId]);
+  async function runNow(id: string) {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await Schedules.runNow(id);
+      setRefreshKey((n) => n + 1);
+    } catch (e) {
+      setErrorMessage(formatAppError(e, "无法立即运行，请检查任务状态。"));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
-  const [refreshKey, refresh] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [occurrencesBySched, setOccurrencesBySched] = useState<
     Record<string, ScheduleOccurrence[]>
@@ -95,12 +133,14 @@ export function SchedulePanel({
         name: schedName.trim(),
         cronExpr: schedCron.trim(),
         timezone: zone,
-        prompt: schedPrompt.trim(),
+        prompt:
+          (skill ? (skill.template ? "/" : "/skill:") + skill.name + " " : "") + schedPrompt.trim(),
         providerId: selectedProviderId,
         modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
         missedPolicy: schedMissedPolicy,
       });
       setSchedules((prev) => [created, ...prev]);
+      setChoice(undefined);
       setSchedName("");
       setSchedPrompt("");
     } catch (error) {
@@ -142,7 +182,7 @@ export function SchedulePanel({
     setBusy(true);
     try {
       await Schedules.retryOccurrence(occ.scheduleId, occ.id);
-      refresh((n) => n + 1);
+      setRefreshKey((n) => n + 1);
     } catch {
       setErrorMessage("该记录无法重试，请检查任务状态。");
     } finally {
@@ -163,6 +203,13 @@ export function SchedulePanel({
   }, []);
   return (
     <>
+      <TaskInbox
+        key={focusId}
+        focus={focusId}
+        labels={occurrenceLabels}
+        refreshKey={refreshKey}
+        openResult={openResult}
+      />
       {errorMessage && (
         <p role="alert" className="text-xs text-accent">
           {errorMessage}
@@ -170,7 +217,7 @@ export function SchedulePanel({
       )}
       <label className="flex gap-2 text-xs">
         <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
-        本次应用运行期间发送系统通知
+        任务结束时发送系统通知
       </label>
       <label className="mt-3 flex gap-2 text-xs">
         时区
@@ -185,6 +232,21 @@ export function SchedulePanel({
           本地定时任务（应用运行时按时区去重执行，独立于交互授权）
         </div>
         <div className="grid gap-1.5">
+          {skills.length > 0 && (
+            <select
+              className="rounded-lg border border-line bg-canvas px-2 py-1"
+              aria-label="定时技能"
+              value={skill?.name ?? ""}
+              onChange={(e) => setChoice({ bot: selectedBotId, name: e.target.value })}
+            >
+              <option value="">不指定技能或模板</option>
+              {skills.map((s) => (
+                <option key={s.name} value={s.name}>
+                  /{s.name} {s.template ? "· 模板" : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <input
             type="text"
             value={schedName}
@@ -243,6 +305,11 @@ export function SchedulePanel({
                       {s.name} · {s.cronExpr} ({s.timezone})
                     </span>
                     <div className="flex shrink-0 items-center gap-2">
+                      {s.enabled && (
+                        <button disabled={busy} onClick={() => void runNow(s.id)}>
+                          立即运行
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}

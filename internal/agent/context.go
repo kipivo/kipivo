@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 )
@@ -23,19 +24,55 @@ type DefaultContextBuilder struct {
 var _ ContextBuilder = (*DefaultContextBuilder)(nil)
 
 func (b *DefaultContextBuilder) Build(ctx context.Context, in ContextInput) (provider.Request, error) {
-	if len(in.AllowedTools) > 0 && !in.Model.Capabilities.ToolCalls {
-		return provider.Request{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")
+	core, err := pinnedRequest(in)
+	if err != nil {
+		return provider.Request{}, err
 	}
-	if len(in.Branch) == 0 {
-		return provider.Request{}, apperr.New(apperr.CodeStorageUnavailable, "context.empty_branch")
+	w, err := openPolicy(ctx)
+	if err != nil {
+		return provider.Request{}, err
 	}
+	defer w.Close()
+	estimate := b.Estimate
+	if estimate == nil {
+		estimate = fallbackEstimateTokens
+	}
+	return fitContext(ctx, w, withHistory(core, eligibleHistory(in.Branch)), estimate, resolveBudget(in.Model.Capabilities, in.Budget).InputCapacity(), nil)
+}
 
-	budget := in.Budget
+// eligibleHistory is the single selection rule for both summaries and raw
+// requests. The current input can contain transient expansions and is never
+// part of the historical record sent to the summarizer.
+func eligibleHistory(branch []storage.Message) []*storage.Message {
+	if len(branch) == 0 {
+		return nil
+	}
+	history := branch[:len(branch)-1]
+	out := make([]*storage.Message, 0, len(history))
+	for i := 0; i < len(history); i++ {
+		q := &history[i]
+		if q.Role != storage.RoleUser || q.CompletionState != storage.CompletionComplete {
+			continue
+		}
+		if i+1 < len(history) && history[i+1].Role == storage.RoleAssistant {
+			i++
+			if history[i].CompletionState == storage.CompletionComplete {
+				out = append(out, q, &history[i])
+			}
+		} else {
+			// An explicitly selected user endpoint may have no reply.
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func resolveBudget(caps provider.Capabilities, budget ContextBudget) ContextBudget {
 	if budget.ContextWindow <= 0 {
-		budget.ContextWindow = in.Model.Capabilities.ContextWindow
+		budget.ContextWindow = caps.ContextWindow
 	}
 	if budget.ReservedOutput <= 0 {
-		budget.ReservedOutput = in.Model.Capabilities.MaxOutputTokens
+		budget.ReservedOutput = caps.MaxOutputTokens
 	}
 	if budget.SafetyMargin <= 0 {
 		budget.SafetyMargin = defaultSafetyMarginTokens
@@ -44,73 +81,101 @@ func (b *DefaultContextBuilder) Build(ctx context.Context, in ContextInput) (pro
 		}
 	}
 
+	return budget
+}
+
+func resolveInputCapacity(caps provider.Capabilities) int {
+	return resolveBudget(caps, ContextBudget{}).InputCapacity()
+}
+
+func pinnedRequest(in ContextInput) (provider.Request, error) {
+	if len(in.AllowedTools) > 0 && !in.Model.Capabilities.ToolCalls {
+		return provider.Request{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")
+	}
+	if len(in.Branch) == 0 {
+		return provider.Request{}, apperr.New(apperr.CodeStorageUnavailable, "context.empty_branch")
+	}
+
+	budget := resolveBudget(in.Model.Capabilities, in.Budget)
 	inputCap := budget.InputCapacity()
 	if inputCap <= 0 {
 		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}
 
-	allTurns := make([]provider.TurnMessage, 0, len(in.Branch))
-	for _, msg := range in.Branch {
-		allTurns = append(allTurns, provider.TurnMessage{
-			Role:    msg.Role,
-			Content: joinTextParts(msg.Parts),
-		})
-	}
+	current := in.Branch[len(in.Branch)-1]
+	return provider.Request{
+		BranchLength: len(in.Branch), RequestID: in.RequestID,
+		Model: in.Model, Instructions: in.Bot.Instructions,
+		Messages: []provider.TurnMessage{{SourceID: current.ID, Role: current.Role, Content: joinTextParts(current.Parts)}},
+		Tools:    in.AllowedTools, MaxOutputTokens: budget.ReservedOutput,
+	}, nil
+}
 
-	estimate := b.Estimate
-	if estimate == nil {
-		estimate = fallbackEstimateTokens
+func withHistory(req provider.Request, history []*storage.Message) provider.Request {
+	messages := make([]provider.TurnMessage, 0, len(history)+1)
+	for _, msg := range history {
+		messages = append(messages, provider.TurnMessage{SourceID: msg.ID, Role: msg.Role, Content: joinTextParts(msg.Parts)})
 	}
+	req.Messages = append(messages, req.Messages...)
+	return req
+}
 
-	// Required core: instructions + allowed tools + the final (current) turn message.
-	currentTurn := allTurns[len(allTurns)-1]
-	baseReq := provider.Request{
-		RequestID:       in.RequestID,
-		Model:           in.Model,
-		Instructions:    in.Bot.Instructions,
-		Messages:        []provider.TurnMessage{currentTurn},
-		Tools:           in.AllowedTools,
-		MaxOutputTokens: budget.ReservedOutput,
+// The host only exposes legal cuts. A tool result can never start a turn.
+func turnStarts(messages []provider.TurnMessage) []int {
+	starts := []int{0}
+	for i, msg := range messages {
+		if i > 0 && msg.Role == storage.RoleUser && msg.ToolCallID == "" {
+			starts = append(starts, i)
+		}
 	}
-	requiredTokens, err := estimate(ctx, baseReq)
+	return starts
+}
+
+func validStart(messages []provider.TurnMessage, i int) bool {
+	return i >= 0 && i < len(messages) && (i == 0 || messages[i].Role == storage.RoleUser && messages[i].ToolCallID == "")
+}
+
+type fitChoice struct {
+	View, Start int
+	Overflow    bool
+}
+
+func fitContext(ctx context.Context, w *piworker.Session, req provider.Request, estimate TokenEstimator, capacity int, views []planView) (provider.Request, error) {
+	project := func(q fitChoice) (provider.Request, error) {
+		if !validStart(req.Messages, q.Start) || q.View < -1 || q.View >= len(views) {
+			return provider.Request{}, piworker.ErrProtocol
+		}
+		r := req
+		r.Messages = req.Messages[q.Start:]
+		if q.View >= 0 {
+			s := &r.Snapshot
+			s.MemoryOmitted += len(s.MemoryIDs)
+			s.AttachmentOmitted += len(s.AttachmentIDs)
+			s.MemoryIDs, s.AttachmentIDs, s.AttachmentTrimmed = nil, nil, 0
+			r.Instructions = views[q.View].Text
+			s.PlanView = views[q.View].Name
+		}
+		return r, nil
+	}
+	var q fitChoice
+	err := decide(ctx, w, "fit", map[string]any{"capacity": capacity, "starts": turnStarts(req.Messages), "views": len(views)}, &q, func(q fitChoice) (int, error) {
+		r, e := project(q)
+		if e != nil {
+			return 0, e
+		}
+		return estimate(ctx, r)
+	})
 	if err != nil {
 		return provider.Request{}, err
 	}
-	if requiredTokens > inputCap {
-		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
+	if q.Overflow {
+		return provider.Request{}, overflow()
 	}
-
-	// Add preceding history newest-first while staying within inputCap; stop at the
-	// first message that would exceed the budget so the retained suffix stays contiguous.
-	retainedReversed := make([]provider.TurnMessage, 0, len(allTurns)-1)
-	for i := len(allTurns) - 2; i >= 0; i-- {
-		candidate := make([]provider.TurnMessage, 0, len(retainedReversed)+2)
-		candidate = append(candidate, allTurns[i])
-		for j := len(retainedReversed) - 1; j >= 0; j-- {
-			candidate = append(candidate, retainedReversed[j])
-		}
-		candidate = append(candidate, currentTurn)
-
-		candidateReq := baseReq
-		candidateReq.Messages = candidate
-		tokens, err := estimate(ctx, candidateReq)
-		if err != nil {
-			return provider.Request{}, err
-		}
-		if tokens > inputCap {
-			break
-		}
-		retainedReversed = append(retainedReversed, allTurns[i])
+	r, err := project(q)
+	if err != nil {
+		return provider.Request{}, policyError(ctx, err)
 	}
-
-	finalMessages := make([]provider.TurnMessage, 0, len(retainedReversed)+1)
-	for j := len(retainedReversed) - 1; j >= 0; j-- {
-		finalMessages = append(finalMessages, retainedReversed[j])
-	}
-	finalMessages = append(finalMessages, currentTurn)
-
-	baseReq.Messages = finalMessages
-	return baseReq, nil
+	return r, nil
 }
 
 func joinTextParts(parts []storage.MessagePart) string {

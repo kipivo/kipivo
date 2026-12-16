@@ -14,7 +14,7 @@ The [0.1.0 archive](./docs/archive/0.1.0.md) describes the original baseline. Th
 
 ## Local development
 
-Use Bun 1.4.5 and Go 1.27.3. Run these commands from the repository root. If you already use custom Git hooks, see [Commit conventions](#commit-conventions) before enabling the project hooks.
+Use Bun 1.4.5 and Go 1.27.5. Run these commands from the repository root. If you already use custom Git hooks, see [Commit conventions](#commit-conventions) before enabling the project hooks.
 
 ```sh
 bun install --frozen-lockfile
@@ -39,16 +39,81 @@ Run **`bun run dev`** on macOS or Linux. It reads [`kipivo.dev.yaml`](./kipivo.d
 
 For login, run [the local API](#database-and-authentication) against a development database in a separate terminal with `bun run dev:api`. The default origin is `http://127.0.0.1:3001`. Development accepts only loopback overrides for `KIPIVO_ACCOUNT_URL`. Sign in with a test account. Session verification still runs on startup.
 
+## Pi, skills, plugins and background tasks
+
+Kipivo runs the upstream Pi agent loop in a Bun worker. The same worker selects context, plans summaries and handles intent, plan and memory suggestions. Go checks permissions, counts tokens, calls the provider and owns local storage and native actions. Desktop and CLI builds include the worker for the target architecture. Install the pinned dependencies first. For a standalone smoke test, run
+
+```sh
+bun install --frozen-lockfile
+bun run build:cli
+printf '%s\n' 'Hello' | ./dist/kipivo pi -fixture
+```
+
+After editing the worker, run `bun run build:pi` before invoking Go tests directly. The workspace desktop tests and live suites build the worker automatically. See the [worker protocol](docs/adr/0008-pi-and-daemon.md) for the runtime boundaries.
+
+The fixture is deterministic and never contacts a model. To check a live OpenAI-compatible model, set `MODEL_API_URL` (API base URL), `MODEL_TYPE` (model ID) and `MODEL_API_KEY` (raw key) in the root `.env` (see [.env.example](./.env.example)) or your shell. Run `bun run test:model` from the repository root. A bare origin defaults to `/v1`. A custom base path or a full `/chat/completions` URL also works.
+
+The command first checks local conversation suggestions, then makes multiple billable requests through Pi. Use a model that supports streamed tool calls. The suite checks the following behavior in temporary workspaces with public web tools disabled.
+
+- A streamed text reply and an explicitly selected Skill return the expected codes.
+- The model requests a Skill file on demand, calls a local Pi plugin with the right argument and delegates a task to a partner Bot. Each case requires one matching approval, successful execution and the result in the final reply. The Bot case also verifies the linked child conversation.
+- The desktop classifier processes synthetic Chinese and English drafts individually. The tests compare local hints and model suggestions against the same examples for sending, quoting and asking for clarification.
+
+Run `bun run test:model:multi` to run just the multi-turn cases included in `bun run test:model`. A successful multi-turn pass makes 31 model requests including three intent classifications and one plan suggestion. It verifies a reviewed goal after reopening SQLite, checks that confirmed preferences follow the Bot into another conversation, and compares the recorded context with the actual calls. It checks follow-ups after editing a branch and reopening SQLite, passing a Skill result to a plugin on the next turn, delegating from earlier context, and quoting or continuing an existing conversation. The tests also inspect which messages reach the provider to catch accidental sharing across branches or conversations.
+
+Open **目标与计划** to set a goal, mark the current step and review previous versions on the selected branch. Loading an older version creates a draft. Save it to append a revision. **用模型整理** proposes an editable plan and memory suggestions using the current model. Confirm a new note or select the existing preference it replaces. You can also correct a saved note in Bot settings.
+
+**调用记录** loads 25 request headers per page. Expand one to see its [context snapshot](docs/context.md#model-calls-and-context-snapshots), output parts and saved plan. **模型能力** lets you choose an offline vocabulary for a custom model alias. Automatic detection falls back to an estimate for unknown models. Compare the estimated input with the provider's reported usage when available.
+
+When the original history exceeds the model window, Kipivo can [summarize earlier turns](docs/context.md#automatic-compaction) automatically. This may make one extra billable call to the current model. The **上下文** preview shows planned compression and cached coverage without sending a request. The original messages stay in the local profile.
+
+Use `bun run test:model:long` separately for long-context stress testing. A full pass makes 55 regular model requests plus summary calls (typically three). A 50-turn synthetic conversation changes the client window between 32,768, 2,624, 21,000 and 4,096 tokens. It checks recall from summaries alone, corrections, reuse, explicit gaps and restoration of the raw branch. Additional cases exercise [whole turns and tool results](docs/context.md#selection-order). The log reports counts without message contents. This suite is excluded from `bun run test:model`.
+
+The live tests use only test data and in-memory credentials. Ordinary `go test ./...` and `bun run check` runs exclude them.
+
+For a custom prompt, set `KIPIVO_PI_API_KEY` in the environment for your chosen OpenAI-compatible endpoint. Pipe the prompt into `./dist/kipivo pi -model MODEL -endpoint https://example.com/v1 -skill ./SKILL.md`. Omit `-skill` for ordinary prompts. Each standalone invocation uses a temporary database and offers web search and public page reads to the model by default. Use `-web=false` for text-only models or to disable web tools. The CLI has no access to installed desktop integrations or saved desktop credentials.
+
+Type `/` in the composer for the built-in `/search`, `/research`, `/read`, `/summarize`, `/meeting-notes`, `/review`, `/translate` and `/rewrite` commands. Arrow keys select a command, Tab inserts it and Escape closes the suggestions. For example, try `/translate English 你好`. See [Pi skills and prompt templates](docs/pi-resources.md) for local discovery, approval boundaries and CLI options.
+
+To [work across Bots and conversations](docs/bot-collaboration.md), start a message with `@BotName` to contact another Bot, `@conv_…` to continue an existing conversation, or `#conv_…` to quote one. Paste a conversation ID to preview it and choose **发送到此会话** or **引用此会话**. When local rules cannot interpret a new task, the composer may send the task text to your selected model for a suggestion. Only you can choose and confirm the action. You can also use the composer's **发给** and **引用** menus to insert an address. For model-initiated delegation, enable partners under **Bot → 协作伙伴** and choose **协作** with a tool-capable model.
+
+Interactive Bots can search and read public pages by default. Try `/research IANA example domains`. Choose a primary and backup engine under **设置 → 联网搜索**, or adjust [permissions and model support](docs/pi-resources.md#web-access) under **Bot 管理** and **模型服务**. Scheduled runs require separate authorization.
+
+In the desktop settings, open **技能** and try the weekly report example or import a trusted `SKILL.md`, folder or `.skill.json`. Review and install the package, then enable it for a Bot. Type `/` in chat, use `/skill:weekly-review`, or select the skill in **定时任务**. Optional matching uses the skill name, description and YAML `triggers` entries. Models with tool calling can also request a file from an opted-in skill. Ambiguous matches require explicit selection. Scheduled runs always require explicit skill selection. Use **导出分享包** to share the text package without Bot grants.
+
+The supported [Pi skill format](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) includes a YAML header with a name, description and optional `disable-model-invocation`, followed by Markdown. Packages may contain text files under `references/`, `templates/` and `assets/`. The limits are 25 files, 64 KiB per file and 256 KiB total. Skill packages contain text only.
+
+In **插件**, choose **试用文本统计示例** or import a single JavaScript or TypeScript file that uses `pi.registerTool()`. Select **检查插件**, review the source and tool descriptions, then confirm installation. Enable the plugin for the selected Bot. Ask a model that supports tools to count characters and approve the call. See [writing and testing plugins](docs/plugins.md) for the supported Pi API, offline CLI and isolation limits.
+
+**MCP 服务** discovers local Streamable HTTP tools. Check the list and enable a trusted service per Bot. Tool calls require approval.
+
+For an optional background session, quit the desktop, start the packaged executable with `--daemon` in a separate terminal, then reopen the GUI. On macOS the executable is `Kipivo.app/Contents/MacOS/Kipivo`. On Linux use the packaged `kipivo` desktop executable. Keep the daemon process running. Use the CLI to inspect or control it.
+
+```sh
+./dist/kipivo daemon status
+./dist/kipivo daemon bots
+./dist/kipivo daemon skills -bot BOT_ID
+./dist/kipivo daemon plugins -bot BOT_ID
+./dist/kipivo daemon tasks
+./dist/kipivo daemon run-now -schedule SCHEDULE_ID
+printf '%s\n' '/skill:weekly-review Summarize this week' | ./dist/kipivo daemon run -bot BOT_ID -provider PROVIDER_ID -model MODEL_ID
+./dist/kipivo daemon stop
+```
+
+The daemon grants processes under the same OS user access to the active workspace. Sign out to lock the profile. Quit the GUI and stop the daemon before an upgrade. See [execution, permissions and lifecycle](./docs/adr/0008-pi-and-daemon.md).
+
 ## Linux
 
 The desktop needs GTK 4.14 or later and WebKitGTK 6.0. To build both Linux targets from the repository root, run
 
 ```sh
 bun run build:web
+bun run build:pi linux-x64
+bun run build:pi linux-arm64
 (cd apps/desktop && go tool mygo build -skip-build-command -platform linux/amd64,linux/arm64)
 ```
 
-The packages are in `apps/desktop/build/linux-amd64/` and `apps/desktop/build/linux-arm64/`. In packaged builds and the `system` development mode, sign-in and provider keys require the user session bus and an unlocked default [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) collection, such as GNOME Keyring. If the session bus or keyring service starts late, silent login retries automatically. For a locked collection, unlock it in the desktop session and retry. Login startup uses MyGo’s XDG autostart entry. Closing the window leaves the scheduler in the same process. Explicitly quitting or logging out stops it. On desktops without a tray host, launch Kipivo again to reopen the window.
+The packages are in `apps/desktop/build/linux-amd64/` and `apps/desktop/build/linux-arm64/`. In packaged builds and the `system` development mode, sign-in and provider keys require the user session bus and an unlocked default [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) collection, such as GNOME Keyring. If the session bus or keyring service starts late, silent login retries automatically. For a locked collection, unlock it in the desktop session and retry. Login startup uses MyGo’s XDG autostart entry. In default tray mode, closing the window leaves the scheduler running until you quit the application or log out. On desktops without a tray host, launch Kipivo again to reopen the window.
 
 For a headless inspection, run `go run ./apps/cli status`. Add `--profile <owner-digest>` for a read-only conversation count. This works alongside the desktop writer without a display, D-Bus or saved credentials. See [storage and credential recovery](./docs/storage.md#location-and-ownership).
 

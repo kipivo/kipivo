@@ -1,0 +1,155 @@
+import { useEffect, useState } from "react";
+import { Users } from "lucide-react";
+import { Bots, type DelegationView } from "../../mygo.gen";
+import type { ToolTimelineItem } from "../chat/tool-timeline";
+
+export function DelegationCard({
+  item,
+  active,
+  busy,
+  open,
+  resolve,
+}: {
+  item: ToolTimelineItem;
+  active: boolean;
+  busy: boolean;
+  open: (id: string) => void;
+  resolve: (choice: "allow_once" | "deny") => void;
+}) {
+  const { runId, callId, status } = item;
+  const [view, setView] = useState<DelegationView>();
+  const [error, setError] = useState(false);
+  const pending = active && (status === "requested" || status === "waiting_approval");
+  useEffect(() => {
+    let live = true;
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const result = await Bots.getDelegation(runId, callId);
+        if (!live) return;
+        setView(result);
+        setError(false);
+      } catch {
+        if (live) setError(true);
+      } finally {
+        if (live && pending) timer = window.setTimeout(refresh, 800);
+      }
+    }
+    void refresh();
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [pending, runId, callId]);
+  const task =
+    pending && status === "waiting_approval" && view?.status === "pending" && !error
+      ? view.task
+      : "";
+  const reference = item.toolName === "delegate_bot_reference";
+  const session = item.toolName === "delegate_bot_session";
+  const direct = session || item.toolName === "delegate_bot_direct";
+  const caption =
+    status === "completed"
+      ? reference
+        ? "已引用"
+        : "已返回结果"
+      : status === "expired"
+        ? "审批已过期"
+        : status === "denied"
+          ? "已拒绝"
+          : status === "failed" || status === "blocked"
+            ? "操作未完成"
+            : !active
+              ? "已结束"
+              : view?.status === "waiting_approval"
+                ? "子任务等待审批"
+                : task
+                  ? "等待确认"
+                  : "处理中";
+  return (
+    <li className="space-y-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs">
+      <div className="flex items-center gap-2">
+        <Users size={15} className="shrink-0 text-accent" />
+        <strong className="min-w-0 flex-1 font-medium wrap-anywhere text-ink">
+          {reference
+            ? "只读引用 · "
+            : session
+              ? "发送至会话 · "
+              : direct
+                ? "发给 Bot · "
+                : "委派给 "}
+          {item.displaySummary || "协作伙伴"}
+        </strong>
+        <span className="text-secondary">{caption}</span>
+      </div>
+      {item.destination && (
+        <p className="break-all text-[11px] text-secondary">接收模型 · {item.destination}</p>
+      )}
+      {task && (
+        <>
+          {item.expiresAt && (
+            <p className="text-secondary">
+              请在 {new Date(item.expiresAt).toLocaleTimeString()} 前确认
+            </p>
+          )}
+          <p className="max-h-48 overflow-auto rounded-lg bg-hover p-2.5 whitespace-pre-wrap wrap-anywhere text-ink">
+            {task}
+          </p>
+          <p className="leading-relaxed text-secondary">
+            {reference
+              ? "上方摘录会随本次任务发给当前模型。只引用所选分支最近 12 条已完成的消息，最多 12 KiB，不修改来源。"
+              : session
+                ? "将追加到目标会话，使用该会话的历史、附件和 Bot 权限。本对话的附件不会转发。回复将保存在两边。"
+                : direct
+                  ? "仅向该 Bot 发送上方内容。它会在独立会话中使用自己的记忆和权限，回复也会出现在本对话中。"
+                  : "仅发送上方任务说明。对方在独立对话中使用自己的记忆和权限，最终回复会返回当前模型。"}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="rounded-lg bg-ink px-3 py-1.5 text-canvas disabled:opacity-50"
+              disabled={busy}
+              onClick={() => resolve("allow_once")}
+            >
+              {reference ? "确认引用" : direct ? "确认发送" : "确认委派"}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-line px-3 py-1.5 text-secondary disabled:opacity-50"
+              disabled={busy}
+              onClick={() => resolve("deny")}
+            >
+              拒绝
+            </button>
+          </div>
+        </>
+      )}
+      {status === "failed" && (
+        <p className="text-secondary">
+          {item.errorCode === "TOOL_DENIED"
+            ? "接收方或会话已变化，请检查后重新发送。"
+            : "执行失败，请检查接收模型或打开会话查看详情。"}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-secondary">
+          暂时无法读取委派详情。
+        </p>
+      )}
+      {view?.conversationId && (
+        <button
+          type="button"
+          className="font-medium text-accent"
+          onClick={() => open(view.conversationId)}
+        >
+          {view.status === "waiting_approval"
+            ? "前往子任务审批"
+            : session
+              ? "查看接收会话"
+              : "查看子任务"}{" "}
+          →
+        </button>
+      )}
+    </li>
+  );
+}

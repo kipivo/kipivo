@@ -12,6 +12,7 @@ import (
 
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/skills"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
 )
@@ -396,6 +397,10 @@ func TestUpgradeV1ToV2AndPersistentBotGrants(t *testing.T) {
 	}
 
 	eval := permissions.NewEvaluator(storeV2.GrantStore())
+	if err := eval.RevokeBotCapability(ctx, DefaultBotID, storage.TriggerInteractive, tools.CapFetchContent); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
 		BotID:        DefaultBotID,
 		Trigger:      storage.TriggerInteractive,
@@ -648,5 +653,152 @@ func TestUpdateCompletionStateConsolidatesStreamedPartsForSearch(t *testing.T) {
 		if err != nil || len(hits) != 1 || hits[0].MessageID != "msg_stream" {
 			t.Fatalf("expected hit for %q after consolidation, got %+v err=%v", query, hits, err)
 		}
+	}
+}
+
+func TestUpgradePiDefaultsPreservesUserCommands(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	old, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:10]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom, err := old.Skills().Install(ctx, skills.Package{Files: []skills.File{{Path: "SKILL.md", Content: "---\nname: summarize\ndescription: user version\n---\nfixture"}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Skills().List(ctx, DefaultBotID)
+	if err != nil || len(rows) != 8 {
+		t.Fatal("upgrade failed", err)
+	}
+	for _, s := range rows {
+		if s.Name == custom.Name {
+			if s.Builtin || s.Enabled || s.Version != custom.Version {
+				t.Fatal("shadowed user skill")
+			}
+		} else if !s.Builtin || !s.Enabled || s.Automatic {
+			t.Fatal("wrong default state")
+		}
+		if s.Name == "review" {
+			if err := db.Skills().Remove(ctx, s.Name, s.Version); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if items, err := db.Skills().List(ctx, DefaultBotID); err != nil || len(items) != 7 {
+		t.Fatal("removed resource was restored", err)
+	}
+}
+
+func TestWebDefaultsMigrateOnceAndRespectRevocation(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	old, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:11]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eval := permissions.NewEvaluator(old.GrantStore())
+	if err := eval.ResolveApproval(ctx, permissions.ResolveInput{BotID: DefaultBotID, Trigger: storage.TriggerInteractive, Capabilities: []tools.Capability{tools.CapWebSearch}, Choice: permissions.ChoiceAllowBot}); err != nil {
+		t.Fatal(err)
+	}
+	if err := eval.RevokeBotCapability(ctx, DefaultBotID, storage.TriggerInteractive, tools.CapWebSearch); err != nil {
+		t.Fatal(err)
+	}
+	list, err := old.Skills().List(ctx, DefaultBotID)
+	if err != nil || len(list) != 5 {
+		t.Fatal("v11 resources", err)
+	}
+	if err := old.Skills().Remove(ctx, list[0].Name, list[0].Version); err != nil {
+		t.Fatal(err)
+	}
+	custom, err := old.Skills().Install(ctx, skills.Package{Files: []skills.File{{Path: "SKILL.md", Content: "---\nname: search\ndescription: local\n---\nlocal-only"}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		db, err := Open(ctx, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tr := range []storage.RunTrigger{storage.TriggerInteractive, storage.TriggerScheduled} {
+			for _, capability := range []tools.Capability{tools.CapWebSearch, tools.CapFetchContent} {
+				got, err := db.GrantStore().ListActive(ctx, DefaultBotID, tr, capability)
+				want := 0
+				if tr == storage.TriggerInteractive && capability == tools.CapFetchContent {
+					want = 1
+				}
+				if err != nil || len(got) != want {
+					t.Fatal("unexpected grant", tr, capability, err)
+				}
+			}
+		}
+		rows, err := db.Skills().List(ctx, DefaultBotID)
+		if err != nil || len(rows) != 7 {
+			t.Fatal("unexpected resources", err)
+		}
+		for _, row := range rows {
+			if row.Name == list[0].Name || row.Name == "search" && (row.Builtin || row.Enabled || row.Version != custom.Version) {
+				t.Fatal("overrode a user choice")
+			}
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestV13BotPartnershipUpgradeIsOptIn(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	old, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:12]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.db.ExecContext(ctx, `INSERT INTO bots(id,name,revision,instructions,created_at,updated_at)
+        SELECT 'peer','Peer',7,'original',created_at,updated_at FROM bots WHERE is_default=1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	peer, err := db.Bots().Get(ctx, "peer")
+	if err != nil || peer.Instructions != "original" || peer.Revision != 7 || peer.Specialty != "" {
+		t.Fatal("previous bot changed", err)
+	}
+	if peers, err := db.Bots().Partners(ctx, DefaultBotID); err != nil || len(peers) != 0 {
+		t.Fatal("automatic pairing", err)
+	}
+	if err := db.Bots().SetPartnership(ctx, DefaultBotID, peer.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.ExecContext(ctx, "DELETE FROM bots WHERE id=?", peer.ID); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_partners").Scan(&count); err != nil || count != 0 {
+		t.Fatal("dangling partnership", err)
 	}
 }
