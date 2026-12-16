@@ -1,0 +1,20 @@
+internal/agent/work_test.go
+  s_5693907ac18d9b::t_77266e93bc23fe 9-11,473-602
+  s_5693907ac18d9b::t_caeafa2bfbe96b 7-8,603-679
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b0d8e8a7378b58e01f0b1dfb2d7d570dc97607ff",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
