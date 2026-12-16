@@ -77,17 +77,21 @@ jobs:
       - name: Build the Linux desktop with its offline frontend
         working-directory: apps/desktop
         run: go tool mygo build -skip-build-command
+      - name: Install Linux window and keyring test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon dbus-bin gnome-keyring \
+            libgtk-4-1 libwebkitgtk-6.0-4 xvfb xauth x11-utils
+      - name: Verify Linux Standard windows and Secret Service
+        run: bash tools/linux-smoke.sh
       - name: Verify native Linux Slim
         if: github.event_name == 'workflow_dispatch' && inputs.test_slim
         run: |
           bun run test:slim
           bun run build:slim
-      - name: Verify silent startup and window activation with an isolated keyring
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-daemon dbus-bin gnome-keyring \
-            libgtk-4-1 libwebkitgtk-6.0-4 xvfb xauth x11-utils
-          bash tools/linux-smoke.sh
+      - name: Verify Linux Slim windows and Secret Service
+        if: github.event_name == 'workflow_dispatch' && inputs.test_slim
+        run: bash tools/linux-smoke.sh --slim
 
   postgres:
     name: PostgreSQL, Better Auth and oRPC

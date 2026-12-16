@@ -48,7 +48,7 @@ Kipivo 0.1.23, Go 1.27.5, Apple M5 Pro, local ad hoc signing. Standard used Bun 
 
 Each of 500 pairs launched the two packaged helpers in alternating order with OS caches intact. Timing started before spawning a new process and ended at its first model request for a one-turn offline fixture. All 1,000 runs returned a valid completion and exited cleanly. The measurements exclude the desktop window, standby, network and inference.
 
-The worker, agent, CLI, skills and extension tests also passed on Linux arm64 and on macOS x64 under Rosetta. The preview compiler crashed during Linux x64 compilation under QEMU, including with the baseline compiler. Verify on a native x64 runner before using Slim there.
+The worker, agent, CLI, skills and extension tests also passed on Linux arm64 and on macOS x64 under Rosetta. The preview compiler crashed during Linux x64 compilation under QEMU, including with the baseline compiler. The [native Linux x64 job](https://github.com/kipivo/kipivo/actions/runs/49776142862/job/153347180595) passed Slim compilation, Go tests, packaging and the packaged helper check.
 
 ### Earlier desktop packaging comparison on macOS arm64
 

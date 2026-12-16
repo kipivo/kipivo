@@ -2,19 +2,36 @@
 # Run from the repository root after a native Linux desktop build.
 set -euo pipefail
 
-app="$PWD/apps/desktop/build/linux-$(go env GOARCH)/kipivo"
+platform="linux-$(go env GOARCH)"
+build="$PWD/apps/desktop/build"
+test_flags=(-c)
+if [[ $# == 1 && $1 == --slim ]]; then
+  build="$build/slim"
+  test_flags+=(-tags=pi_slim)
+elif (( $# )); then
+  echo "Usage: bash tools/linux-smoke.sh [--slim]" >&2
+  exit 2
+fi
+
+app="$build/$platform/kipivo"
+helper="$build/$platform/Helpers/pi-worker"
 if [[ ! -x "$app" ]]; then
   echo "Build the Linux desktop first (expected $app)." >&2
   exit 1
 fi
-if [[ ! -x "${app%/*}/Helpers/pi-worker" ]]; then
+if [[ ! -x "$helper" ]]; then
   echo "The Linux desktop package is missing the executable Pi helper." >&2
   exit 1
 fi
+if [[ ${1-} == --slim ]] && ! cmp -s "$helper" "$PWD/internal/piworker/build/slim/$platform/worker"; then
+  echo "The packaged Pi helper does not match the native Slim build." >&2
+  exit 1
+fi
 
+echo "Testing Linux window and Secret Service with $app"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-go test -c -o "$scratch/" ./internal/provider ./apps/desktop
+go test "${test_flags[@]}" -o "$scratch/" ./internal/provider ./apps/desktop
 
 # Keep the test session independent of the developer's keyring, window and data.
 export HOME="$scratch/home" XDG_RUNTIME_DIR="$scratch/run"
