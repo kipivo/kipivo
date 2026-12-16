@@ -1,45 +1,26 @@
-packages/daemon/src/bot/bot-exchange-rate.ts
-  s_d4677f991ef9c9::t_1efd6801fd1fd3 64,70,74-76,78
-  s_d4677f991ef9c9::t_cd8a95fee0ebed 1-12,18-23,46-58,65-67,77,79-97,106-114,116-125,130-131,133-134,141,145,148-149
-  s_d4677f991ef9c9::t_955b4fd6b46ecb 13-17,24-45,59-63,68-69,71-73,98-105,126-129,136-139
-  s_d4677f991ef9c9::t_aee35f8d745b10 115
-  s_d4677f991ef9c9::t_4298990cd9e4f9 132
-  s_d4677f991ef9c9::t_2e995954fde3c8 135
-  s_d4677f991ef9c9::t_7856732a8941c0 140
-  s_d4677f991ef9c9::t_20a311126d9c39 142-144
-  s_d4677f991ef9c9::t_1f031a81a885af 146-147
 docs/operations/bot-workbench.md
-  s_d4677f991ef9c9::t_36a19728da45a5 36,39
-packages/daemon/src/bot/bot-chat-tools.ts
-  s_d4677f991ef9c9::t_36a19728da45a5 3,423,515
-  s_d4677f991ef9c9::t_955b4fd6b46ecb 516-518
-  s_d4677f991ef9c9::t_419d48dcdcaf92 519
-packages/daemon/src/bot/bot-chat-shortcuts.ts
-  s_d4677f991ef9c9::t_36a19728da45a5 2,123-135
-  s_d4677f991ef9c9::t_35fedd77e5627c 136
+  h_f0766e80fd3864 36,39
 packages/daemon/src/bot/bot-answer-context.ts
-  s_d4677f991ef9c9::t_36a19728da45a5 195-196,200
-  s_d4677f991ef9c9::t_955b4fd6b46ecb 197-199
-tests/integration/bot.test.mjs
-  s_d4677f991ef9c9::t_b73d5d72a46cc9 2218-2238
+  h_f0766e80fd3864 195-200
+packages/daemon/src/bot/bot-chat-shortcuts.ts
+  h_f0766e80fd3864 2,123-136
 packages/daemon/src/bot/bot-chat-tools.test.ts
-  s_d4677f991ef9c9::t_955b4fd6b46ecb 129-188,191-238
-  s_d4677f991ef9c9::t_b73d5d72a46cc9 189-190
-  s_d4677f991ef9c9::t_36a19728da45a5 270,304
+  h_f0766e80fd3864 129-238,270,304
+packages/daemon/src/bot/bot-chat-tools.ts
+  h_f0766e80fd3864 3,423,515-519
+packages/daemon/src/bot/bot-exchange-rate.ts
+  h_f0766e80fd3864 1-149
+tests/integration/bot.test.mjs
+  h_f0766e80fd3864 2218-2238
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.24",
   "base_commit_sha": "080651247d5850a031614219cea6c1d92b13fc8a",
   "prompts": {},
-  "sessions": {
-    "s_d4677f991ef9c9": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a26948-4d46-7850-be4d-bff71f744bc8",
-        "model": "gpt-6.3-astra"
-      },
-      "human_author": "Zack <heyloyep@gmail.com>"
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
     }
   }
 }
