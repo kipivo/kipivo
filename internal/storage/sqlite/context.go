@@ -52,9 +52,9 @@ func (r *conversationRepo) EndCall(ctx context.Context, c storage.ModelCall) err
 	if err != nil {
 		return err
 	}
-	_, err = r.q.ExecContext(ctx, `UPDATE model_calls SET status=?,metadata=?
+	res, err := r.q.ExecContext(ctx, `UPDATE model_calls SET status=?,metadata=?
 		WHERE id=? AND conversation_id=? AND status='running'`, c.Status, data, c.ID, c.ConversationID)
-	return err
+	return requireTaskWrite(res, err)
 }
 
 func (r *conversationRepo) Calls(ctx context.Context, id string, limit int) ([]storage.ModelCall, error) {

@@ -174,6 +174,9 @@ func (m *Manager) RecoverInterrupted(ctx context.Context) error {
 			continue
 		}
 		err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+			if err := tx.Tasks().Reconcile(ctx, run.ID); err != nil {
+				return err
+			}
 			if err := tx.Runs().UpdateStatus(ctx, run.ID, run.Status, storage.RunStatusInterrupted, &code); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return nil

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"kipivo.local/kipivo/internal/chat"
-	"kipivo.local/kipivo/internal/storage/sqlite"
 	"maps"
 	"os"
 	"os/exec"
@@ -16,9 +14,11 @@ import (
 
 	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/permissions"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/storage/sqlite"
 	"kipivo.local/kipivo/internal/tools"
 )
 
@@ -675,5 +675,20 @@ func TestPlanProcessLoss(t *testing.T) {
 	events, err := db.Runs().ListEventsAfter(ctx, run.ID, 0)
 	if err != nil || len(events) != int(run.LastSeq) || len(events) == 0 || events[len(events)-1].Kind != storage.EventRunInterrupted {
 		t.Fatal("missing terminal event", err)
+	}
+
+	headers, err := db.Tasks().List(ctx, run.ConversationID, "", 20)
+	if err != nil || len(headers) != 1 || headers[0].Saved != 2 || headers[0].Uncertain != 1 || headers[0].Total != 4 {
+		t.Fatal("lost checkpoint progress", err)
+	}
+	steps, err := db.Tasks().Steps(ctx, run.ID)
+	if err != nil || len(steps) != 4 || steps[1].State != "uncertain" || steps[2].State != "pending" {
+		t.Fatal("wrong recovery states", err)
+	}
+	for _, i := range []int{0, 3} {
+		a, err := db.Tasks().Artifact(ctx, run.ConversationID, headers[0].TaskID, steps[i].ArtifactID)
+		if err != nil || a.Body != "result-"+string(rune('A'+i)) {
+			t.Fatal("missing sibling body", err)
+		}
 	}
 }

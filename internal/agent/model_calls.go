@@ -50,6 +50,7 @@ func platformID(value string) string {
 }
 
 type preparedCall struct {
+	task        *taskDispatch
 	adapter     recordedAdapter
 	req         provider.Request
 	snapshot    storage.ContextSnapshot
@@ -164,7 +165,13 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 		if err := tx.Conversations().ValidateSources(ctx, c.ConversationID, sources); err != nil {
 			return err
 		}
-		return tx.Conversations().StartCall(ctx, c)
+		if err := tx.Conversations().StartCall(ctx, c); err != nil {
+			return err
+		}
+		if call.task != nil {
+			return call.task.register(ctx, tx, c, reservation)
+		}
+		return nil
 	})
 	if err != nil {
 		a.budget.refund(reservation)
@@ -176,6 +183,9 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 		a.budget.refund(reservation)
 		out.Err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	} else {
+		if call.task != nil {
+			call.task.sent = true
+		}
 		out = a.stream(ctx, req, emit, &c)
 		a.budget.settle(reservation, out.Usage)
 	}
@@ -203,6 +213,11 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		c.Status = "timeout"
+	}
+	if call.task != nil {
+		call.task.call = c
+		call.task.confirmed = out.RemoteCancelConfirmed
+		return out
 	}
 	// Preserve cancellation diagnostics without letting an optional final
 	// write cause a duplicate provider request.

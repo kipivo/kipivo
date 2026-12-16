@@ -152,8 +152,8 @@ func (m *Manager) appendAssistantDelta(
 	state *runExecutionState,
 	delta string,
 ) error {
-	state.seq++
-	currentSeq := state.seq
+	currentSeq := state.seq + 1
+	previousID, previousPart := state.assistantMsgID, state.nextPartOrd
 	var committedEvent storage.RunEvent
 	err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
 		if state.assistantMsgID == "" {
@@ -189,11 +189,13 @@ func (m *Manager) appendAssistantDelta(
 			if err := tx.Messages().Create(ctx, msg); err != nil {
 				return err
 			}
-			if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, state.assistantMsgID); err != nil {
-				return err
-			}
-			if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &state.assistantMsgID, conv.SelectionRevision); err != nil {
-				return err
+			if ar.work == nil || ar.work.task == nil || conv.SelectionRevision == ar.work.task.attempt.SelectionRevision {
+				if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, state.assistantMsgID); err != nil {
+					return err
+				}
+				if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &state.assistantMsgID, conv.SelectionRevision); err != nil {
+					return err
+				}
 			}
 		} else {
 			if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
@@ -221,8 +223,10 @@ func (m *Manager) appendAssistantDelta(
 		return tx.Runs().AppendEvent(ctx, committedEvent)
 	})
 	if err != nil {
+		state.assistantMsgID, state.nextPartOrd = previousID, previousPart
 		return err
 	}
+	state.seq = currentSeq
 	m.emitEvent(ar, committedEvent)
 	return nil
 }
@@ -629,11 +633,16 @@ func (m *Manager) finishRun(
 				return err
 			}
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"status":    toStatus,
-			"messageId": assistantMsgID,
-			"errorCode": errCode,
-		})
+		fields := map[string]any{"status": toStatus, "messageId": assistantMsgID, "errorCode": errCode}
+		if ar.work != nil && ar.work.task != nil {
+			if err := finishTask(ctx, tx, ar.work, assistantMsgID, toStatus == storage.RunStatusCompleted, fields); err != nil {
+				return err
+			}
+		}
+		payload, err := json.Marshal(fields)
+		if err != nil {
+			return err
+		}
 		committedEvent = storage.RunEvent{
 			RunID:     runID,
 			Seq:       seq,

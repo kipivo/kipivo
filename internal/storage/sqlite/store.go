@@ -51,6 +51,11 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		_ = s.Close()
 		return nil, wrapStorageErr("storage.call_recovery_failed", err)
 	}
+	if _, err = s.db.ExecContext(ctx, `UPDATE task_checkpoints SET state='uncertain',error_code='RUN_INTERRUPTED'
+ WHERE state='dispatched' AND run_id IN (SELECT id FROM runs WHERE status NOT IN ('queued','running','waiting_approval'))`); err != nil {
+		_ = s.Close()
+		return nil, wrapStorageErr("storage.task_recovery_failed", err)
+	}
 	return s, nil
 }
 

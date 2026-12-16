@@ -150,6 +150,10 @@ func (r taskRepo) Finish(ctx context.Context, run string, c storage.TaskCheckpoi
 }
 
 func (r taskRepo) Reconcile(ctx context.Context, run string) error {
+	if _, err := r.q.ExecContext(ctx, `UPDATE model_calls SET status='interrupted' WHERE run_id=? AND status='running'
+ AND id IN (SELECT model_call_id FROM task_checkpoints WHERE run_id=? AND state='dispatched')`, run, run); err != nil {
+		return err
+	}
 	_, err := r.q.ExecContext(ctx, `UPDATE task_checkpoints SET state='uncertain',error_code='RUN_INTERRUPTED' WHERE state='dispatched' AND run_id=?`, run)
 	return err
 }

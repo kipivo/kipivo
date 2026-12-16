@@ -43,6 +43,7 @@ type workJob struct {
 	Needs              []int
 }
 type workAnswer struct {
+	dispatch *taskDispatch
 	text     string
 	usage    *provider.Usage
 	err      error
@@ -167,6 +168,9 @@ func (p *workPlan) validate(waves [][]workJob) bool {
 					return false
 				}
 			}
+			if p.Mode == "plan" && j.MinResults != len(deps) {
+				return false
+			}
 			if !slices.Equal(j.Needs, deps) || j.MinResults < min(1, len(deps)) || j.MinResults > len(deps) {
 				return false
 			}
@@ -266,7 +270,7 @@ func (m *Manager) commitWorkAnswer(
 		r.text = ""
 		r.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
-	answers[j.Step] = r
+
 	event := maps.Clone(baseEvent)
 	event["durationMs"] = r.duration
 	event["status"] = "completed"
@@ -281,12 +285,6 @@ func (m *Manager) commitWorkAnswer(
 		} else if code == apperr.CodeRunCancelled {
 			event["status"] = "cancelled"
 		}
-	} else {
-		text := r.text
-		if p.Mode != "route" {
-			text = fmt.Sprintf("### %s · %s\n\n%s", event["displaySummary"], t.ModelID, r.text)
-		}
-		rendered[j.Step] = text
 	}
 	if u := r.usage; u != nil {
 		if u.InputTokens != nil && u.OutputTokens != nil {
@@ -295,11 +293,31 @@ func (m *Manager) commitWorkAnswer(
 				event["cost"] = (float64(*u.InputTokens)*t.InputPrice + float64(*u.OutputTokens)*t.OutputPrice) / 1e6
 			}
 		}
-		if err := m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventUsage, usagePayload(j.Step, u)); err != nil {
-			return branchErr, err
+	}
+	if p.task != nil {
+		fatalErr = m.commitTaskAnswer(bg, ar, s, j, r, event)
+	} else {
+		if r.usage != nil {
+			fatalErr = m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventUsage, usagePayload(j.Step, r.usage))
+		}
+		if fatalErr == nil {
+			fatalErr = m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventToolFinished, event)
 		}
 	}
-	return branchErr, m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventToolFinished, event)
+	if fatalErr == nil {
+		answers[j.Step] = r
+		if r.err == nil {
+			rendered[j.Step] = renderWorkStep(p, j, r.text)
+		}
+	}
+	return branchErr, fatalErr
+}
+
+func renderWorkStep(p *workPlan, j workJob, text string) string {
+	if p.Mode == "route" {
+		return text
+	}
+	return fmt.Sprintf("### %s · %s\n\n%s", workJobTitle(j), p.Targets[j.Target].ModelID, text)
 }
 
 func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionState) error {
@@ -313,12 +331,32 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 		return piworker.ErrProtocol
 	}
 	bg := context.Background()
+	if p.task != nil {
+		if err := m.bindTaskGraph(ctx, p, graph.Waves); err != nil {
+			return err
+		}
+	}
 	answers := map[int]workAnswer{}
 	rendered := map[int]string{}
 	var lastErr error
 	for _, wave := range graph.Waves {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if p.task != nil {
+			var todo []workJob
+			for _, j := range wave {
+				if prior, ok := p.task.answers[j.Step]; ok {
+					answers[j.Step] = prior
+					rendered[j.Step] = renderWorkStep(p, j, prior.text)
+				} else {
+					todo = append(todo, j)
+				}
+			}
+			wave = todo
+			if len(wave) == 0 {
+				continue
+			}
 		}
 		ids, events, inputs := buildWorkWave(p, wave, answers)
 		// Only a shared token cap requires ordered preparation. Otherwise
@@ -329,12 +367,18 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 			err  *apperr.Error
 		}, len(wave))
 		prepareCall := func(child context.Context, i int) {
-			slots[i].call, slots[i].err = m.prepareWorkCall(child, run, p, wave[i], inputs[i])
+			slots[i].call, slots[i].err = m.prepareWorkCall(child, run, p, wave[i], inputs[i], ids[i])
 		}
 		prepare := func(children []context.Context) error {
-			for _, event := range events {
-				if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolRequested, event); err != nil {
+			if p.task != nil {
+				if err := m.requestTaskWave(bg, ar, s, wave, ids, events); err != nil {
 					return err
+				}
+			} else {
+				for _, event := range events {
+					if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolRequested, event); err != nil {
+						return err
+					}
 				}
 			}
 			if ordered {
@@ -404,7 +448,7 @@ func (p *workPlan) input(j workJob, answers map[int]workAnswer) string {
 	return string(raw)
 }
 
-func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input string) (preparedCall, *apperr.Error) {
+func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input, branch string) (preparedCall, *apperr.Error) {
 	if input == "" {
 		return preparedCall{}, apperr.New(apperr.CodeContextChanged, "work.missing_dependency")
 	}
@@ -426,7 +470,23 @@ func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *wo
 	req := provider.Request{Model: spec, MaxOutputTokens: spec.Capabilities.MaxOutputTokens, Instructions: j.Instructions,
 		Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: input}},
 		Snapshot: storage.ContextSnapshot{MessageIDs: []string{run.InputMessageID}, PlanAnchor: p.PlanAnchor, PlanRevision: p.PlanRevision}}
-	return m.record(a, run.ConversationID, run.ID, j.Kind, j.Step).prepare(ctx, req)
+	var d *taskDispatch
+	if p.task != nil {
+		if spec != p.task.targets[j.Target].Model {
+			return preparedCall{}, apperr.New(apperr.CodeContextChanged, "task.model_changed")
+		}
+		// Always use the reviewed adapter. The database identity is checked at dispatch.
+		a = p.task.adapters[j.Target]
+		req.Snapshot.BotRevision = run.BotRevision
+		hash, err := p.inputHash(j, input, run)
+		if err != nil {
+			return preparedCall{}, bad
+		}
+		d = &taskDispatch{task: p.task, target: j.Target, step: storage.TaskCheckpoint{StepID: p.plan.Steps[j.Step-1].ID, BranchID: branch, InputHash: hash}}
+	}
+	call, e := m.record(a, run.ConversationID, run.ID, j.Kind, j.Step).prepare(ctx, req)
+	call.task = d
+	return call, e
 }
 
 func workCall(parent context.Context, call preparedCall) workAnswer {
@@ -435,7 +495,7 @@ func workCall(parent context.Context, call preparedCall) workAnswer {
 	bad := apperr.New(apperr.CodeProviderUnavailable, "work.incomplete")
 	var b strings.Builder
 	invalid := false
-	call.adapter.validateText = func() bool { return !invalid && strings.TrimSpace(b.String()) != "" }
+	call.adapter.validateText = func() bool { return !invalid && validText(strings.TrimSpace(b.String()), 128<<10) }
 	out := call.dispatch(ctx, func(ev provider.StreamEvent) error {
 		if ev.Kind == provider.StreamEventUsage {
 			return nil
@@ -447,7 +507,7 @@ func workCall(parent context.Context, call preparedCall) workAnswer {
 		b.WriteString(ev.TextDelta)
 		return nil
 	})
-	r := workAnswer{usage: out.Usage}
+	r := workAnswer{usage: out.Usage, dispatch: call.task}
 	switch {
 	case ctx.Err() == context.Canceled:
 		r.err = apperr.New(apperr.CodeRunCancelled, "run.cancelled")
