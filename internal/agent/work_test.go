@@ -4,6 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/storage/sqlite"
+	"maps"
+	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -463,5 +468,212 @@ func TestCancelParentAtLastParallelDelta(t *testing.T) {
 	snap, err := svc.GetConversation(t.Context(), c.ID)
 	if err != nil || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != storage.CompletionCancelled {
 		t.Fatal("missing cancelled partial reply", err)
+	}
+}
+
+// A, B and D are independent. Only C can see A and B.
+func reviewPlan(t *testing.T, m *agent.Manager, c storage.Conversation, checked bool) agent.StartRunInput {
+	t.Helper()
+	plan, err := m.SaveTaskPlan(t.Context(), c.ID, c.SelectionRevision, storage.TaskPlan{Goal: "review", Steps: []storage.PlanStep{
+		{Text: "A", Done: checked}, {Text: "B"}, {Text: "C", DependsOn: []int{1, 2}}, {Text: "D"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := workInput(c, "plan")
+	in.Work.PlanRevision = plan.Revision
+	in.Work.PlanAnchor = plan.Anchor
+	return in
+}
+
+type reviewFixture struct {
+	counts  [4]atomic.Int32
+	before  func(context.Context, string) *apperr.Error
+	checked bool
+}
+
+func (f *reviewFixture) calls() (counts [4]int32) {
+	for i := range counts {
+		counts[i] = f.counts[i].Load()
+	}
+	return
+}
+func (f *reviewFixture) adapter(t *testing.T) *parallelAdapter {
+	t.Helper()
+	a := &parallelAdapter{scriptedToolAdapter: scriptedToolAdapter{id: "scripted"}}
+	a.respond = func(ctx context.Context, r provider.Request) (string, *apperr.Error) {
+		var body struct {
+			Step    string
+			Results map[int]string
+		}
+		if len(r.Messages) != 1 || len(r.Tools) != 0 || json.Unmarshal([]byte(r.Messages[0].Content), &body) != nil || len(body.Step) != 1 || body.Step[0] < 'A' || body.Step[0] > 'D' {
+			t.Error("invalid plan projection")
+			return "", apperr.New(apperr.CodeUnsupportedCapability, "fixture.projection")
+		}
+		f.counts[body.Step[0]-'A'].Add(1)
+		want := map[int]string{}
+		if body.Step == "C" {
+			if !f.checked {
+				want[1] = "result-A"
+			}
+			want[2] = "result-B"
+		}
+		if !maps.Equal(body.Results, want) {
+			t.Error("wrong direct dependencies", body.Step)
+		}
+		if f.before != nil {
+			if err := f.before(ctx, body.Step); err != nil {
+				return "", err
+			}
+		}
+		return "result-" + body.Step, nil
+	}
+	return a
+}
+
+func TestReviewPlanBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		checked, limited bool
+		calls            [4]int32
+	}{
+		{"complete", false, false, [4]int32{1, 1, 1, 1}},
+		{"partial", false, true, [4]int32{1, 1, 0, 1}},
+		{"checked", true, false, [4]int32{0, 1, 1, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := &reviewFixture{checked: tc.checked}
+			// Release B only after its independent siblings commit their terminal events.
+			done := make(chan struct{}, 2)
+			f.before = func(ctx context.Context, step string) *apperr.Error {
+				if step == "B" && tc.limited {
+					for range 2 {
+						select {
+						case <-done:
+						case <-ctx.Done():
+							return apperr.New(apperr.CodeRunCancelled, "fixture.cancelled")
+						case <-time.After(5 * time.Second):
+							t.Error("independent steps stalled")
+							return apperr.New(apperr.CodeProviderTimeout, "fixture.timeout")
+						}
+					}
+					return apperr.New(apperr.CodeRateLimited, "fixture.limited")
+				}
+				return nil
+			}
+			db, svc, m, _, _, conv := openToolTestEnv(t, f.adapter(t))
+			m.SetEventSink(func(ev storage.RunEvent) {
+				var e struct{ Step int }
+				if ev.Kind == storage.EventToolFinished && json.Unmarshal(ev.Payload, &e) == nil && (e.Step == 1 || e.Step == 4) {
+					done <- struct{}{}
+				}
+			})
+			in := reviewPlan(t, m, conv, tc.checked)
+			id, err := m.StartRun(ctx, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Wait()
+			run, err := db.Runs().Get(ctx, id)
+			if err != nil || run.Status != storage.RunStatusCompleted {
+				t.Fatal("unexpected run", run.Status, err)
+			}
+			snapshot, err := svc.GetConversation(ctx, conv.ID)
+			if err != nil || len(snapshot.SelectedPath) != 2 {
+				t.Fatal("missing combined answer", err)
+			}
+			events, err := db.Runs().ListEventsAfter(ctx, id, 0)
+			if err != nil || int64(len(events)) != run.LastSeq || len(events) == 0 || events[len(events)-1].Kind != storage.EventRunCompleted {
+				t.Fatal("incomplete replay", err)
+			}
+			for i, e := range events {
+				if e.Seq != int64(i+1) {
+					t.Fatal("event gap", i)
+				}
+			}
+			if again, e := m.StartRun(ctx, in); e != nil || again != id {
+				t.Fatal("duplicate admission", e)
+			}
+			if got := f.calls(); got != tc.calls {
+				t.Fatalf("dispatches %v, want %v", got, tc.calls)
+			}
+			t.Logf("dispatches=%v lastSeq=%d answers=1 status=%s", f.calls(), run.LastSeq, run.Status)
+		})
+	}
+}
+
+// Stop only the disposable test binary, leaving the writer's WAL in place.
+func TestPlanProcessLoss(t *testing.T) {
+	const key = "KIPIVO_TEST_PLAN_CHILD"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if dir := os.Getenv(key); dir != "" {
+		db, err := sqlite.Open(ctx, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := chat.NewService(db)
+		conv, err := svc.CreateConversation(ctx, chat.CreateInput{Title: "review"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		started := make(chan struct{})
+		f := &reviewFixture{before: func(ctx context.Context, step string) *apperr.Error {
+			if step == "B" {
+				close(started)
+				<-ctx.Done()
+				return apperr.New(apperr.CodeRunCancelled, "fixture.cancelled")
+			}
+			if step == "C" {
+				t.Error("blocked step dispatched")
+			}
+			return nil
+		}}
+		m := agent.NewManager(db, f.adapter(t))
+		var finished int
+		m.SetEventSink(func(e storage.RunEvent) {
+			if e.Kind == storage.EventToolFinished {
+				finished++
+				if finished == 2 {
+					select {
+					case <-started:
+						os.Exit(42)
+					case <-ctx.Done():
+					}
+				}
+			}
+		})
+		if _, err = m.StartRun(ctx, reviewPlan(t, m, conv, false)); err != nil {
+			t.Fatal(err)
+		}
+		<-ctx.Done()
+		t.Fatal("missing crash barrier")
+	}
+	dir := t.TempDir()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPlanProcessLoss$")
+	cmd.Env = append(os.Environ(), key+"="+dir)
+	if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 42 {
+		t.Fatal("child did not reach crash boundary", err)
+	}
+	db, err := sqlite.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	f := new(reviewFixture)
+	m := agent.NewManager(db, f.adapter(t))
+	for range 2 {
+		if e := m.RecoverInterrupted(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	run, err := db.Runs().FindByClientRequest(ctx, "work")
+	if err != nil || run == nil || run.Status != storage.RunStatusInterrupted || f.calls() != [4]int32{} {
+		t.Fatal("unexpected recovery", err)
+	}
+	events, err := db.Runs().ListEventsAfter(ctx, run.ID, 0)
+	if err != nil || len(events) != int(run.LastSeq) || len(events) == 0 || events[len(events)-1].Kind != storage.EventRunInterrupted {
+		t.Fatal("missing terminal event", err)
 	}
 }
