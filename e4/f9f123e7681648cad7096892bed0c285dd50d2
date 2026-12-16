@@ -1,0 +1,67 @@
+docs/storage.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 57-70
+docs/task-execution.md
+  s_5693907ac18d9b::t_ea622d30f93f31 39-47,99-107,386
+  s_5693907ac18d9b::t_ccd7e4ce401884 3,5,37-38,131,133,253,312,317,398
+docs/adr/README.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 16
+  s_5693907ac18d9b::t_ea622d30f93f31 5-15
+docs/plans/task-execution.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 3,7
+internal/agent/task_benchmark_test.go
+  s_5693907ac18d9b::t_0f3b8e9465d165 1-55,57-111,115-172
+  s_5693907ac18d9b::t_eac6c9914ab164 56,112-114
+docs/README.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 9
+docs/verification/task-execution.md
+  s_5693907ac18d9b::t_ea622d30f93f31 1-55
+docs/adr/0010-durable-plan-tasks.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 3,9
+docs/interactions.md
+  s_5693907ac18d9b::t_ea622d30f93f31 51-52
+docs/parallel.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 35-53,60-61
+  s_5693907ac18d9b::t_ea622d30f93f31 13
+docs/runtime.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 56-71
+ROADMAP.md
+  s_5693907ac18d9b::t_ccd7e4ce401884 57-59
+apps/desktop/src/lib/app-error.ts
+  s_5693907ac18d9b::t_e44547a1ada3d6 15
+internal/agent/capacity_test.go
+  s_5693907ac18d9b::t_0c7290173366ff 180-200
+internal/agent/execute.go
+  s_5693907ac18d9b::t_5fc7e931fe24d4 618,654-660
+internal/agent/runner.go
+  s_5693907ac18d9b::t_c2e91dc593f262 10,32-39,268-273,682-702,712
+internal/agent/task_checkpoint.go
+  s_5693907ac18d9b::t_3ecfc440fe992d 215-225
+internal/agent/task_checkpoint_test.go
+  s_5693907ac18d9b::t_4bf4387dd34e2c 6-7,9,12-13,15,60-181
+internal/agent/task_resume.go
+  s_5693907ac18d9b::t_75cfaaae7d1140 124-126
+internal/agent/task_resume_test.go
+  s_5693907ac18d9b::t_a25bb5533b3782 5,7,15,17,316-582
+internal/agent/work.go
+  s_5693907ac18d9b::t_ab5528d28fc1f7 178
+internal/storage/sqlite/tasks.go
+  s_5693907ac18d9b::t_97e68df4af1fcb 6
+internal/storage/sqlite/tasks_test.go
+  s_5693907ac18d9b::t_476f0cece9c7a0 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e4f9f123e7681648cad7096892bed0c285dd50d2",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
