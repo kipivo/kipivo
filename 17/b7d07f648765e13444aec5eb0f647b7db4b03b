@@ -1,0 +1,51 @@
+internal/agent/lifecycle.go
+  s_5693907ac18d9b::t_f560c917ba4ab3 142-155,157-161,165-179,185-186,188-222,226-232,234-237
+internal/agent/task_checkpoint_test.go
+  s_5693907ac18d9b::t_274178fae71df6 20,23,27,32,42-43,51,167-169,172-175,178-179,329-414
+  s_5693907ac18d9b::t_aed5fe04a43257 68-165
+  s_5693907ac18d9b::t_712692ea8cdd45 18-19,21-22,24-26,28-31,34-41,45-50,56-67,166,170-171,176-177,180,186
+internal/agent/task_resume_test.go
+  s_5693907ac18d9b::t_d2fcac91188856 143,153,158-160,167,387,457-466,471-473,475
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_5693907ac18d9b::t_ca62b594d34872 260
+apps/desktop/src/features/chat/task-history.tsx
+  s_5693907ac18d9b::t_2fe23f2fe1f6b0 2,86,88,100,307-309
+apps/desktop/src/features/chat/task-panel.tsx
+  s_5693907ac18d9b::t_d79dc3aeb756b3 8,33-37
+apps/desktop/src/features/chat/task-resume-dialog.tsx
+  s_5693907ac18d9b::t_f888dd458ec26b 42,46,78
+apps/desktop/src/features/chat/useConversation.ts
+  s_5693907ac18d9b::t_398d188a121dbd 4-5,264-268,271-278,508
+apps/desktop/src/features/chat/useTaskDetail.ts
+  s_5693907ac18d9b::t_506b55677de289 15-16,28-31,34-35,48-51,54,61-62,72-73,80,84-85
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_780f31f7f7f5d3 347-356,2460-2483
+internal/agent/execute.go
+  s_5693907ac18d9b::t_94e40ead602a8c 7,48-52,665-679
+internal/agent/runner.go
+  s_5693907ac18d9b::t_14a0c8371b1a9e 52-53,669-671,673,675,677-680,682-687,689-706,779
+internal/agent/task_resume.go
+  s_5693907ac18d9b::t_4d91d3023230eb 170-172,176-204,226-233,304,307-308,312,315-318,322,325,329,390-393,444-448
+internal/agent/work.go
+  s_5693907ac18d9b::t_8646a677cbeded 467-476,496
+internal/storage/sqlite/tasks.go
+  s_5693907ac18d9b::t_fbe8b715ad5bbb 133-165
+internal/storage/tasks.go
+  s_5693907ac18d9b::t_12556db713cdc9 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "17b7d07f648765e13444aec5eb0f647b7db4b03b",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
