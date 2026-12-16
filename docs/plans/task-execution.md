@@ -2,20 +2,20 @@
 
 **Next · 2026-12-16 · Reviewed through `39d0b4a`** · [Architecture and schema](../task-execution.md) · [Local verification](../verification/task-execution.md) · [User guide](../parallel.md)
 
-A user can finish missing steps of a saved text plan or edit the plan and rerun only affected work. The next proposed improvement is to find tasks across conversations and return to the correct review without losing the active branch or draft.
+A user can finish missing steps of a saved text plan or edit the plan and rerun only affected work. The next proposal lets a user find a task across conversations, inspect its execution and compare attempts without losing the active branch or draft.
 
 [Delivery order](#delivery-order) · [First six PRs](#first-six-prs) · [Acceptance cases](#acceptance-cases) · [Replay qualification](#replay-qualification) · [Task Center](#task-center) · [Later phases](#later-phases)
 
 ## Delivery order
 
-| Phase                          | Status                                    | Decision and exit criterion                                                                                                                       |
-| ------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0–1 · Baseline and persistence | Implemented                               | [ADR 0010](../adr/0010-durable-plan-tasks.md). A committed sibling result survives a crash. Startup sends zero requests.                          |
-| 2–3 · Resume and desktop       | Implemented                               | Review missing work in the original conversation. Keep earlier answers, uncertain calls and cumulative spending across attempts.                  |
-| 4 · Replay edits               | Implemented with open qualification cases | [ADR 0011](../adr/0011-plan-replay.md). Editing B reruns B and C. Deleting B and removing its edge reruns only C.                                 |
-| Task Center                    | Proposed next                             | [ADR 0012](../adr/0012-workspace-task-center.md). Discover work across Bots in one verified workspace and use the source conversation for review. |
-| 5 · Publish and schedule       | Proposed                                  | Decide retention and revocation before sharing a saved copy. Budget each occurrence independently.                                                |
-| 6 · Tools and handoffs         | Proposed                                  | Decide how to prove an operation's outcome before recovering external effects.                                                                    |
+| Phase                          | Status                                    | Decision and exit criterion                                                                                                                   |
+| ------------------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–1 · Baseline and persistence | Implemented                               | [ADR 0010](../adr/0010-durable-plan-tasks.md). A committed sibling result survives a crash. Startup sends zero requests.                      |
+| 2–3 · Resume and desktop       | Implemented                               | Review missing work in the original conversation. Keep earlier answers, uncertain calls and cumulative spending across attempts.              |
+| 4 · Replay edits               | Implemented with open qualification cases | [ADR 0011](../adr/0011-plan-replay.md). Editing B reruns B and C. Deleting B and removing its edge reruns only C.                             |
+| Task Center and run inspection | Proposed next                             | [ADR 0012](../adr/0012-workspace-task-center.md). Find tasks, inspect traces and compare attempts. Review actions in the source conversation. |
+| 5 · Publish and schedule       | Proposed                                  | Decide retention and revocation before sharing a saved copy. Budget each occurrence independently.                                            |
+| 6 · Tools and handoffs         | Proposed                                  | Decide how to prove an operation's outcome before recovering external effects.                                                                |
 
 The first six work packages below record the original scope against `5e42152`. The reliability fixes in `17b7d07` cover settlement failures, cancellation at worker handoff, history validation, budget checks and delayed receipts. Replay landed in `561afff`. The event refresh work in `39d0b4a` covers the schedule panel and automation inbox. Interactive task history still opens within a conversation.
 
@@ -145,15 +145,21 @@ For a separate [live plan check](../verification/task-execution.md#live-plan-che
 
 ## Task Center
 
-[ADR 0012](../adr/0012-workspace-task-center.md) proposes the following increments. Keep the existing per-conversation methods and automation inbox available throughout.
+[ADR 0012](../adr/0012-workspace-task-center.md) proposes the following P0 increments. Keep the existing per-conversation methods and automation inbox available throughout. The [P0–P3 priorities](../adr/0012-workspace-task-center.md#delivery-order) order new decisions while the numbered phases above retain their original acceptance cases.
 
 1. **Workspace list.** Add a bounded, cursor-paged Go query and a session-gated read method. Project the latest attempt per task across the mounted profile. Include conversation and Bot identity, progress, risk and budget. Test empty profiles, equal timestamps, tasks without assistant messages, bulk deletion and account switches. Measure the first 20 rows against 1,000 tasks using the [list latency target](#rollout-and-rollback).
 2. **Discovery and navigation.** Group active work, items to review and finished reports. Resolve a selected task through its owning conversation. Inspecting a result must preserve the branch and draft. Reconcile missed events on focus and reconnect. Discard responses from a previous workspace.
 3. **Actions.** Cancel only the displayed run. Open a fresh resume or replay review using the current selection revision. Require one accepted attempt after duplicate clicks or a lost receipt. Test an outdated list row against a newer attempt and verify zero unintended dispatches in embedded and daemon modes.
+4. **Run Explorer and Trace.** Show the pinned DAG, ordered events, model calls, decisions, checkpoints and original producers for one attempt. Interrupt a parallel wave, reopen twice and verify that a sequence gap remains visible until reconciled. A missing result or receipt must never appear as a completed step.
+5. **Compare.** Select two terminal attempts of the same task. Verify R01, R02 and R05 by stable step ID, including the old version of a removed step. Check that viewing either side sends zero requests and leaves the selected branch, draft and cumulative spending unchanged.
+
+Use the [live interruption example](../verification/task-execution.md#live-plan-check) to build an offline fixture for the [Usage Dashboard](../adr/0013-usage-and-budgets.md). Run [evaluation and regression checks](../adr/0014-evaluation-and-regression.md) on the same fixture. Verify that missing evidence stays unknown and opening a baseline never starts a new model call.
 
 ## Later phases
 
 ### Phase 5 · Publish and schedule work
+
+[ADR 0015](../adr/0015-artifact-publication.md) separates independent retention from permission to reuse an excerpt in a later occurrence.
 
 1. **Publish a copy.** Let users inspect a version and its provenance before saving it independently in the same account. Explain retention after source deletion. Keep the original conversation-scoped artifacts subject to cascade deletion.
 2. **Authorize references.** Bind a reviewed excerpt to an exact version, receiving Bot, model and purpose. Recheck before sending. Revocation prevents future reads and dispatches. It cannot recall text already sent.
@@ -162,6 +168,8 @@ For a separate [live plan check](../verification/task-execution.md#live-plan-che
 Verify two consecutive reports with separate spending. The second can use only the approved first version. Test source deletion, revocation, account switching and missed occurrences.
 
 ### Phase 6 · Recover tools and handoffs
+
+[ADR 0016](../adr/0016-agent-teams.md) describes team plans, review gates and handoff identity. These records alone cannot establish whether a remote operation completed.
 
 Write a separate ADR for operation IDs, argument digests, destinations, grant generations, dispatch evidence, result provenance, expiry and retention. Reconstruct a bounded Pi context from Go. Never restore a process image, key or pending approval channel. Version any frame changes and rebuild the host and worker together.
 
@@ -176,4 +184,6 @@ Qualify each operation class independently. Leave unsupported effects under manu
 
 ### Knowledge retrieval and other boundaries
 
-After publication and revocation rules are defined, evaluate local search over explicitly approved versions. Test that deletion, revocation and account changes remove access to indexed excerpts before exposing them to another Bot. Decide indexing policy separately from retention. A mandatory daemon, remote access and encrypted sync each need their own ownership or trust decision. None is a prerequisite for workspace task discovery.
+After publication and revocation rules are defined, evaluate [read-only history and hybrid retrieval](../adr/0017-local-knowledge.md) over explicitly approved sources. Test that deletion, revocation and account changes remove access to indexed excerpts before exposing them to another Bot. Decide indexing policy separately from retention.
+
+Review [daemon ownership](../adr/0018-daemon-first.md), [remote clients](../adr/0019-remote-clients.md) and [encrypted sync](../adr/0020-encrypted-sync.md) independently. None is a prerequisite for workspace task discovery.

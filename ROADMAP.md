@@ -57,7 +57,8 @@ Each target includes its own [release checks](#closing-a-patch). Pull a fix forw
 - [x] Save interactive plan results per step. Review and resume the latest attempt with a cumulative budget. See [ADR 0010](docs/adr/0010-durable-plan-tasks.md) and [local qualification](docs/verification/task-execution.md).
 - [x] Replay affected steps after a same-goal edit, retain historical results and share the original budget. See [ADR 0011](docs/adr/0011-plan-replay.md).
 - [ ] Complete [replay qualification](docs/plans/task-execution.md#replay-qualification) across branches, failure points and transports. Qualify additional platforms and providers before wider rollout.
-- [ ] Add [workspace task discovery and actions](docs/adr/0012-workspace-task-center.md) across conversations and Bots. Keep the automation inbox and scheduled permissions separate.
+- [ ] Add [Task Center, Run Explorer and Compare](docs/adr/0012-workspace-task-center.md) across the verified workspace. Keep the automation inbox and scheduled permissions separate. Inspect a trace or compare two attempts without dispatching new work.
+- [ ] Review the [P1–P3 proposals](docs/adr/0012-workspace-task-center.md#delivery-order) independently, starting with usage accounting, evaluation baselines and versioned artifact sharing.
 - [ ] Decide [independent publication, recurring plans and external effects](docs/plans/task-execution.md#later-phases) before extending retention or retry authority.
 
 - [x] Keep in-memory drafts and pending send IDs separate for identical text in two conversations. Extract the composer and tool timeline views.
