@@ -49,6 +49,7 @@ export function useConversation(
   const currentDraft = selectedId ? (drafts.drafts[selectedId] ?? "") : "";
   const [draftVersion, increment] = useState(0);
   const [webScope, setWebScope] = useState<"" | "search" | "web">("");
+  const [nextBudget, setNextBudget] = useState<number>();
   const pending = useRef(new Map<string, StartRunInput>());
   const positions = useRef(new Map<string, ReadingPosition>());
   const lock = useRef(false);
@@ -60,12 +61,14 @@ export function useConversation(
   useRunSubscription(gateway, selected, setSelected, setErrorMessage);
   function leave() {
     openSeq.current++;
+    setNextBudget(undefined);
     setSelected(null);
     setEditing(null);
     setWebScope("");
   }
   function openSnapshot(snap: ConversationSnapshot) {
     selectBot(snap.botId);
+    setNextBudget(undefined);
     setEditing(null);
     setWebScope("");
     setSelected(snap);
@@ -156,8 +159,10 @@ export function useConversation(
     targetMessageId?: string,
     content?: string,
     override?: { providerId: string; modelId: string },
+    options?: Pick<StartRunInput, "work" | "tokenLimit">,
   ) {
-    if (lock.current || busy || !selected || activeRunId || !(override?.modelId ?? modelId)) return;
+    if (lock.current || busy || !selected || activeRunId || !(override?.modelId ?? modelId))
+      return false;
     const id = selected.id;
     const input = {
       intent,
@@ -167,12 +172,14 @@ export function useConversation(
       modelId: override?.modelId ?? modelId,
       targetMessageId,
       content,
-      webScope,
+      webScope: options?.work ? ("" as const) : webScope,
+      tokenLimit: intent === "send" && !options?.work ? nextBudget : undefined,
+      ...options,
     };
     const previous = pending.current.get(id);
     if (previous && !sameIntent(previous, input)) {
       if (!window.confirm("上一请求尚未确认，可能已经执行。确定以新的内容或模型发起另一次请求？"))
-        return;
+        return false;
     }
     const request = prepareIntent(previous, input);
     pending.current.set(id, request);
@@ -189,9 +196,11 @@ export function useConversation(
       }
       pending.current.delete(id);
       if (intent === "send" && content) drafts.accepted(id, content);
+      if (intent === "send" && !options?.work) setNextBudget(undefined);
       setWebScope("");
       setEditing(null);
       setSelected(await gateway.getConversation(id));
+      return true;
     } catch (cause) {
       try {
         const snap = await gateway.getConversation(id);
@@ -203,7 +212,7 @@ export function useConversation(
       if (detail.includes("bot.") && detail.includes("TOOL_DENIED")) {
         pending.current.delete(id);
         setErrorMessage(formatAppError(cause, "请检查接收方和引用会话。"));
-        return;
+        return false;
       }
       if (
         /STALE_SELECTION|RUN_BUSY|REQUEST_CONFLICT|UNSUPPORTED_CAPABILITY|PROVIDER_UNAVAILABLE|INVALID_CREDENTIALS|CONTEXT_OVERFLOW/.test(
@@ -218,13 +227,14 @@ export function useConversation(
               ? "本对话正在生成，请等待完成。"
               : "未能发送，请检查模型配置和上下文限制。",
         );
-        return;
+        return false;
       }
       setErrorMessage(
         pending.current.has(id)
           ? "请求未确认，保留了输入。重试相同操作会复用请求编号。"
           : "已接收，暂时无法读取回答，请重新打开对话。",
       );
+      return !pending.current.has(id);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -458,6 +468,10 @@ export function useConversation(
     handleDeleteAttachment,
     handleResolveApproval,
     handleSend,
+    nextBudget,
+    setNextBudget,
+    handleWork: (prompt: string, options: Pick<StartRunInput, "work" | "tokenLimit">) =>
+      submit("send", undefined, prompt, undefined, options),
     handleRegenerate,
     handleCancel,
     handleSwitchSibling,

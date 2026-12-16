@@ -168,3 +168,32 @@ describe("applyRunEventsToTimeline", () => {
     expect(step2[0]?.suggestedCapabilities).toBeUndefined();
   });
 });
+
+it("retains parallel model provenance, cancellation and cost across replay", () => {
+  const ev = (id: string, seq: number, extra?: object): RunEvent => ({
+    kind: extra ? "tool.finished" : "tool.requested",
+    runId: "r",
+    seq,
+    createdAt: "",
+    payload: {
+      toolName: "model_work",
+      callId: id,
+      displaySummary: "任务",
+      destination: "p:model",
+      needs: [1, 2],
+      ...extra,
+    },
+  });
+  const rows = [
+    ev("a", 1),
+    ev("b", 2),
+    ev("b", 3, { status: "completed", durationMs: 45, cost: 0.012, tokens: 22 }),
+    ev("a", 4, { status: "failed", errorCode: "RUN_CANCELLED" }),
+  ];
+  const items = applyRunEventsToTimeline([], rows);
+  expect(items).toMatchObject([
+    { callId: "a", errorCode: "RUN_CANCELLED" },
+    { callId: "b", destination: "p:model", needs: [1, 2], durationMs: 45, cost: 0.012, tokens: 22 },
+  ]);
+  expect(applyRunEventsToTimeline(items, rows)).toEqual(items);
+});

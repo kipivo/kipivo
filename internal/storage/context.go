@@ -80,6 +80,7 @@ type CallHeader struct {
 }
 
 type PlanStep struct {
+	DependsOn  []int  `json:"dependsOn,omitempty"`
 	InProgress bool   `json:"inProgress,omitempty"`
 	ID         string `json:"id,omitempty"`
 	Text       string `json:"text"`

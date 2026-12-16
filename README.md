@@ -69,6 +69,10 @@ When the original history exceeds the model window, Kipivo can [summarize earlie
 
 Use `bun run test:model:long` separately for long-context stress testing. A full pass makes 55 regular model requests plus summary calls (typically three). A 50-turn synthetic conversation changes the client window between 32,768, 2,624, 21,000 and 4,096 tokens. It checks recall from summaries alone, corrections, reuse, explicit gaps and restoration of the raw branch. Additional cases exercise [whole turns and tool results](docs/context.md#selection-order). The log reports counts without message contents. This suite is excluded from `bun run test:model`.
 
+Open **并行任务** in an existing conversation to [compare models, run plan steps or set a shared budget](docs/parallel.md). The default chat flow stays single-model. Bot handoffs and authorized read-only tools can overlap.
+
+`bun run test:model:parallel` runs a separate billable stress suite. It uses the configured model for serial and 2/4/8-way streams, two simultaneous 50-turn conversations with compaction, two Bots, a three-step plan and four model selection modes. The selection tests register the same configured model under two local provider IDs. Expect at least 131 model requests plus summaries. The tests store synthetic data in temporary profiles and print aggregate usage and timing.
+
 The live tests use only test data and in-memory credentials. Ordinary `go test ./...` and `bun run check` runs exclude them.
 
 For a custom prompt, set `KIPIVO_PI_API_KEY` in the environment for your chosen OpenAI-compatible endpoint. Pipe the prompt into `./dist/kipivo pi -model MODEL -endpoint https://example.com/v1 -skill ./SKILL.md`. Omit `-skill` for ordinary prompts. Each standalone invocation uses a temporary database and offers web search and public page reads to the model by default. Use `-web=false` for text-only models or to disable web tools. The CLI has no access to installed desktop integrations or saved desktop credentials.

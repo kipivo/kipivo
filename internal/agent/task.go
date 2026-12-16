@@ -65,6 +65,13 @@ func normalizePlan(plan *storage.TaskPlan) error {
 	active := false
 	for i := range plan.Steps {
 		step := &plan.Steps[i]
+		seen := map[int]bool{}
+		for _, d := range step.DependsOn {
+			if d < 1 || d > i || seen[d] {
+				return bad
+			}
+			seen[d] = true
+		}
 		if step.InProgress {
 			if step.Done || active {
 				return bad

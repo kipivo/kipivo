@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CancelBranch } from "../chat/cancel-branch";
 import { Users } from "lucide-react";
 import { Bots, type DelegationView } from "../../mygo.gen";
 import type { ToolTimelineItem } from "../chat/tool-timeline";
@@ -136,6 +137,11 @@ export function DelegationCard({
           暂时无法读取委派详情。
         </p>
       )}
+      {pending &&
+        view?.conversationId &&
+        ["queued", "running", "waiting_approval"].includes(view.status) && (
+          <CancelBranch item={item} />
+        )}
       {view?.conversationId && (
         <button
           type="button"

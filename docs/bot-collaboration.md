@@ -36,7 +36,7 @@ Each review shows the task, recipient and model. A quote includes up to the late
 
    > 请让调研员核实资料来源和发布日期，让审校员找出缺少证据的结论。汇总两人的意见，列出仍需核实的事项。
 
-4. The model decides which tasks to propose. Check each recipient, model and task. **确认委派** sends that single task. **拒绝** returns a denial to the model. If a task includes sensitive information, decline and ask for a narrower task.
+4. The model decides which tasks to propose. Check each recipient, model and task. **确认委派** approves that single task. **拒绝** returns a denial to the model. If a task includes sensitive information, decline and ask for a narrower task.
 5. **查看子任务** opens the new conversation. Use **前往子任务审批** if the partner needs a tool or another handoff. **返回委派对话** takes you back to the sender. A partner's final reply goes back to the sender's model for synthesis.
 
 ## What model-initiated handoffs share
@@ -48,7 +48,7 @@ Each review shows the task, recipient and model. A quote includes up to the late
 
 ## Limits and recovery
 
-Handoffs run sequentially. A single request can start up to four handoffs across two levels, for example A → B → C. A Bot cannot delegate back to an ancestor. Repeating the same task for the same recipient in a run tree is blocked after normalizing whitespace. A fresh user request has a new budget.
+Review every task in a batch separately. Once every decision has arrived or expired, approved handoffs can run [in parallel](parallel.md). A refusal leaves other approvals intact. Replies retain the proposed order. A single request can start up to four handoffs across two levels, for example A → B → C. A Bot cannot delegate back to an ancestor. Repeating the same task for the same recipient in a run tree is blocked after normalizing whitespace. A fresh user request has a new budget.
 
 The run manager rechecks the active parent, pairing and receiving Bot revision in the transaction that creates the child and links both runs. Removing and restoring a pairing invalidates old proposals. Removing a pairing does not stop work already dispatched. Cancel the parent to stop its active descendants, or cancel a child to let the sender continue without its result. A denial, timeout, failure or cancellation never authorizes a retry.
 

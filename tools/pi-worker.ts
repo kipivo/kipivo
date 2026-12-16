@@ -2,6 +2,7 @@
 // or dispatch a tool. No extensions from the host filesystem are loaded.
 import { decide, type Policy } from "./pi-policy";
 import { createInterface } from "node:readline";
+import { toolGroups } from "./pi-parallel";
 import { runAgentLoopContinue, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import {
   createAssistantMessageEventStream,
@@ -103,12 +104,49 @@ async function main() {
   );
   if (setup.instructions)
     messages.unshift({ role: "system", content: setup.instructions, timestamp: Date.now() });
+  // Pi starts validated tools in parallel. Batch siblings from the same
+  // microtask, with one writer and one reader on the private host pipe.
+  type Entry = {
+    id: string;
+    name: string;
+    resolve: (text: string) => void;
+    reject: (e: unknown) => void;
+  };
+  const queue: Entry[] = [];
+  let tail = Promise.resolve();
+  function dispatch(id: string, name: string) {
+    return new Promise<string>((resolve, reject) => {
+      queue.push({ id, name, resolve, reject });
+      if (queue.length !== 1) return;
+      queueMicrotask(() => {
+        const entries = queue.splice(0);
+        tail = tail.then(async () => {
+          try {
+            for (const batch of toolGroups(entries)) {
+              if (batch.length === 1) {
+                const call = batch[0]!;
+                send({ type: "tool", id: call.id, name: call.name });
+                call.resolve((await read<{ text: string }>()).text);
+              } else {
+                send({ type: "tools", calls: batch.map(({ id, name }) => ({ id, name })) });
+                const { results } = await read<{ results: string[] }>();
+                if (results.length !== batch.length) throw Error("invalid tool batch");
+                batch.forEach((c, i) => c.resolve(results[i]!));
+              }
+            }
+          } catch (error) {
+            for (const entry of entries) entry.reject(error);
+            throw error;
+          }
+        });
+      });
+    });
+  }
   const tools: AgentTool[] = setup.tools.map((t) => ({
     ...t,
     label: t.name,
     execute: async (id) => {
-      send({ type: "tool", id, name: t.name });
-      const { text } = await read<{ text: string }>();
+      const text = await dispatch(id, t.name);
       return { content: [{ type: "text", text }], details: {} };
     },
   }));
@@ -132,7 +170,7 @@ async function main() {
     { messages, tools },
     {
       model,
-      toolExecution: "sequential",
+      toolExecution: "parallel",
       convertToLlm: (m) => m,
       finishTurn: () => (finished ? { action: "end" } : undefined),
     },

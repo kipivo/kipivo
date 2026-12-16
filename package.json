@@ -26,6 +26,7 @@
     "test": "turbo run test test:tools",
     "test:model": "bun run build:pi && bun run vitest run --project desktop apps/desktop/src/features/chat/__tests__/conversation-address.test.ts && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=8m -run '^TestLiveModel$' ./apps/cli",
     "test:model:long": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=15m -run '^TestLiveLongContext$' ./apps/cli",
+    "test:model:parallel": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=12m -run '^TestLiveParallel$' ./apps/cli",
     "test:model:multi": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=8m -run '^TestLiveModel$/^MultiTurn$' ./apps/cli",
     "test:email": "bun run --cwd packages/email test",
     "test:tools": "vitest run --project tools",

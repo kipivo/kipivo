@@ -349,6 +349,11 @@ export function LocalConversationsPanel({
                   ? { providerId: selectedProvider.id, modelId: model.effectiveModel }
                   : undefined
               }
+              providers={model.providers}
+              draftText={chat.currentDraft}
+              runWork={chat.handleWork}
+              nextBudget={chat.nextBudget}
+              setNextBudget={chat.setNextBudget}
               changed={() => setContextVersion((v) => v + 1)}
             />
             <MessageHistory
@@ -359,6 +364,17 @@ export function LocalConversationsPanel({
               selection={{ providerId: model.selectedProviderId, modelId: model.effectiveModel }}
             />
             <div className="relative mx-auto mb-3 w-[calc(100%-1.5rem)] max-w-3xl rounded-2xl border border-line bg-surface px-3 pt-1 pb-2 shadow-picker focus-within:border-secondary">
+              {chat.nextBudget != null && (
+                <button
+                  className="py-1 text-xs text-secondary hover:text-ink"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => chat.setNextBudget(undefined)}
+                  aria-label="移除下一次发送的预算"
+                >
+                  下次发送预算 · {chat.nextBudget} Token ×
+                </button>
+              )}
               <MessageComposer
                 key={selected.id}
                 intentModel={

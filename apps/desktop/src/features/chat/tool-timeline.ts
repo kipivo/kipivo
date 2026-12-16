@@ -10,6 +10,7 @@ type ToolStatus =
   | "requested"
   | "waiting_approval"
   | "completed"
+  | "cancelled"
   | "denied"
   | "failed"
   | "blocked"
@@ -19,6 +20,10 @@ export interface ToolTimelineItem {
   runId: string;
   callId: string;
   toolName: string;
+  needs?: number[];
+  tokens?: number;
+  cost?: number;
+  durationMs?: number;
   capability?: string;
   displaySummary?: string;
   destination?: string;
@@ -51,6 +56,13 @@ export function parsePayload(raw: unknown): Record<string, unknown> | null {
   return typeof raw === "object" ? (raw as Record<string, unknown>) : null;
 }
 
+function parseNeeds(value: unknown): number[] | undefined {
+  return Array.isArray(value) &&
+    value.length <= 16 &&
+    value.every((n) => Number.isSafeInteger(n) && n > 0 && n <= 16)
+    ? value
+    : undefined;
+}
 function asString(v: unknown): string | undefined {
   return typeof v === "string" && v.length > 0 ? v : undefined;
 }
@@ -88,6 +100,7 @@ function asSources(v: unknown): ToolSource[] | undefined {
 function asToolStatus(v: unknown): ToolStatus {
   switch (v) {
     case "completed":
+    case "cancelled":
     case "denied":
     case "failed":
     case "expired":
@@ -137,6 +150,7 @@ export function applyRunEventsToTimeline(
         displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
         destination: asString(data?.destination) ?? existing?.destination,
         status: existing?.status ?? "requested",
+        needs: parseNeeds(data?.needs),
         requestedAt: ev.createdAt,
         suggestedCapabilities: existing?.suggestedCapabilities,
         content: existing?.content,
@@ -175,6 +189,10 @@ export function applyRunEventsToTimeline(
         displaySummary: asString(data?.displaySummary) ?? existing?.displaySummary,
         destination: asString(data?.destination) ?? existing?.destination,
         status: asToolStatus(data?.status),
+        needs: parseNeeds(data?.needs) ?? existing?.needs,
+        durationMs: typeof data?.durationMs === "number" ? data.durationMs : undefined,
+        tokens: typeof data?.tokens === "number" ? data.tokens : undefined,
+        cost: typeof data?.cost === "number" ? data.cost : undefined,
         requestedAt: existing?.requestedAt,
         finishedAt: ev.createdAt,
         suggestedCapabilities: undefined,

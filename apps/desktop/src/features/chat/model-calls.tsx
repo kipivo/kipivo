@@ -10,6 +10,12 @@ import { BudgetSummary } from "./context-preview";
 
 const kinds: Record<string, string> = {
   chat: "对话",
+  compare: "模型对比",
+  synthesis: "综合回答",
+  plan_step: "计划步骤",
+  answer: "主要回答",
+  assistant: "辅助检查",
+  route: "自动选模",
   summary: "摘要",
   plan: "任务整理",
   intent: "意图识别",

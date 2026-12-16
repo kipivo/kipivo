@@ -85,3 +85,28 @@ func (c *Chat) PlanVersion(id, anchor string, revision int64) (storage.TaskPlan,
 	}
 	return plan, err
 }
+
+// CancelBranch stops a live model or tool branch without cancelling siblings.
+func (c *Chat) CancelBranch(runID, callID string) error {
+	m, err := c.taskManager()
+	if err != nil {
+		return err
+	}
+	return m.CancelBranch(runID, callID)
+}
+
+func (c *Chat) ModelLimits() (agent.Limits, error) {
+	m, err := c.taskManager()
+	if err != nil {
+		return agent.Limits{}, err
+	}
+	return m.Limits(), nil
+}
+
+func (c *Chat) SetModelLimits(limits agent.Limits) error {
+	m, err := c.taskManager()
+	if err != nil {
+		return err
+	}
+	return m.SetLimits(limits)
+}

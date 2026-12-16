@@ -91,10 +91,18 @@ func TestBotDelegationMultiplePartners(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
 	a.respond = func(req provider.Request) []provider.StreamEvent {
 		model := req.Model.ModelID
 		if model != "lead" {
 			assertNoPeers(t, req)
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-time.After(3 * time.Second):
+				t.Error("delegations were serialized")
+			}
 			if len(req.Messages) != 1 || req.Messages[0].Content != "/untrusted task-"+model || !strings.Contains(req.Instructions, "private-"+model) || !strings.Contains(req.Instructions, "note-"+model) || strings.Count(req.Instructions, "note-") != 1 {
 				t.Error("child did not receive just its task and its own context")
 			}
@@ -113,8 +121,13 @@ func TestBotDelegationMultiplePartners(t *testing.T) {
 		return reply("synthesized")
 	}
 	run, sub := startTeam(t, mgr, conv, storage.TriggerInteractive)
-	for _, peer := range []string{"research", "review"} {
+	for range 2 {
 		waitForEventKind(t, sub, storage.EventApprovalRequired)
+	}
+	for _, peer := range []string{"review", "research"} {
+		if len(started) != 0 {
+			t.Fatal("started before all decisions")
+		}
 		if mgr.PendingDelegation(run, peer) != "/untrusted task-"+peer {
 			t.Fatal("missing exact pending task")
 		}
@@ -134,6 +147,14 @@ func TestBotDelegationMultiplePartners(t *testing.T) {
 			t.Fatal("approval replay")
 		}
 	}
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("delegations did not overlap")
+		}
+	}
+	close(release)
 	waitForEventKind(t, sub, storage.EventRunCompleted)
 	mgr.Wait()
 	for _, peer := range []string{"research", "review"} {

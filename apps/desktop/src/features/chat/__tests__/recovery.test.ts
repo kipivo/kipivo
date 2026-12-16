@@ -18,6 +18,8 @@ for (const intent of ["send", "edit_send", "regenerate"] as const) {
     expect(prepareIntent(first, { ...input, expectedRevision: 2 })).toBe(first);
     for (const change of [
       { providerId: "other" },
+      { tokenLimit: 4200 },
+      { work: { mode: "compare", targets: [{ providerId: "p", modelId: "m" }] } },
       { modelId: "other" },
       { conversationId: "b" },
       { targetMessageId: "other" },

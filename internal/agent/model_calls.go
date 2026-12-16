@@ -15,18 +15,29 @@ import (
 // One provider request can be a small part of a run. Assign the transport its
 // own correlation ID even on tool follow-ups. No request body is persisted.
 type recordedAdapter struct {
+	pool   *callPool
+	budget *tokenBudget
 	provider.Adapter
 	store                   storage.Store
 	state                   *runExecutionState
+	validateText            func() bool
 	conversation, run, kind string
 	step                    int
 }
 
 func (m *Manager) record(a provider.Adapter, conversation, run, kind string, step int) recordedAdapter {
-	if m.store == nil || conversation == "" {
-		return recordedAdapter{Adapter: a}
+	r := recordedAdapter{Adapter: a, pool: m.pool, kind: kind, step: step}
+	if m.store != nil && conversation != "" {
+		r.store = m.store
+		r.conversation = conversation
+		r.run = run
 	}
-	return recordedAdapter{Adapter: a, store: m.store, conversation: conversation, run: run, kind: kind, step: step}
+	m.mu.Lock()
+	if ar := m.active[run]; ar != nil && ar.team != nil {
+		r.budget = &ar.team.budget.tokens
+	}
+	m.mu.Unlock()
+	return r
 }
 
 var platformIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,255}$`)
@@ -42,7 +53,24 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 	if ctx.Err() != nil {
 		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
 	}
+	acquireSlot := func() (func(), *apperr.Error) {
+		if a.pool == nil {
+			return nil, nil
+		}
+		release, err := a.pool.acquire(ctx, req.Model)
+		if err != nil {
+			return nil, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
+		}
+		return release, nil
+	}
 	if a.store == nil {
+		release, err := acquireSlot()
+		if err != nil {
+			return provider.Outcome{Err: err}
+		}
+		if release != nil {
+			defer release()
+		}
 		return a.stream(ctx, req, emit, &storage.ModelCall{})
 	}
 	req.RequestID = a.kind + "_" + uuid.NewString()
@@ -85,6 +113,22 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 	if caps.ContextWindow > 0 && estimate > s.InputCapacity {
 		return provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "context.overflow")}
 	}
+	// Acquire concurrency capacity only after local validation and token counting succeed.
+	release, poolErr := acquireSlot()
+	if poolErr != nil {
+		return provider.Outcome{Err: poolErr}
+	}
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
+	const minBudgetOutputTokens = 64
+	clampedOutput, reservation, ok := a.budget.reserveBounded(estimate, req.MaxOutputTokens, minBudgetOutputTokens)
+	if !ok {
+		return provider.Outcome{Err: apperr.New(apperr.CodeContextOverflow, "work.token_limit")}
+	}
+	req.MaxOutputTokens = clampedOutput
 	s.EstimatedInput = estimate
 	s.Window, s.MaxOutput = req.Model.Capabilities.ContextWindow, req.MaxOutputTokens
 	start := time.Now()
@@ -103,9 +147,15 @@ func (a recordedAdapter) Stream(ctx context.Context, req provider.Request, emit 
 		return tx.Conversations().StartCall(ctx, c)
 	})
 	if err != nil {
+		a.budget.refund(reservation)
 		return provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeStorageUnavailable), "model_call.start_failed")}
 	}
 	out := a.stream(ctx, req, emit, &c)
+	if release != nil {
+		release()
+		release = nil
+	}
+	a.budget.settle(reservation, out.Usage)
 	c.DurationMS = time.Since(start).Milliseconds()
 	c.ProviderMessageID = platformID(out.ProviderMessageID)
 	c.ProviderRequestID = platformID(out.ProviderRequestID)
@@ -166,6 +216,9 @@ func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit 
 		}
 		return nil
 	})
+	if a.validateText != nil && out.Err == nil && (out.StopReason != "stop" || !a.validateText()) {
+		out.Err = apperr.New(apperr.CodeProviderUnavailable, "work.incomplete")
+	}
 	if a.state != nil && out.Err == nil {
 		// Some compatible providers end plain text with just [DONE].
 		// Tool dispatch always requires an explicit finish reason.

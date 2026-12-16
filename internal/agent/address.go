@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/chat"
-	"kipivo.local/kipivo/internal/permissions"
+
 	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
@@ -272,7 +272,7 @@ func (r recipient) check(ctx context.Context, tx storage.Tx, parent storage.Run)
 
 // Ask through the same one-use, cancellable review as a model handoff. The
 // excerpt is in the pending review only. Durable tool events contain metadata.
-func (m *Manager) reviewAddress(ctx context.Context, ar *activeRun, state *runExecutionState, plan *addressPlan, r *recipient) (tools.ValidatedCall, bool, error) {
+func addressCall(ar *activeRun, plan *addressPlan, r *recipient) tools.ValidatedCall {
 	run := ar.team.run
 	name := quoteSession
 	summary := "当前对话"
@@ -296,17 +296,10 @@ func (m *Manager) reviewAddress(ctx context.Context, ar *activeRun, state *runEx
 	}
 	raw, _ := json.Marshal(taskInput{Task: plan.quote.withTask(plan.task)})
 	call := tools.ValidatedCall{CallID: "direct_" + uuid.NewString(), ToolName: name, Capability: tools.Capability(name), DisplaySummary: summary, Destination: model, CanonicalJSON: raw}
-	bg := context.Background()
-	if err := m.appendRunEvent(bg, ar, run.ID, &state.seq, storage.EventToolRequested, validatedToolPayload(call.CallID, call, nil)); err != nil {
-		return call, false, err
-	}
-	_, eval, _, _ := m.getToolRuntime()
-	decision, _, err := m.awaitToolApproval(ctx, bg, ar, run, eval, permissions.EvalRequest{}, call.CallID, call, &state.seq, &state.currentStatus)
-	return call, decision.Outcome == permissions.DecisionAllow, err
+	return call
 }
 
-// A direct message goes to the selected recipient verbatim. Relay the reply
-// locally without asking the originating model to interpret or reroute it.
+// Relay successful replies in address order, regardless of completion order.
 func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runExecutionState, plan *addressPlan) (bool, error) {
 	bg := context.Background()
 	path := ar.team
@@ -315,68 +308,99 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 			return false, err
 		}
 	}
-	replied := false
-	for i := 0; i < max(1, len(plan.recipients)); i++ {
+	calls := make([]tools.ValidatedCall, max(1, len(plan.recipients)))
+	for i := range calls {
 		var r *recipient
 		if len(plan.recipients) > 0 {
 			r = &plan.recipients[i]
 		}
-		call, allowed, err := m.reviewAddress(ctx, ar, state, plan, r)
-		if err != nil {
+		c := addressCall(ar, plan, r)
+		calls[i] = c
+		if err := m.appendRunEvent(bg, ar, path.run.ID, &state.seq, storage.EventToolRequested, validatedToolPayload(c.CallID, c, nil)); err != nil {
 			return false, err
 		}
-		if !allowed {
+	}
+	outcomes, err := m.reviewTeam(ctx, ar, state, calls)
+	if err != nil {
+		return false, err
+	}
+	type delivery struct {
+		call      tools.ValidatedCall
+		recipient *recipient
+		answer    string
+	}
+	var tasks []delivery
+	var ids []string
+	for i, c := range calls {
+		if outcomes[c.CallID] != "allowed" {
 			continue
 		}
-		var answer string
-		if r == nil {
-			err = m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-				return plan.quote.check(ctx, tx, path.run.ConversationID)
-			})
-		} else {
-			target := r.bot.ID
-			if r.session != nil {
-				target = r.session.ID
-			}
-			if !path.budget.accept(target, plan.task, true) {
-				err = unavailable()
-			} else {
-				job := &delegatedJob{parent: path, partner: r.bot, callID: call.CallID, done: make(chan struct{}), direct: r, quote: plan.quote}
-				var result tools.ToolResult
-				result, err = m.delegate(ctx, job, plan.task)
-				answer = result.Content
-			}
+		var r *recipient
+		if len(plan.recipients) > 0 {
+			r = &plan.recipients[i]
 		}
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		status := "completed"
-		extra := map[string]any{}
-		if err != nil {
-			status = "failed"
-			extra["errorCode"] = errorCodeOr(err, apperr.CodeProviderUnavailable)
-		}
-		extra["status"] = status
-		if e := m.appendRunEvent(bg, ar, path.run.ID, &state.seq, storage.EventToolFinished, validatedToolPayload(call.CallID, call, extra)); e != nil {
-			return false, e
-		}
-		if err != nil {
-			return false, err
-		}
-		if r == nil {
-			return true, nil
-		}
-		prefix := ""
-		if replied {
-			prefix = "\n\n"
-		}
-		if err := m.appendAssistantDelta(bg, ar, path.run, state, prefix+r.bot.Name+"\n\n"+answer); err != nil {
-			return false, err
-		}
-		replied = true
+		tasks = append(tasks, delivery{call: c, recipient: r})
+		ids = append(ids, c.CallID)
 	}
-	if !replied {
+	if len(tasks) == 0 {
 		return false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
-	return false, nil
+	type response struct {
+		text string
+		err  error
+	}
+	err = runWave(ctx, ar, ids, func(child context.Context, i int) response {
+		task := tasks[i]
+		r := task.recipient
+		if r == nil {
+			return response{err: m.store.WithinTx(child, func(txCtx context.Context, tx storage.Tx) error {
+				return plan.quote.check(txCtx, tx, path.run.ConversationID)
+			})}
+		}
+		target := r.bot.ID
+		if r.session != nil {
+			target = r.session.ID
+		}
+		if !path.budget.accept(target, plan.task, true) {
+			return response{err: unavailable()}
+		}
+		job := &delegatedJob{parent: path, partner: r.bot, callID: task.call.CallID, done: make(chan struct{}), direct: r, quote: plan.quote}
+		result, e := m.delegate(child, job, plan.task)
+		if child.Err() != nil {
+			return response{err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
+		}
+		return response{result.Content, e}
+	}, func(i int, r response) error {
+		c := tasks[i].call
+		extra := map[string]any{"status": "completed"}
+		if r.err != nil {
+			extra["status"] = "failed"
+			extra["errorCode"] = errorCodeOr(r.err, apperr.CodeProviderUnavailable)
+		} else {
+			tasks[i].answer = r.text
+		}
+		if e := m.appendRunEvent(bg, ar, path.run.ID, &state.seq, storage.EventToolFinished, validatedToolPayload(c.CallID, c, extra)); e != nil {
+			return e
+		}
+		if len(tasks) == 1 {
+			return r.err
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if len(plan.recipients) == 0 {
+		return true, nil
+	}
+	var replies []string
+	for _, t := range tasks {
+		if t.answer != "" {
+			replies = append(replies, t.recipient.bot.Name+"\n\n"+t.answer)
+		}
+	}
+	if len(replies) == 0 {
+		return false, apperr.New(apperr.CodeProviderUnavailable, "bot.delegation_failed")
+	}
+	return false, m.appendAssistantDelta(bg, ar, path.run, state, strings.Join(replies, "\n\n"))
 }

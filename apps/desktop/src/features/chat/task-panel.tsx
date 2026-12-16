@@ -9,10 +9,12 @@ import {
   type TaskState,
 } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
+import { removeStep } from "./plan-dependencies";
+import { ParallelDialog, type WorkProps } from "./parallel-dialog";
 import { ModelCalls } from "./model-calls";
 import { SettingsDialog } from "../settings/settings-dialog";
 
-type Props = {
+type Props = WorkProps & {
   id: string;
   botId: string;
   revision: number;
@@ -28,7 +30,7 @@ const primary = "rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas d
 export function TaskPanel(props: Props) {
   const { id, revision, active } = props;
   const [state, setState] = useState<TaskState | null>(null);
-  const [panel, setPanel] = useState<"task" | "calls" | null>(null);
+  const [panel, setPanel] = useState<"task" | "calls" | "work" | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
     if (active) return;
@@ -72,6 +74,16 @@ export function TaskPanel(props: Props) {
             </span>
           )}
         </button>
+        {props.model && (
+          <button
+            type="button"
+            disabled={active}
+            onClick={() => setPanel("work")}
+            className="shrink-0 hover:text-ink disabled:opacity-50"
+          >
+            并行任务
+          </button>
+        )}
         <button
           type="button"
           className="flex shrink-0 items-center gap-1 hover:text-ink"
@@ -89,6 +101,9 @@ export function TaskPanel(props: Props) {
             <p className="text-sm">{error ? "无法读取任务，请重新打开会话。" : "正在读取任务…"}</p>
           )}
         </SettingsDialog>
+      )}
+      {panel === "work" && props.model && (
+        <ParallelDialog {...props} primary={props.model} plan={plan} close={close} />
       )}
       {panel === "calls" && (
         <SettingsDialog title="模型调用记录" close={close}>
@@ -266,62 +281,99 @@ function TaskEditor({
         </button>
       </div>
       {draft.steps.map((step, i) => (
-        <div className="flex min-w-0 items-center gap-2" key={step.id ?? i}>
-          <input
-            type="checkbox"
-            aria-label={"完成步骤 " + (i + 1)}
-            checked={step.done}
-            onChange={() =>
-              change({
-                ...draft,
-                steps: draft.steps.map((s, j) =>
-                  i === j ? { ...s, done: !s.done, inProgress: undefined } : s,
-                ),
-              })
-            }
-          />
-          <input
-            aria-label={"步骤 " + (i + 1)}
-            maxLength={160}
-            className={
-              "min-w-0 flex-1 rounded-lg border border-line bg-canvas p-2 " +
-              (step.done ? "text-secondary line-through" : "")
-            }
-            value={step.text}
-            onChange={(e) =>
-              change({
-                ...draft,
-                steps: draft.steps.map((s, j) => (i === j ? { ...s, text: e.target.value } : s)),
-              })
-            }
-          />
-          {!step.done && (
-            <button
-              type="button"
-              aria-label={"当前步骤 " + (i + 1)}
-              aria-pressed={!!step.inProgress}
-              className="shrink-0 rounded-md px-2 py-1 text-xs text-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-accent"
-              onClick={() =>
+        <div key={step.id ?? i} className="space-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-xs text-secondary">{i + 1}</span>
+            <input
+              type="checkbox"
+              aria-label={"完成步骤 " + (i + 1)}
+              checked={step.done}
+              onChange={() =>
                 change({
                   ...draft,
-                  steps: draft.steps.map((s, j) => ({
-                    ...s,
-                    inProgress: i === j && !step.inProgress ? true : undefined,
-                  })),
+                  steps: draft.steps.map((s, j) =>
+                    i === j ? { ...s, done: !s.done, inProgress: undefined } : s,
+                  ),
                 })
               }
+            />
+            <input
+              aria-label={"步骤 " + (i + 1)}
+              maxLength={160}
+              className={
+                "min-w-0 flex-1 rounded-lg border border-line bg-canvas p-2 " +
+                (step.done ? "text-secondary line-through" : "")
+              }
+              value={step.text}
+              onChange={(e) =>
+                change({
+                  ...draft,
+                  steps: draft.steps.map((s, j) => (i === j ? { ...s, text: e.target.value } : s)),
+                })
+              }
+            />
+            {!step.done && (
+              <button
+                type="button"
+                aria-label={"当前步骤 " + (i + 1)}
+                aria-pressed={!!step.inProgress}
+                className="shrink-0 rounded-md px-2 py-1 text-xs text-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-accent"
+                onClick={() =>
+                  change({
+                    ...draft,
+                    steps: draft.steps.map((s, j) => ({
+                      ...s,
+                      inProgress: i === j && !step.inProgress ? true : undefined,
+                    })),
+                  })
+                }
+              >
+                {step.inProgress ? "进行中" : "设为当前"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="p-1 text-secondary hover:text-ink"
+              aria-label={"删除步骤 " + (i + 1)}
+              onClick={() => change({ ...draft, steps: removeStep(draft.steps, i) })}
             >
-              {step.inProgress ? "进行中" : "设为当前"}
+              <Trash2 size={14} />
             </button>
+          </div>
+          {i > 0 && (
+            <details className="pl-5 text-xs text-secondary">
+              <summary className="cursor-pointer">
+                {step.dependsOn?.length
+                  ? "依赖步骤 " + step.dependsOn.join("、")
+                  : "独立执行 · 设置依赖"}
+              </summary>
+              <div className="grid gap-1.5 py-2">
+                {draft.steps.slice(0, i).map((prior, k) => (
+                  <label key={prior.id ?? k} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`步骤 ${i + 1} 依赖步骤 ${k + 1}`}
+                      checked={!!step.dependsOn?.includes(k + 1)}
+                      onChange={(e) => {
+                        const deps = new Set(step.dependsOn);
+                        if (e.target.checked) deps.add(k + 1);
+                        else deps.delete(k + 1);
+                        change({
+                          ...draft,
+                          steps: draft.steps.map((s, j) =>
+                            j === i
+                              ? { ...s, dependsOn: Array.from(deps).sort((a, b) => a - b) }
+                              : s,
+                          ),
+                        });
+                      }}
+                    />
+                    {k + 1}. {prior.text}
+                  </label>
+                ))}
+              </div>
+            </details>
           )}
-          <button
-            type="button"
-            className="p-1 text-secondary hover:text-ink"
-            aria-label={"删除步骤 " + (i + 1)}
-            onClick={() => change({ ...draft, steps: draft.steps.filter((_, j) => i !== j) })}
-          >
-            <Trash2 size={14} />
-          </button>
         </div>
       ))}
       {model && (

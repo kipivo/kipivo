@@ -125,6 +125,8 @@ export type BranchSelectionMode = "restore_subtree" | "exact_endpoint";
 type RunIntentKind = "send" | "edit_send" | "regenerate";
 
 export interface StartRunInput {
+  work?: import("../../mygo.gen").WorkOptions;
+  tokenLimit?: number;
   webScope?: "search" | "web" | "";
   clientRequestId: string;
   conversationId: string;

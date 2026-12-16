@@ -9,7 +9,9 @@ export function sameIntent(a: NewIntent, b: NewIntent) {
     a.content?.trim() === b.content?.trim() &&
     a.providerId === b.providerId &&
     a.modelId === b.modelId &&
-    a.webScope === b.webScope
+    a.webScope === b.webScope &&
+    a.tokenLimit === b.tokenLimit &&
+    JSON.stringify(a.work) === JSON.stringify(b.work)
   );
 }
 export function prepareIntent(

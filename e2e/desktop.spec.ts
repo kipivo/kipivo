@@ -280,6 +280,11 @@ async function installBridge(page: Page) {
           case "Chat.SaveDraft":
             localStorage.setItem("draft:" + String(first), String(args[1]));
             return;
+          case "Chat.ModelLimits":
+            return { global: 8, provider: 4, model: 4 };
+          case "Chat.SetModelLimits":
+            localStorage.setItem("parallel-limit", JSON.stringify(first));
+            return;
           case "Chat.TaskState":
             return {
               plan: JSON.parse(
@@ -548,6 +553,18 @@ async function installBridge(page: Page) {
               toolEvents: first === "Alpha" && (active || approved) ? events() : [],
             };
           case "Chat.StartRun": {
+            if (localStorage.getItem("parallel-test")) {
+              const { work, tokenLimit, webScope } = first as {
+                work: unknown;
+                tokenLimit: number;
+                webScope: string;
+              };
+              localStorage.setItem(
+                "parallel-start",
+                JSON.stringify({ work, tokenLimit, webScope }),
+              );
+              return "done";
+            }
             const cmd = first as {
               conversationId: string;
               content: string;
@@ -2242,4 +2259,74 @@ test("Review a plan revision and explicitly replace a remembered preference", as
   await dialog.getByText("确认替换").click();
   await expect(dialog.getByText(/已替换旧记忆/)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("memory-replaced"))).toBe("old-note");
+});
+
+test("Parallel work requires distinct selected models and explicit synthesis", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom");
+    localStorage.setItem("parallel-test", "yes");
+  });
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "并行任务" }).click();
+  const dialog = page.getByRole("dialog", { name: "并行任务" });
+  await dialog.getByRole("button", { name: "对比并综合" }).click();
+  await dialog.getByLabel("本次任务", { exact: true }).fill("核对两份意见");
+  const secondary = dialog.getByLabel("模型 2 ID", { exact: true });
+  await secondary.fill("custom");
+  await expect(dialog.getByRole("button", { name: "确认并执行" })).toBeDisabled();
+  await secondary.fill("other");
+  await dialog.getByLabel("本次 Token 总预算").fill("24000");
+  await dialog.getByText(/工作区并发上限/).click();
+  await dialog.getByLabel("单模型", { exact: true }).fill("2");
+  await dialog.getByRole("button", { name: "应用上限" }).click();
+  await expect(dialog.getByText(/已应用至当前工作区/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("parallel-start"))).toBeNull();
+  await dialog.getByRole("button", { name: "确认并执行" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("parallel-start") ?? "null")),
+  ).toMatchObject({
+    webScope: "",
+    tokenLimit: 24000,
+    work: {
+      mode: "synthesize",
+      targets: [
+        { providerId: "demo", modelId: "custom" },
+        { providerId: "demo", modelId: "other" },
+      ],
+    },
+  });
+});
+
+test("A regular send uses the shared budget once and keeps the composer approval flow", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom");
+    localStorage.setItem("parallel-test", "yes");
+  });
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  const draft = page.getByLabel("消息输入框");
+  await draft.fill("@资料员 @审校员 核对意见");
+  await page.getByRole("button", { name: "并行任务" }).click();
+  const dialog = page.getByRole("dialog", { name: "并行任务" });
+  await dialog.getByLabel("本次 Token 总预算").fill("25000");
+  await dialog.getByRole("button", { name: "应用至下一次发送" }).click();
+  await expect(draft).toHaveValue("@资料员 @审校员 核对意见");
+  await expect(page.getByText(/下次发送预算 · 25000/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("parallel-start"))).toBeNull();
+  await draft.press("Enter");
+  await expect(page.getByText(/下次发送预算/)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("parallel-start") ?? "null")),
+  ).toEqual({ tokenLimit: 25000, webScope: "" });
+  await draft.fill("再提问");
+  await draft.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("parallel-start") ?? "null")))
+    .toEqual({ webScope: "" });
 });

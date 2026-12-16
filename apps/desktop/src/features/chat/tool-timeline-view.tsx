@@ -1,3 +1,4 @@
+import { CancelBranch } from "./cancel-branch";
 import { DelegationCard } from "../bots/delegation-card";
 import type { ToolTimelineItem } from "./tool-timeline";
 
@@ -25,7 +26,39 @@ export function ToolTimelineView({
   return (
     <ul className="space-y-2" aria-label="工具调用记录">
       {items.map((item) =>
-        item.toolName.startsWith("delegate_bot_") ? (
+        item.toolName === "model_work" ? (
+          <li
+            key={item.runId + item.callId}
+            className="grid gap-1 rounded-xl border border-line bg-surface px-3 py-2 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <strong className="font-medium">
+                {item.displaySummary} {item.needs?.length ? "· 依赖 " + item.needs.join("、") : ""}
+              </strong>
+              {item.status === "requested" && item.runId === activeRunId ? (
+                <CancelBranch item={item} />
+              ) : (
+                <span className="text-secondary">
+                  {item.status === "completed"
+                    ? "已完成"
+                    : item.status === "blocked"
+                      ? "前序步骤未完成"
+                      : item.status === "requested"
+                        ? "已中断"
+                        : item.status === "cancelled" || item.errorCode === "RUN_CANCELLED"
+                          ? "已取消"
+                          : "未完成 · " + (item.errorCode ?? "模型不可用")}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 text-secondary tabular-nums">
+              <span className="break-all">{item.destination}</span>
+              {item.durationMs != null && <span>{item.durationMs} ms</span>}
+              {item.tokens != null && <span>{item.tokens} Token</span>}
+              {item.cost != null && <span>约 ${item.cost.toFixed(6)}</span>}
+            </div>
+          </li>
+        ) : item.toolName.startsWith("delegate_bot_") ? (
           <DelegationCard
             key={JSON.stringify([item.runId, item.callId])}
             item={item}
@@ -58,15 +91,17 @@ export function ToolTimelineView({
                     : "审批已结束"
                   : item.status === "completed"
                     ? "已完成"
-                    : item.status === "denied"
-                      ? "已拒绝"
-                      : item.status === "expired"
-                        ? "审批已过期"
-                        : item.status === "blocked"
-                          ? "已拦截"
-                          : item.status === "failed"
-                            ? "执行失败"
-                            : "执行中"}
+                    : item.status === "cancelled"
+                      ? "已取消"
+                      : item.status === "denied"
+                        ? "已拒绝"
+                        : item.status === "expired"
+                          ? "审批已过期"
+                          : item.status === "blocked"
+                            ? "已拦截"
+                            : item.status === "failed"
+                              ? "执行失败"
+                              : "执行中"}
               </span>
             </div>
             {item.status === "waiting_approval" && item.runId === activeRunId && (

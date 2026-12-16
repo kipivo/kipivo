@@ -13,7 +13,7 @@ import (
 	"kipivo.local/kipivo/internal/storage"
 )
 
-// A Pi agent lives for exactly one Run. Pi drives turn scheduling and sequential
+// A Pi agent lives for exactly one Run. Pi drives turn scheduling and grouped
 // tool calls. The provider adapter owns credentials, transport and token limits.
 // Only the original provider proposals may cross the approval boundary.
 type piRun struct {
@@ -76,6 +76,7 @@ func (p *piRun) loop(ctx context.Context) error {
 		var frame struct {
 			Type, ID, Name string
 			Step, Limit    int
+			Calls          []toolRef
 		}
 		if worker.Read(&frame) != nil {
 			return invalid
@@ -116,24 +117,24 @@ func (p *piRun) loop(ctx context.Context) error {
 			if err := worker.Send(map[string]any{"text": p.text.String(), "calls": calls, "reason": p.outcome.StopReason}); err != nil {
 				return err
 			}
-		case "tool":
-			idx, ok := p.waiting[frame.ID]
-			if !ok || p.exchanges[idx].proposal.ToolName != frame.Name {
-				return invalid
+		case "tool", "tools":
+			refs := frame.Calls
+			if frame.Type == "tool" {
+				refs = []toolRef{{frame.ID, frame.Name}}
 			}
-			delete(p.waiting, frame.ID)
-			exchange := &p.exchanges[idx]
-			value, blocked, err := p.manager.handleToolProposal(ctx, context.Background(), p.active, p.run, &p.state.sources, &exchange.proposal, &p.state.seq, &p.state.currentStatus)
-			if blocked {
-				p.state.runBlocked = true
-				return nil
-			}
+			values, err := p.tools(ctx, refs)
 			if err != nil {
 				p.outcome.Err = apperr.New(errorCodeOr(err, apperr.CodeToolDenied), "pi.tool_failed")
 				return nil
 			}
-			exchange.content = value
-			if err := worker.Send(map[string]string{"text": value}); err != nil {
+			if p.state.runBlocked {
+				return nil
+			}
+			var reply any = map[string]any{"results": values}
+			if frame.Type == "tool" {
+				reply = map[string]string{"text": values[0]}
+			}
+			if err := worker.Send(reply); err != nil {
 				return err
 			}
 		default:

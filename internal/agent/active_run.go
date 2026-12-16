@@ -25,15 +25,18 @@ type pendingApproval struct {
 	argumentDigest string
 	expiresAt      time.Time
 	ch             chan approvalResolution
+	signal         chan<- string
 }
 
 type activeRun struct {
+	work                                     *workPlan
+	branches                                 map[string]context.CancelFunc
 	skillName, skillVersion, skillActivation string
 	team                                     *teamPath
 	cancel                                   context.CancelFunc
 	mu                                       sync.Mutex
 	subs                                     map[chan storage.RunEvent]struct{}
-	pending                                  *pendingApproval
+	pending                                  map[string]*pendingApproval
 	closed                                   bool
 }
 
@@ -46,30 +49,35 @@ func newActiveRun(cancel context.CancelFunc) *activeRun {
 
 func (a *activeRun) setPending(p *pendingApproval) {
 	a.mu.Lock()
-	a.pending = p
+	if a.pending == nil {
+		a.pending = make(map[string]*pendingApproval)
+	}
+	a.pending[p.callID] = p
 	a.mu.Unlock()
 }
 
 func (a *activeRun) clearPending(callID string) {
 	a.mu.Lock()
-	if a.pending != nil && a.pending.callID == callID {
-		a.pending = nil
-	}
+	delete(a.pending, callID)
 	a.mu.Unlock()
 }
 
-func (a *activeRun) resolvePending(callID string, res approvalResolution) error {
+func (a *activeRun) resolvePending(callID string, now time.Time, res approvalResolution) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.pending != nil && isDelegation(a.pending.toolName) && res.choice != permissions.ChoiceAllowOnce && res.choice != permissions.ChoiceDeny {
+	p := a.pending[callID]
+	if p != nil && isDelegation(p.toolName) && res.choice != permissions.ChoiceAllowOnce && res.choice != permissions.ChoiceDeny {
 		return unavailable()
 	}
-	if a.closed || a.pending == nil || a.pending.callID != callID {
+	if a.closed || p == nil || !p.expiresAt.IsZero() && !now.Before(p.expiresAt) {
 		return apperr.New(apperr.CodeStaleApproval, "permissions.no_pending_approval")
 	}
 	select {
-	case a.pending.ch <- res:
-		a.pending = nil
+	case p.ch <- res:
+		delete(a.pending, callID)
+		if p.signal != nil {
+			p.signal <- callID
+		}
 		return nil
 	default:
 		return apperr.New(apperr.CodeStaleApproval, "permissions.approval_already_resolved")

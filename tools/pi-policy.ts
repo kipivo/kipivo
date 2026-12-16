@@ -1,11 +1,12 @@
 // Pure Agent policy. No IPC, provider, database, file or tool access here.
 // The host measures only projections of authorized data. Its final transport
 // and authorization checks are independent of these decisions.
+import { schedule, type Work } from "./pi-parallel";
 import { resource, type ResourceRequest } from "./pi-resources";
 import { advise, type Advice } from "./pi-advice";
 
 export type Measure = (query: object) => Promise<number>;
-export type Step = { text: string; done: boolean; inProgress?: boolean };
+export type Step = { dependsOn?: number[]; text: string; done: boolean; inProgress?: boolean };
 export type Plan = { goal: string; steps: Step[] };
 type Guidance = { plan: Plan; web: boolean; delegate: boolean; child: boolean };
 type Layers = {
@@ -224,12 +225,15 @@ export type Policy = (
   | { op: "layers"; args: Layers }
   | { op: "fit"; args: Fit }
   | { op: "compact"; args: Compact }
+  | { op: "work"; args: Work }
   | ResourceRequest
   | Advice
 ) & { type: "policy"; seq: number; protocol: 2 };
 
 export async function decide(request: Policy, measure: Measure) {
   switch (request.op) {
+    case "work":
+      return schedule(request.args);
     case "skill":
     case "expand":
     case "reference":

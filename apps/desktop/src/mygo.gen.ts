@@ -281,6 +281,16 @@ export interface Info {
   automatic: boolean;
 }
 
+/**
+ * All three counters change under one mutex. Queued calls hold no slots,
+ * including when their provider is saturated but others can make progress.
+ */
+export interface Limits {
+  global: number;
+  provider: number;
+  model: number;
+}
+
 export interface LinkedAccount {
   id: string;
   provider: string;
@@ -414,6 +424,7 @@ export interface Package {
 }
 
 export interface PlanStep {
+  dependsOn?: number[];
   inProgress?: boolean;
   id?: string;
   text: string;
@@ -707,6 +718,8 @@ export interface Snapshot {
  * Trigger is always assigned by the caller boundary, never trusted from UI.
  */
 export interface StartRunInput {
+  tokenLimit?: number;
+  work?: WorkOptions;
   webScope?: string;
   clientRequestId: string;
   conversationId: string;
@@ -787,6 +800,20 @@ export interface User {
   email: string;
 }
 
+export interface WorkOptions {
+  mode: string;
+  targets: WorkTarget[];
+  planAnchor?: string;
+  planRevision?: number;
+}
+
+export interface WorkTarget {
+  providerId: string;
+  modelId: string;
+  inputPrice?: number;
+  outputPrice?: number;
+}
+
 // ---- Services ----
 
 export const Desktop = {
@@ -814,6 +841,8 @@ export const Chat = {
    * then sweeps any unreferenced managed attachment copies.
    */
   bulkDeleteConversations: bind<[BulkDeleteConversationsInput], BulkDeleteConversationsResult>("Chat.BulkDeleteConversations", (in_: BulkDeleteConversationsInput) => [in_]),
+  /** CancelBranch stops a live model or tool branch without cancelling siblings. */
+  cancelBranch: bind<[string, string], void>("Chat.CancelBranch", (runID: string, callID: string) => [runID, callID]),
   /** CancelRun requests cancellation of an active run and returns its status. */
   cancelRun: bind<[string], RunStatus>("Chat.CancelRun", (runID: string) => [runID]),
   /** CreateConversation creates a new local conversation under the default or specified Bot. */
@@ -836,6 +865,7 @@ export const Chat = {
   loadDraft: bind<[string], string>("Chat.LoadDraft", (id: string) => [id]),
   modelCallDetail: bind<[string, string], ModelCall>("Chat.ModelCallDetail", (id: string, callID: string) => [id, callID]),
   modelCalls: bind<[string, string], CallPage>("Chat.ModelCalls", (id: string, before: string) => [id, before]),
+  modelLimits: bind<[], Limits>("Chat.ModelLimits", () => []),
   /** PendingFileCount exposes only profile-level cleanup state. */
   pendingFileCount: bind<[], number>("Chat.PendingFileCount", () => []),
   planVersion: bind<[string, string, number], TaskPlan>("Chat.PlanVersion", (id: string, anchor: string, revision: number) => [id, anchor, revision]),
@@ -862,6 +892,7 @@ export const Chat = {
   selectBranch: bind<[SelectBranchInput], Snapshot>("Chat.SelectBranch", (in_: SelectBranchInput) => [in_]),
   /** SetConversationPinned pins or unpins one local conversation. */
   setConversationPinned: bind<[SetConversationPinnedInput], Conversation>("Chat.SetConversationPinned", (in_: SetConversationPinnedInput) => [in_]),
+  setModelLimits: bind<[Limits], void>("Chat.SetModelLimits", (limits: Limits) => [limits]),
   /** StartRun accepts an interactive send, edit-and-send, or regenerate request. */
   startRun: bind<[StartRunInput], string>("Chat.StartRun", (in_: StartRunInput) => [in_]),
   suggestConversationIntent: bind<[ConversationIntentInput], string>("Chat.SuggestConversationIntent", (in_: ConversationIntentInput) => [in_]),

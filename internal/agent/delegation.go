@@ -30,8 +30,9 @@ func unavailable() error            { return apperr.New(apperr.CodeToolDenied, "
 // The whole tree shares one budget. Only the path to this run is excluded
 // from its catalog, so the same partnership works in either direction.
 type teamBudget struct {
-	mu    sync.Mutex
-	tasks map[[32]byte]bool
+	tokens tokenBudget
+	mu     sync.Mutex
+	tasks  map[[32]byte]bool
 }
 type teamPath struct {
 	run    storage.Run
@@ -80,10 +81,11 @@ func (m *Manager) PendingDelegation(runID, callID string) string {
 	}
 	ar.mu.Lock()
 	defer ar.mu.Unlock()
-	if ar.pending == nil || ar.pending.callID != callID || !isDelegation(ar.pending.toolName) {
+	p := ar.pending[callID]
+	if p == nil || !isDelegation(p.toolName) {
 		return ""
 	}
-	return ar.pending.task
+	return p.task
 }
 
 func (m *Manager) partnerTools(ctx context.Context, bot, runID string) ([]tools.ToolSpec, error) {

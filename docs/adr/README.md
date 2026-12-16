@@ -12,6 +12,7 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0006](0006-workspace-access.md)   | Require a verified login before entering the workspace               | Adopted |
 | [0007](0007-account-workspaces.md) | Scope local storage and background jobs to the verified account      | Adopted |
 | [0008](0008-pi-and-daemon.md)      | Run Pi in a Bun worker and support an optional desktop daemon        | Adopted |
+| [0009](0009-parallel-runs.md)      | Bound parallel model, plan and tool execution                        | Adopted |
 
 The [0.1.0 archive](../archive/0.1.0.md) lists the original decisions through 0005. Adoption describes the architectural boundary. Each user journey still needs its own acceptance evidence.
 

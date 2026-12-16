@@ -66,6 +66,11 @@ func (m *Manager) executeRun(
 		defer worker.Close()
 	}
 	state.worker = worker
+	if ar.work != nil {
+		outcome := m.executeWork(runCtx, ar, state)
+		m.settleRunOutcome(bg, ar, run.ID, state, outcome)
+		return
+	}
 	if address != nil {
 		runHere, err := m.executeAddress(runCtx, ar, state, address)
 		if err != nil || !runHere {
@@ -338,6 +343,8 @@ func (m *Manager) handleToolProposal(
 	run storage.Run,
 	sources *storage.ContextSnapshot,
 	prop *provider.ToolProposal,
+	dispatch *preparedTool,
+	flush func() error,
 	seq *int64,
 	currentStatus *storage.RunStatus,
 ) (resultText string, blocked bool, err error) {
@@ -393,13 +400,14 @@ func (m *Manager) handleToolProposal(
 
 	// Delegation is confirmed for the exact task each time. Persistent or
 	// turn-wide grants must not silently disclose data across Bots.
-	decision := permissions.Decision{Outcome: permissions.DecisionAsk}
-	if !isDelegation(validated.ToolName) {
-		var err error
-		decision, err = eval.Evaluate(bg, evalReq)
-		if err != nil {
-			return "", false, err
-		}
+	if isDelegation(validated.ToolName) {
+		validated.CallID = callID
+		*dispatch = preparedTool{call: validated, spec: spec, exec: exec}
+		return "", false, nil
+	}
+	decision, err := eval.Evaluate(bg, evalReq)
+	if err != nil {
+		return "", false, err
 	}
 
 	if decision.Outcome == permissions.DecisionBlocked {
@@ -411,6 +419,10 @@ func (m *Manager) handleToolProposal(
 	}
 
 	if decision.Outcome == permissions.DecisionAsk {
+		// Do not hold an earlier grant across an unrelated approval dialog.
+		if err := flush(); err != nil {
+			return "", false, err
+		}
 		var err error
 		var shortCircuit string
 		decision, shortCircuit, err = m.awaitToolApproval(runCtx, bg, ar, run, eval, evalReq, callID, validated, seq, currentStatus)
@@ -431,7 +443,9 @@ func (m *Manager) handleToolProposal(
 		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{"status": "blocked", "errorCode": errorCodeOr(err, apperr.CodeStorageUnavailable)}))
 		return "", false, err
 	}
-	return m.dispatchValidatedTool(runCtx, bg, ar, run, exec, callID, validated, spec, seq, sources)
+	validated.CallID = callID
+	*dispatch = preparedTool{call: validated, spec: spec, exec: exec}
+	return "", false, nil
 }
 
 func (m *Manager) awaitToolApproval(
@@ -466,13 +480,6 @@ func (m *Manager) awaitToolApproval(
 		argumentDigest: validated.ArgumentDigest,
 		expiresAt:      expiresAt,
 		ch:             make(chan approvalResolution, 1),
-	}
-	if isDelegation(validated.ToolName) {
-		var args taskInput
-		if json.Unmarshal(validated.CanonicalJSON, &args) != nil {
-			return permissions.Decision{}, "", unavailable()
-		}
-		pending.task = args.Task
 	}
 	ar.setPending(pending)
 	defer ar.clearPending(callID)
@@ -528,12 +535,6 @@ func (m *Manager) awaitToolApproval(
 		return permissions.Decision{}, `{"status":"denied","errorCode":"TOOL_DENIED"}`, nil
 	}
 
-	if isDelegation(validated.ToolName) {
-		if res.choice != permissions.ChoiceAllowOnce {
-			return permissions.Decision{}, "", unavailable()
-		}
-		return permissions.Decision{Outcome: permissions.DecisionAllow, Scope: permissions.ScopeCall}, "", nil
-	}
 	caps := res.capabilities
 	if len(caps) == 0 || validated.Capability != tools.CapWebSearch && validated.Capability != tools.CapFetchContent {
 		caps = []tools.Capability{validated.Capability}
@@ -556,35 +557,15 @@ func (m *Manager) awaitToolApproval(
 	return decision, "", err
 }
 
-func (m *Manager) dispatchValidatedTool(
-	runCtx context.Context,
-	bg context.Context,
-	ar *activeRun,
-	run storage.Run,
-	exec tools.Executor,
-	callID string,
-	validated tools.ValidatedCall,
-	spec tools.ToolSpec,
-	seq *int64, sources *storage.ContextSnapshot,
-) (string, bool, error) {
-	var result tools.ToolResult
-	var execErr error
-	if spec.Dispatch != nil {
-		validated.CallID = callID
-		result, execErr = spec.Dispatch(runCtx, validated)
-	} else {
-		result, execErr = exec.Execute(tools.WithProviderID(runCtx, run.ProviderID), validated, spec)
-	}
-	if runCtx.Err() != nil {
-		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
-	}
+func (m *Manager) commitTool(bg context.Context, ar *activeRun, run storage.Run, validated tools.ValidatedCall, seq *int64, sources *storage.ContextSnapshot, result tools.ToolResult, execErr error) (string, error) {
+	callID := validated.CallID
 	if execErr != nil {
 		code := errorCodeOr(execErr, apperr.CodeProviderUnavailable)
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"status":    "failed",
 			"errorCode": code,
 		}))
-		return `{"status":"failed","errorCode":"` + string(code) + `"}`, false, nil
+		return `{"status":"failed","errorCode":"` + string(code) + `"}`, err
 	}
 
 	if result.SkillActivation != "" && !slices.Contains(sources.SkillActivations, result.SkillActivation) {
@@ -599,9 +580,9 @@ func (m *Manager) dispatchValidatedTool(
 		"content": logged,
 		"sources": result.Sources,
 	})); err != nil {
-		return "", false, err
+		return "", err
 	}
-	return result.Content, false, nil
+	return result.Content, nil
 }
 
 func (m *Manager) finishRun(

@@ -28,6 +28,7 @@ const (
 
 // Manager implements RunManager backed by a local storage.Store and provider adapters.
 type Manager struct {
+	pool       *callPool
 	extraTools func(context.Context, string) ([]tools.ToolSpec, error)
 	store      storage.Store
 	adapters   map[string]provider.Adapter
@@ -186,7 +187,7 @@ func (m *Manager) ResolveApproval(_ context.Context, runID, callID string, choic
 	if ar == nil {
 		return apperr.New(apperr.CodeStorageUnavailable, "run.not_active")
 	}
-	return ar.resolvePending(callID, approvalResolution{
+	return ar.resolvePending(callID, m.currentTime(), approvalResolution{
 		choice:       choice,
 		capabilities: append([]tools.Capability(nil), capabilities...),
 	})
@@ -255,6 +256,7 @@ func NewManager(store storage.Store, adapters ...provider.Adapter) *Manager {
 		}
 	}
 	return &Manager{
+		pool:     newPool(),
 		store:    store,
 		adapters: byID,
 		active:   make(map[string]*activeRun),
@@ -275,6 +277,10 @@ func requestFingerprint(in StartRunInput) string {
 		strings.TrimSpace(in.Content),
 		strings.TrimSpace(in.ProviderID),
 		strings.TrimSpace(in.ModelID),
+	}
+	if in.Work != nil || in.TokenLimit != 0 {
+		data, _ := json.Marshal([]any{in.TokenLimit, in.Work})
+		parts = append(parts, string(data))
 	}
 	if in.WebScope != "" {
 		parts = append(parts, in.WebScope)
@@ -305,6 +311,9 @@ func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
 	}
 	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
 		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
+	}
+	if in.TokenLimit < 0 || in.TokenLimit > 100000000 || (in.Work != nil && (in.Trigger != storage.TriggerInteractive || in.WebScope != "" || in.Intent != IntentSend || !in.Work.valid(in))) {
+		return in, apperr.New(apperr.CodeUnsupportedCapability, "work.invalid")
 	}
 	return in, nil
 }
@@ -465,6 +474,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		}
 	}()
 	var catalog skills.Catalog
+	var work *workPlan
 	needSkill := errors.New("resolve skill before admission")
 	admit := func(ctx context.Context, tx storage.Tx) error {
 		// 1. Idempotency check BEFORE busy or revision checks.
@@ -552,7 +562,16 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 			}
 		}
 		// Peer-generated text cannot invoke a manual slash command or template.
-		if job == nil && address == nil {
+		if in.Work != nil {
+			if address != nil {
+				return unavailable()
+			}
+			work, err = loadWork(ctx, tx, in)
+			if err != nil {
+				return err
+			}
+		}
+		if job == nil && address == nil && work == nil {
 			current, e := tx.Skills().Catalog(ctx, bot.ID, inputText, in.Trigger == storage.TriggerScheduled)
 			if e != nil {
 				return e
@@ -652,7 +671,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		resolvedInput = job.quote.withTask(in.Content)
 	}
 	handedOff = true
-	return m.launchRunWorker(runCtx, cancel, worker, runRecord, botRecord, adapter, modelSpec, in.WebScope, resolvedInput, skill, job, address)
+	return m.launchRunWorker(runCtx, cancel, worker, runRecord, botRecord, adapter, modelSpec, in.WebScope, resolvedInput, skill, job, address, work, in.TokenLimit)
 }
 
 func (m *Manager) launchRunWorker(
@@ -665,11 +684,15 @@ func (m *Manager) launchRunWorker(
 	resolvedInput string,
 	skill skills.Selection,
 	job *delegatedJob,
-	address *addressPlan,
+	address *addressPlan, work *workPlan, tokenLimit int,
 ) (string, error) {
 	runID := runRecord.ID
 	ar := newActiveRun(cancel)
 	ar.team = newTeamPath(runRecord, job)
+	ar.work = work
+	if job == nil {
+		ar.team.budget.tokens.limit = tokenLimit
+	}
 	ar.skillName, ar.skillVersion, ar.skillActivation = skill.Name, skill.Version, skill.Activation
 	m.mu.Lock()
 	if m.shuttingDown {
