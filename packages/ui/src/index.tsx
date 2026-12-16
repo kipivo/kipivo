@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-export { cn } from "@voidmix/ui";
+import { cn } from "@voidmix/ui";
+export { cn };
+export { Badge, type BadgeTone } from "@voidmix/ui/components/badge";
 export { Dialog } from "@voidmix/ui/components/dialog";
 export { Switch } from "@voidmix/ui/components/switch";
 
@@ -37,13 +39,7 @@ export function SettingsSection({
 
 export function SettingsCard({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div
-      className={
-        className
-          ? `divide-y divide-line rounded-xl border border-line bg-surface ${className}`
-          : "divide-y divide-line rounded-xl border border-line bg-surface"
-      }
-    >
+    <div className={cn("divide-y divide-line rounded-xl border border-line bg-surface", className)}>
       {children}
     </div>
   );
@@ -57,7 +53,7 @@ export function KipivoIcon({ size = 96, className }: { size?: number; className?
       viewBox="0 0 100 100"
       fill="none"
       aria-hidden="true"
-      className={className ? `select-none ${className}` : "select-none"}
+      className={cn("select-none", className)}
     >
       <path
         className="fill-ink"

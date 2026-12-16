@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
+import {
+  Badge,
+  SettingsCard,
+  SettingsSection,
+  uiButton,
+  uiField,
+  type BadgeTone,
+} from "@kipivo/ui";
 import { ChevronDown } from "@kipivo/ui/icons";
 import { formatAppError } from "../../lib/app-error";
 import { TaskInbox } from "./task-inbox";
@@ -28,17 +35,11 @@ const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
 const ghostButton =
   "rounded-md px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-ink disabled:opacity-40";
 
-function occurrenceBadgeClass(status: ScheduleOccurrence["status"]) {
-  if (status === "completed") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-  }
-  if (status === "running") {
-    return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-  }
-  if (status === "failed" || status === "blocked") {
-    return "border-accent/30 bg-accent/10 text-accent";
-  }
-  return "border-line bg-canvas text-secondary";
+function occurrenceBadgeTone(status: ScheduleOccurrence["status"]): BadgeTone {
+  if (status === "completed") return "success";
+  if (status === "running") return "warning";
+  if (status === "failed" || status === "blocked") return "danger";
+  return "neutral";
 }
 
 export function SchedulePanel({
@@ -437,11 +438,13 @@ export function SchedulePanel({
                                   <span className="tabular-nums">
                                     {new Date(occ.scheduledFor).toLocaleString()}
                                   </span>
-                                  <span
-                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${occurrenceBadgeClass(occ.status)}`}
+                                  <Badge
+                                    tone={occurrenceBadgeTone(occ.status)}
+                                    dot
+                                    live={occ.status === "running"}
                                   >
                                     {occurrenceLabels[occ.status]}
-                                  </span>
+                                  </Badge>
                                   {occ.reason && <span>（{occ.reason}）</span>}
                                   {occ.retryOf && <span title={occ.retryOf}>手动重试</span>}
                                   {occ.retried && <span>已重试</span>}

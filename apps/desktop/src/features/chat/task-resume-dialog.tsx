@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SettingsCard, uiButton } from "@kipivo/ui";
+import { Badge, SettingsCard, uiButton } from "@kipivo/ui";
 import { formatAppError } from "../../lib/app-error";
 import type { ResumeTaskInput, TaskResumePreview, TaskResumeSource } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
@@ -157,17 +157,12 @@ export function TaskResumeDialog({
                           <span className="mr-1 text-secondary tabular-nums">{c.position}.</span>
                           {text}
                         </span>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                            c.artifactId
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : needs.length
-                                ? "border-line bg-canvas text-secondary"
-                                : "border-brand/30 bg-brand/10 text-brand"
-                          }`}
+                        <Badge
+                          tone={c.artifactId ? "success" : needs.length ? "neutral" : "warning"}
+                          dot
                         >
                           {c.artifactId ? "复用" : needs.length ? "依赖就绪后执行" : "执行"}
-                        </span>
+                        </Badge>
                       </div>
                       {!c.artifactId && (
                         <p className="mt-1 text-[11px] wrap-anywhere text-secondary">

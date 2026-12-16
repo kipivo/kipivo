@@ -64,7 +64,7 @@ Use compact rounded pills (`rounded-full border px-2 py-0.5 text-[10px] font-med
 
 Do **not** redefine local `const field = ...` or `const secondaryButton = ...` strings in feature files. Import directly from `@kipivo/ui`:
 
-- **`Dialog` / `Switch` / `cn`** (`@kipivo/ui`): Voidmix Base UI primitives for focus-trapped accessible dialogs, switches, and class merging.
+- **`Dialog` / `Switch` / `Badge` / `cn`** (`@kipivo/ui`): Voidmix Base UI primitives for focus-trapped accessible dialogs, switches, status badges (with `dot` / `live` indicators), and class merging. Keep Kipivo's own `WorkspaceSettingsDialog`, `SettingsSection`, and `SettingsCard` for settings layout rather than importing `@voidmix/ui/settings`.
 - **`SettingsSection`** (`@kipivo/ui`): Standard section heading (`title`, optional right-aligned `action`) + vertical stack (`space-y-2.5`).
 - **`SettingsCard`** (`@kipivo/ui`): Single-layer `divide-y divide-line rounded-xl border border-line bg-surface` container for grouped rows.
 - **`uiButton`** (`@kipivo/ui`):

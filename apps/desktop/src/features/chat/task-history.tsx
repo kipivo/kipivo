@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SettingsCard, uiButton, uiField } from "@kipivo/ui";
+import { Badge, SettingsCard, uiButton, uiField, type BadgeTone } from "@kipivo/ui";
 import { Chat, type ResumeTaskInput, type TaskPlan, type TaskResumeSource } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { taskClient } from "./bridge";
@@ -25,17 +25,11 @@ const labels: Record<string, string> = {
 const ghostButton =
   "rounded-md px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-ink disabled:opacity-40";
 
-function stepBadgeClass(state: string, hasArtifact: boolean) {
-  if (hasArtifact || state === "succeeded" || state === "reused") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-  }
-  if (state === "dispatched" || state === "running") {
-    return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-  }
-  if (state === "failed" || state === "uncertain") {
-    return "border-accent/30 bg-accent/10 text-accent";
-  }
-  return "border-line bg-canvas text-secondary";
+function stepBadgeTone(state: string, hasArtifact: boolean): BadgeTone {
+  if (hasArtifact || state === "succeeded" || state === "reused") return "success";
+  if (state === "dispatched" || state === "running") return "warning";
+  if (state === "failed" || state === "uncertain") return "danger";
+  return "neutral";
 }
 
 function ArtifactReader({
@@ -269,11 +263,13 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume 
                               </span>
                               {text}
                             </span>
-                            <span
-                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${stepBadgeClass(c.state, !!c.artifactId)}`}
+                            <Badge
+                              tone={stepBadgeTone(c.state, !!c.artifactId)}
+                              dot
+                              live={c.state === "dispatched" || c.state === "running"}
                             >
                               {labels[c.state] ?? c.state}
-                            </span>
+                            </Badge>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="min-w-0 text-[11px] wrap-anywhere text-secondary tabular-nums">

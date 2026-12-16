@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isMyGo } from "mygo-runtime";
+import { Badge, type BadgeTone } from "@kipivo/ui";
 import { CancelBranch } from "../chat/cancel-branch";
 import { Users } from "@kipivo/ui/icons";
 import { Bots, events, type DelegationView } from "../../mygo.gen";
@@ -97,14 +98,14 @@ export function DelegationCard({
                 : task
                   ? "等待确认"
                   : "处理中";
-  const badgeClass =
+  const badgeTone: BadgeTone =
     status === "completed"
-      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      ? "success"
       : status === "failed" || status === "blocked" || status === "denied" || status === "expired"
-        ? "border-accent/30 bg-accent/10 text-accent"
+        ? "danger"
         : task || view?.status === "waiting_approval"
-          ? "border-brand/30 bg-brand/10 text-brand"
-          : "border-line bg-canvas text-secondary";
+          ? "warning"
+          : "neutral";
   const showFooter =
     (pending &&
       view?.conversationId &&
@@ -124,11 +125,9 @@ export function DelegationCard({
                 : "委派给 "}
           {item.displaySummary || "协作伙伴"}
         </strong>
-        <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${badgeClass}`}
-        >
+        <Badge tone={badgeTone} dot live={pending && !task && view?.status !== "waiting_approval"}>
           {caption}
-        </span>
+        </Badge>
       </div>
       {item.destination && (
         <p className="break-all text-[11px] text-secondary">接收模型 · {item.destination}</p>

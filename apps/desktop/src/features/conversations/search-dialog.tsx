@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@kipivo/ui";
 import { Search, X } from "@kipivo/ui/icons";
 import { Chat, type BotView, type SearchHit } from "../../mygo.gen";
 import { useModalDialog } from "../../layouts/modal-layer";
@@ -270,11 +271,7 @@ export function SearchDialog({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs font-medium">{row.title}</span>
-                        {row.botName && (
-                          <span className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-[10px] text-secondary">
-                            {row.botName}
-                          </span>
-                        )}
+                        {row.botName && <Badge tone="neutral">{row.botName}</Badge>}
                       </div>
                       <p className="mt-0.5 truncate text-[11px] text-secondary">{row.subtitle}</p>
                     </button>
