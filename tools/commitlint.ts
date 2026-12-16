@@ -25,20 +25,44 @@ export function parseCommitlintArgs(argv: string[]): CommitlintCliOptions {
   };
 }
 
+const AI_CO_AUTHOR_PATTERN =
+  /^co-authored-by:\s*.*(?:claude|codex|copilot|chatgpt|openai|anthropic|gemini|antigravity|cursor|windsurf|aider|devin|noreply@anthropic\.com|noreply@openai\.com)/im;
+
+export function hasAiCoAuthor(message: string): boolean {
+  return AI_CO_AUTHOR_PATTERN.test(message);
+}
+
 export async function lintCommitMessages(messages: string[], cwd = process.cwd()) {
   const config = await load({}, { cwd });
   const parserOpts = config.parserPreset?.parserOpts;
   const results = await Promise.all(
-    messages.map((message) =>
-      lint(message, config.rules, {
+    messages.map(async (message) => {
+      const outcome = await lint(message, config.rules, {
         ...(parserOpts
           ? { parserOpts: parserOpts as NonNullable<Parameters<typeof lint>[2]>["parserOpts"] }
           : {}),
         plugins: config.plugins,
         ignores: config.ignores,
         defaultIgnores: config.defaultIgnores,
-      }),
-    ),
+      });
+      if (hasAiCoAuthor(message)) {
+        return {
+          ...outcome,
+          valid: false,
+          errors: [
+            ...outcome.errors,
+            {
+              level: 2 as const,
+              valid: false,
+              name: "no-ai-co-author",
+              message:
+                "AI tools cannot be listed in Co-Authored-By trailers; human contributors remain solely accountable",
+            },
+          ],
+        };
+      }
+      return outcome;
+    }),
   );
   const valid = results.every((result) => result.valid);
   const output = format({ results }, { helpUrl: config.helpUrl });

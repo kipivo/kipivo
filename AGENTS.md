@@ -63,8 +63,12 @@ Regenerate both `.gen.ts` files with their respective tools and commit them with
 
 Before finishing, run `bun run check` from the repository root. It covers Oxlint, Oxfmt, agent tooling and skill metadata, migration history, TypeScript, authentication integration tests, Go tests, `go vet`, and the frontend and API builds. Report what passed, what failed, and what remains unverified. Use `bun run format` only when needed and check for unrelated changes.
 
-## Commits
+## Commits and contribution discipline
 
-Follow the [Commitlint configuration](./commitlint.config.mjs) and [commit conventions](./README.md#commit-conventions). Use `type(scope): subject` with an optional scope. Use lowercase types and kebab-case scopes. Keep the header within 100 characters. For example, `feat(desktop): add window shortcuts`.
+Follow [`CONTRIBUTING.md`](./CONTRIBUTING.md), the [Commitlint configuration](./commitlint.config.mjs), and [commit conventions](./README.md#commit-conventions). Use `type(scope): subject` with an optional scope. Use lowercase types and kebab-case scopes. Keep the header within 100 characters. For example, `feat(desktop): add window shortcuts`.
+
+- **Human accountability**: Never add AI tool or agent `Co-Authored-By` trailers (rejected by `tools/commitlint.ts`).
+- **Evidence over speculation**: Ground bug fixes and refactors in concrete impact or failing tests; avoid unrelated drive-by rewrites.
+- **Honest handoff**: Keep commits focused and always report what passed, what failed, and what remains unverified.
 
 In a new worktree, `bun run hooks:install` enables the worktree's Lefthook `pre-commit` and `commit-msg` checks. Check existing hook settings first to preserve any custom hooks. Review the staging area before committing and include only changes relevant to the task.

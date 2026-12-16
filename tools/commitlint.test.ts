@@ -47,4 +47,17 @@ describe("lintCommitMessages", () => {
     expect(noBlankLine.valid).toBe(false);
     expect(noBlankLine.results[0]?.errors.some((e) => e.name === "body-leading-blank")).toBe(true);
   });
+
+  test("rejects AI Co-Authored-By trailers while allowing human co-authors", async () => {
+    const aiTrailer = await lintCommitMessages([
+      "feat(desktop): add tray menu\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    ]);
+    expect(aiTrailer.valid).toBe(false);
+    expect(aiTrailer.results[0]?.errors.some((e) => e.name === "no-ai-co-author")).toBe(true);
+
+    const humanTrailer = await lintCommitMessages([
+      "feat(desktop): add tray menu\n\nCo-Authored-By: Alice <alice@example.com>",
+    ]);
+    expect(humanTrailer.valid).toBe(true);
+  });
 });
