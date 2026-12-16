@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { Check, Hand, Search, Globe, ChevronDown } from "lucide-react";
+import { Check, Hand, Search, Globe, ChevronDown } from "@kipivo/ui/icons";
 
 const choices = [
   {

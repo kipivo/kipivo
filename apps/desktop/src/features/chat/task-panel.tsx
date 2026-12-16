@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Layers, ListChecks, Plus, Trash2 } from "lucide-react";
+import { Activity, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
 import {
   Bots,
   Chat,

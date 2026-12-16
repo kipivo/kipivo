@@ -20,7 +20,7 @@ import {
   SlidersHorizontal,
   User,
   X,
-} from "lucide-react";
+} from "@kipivo/ui/icons";
 import { KipivoIcon } from "@kipivo/ui";
 import { useSession } from "../auth/session-gate";
 import { DesktopVersion } from "../home/desktop-version";

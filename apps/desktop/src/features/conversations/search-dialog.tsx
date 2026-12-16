@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, X } from "@kipivo/ui/icons";
 import { Chat, type BotView, type SearchHit } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";

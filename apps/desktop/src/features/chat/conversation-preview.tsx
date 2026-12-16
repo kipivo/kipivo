@@ -1,4 +1,4 @@
-import { AtSign, Hash, MessageSquareText, X } from "lucide-react";
+import { AtSign, Hash, MessageSquareText, X } from "@kipivo/ui/icons";
 import {
   modelIntentTask,
   suggestConversationMode,

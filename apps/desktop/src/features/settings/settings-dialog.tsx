@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { X } from "@kipivo/ui/icons";
 
 export function SettingsDialog({
   title,

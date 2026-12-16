@@ -1,5 +1,5 @@
 import { useImperativeHandle, useState, type Ref } from "react";
-import { AtSign, Hash } from "lucide-react";
+import { AtSign, Hash } from "@kipivo/ui/icons";
 import type { BotView } from "../../mygo.gen";
 import type { CommandPicker } from "../skills/skill-picker";
 import { isConversationID } from "./conversation-address";

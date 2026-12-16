@@ -1,4 +1,4 @@
-import { Copy, Check, Globe, RotateCcw, Pencil, Undo2 } from "lucide-react";
+import { Copy, Check, Globe, RotateCcw, Pencil, Undo2 } from "@kipivo/ui/icons";
 import type { ConversationController } from "./useConversation";
 import type { Message } from "./types";
 import type { ToolSource } from "./tool-timeline";

@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Check, CheckSquare, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
+import { Check, CheckSquare, Pencil, Pin, PinOff, Trash2, X } from "@kipivo/ui/icons";
 import { Chat, type SearchHit } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";

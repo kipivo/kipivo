@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-} from "lucide-react";
+} from "@kipivo/ui/icons";
 import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import type { ProviderView, TaskPlan, WorkTarget } from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";

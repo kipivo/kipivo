@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
+    "./icons": "./src/icons.tsx",
     "./toast": "./src/toast.tsx",
     "./theme.css": "./src/theme.css"
   },
@@ -11,6 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/react": "^1.1.11",
     "sonner": "2.0.8"
   },
   "devDependencies": {

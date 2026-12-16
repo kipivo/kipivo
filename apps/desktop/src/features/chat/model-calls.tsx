@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@kipivo/ui/icons";
 import {
   Chat,
   type CallHeader,

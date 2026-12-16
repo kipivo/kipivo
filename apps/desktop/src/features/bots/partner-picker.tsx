@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { Users } from "lucide-react";
+import { Users } from "@kipivo/ui/icons";
 import type { BotView } from "../../mygo.gen";
 
 export function PartnerPicker({

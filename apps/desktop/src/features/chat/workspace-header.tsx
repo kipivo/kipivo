@@ -7,7 +7,7 @@ import {
   PinOff,
   Search,
   Settings2,
-} from "lucide-react";
+} from "@kipivo/ui/icons";
 import type { BotView } from "../../mygo.gen";
 import type { SettingsTab } from "../settings/workspace-settings-dialog";
 import type { ConversationSnapshot } from "./types";

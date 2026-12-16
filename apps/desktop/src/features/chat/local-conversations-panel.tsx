@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthView } from "../auth/auth-view";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@kipivo/ui/icons";
 import { KipivoIcon } from "@kipivo/ui";
 import { Bots, Schedules, events, type BotView } from "../../mygo.gen";
 import { DesktopVersion } from "../home/desktop-version";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@kipivo/ui/icons";
 import { uiField } from "@kipivo/ui";
 import { Providers, type ProviderView, type WorkTarget } from "../../mygo.gen";
 

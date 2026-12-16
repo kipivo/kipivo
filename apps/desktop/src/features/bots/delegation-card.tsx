@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CancelBranch } from "../chat/cancel-branch";
-import { Users } from "lucide-react";
+import { Users } from "@kipivo/ui/icons";
 import { Bots, type DelegationView } from "../../mygo.gen";
 import type { ToolTimelineItem } from "../chat/tool-timeline";
 
