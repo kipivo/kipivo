@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "@kipivo/ui/icons";
+import { useModalDialog } from "../../layouts/modal-layer";
 
 export function SettingsDialog({
   title,
@@ -12,27 +13,7 @@ export function SettingsDialog({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef(close);
-  useEffect(() => {
-    closeRef.current = close;
-  }, [close]);
-
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    const opener = document.activeElement;
-    const handleBackdrop = (event: MouseEvent) => {
-      if (event.target === el) closeRef.current();
-    };
-    el.showModal();
-    el.addEventListener("click", handleBackdrop);
-    return () => {
-      el.removeEventListener("click", handleBackdrop);
-      el.close();
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
-    };
-  }, []);
+  const dialog = useModalDialog({ onBackdrop: close });
 
   return (
     <dialog

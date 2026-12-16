@@ -1274,6 +1274,11 @@ test("E09 discover a model and preview local context without starting a run", as
   await page.getByText("测试连接并获取模型").click();
   await page.getByLabel("服务模型列表").selectOption("other");
   await page.getByText("设为应用默认").click();
+  const feedback = page.getByLabel("操作提示");
+  await expect(feedback).toContainText("已保存应用默认模型");
+  await feedback.getByRole("button", { name: "关闭提示" }).click({ timeout: 2500 });
+  await expect(feedback.locator("[data-sonner-toast]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "关闭设置" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "上下文", exact: true }).click();
   await expect(page.getByText("Synthetic context")).toBeVisible();

@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
   Globe,
   Blocks,
@@ -22,6 +14,7 @@ import {
   X,
 } from "@kipivo/ui/icons";
 import { KipivoIcon } from "@kipivo/ui";
+import { useModalDialog } from "../../layouts/modal-layer";
 import { useSession } from "../auth/session-gate";
 import { DesktopVersion } from "../home/desktop-version";
 import { WebSearchSettings } from "./web-search-settings";
@@ -203,30 +196,8 @@ export function WorkspaceSettingsDialog({
   renderIntegrations: (kind: "技能" | "插件" | "MCP") => ReactNode;
   renderSchedules: () => ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModalDialog({ onBackdrop: onClose });
   const [query, setQuery] = useState("");
-
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    const opener = document.activeElement;
-    const handleBackdropClick = (event: MouseEvent) => {
-      if (event.target === el) onCloseRef.current();
-    };
-    el.showModal();
-    el.addEventListener("click", handleBackdropClick);
-    return () => {
-      el.removeEventListener("click", handleBackdropClick);
-      el.close();
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus({ preventScroll: true });
-      }
-    };
-  }, []);
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();

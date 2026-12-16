@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "@kipivo/ui/icons";
 import { Chat, type BotView, type SearchHit } from "../../mygo.gen";
+import { useModalDialog } from "../../layouts/modal-layer";
 import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";
 
@@ -31,8 +32,8 @@ export function SearchDialog({
   onSelectConversation: (conversationId: string) => void;
   onClose: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog({ initialFocus: inputRef });
   const searchStateRef = useRef<{ seq: number; timer: number | null; unmounted: boolean }>({
     seq: 0,
     timer: null,
@@ -53,19 +54,6 @@ export function SearchDialog({
     }
     return map;
   }, [bots]);
-
-  useLayoutEffect(() => {
-    const el = dialogRef.current!;
-    const opener = document.activeElement;
-    el.showModal();
-    inputRef.current?.focus();
-    return () => {
-      el.close();
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus({ preventScroll: true });
-      }
-    };
-  }, []);
 
   useEffect(() => {
     const state = searchStateRef.current;

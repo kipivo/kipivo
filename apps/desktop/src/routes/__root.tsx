@@ -1,6 +1,6 @@
-import { Toaster } from "@kipivo/ui/toast";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { ModalLayer } from "../layouts/modal-layer";
 import styles from "../styles.css?url";
 import { THEME_BOOTSTRAP_SCRIPT } from "../theme";
 
@@ -25,8 +25,7 @@ function Document({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
-        <Toaster />
+        <ModalLayer>{children}</ModalLayer>
         <Scripts />
       </body>
     </html>
