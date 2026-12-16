@@ -75,6 +75,8 @@ Open **并行任务** in an existing conversation to [compare models, run plan s
 
 `bun run test:model:parallel` runs a separate billable stress suite. It uses the configured model for serial and 2/4/8-way streams, two simultaneous 50-turn conversations with compaction, two Bots, a three-step plan and four model selection modes. The selection tests register the same configured model under two local provider IDs. Expect at least 131 model requests plus summaries. The tests store synthetic data in temporary profiles and print aggregate usage and timing.
 
+Run `bun run test:model:tasks` for the [durable plan check](docs/verification/task-execution.md#live-plan-check). A full pass sends **seven billable requests** and requires streamed input and output token counts. The test exits the host after the provider returns the merge result, reopens the temporary workspace and explicitly confirms a second call for that step. It then edits one input and replays only that step and its dependent merge. It checks provider usage against the call ledger, events and task budget.
+
 The live tests use only test data and in-memory credentials. Ordinary `go test ./...` and `bun run check` runs exclude them.
 
 For a custom prompt, set `KIPIVO_PI_API_KEY` in the environment for your chosen OpenAI-compatible endpoint. Pipe the prompt into `./dist/kipivo pi -model MODEL -endpoint https://example.com/v1 -skill ./SKILL.md`. Omit `-skill` for ordinary prompts. Each standalone invocation uses a temporary database and offers web search and public page reads to the model by default. Use `-web=false` for text-only models or to disable web tools. The CLI has no access to installed desktop integrations or saved desktop credentials.

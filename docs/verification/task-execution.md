@@ -69,6 +69,20 @@ go test -race -count=1 ./internal/agent ./internal/storage/sqlite ./apps/desktop
 bun run playwright test -g 'Plan history'
 ```
 
+## Live plan check
+
+On 2026-12-16, `bun run test:model:tasks` passed against the configured OpenAI-compatible model on the `39d0b4a` checkout with the local resume fix. The [test](../../apps/cli/pi_tasks_test.go) used the Go host, Pi worker, streaming adapter and a temporary SQLite workspace. The seven billable requests contained synthetic data. Peak concurrency was three.
+
+| Attempt | New calls [A, B, C, D] | Observation                                                                                                                                     |
+| ------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start   | `[1,1,1,1]`            | A, B and D committed. The child process exited after C returned and before its result transaction.                                              |
+| Resume  | `[0,0,1,0]`            | Two recovery passes kept C uncertain. Submission without acknowledgement failed before dispatch. Confirming C reused the three saved artifacts. |
+| Replay  | `[0,1,1,0]`            | Editing B recomputed B and C. C received A and the revised B. A and D retained their original producer.                                         |
+
+Repeating each continuation request returned the same run. Reused steps added zero tokens and emitted no usage events. The old and revised reports retained their respective merged codes.
+
+The adapter reported **1,120 input + 146 output = 1,266 tokens**. The test saved counts separately before process exit so it could observe C's 200 tokens even though the host lost that result. The six committed calls matched their usage events and checkpoint charges for **1,066 tokens**. The interrupted call kept its **1,187-token reservation** with no fabricated usage. The task therefore consumed **2,253 of 20,000 budget tokens**. These are observations from one pass. The test checks the accounting relationships on each run. Provider invoices were outside this check.
+
 ## Release limits
 
 Fault injection ran in Go. The daemon and packaged window covered representative paths from the original qualification. Replay across daemon reconnects and in a packaged window remains unverified. The entire fault matrix has yet to run independently on every transport. Cold filesystem performance, sustained provider load, Linux and signed distribution outside this machine remain unverified. The mock account service checked the desktop boundary only. Keep resume and replay manual and scoped to interactive text plans. See the [operational switches](../runtime.md#durable-plan-attempts) and [rollback notes](../plans/task-execution.md#rollout-and-rollback).

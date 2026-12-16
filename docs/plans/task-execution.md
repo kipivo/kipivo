@@ -116,7 +116,9 @@ bun run build:web
 bun run check
 ```
 
-Run `bun run dev:web` and `bun run dev` separately. Stop both before opening a local `bun run build` artifact. Use isolated Next profiles. Keep Canary and live credentials out of tests.
+Run `bun run dev:web` and `bun run dev` separately. Stop both before opening a local `bun run build` artifact. Use isolated Next profiles. Keep Canary and live credentials out of the offline checks.
+
+For a separate [live plan check](../verification/task-execution.md#live-plan-check), configure the [model test environment](../../README.md#pi-skills-plugins-and-background-tasks) and run `bun run test:model:tasks`. This opt-in check uses a temporary Next workspace and an in-memory credential. A full pass makes seven billable requests. It covers parallel dispatch, process loss before T3, acknowledged resume, R01 and token accounting.
 
 ## Rollout and rollback
 
