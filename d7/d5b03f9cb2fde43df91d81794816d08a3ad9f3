@@ -1,0 +1,54 @@
+apps/desktop/src/features/chat/intent.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 4-5
+README.md
+  s_9a443f81e961f2::t_9bcbdf6be86c60 80-82,86
+apps/desktop/src/features/schedules/useChatProposal.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 1-63
+docs/context.md
+  s_9a443f81e961f2::t_9bcbdf6be86c60 55
+apps/desktop/src/features/schedules/useChatSchedule.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 4,9,18-19,57,71-76,120,123,128,130,144-145,149-157,170-175,184-186,190,192-194,198,230-233,235,237-243
+  s_9a443f81e961f2::t_7033a524577a1b 37-40,45-46
+  s_9a443f81e961f2::t_5c9093e23b7e61 183,191,195-197,203-204
+  s_9a443f81e961f2::t_931f946919632a 41-44,121,187-189
+apps/desktop/src/features/chat/run-submission.ts
+  s_9a443f81e961f2::t_5c9093e23b7e61 35-36
+apps/desktop/src/lib/app-error.ts
+  s_9a443f81e961f2::t_659d0a4f50222d 86
+apps/desktop/src/features/chat/useConversation.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 164,200-208
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_9a443f81e961f2::t_fb1b0117d88579 320-321,387
+apps/desktop/src/features/chat/bridge.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 108
+apps/desktop/src/features/chat/message-composer.tsx
+  s_9a443f81e961f2::t_fb1b0117d88579 32,152-155,167,307-311
+apps/desktop/src/features/chat/context-preview.tsx
+  s_9a443f81e961f2::t_fb1b0117d88579 1,41,47,77-83
+e2e/desktop.spec.ts
+  s_9a443f81e961f2::t_7033a524577a1b 1594-1595,2063,2217-2218,2222-2238,2241,2243-2245,2247,2260,2264
+  s_9a443f81e961f2::t_78474c372dc3fd 1188
+  s_9a443f81e961f2::t_5012303156ec04 19,78-82,106,584-615,687-690,1166-1187,1189-1191,1343,1345-1364,2239-2240,2242,2246,2248-2259,2261-2263,2265-2276
+apps/desktop/src/features/providers/intent-model-settings.tsx
+  s_9a443f81e961f2::t_fb1b0117d88579 62
+apps/desktop/src/features/chat/types.ts
+  s_9a443f81e961f2::t_fb1b0117d88579 93,115
+apps/desktop/src/features/chat/__tests__/conversation-state.test.ts
+  s_9a443f81e961f2::t_659d0a4f50222d 44-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d7d5b03f9cb2fde43df91d81794816d08a3ad9f3",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
