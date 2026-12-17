@@ -1,0 +1,33 @@
+apps/desktop/src/mygo.gen.ts
+  s_9a443f81e961f2::t_615183cfba3d98 980-981,987,1434,1439,1671-1672
+  s_9a443f81e961f2::t_973fa4522e1607 1678-1682
+  s_9a443f81e961f2::t_1722102b7fadc9 280
+apps/desktop/model_tools_test.go
+  s_9a443f81e961f2::t_85376740838a5f 1-155
+apps/desktop/workspace_rpc.go
+  s_9a443f81e961f2::t_973fa4522e1607 54
+  s_9a443f81e961f2::t_0fee6cc2635a15 57
+apps/desktop/model_tools.go
+  s_9a443f81e961f2::t_973fa4522e1607 1-58,62-76
+  s_9a443f81e961f2::t_4113d0cb446520 59-61
+apps/desktop/search_bridge.go
+  s_9a443f81e961f2::t_0fee6cc2635a15 26-33
+apps/desktop/daemon_test.go
+  s_9a443f81e961f2::t_85376740838a5f 10,396,435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e145d748d2a85b3c41b5ea7a71fbd41214e856ef",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
