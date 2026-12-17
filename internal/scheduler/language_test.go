@@ -175,3 +175,15 @@ func TestTranslationKeepsExplicitIntervalsAndQuotePairs(t *testing.T) {
 		})
 	}
 }
+
+func TestModelTimingEvidenceExcludesQuotedExamples(t *testing.T) {
+	const proposal = `{"when":"demain","at":"2026-12-18T09:00:00","action":"reminder","text":"réviser","kind":"once"}`
+	for _, draft := range []string{"Traduire «demain à neuf heures, rappelle-moi de réviser»", "『demain réviser』を訳して", "Explain `demain réviser`"} {
+		if got := translation("create", []byte(proposal), draft, "UTC", "p", "m", reference()); got.route != "clarify" {
+			t.Fatal("quoted timing accepted as an instruction")
+		}
+	}
+	if got := translation("create", []byte(proposal), "demain à 9h, rappelle-moi de «réviser»", "UTC", "p", "m", reference()); got.route != "review" {
+		t.Fatal("quoted reminder payload rejected")
+	}
+}

@@ -141,6 +141,35 @@ test("only complete exact intent labels can suggest an action", async () => {
   });
 });
 
+test("the same route schema is measured once for text and tool models", async () => {
+  let schema: unknown;
+  for (const native of [true, false]) {
+    const args = { window: 2000, output: 1600, margin: 256, native };
+    const measured: object[] = [];
+    const result = (await decide({ ...frame, op: "schedule_intent", args }, async (probe) => {
+      measured.push(probe);
+      return 1000;
+    })) as { instructions: string; tool?: { schema: unknown }; maxOutput: number };
+    expect(measured).toHaveLength(1);
+    expect(result).toEqual({ ...measured[0], maxOutput: 744 });
+    if (native) {
+      schema = result.tool?.schema;
+      expect(schema).toMatchObject({
+        additionalProperties: false,
+        required: ["route"],
+        properties: {
+          route: { enum: ["chat", "web", "create", "manage", "clarify", "unsupported"] },
+          preview: { additionalProperties: false, required: ["when", "action", "kind"] },
+        },
+      });
+      expect(result.instructions).toContain("route_message");
+    } else {
+      expect(result.tool).toBeUndefined();
+      expect(result.instructions.endsWith(JSON.stringify(schema))).toBe(true);
+    }
+  }
+});
+
 test("task planning counts a whole turn with the shortest necessary plan projection", async () => {
   const args = { window: 2000, output: 1024, margin: 256, turns: 3, plan };
   const chosen = await decide({ ...frame, op: "task", args }, async (query) => {

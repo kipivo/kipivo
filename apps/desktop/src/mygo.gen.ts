@@ -479,6 +479,16 @@ export interface InspectSkillInput {
 }
 
 /**
+ * IntentModel overrides only the isolated advisory request. An unavailable
+ * override falls back locally, never to a second model service.
+ */
+export interface IntentModel {
+  [key: string]: unknown;
+  providerId: string;
+  modelId: string;
+}
+
+/**
  * All three counters change under one mutex. Queued calls hold no slots,
  * including when their provider is saturated but others can make progress.
  */
@@ -1032,6 +1042,7 @@ export interface ScheduleResolve {
   timezone: string;
   providerId?: string;
   modelId?: string;
+  router?: IntentModel;
 }
 
 export interface ScheduleReview {

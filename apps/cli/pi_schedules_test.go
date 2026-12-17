@@ -21,7 +21,7 @@ import (
 // The model is real. Lookup evidence comes from a controlled local executor.
 func TestLiveSchedules(t *testing.T) {
 	cfg := modelConfig(t)
-	t.Run("IntentStopsBeforePreview", func(t *testing.T) {
+	t.Run("ImmediateIntent", func(t *testing.T) {
 		p := cfg.session(t)
 		s := p.scheduleService(t)
 		ctx := t.Context()
@@ -38,8 +38,8 @@ func TestLiveSchedules(t *testing.T) {
 			t.Fatal("missing classification usage", err)
 		}
 		logLiveCall(t, calls[0])
-		if req := p.adapter.last.Load(); req == nil || len(req.Messages) != 1 || len(req.Tools) != 0 {
-			t.Fatal("classifier was offered tools or history")
+		if req := p.adapter.last.Load(); req == nil || len(req.Messages) != 1 || len(req.Tools) != 1 || req.Tools[0].Name != "route_message" {
+			t.Fatal("classifier received an unexpected tool or history")
 		}
 		if rows, err := p.db.Schedules().List(ctx); err != nil || len(rows) != 0 {
 			t.Fatal("unexpected schedule", err)
@@ -68,7 +68,7 @@ func TestLiveSchedules(t *testing.T) {
 		p.checkSchedulePreview(t, true)
 		p.confirmAndTick(t, s, q, proposal)
 		results, err := p.db.InboxPage(ctx, "", "", 0)
-		if err != nil || len(results.Items) != 1 || results.Items[0].Result != proposal.Form.Text || p.adapter.calls.Load() != 2 {
+		if err != nil || len(results.Items) != 1 || results.Items[0].Result != proposal.Form.Text || p.adapter.calls.Load() != 1 {
 			t.Fatal("translated reminder was not local")
 		}
 	})
@@ -201,8 +201,8 @@ func (p piSession) scheduleQuery(draft string) scheduler.ScheduleResolve {
 func (p piSession) checkSchedulePreview(t *testing.T, native bool) {
 	t.Helper()
 	records, err := p.db.Conversations().Calls(t.Context(), p.conv.ID, 8)
-	if err != nil || len(records) != 2 || p.adapter.calls.Load() != 2 || records[0].Kind != "schedule_preview" || records[1].Kind != "schedule_intent" {
-		t.Fatal("expected exactly two classified calls")
+	if err != nil || len(records) != 1 || p.adapter.calls.Load() != 1 || records[0].Kind != "schedule_intent" {
+		t.Fatal("expected exactly one routing call")
 	}
 	for _, call := range records {
 		logLiveCall(t, call)
@@ -211,7 +211,7 @@ func (p piSession) checkSchedulePreview(t *testing.T, native bool) {
 		}
 	}
 	req := p.adapter.last.Load()
-	if req == nil || len(req.Messages) != 1 || native != (len(req.Tools) == 1 && req.Tools[0].Name == "preview_schedule") || !native && len(req.Tools) != 0 {
+	if req == nil || len(req.Messages) != 1 || native != (len(req.Tools) == 1 && req.Tools[0].Name == "route_message") || !native && len(req.Tools) != 0 {
 		t.Fatal("incorrect preview scope")
 	}
 	if rows, err := p.db.Schedules().List(t.Context()); err != nil || len(rows) != 0 {

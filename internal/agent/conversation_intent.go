@@ -45,7 +45,7 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 		Model:    spec,
 		Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: string(data)}},
 	}
-	w, err := openPolicy(ctx)
+	w, err := m.openAdvice(ctx)
 	if err != nil {
 		return "ask", err
 	}
@@ -66,37 +66,67 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 	}
 }
 
-// Classification and draft extraction never enter the interactive run loop.
-// Only the preview request after a create decision may propose a tool.
+// A policy tool defines a message format only. Go chooses the one allowed
+// name for this entry point. A worker cannot request a registered executor.
+type policyTool struct {
+	Description string
+	Schema      json.RawMessage
+}
+
+func (t *policyTool) definition(name string) (provider.ToolDefinition, bool) {
+	if t == nil || !validText(t.Description, 4096) || len(t.Schema) == 0 || len(t.Schema) > 8192 || t.Schema[0] != '{' || !json.Valid(t.Schema) {
+		return provider.ToolDefinition{}, false
+	}
+	return provider.ToolDefinition{Name: name, Description: t.Description, SchemaJSON: t.Schema}, true
+}
+
+// Advice never enters the run loop. A routing tool only encodes a decision.
 func (m *Manager) askIntent(ctx context.Context, w *piworker.Session, adapter provider.Adapter, conversationID string, req provider.Request, op string) (string, error) {
 	unavailable := apperr.New(apperr.CodeProviderUnavailable, "chat.intent_unavailable")
 	type intentChoice struct {
 		Instructions string
 		MaxOutput    int
+		Tool         *policyTool
 	}
 	var q intentChoice
 	caps := req.Model.Capabilities
 	output := outputReserve(caps)
 	args := map[string]any{"window": caps.ContextWindow, "output": output, "margin": defaultSafetyMarginTokens}
-	native := op == "schedule_preview" && caps.ToolCalls
+	native := op == "schedule_intent" && caps.ToolCalls
 	maxBytes := 32
-	if op == "schedule_preview" {
+	if op == "schedule_intent" {
 		maxBytes = maxProposalBytes
-		if native {
-			req.Tools = []provider.ToolDefinition{{Name: previewTool, Description: "填写定时任务的审核草案。不会创建或执行任务。", SchemaJSON: []byte(previewSchema)}}
-		} else {
-			args["schema"] = previewSchema
+		args["native"] = native
+	}
+	project := func(choice intentChoice) (provider.Request, error) {
+		if !validText(choice.Instructions, 8192) || (choice.Tool != nil) != native {
+			return provider.Request{}, unavailable
 		}
+		r := req
+		r.Instructions, r.MaxOutputTokens = choice.Instructions, choice.MaxOutput
+		if native {
+			tool, valid := choice.Tool.definition(routeTool)
+			if !valid {
+				return provider.Request{}, unavailable
+			}
+			r.Tools = []provider.ToolDefinition{tool}
+		}
+		return r, nil
 	}
 	err := decide(ctx, w, op, args, &q, func(probe intentChoice) (int, error) {
-		r := req
-		r.Instructions = probe.Instructions
+		r, err := project(probe)
+		if err != nil {
+			return 0, err
+		}
 		return adapter.EstimateTokens(ctx, r)
 	})
-	if err != nil || !validText(q.Instructions, 8192) || q.MaxOutput < 1 || q.MaxOutput > output {
+	if err != nil || q.MaxOutput < 1 || q.MaxOutput > output {
 		return "", unavailable
 	}
-	req.Instructions, req.MaxOutputTokens = q.Instructions, q.MaxOutput
+	req, err = project(q)
+	if err != nil {
+		return "", err
+	}
 	var reply strings.Builder
 	var proposal []byte
 	var rejected bool
@@ -109,7 +139,7 @@ func (m *Manager) askIntent(ctx context.Context, w *piworker.Session, adapter pr
 			}
 		case provider.StreamEventToolProposal:
 			p := ev.ToolProposal
-			if native && proposal == nil && p != nil && p.ToolName == previewTool && p.CallID != "" && len(p.ArgumentsJSON) > 0 && len(p.ArgumentsJSON) <= maxBytes {
+			if native && proposal == nil && p != nil && p.ToolName == routeTool && p.CallID != "" && len(p.ArgumentsJSON) > 0 && len(p.ArgumentsJSON) <= maxBytes {
 				proposal = append([]byte(nil), p.ArgumentsJSON...)
 				return nil
 			}
@@ -137,7 +167,7 @@ func (m *Manager) askIntent(ctx context.Context, w *piworker.Session, adapter pr
 		}
 		return string(proposal), nil
 	}
-	if result.StopReason != "" && result.StopReason != "stop" || native && strings.TrimSpace(reply.String()) != "clarify" {
+	if result.StopReason != "" && result.StopReason != "stop" || native {
 		return "", unavailable
 	}
 	return reply.String(), nil

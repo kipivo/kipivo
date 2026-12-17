@@ -23,6 +23,21 @@ type ScheduleSource struct {
 	Draft             string                     `json:"draft"`
 }
 
+// IntentModel overrides only the isolated advisory request. An unavailable
+// override falls back locally, never to a second model service.
+type IntentModel struct {
+	Unknown    map[string]json.RawMessage `json:",embed"`
+	ProviderID string                     `json:"providerId"`
+	ModelID    string                     `json:"modelId"`
+}
+
+func (m *IntentModel) valid() bool {
+	return m == nil || len(m.Unknown) == 0 && m.ProviderID != "" && m.ProviderID != provider.FixtureProviderID &&
+		len(m.ProviderID) <= 256 && strings.TrimSpace(m.ProviderID) == m.ProviderID &&
+		m.ModelID != "" && len(m.ModelID) <= 256 && strings.TrimSpace(m.ModelID) == m.ModelID &&
+		!strings.ContainsAny(m.ProviderID+m.ModelID, "\x00\n\r")
+}
+
 type ScheduleResolve struct {
 	Unknown    map[string]json.RawMessage `json:",embed"`
 	Source     ScheduleSource             `json:"source"`
@@ -30,6 +45,7 @@ type ScheduleResolve struct {
 	Timezone   string                     `json:"timezone"`
 	ProviderID string                     `json:"providerId,omitempty"`
 	ModelID    string                     `json:"modelId,omitempty"`
+	Router     *IntentModel               `json:"router,omitempty"`
 }
 
 type ScheduleReview struct {
@@ -93,7 +109,7 @@ func (q ScheduleResolve) local(ref time.Time) parsedIntent {
 // Resolve is the offline query. Only a submitted message may invoke Translate.
 func (s *Service) Resolve(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
 	ref := s.now().UTC()
-	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 {
+	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 || !q.Router.valid() {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
 	read := q.local(ref)
@@ -110,7 +126,7 @@ type scheduleTranslator interface {
 // Translate classifies a normal send with the selected model. Keep the original
 // clock for local recovery so a timeout cannot shift relative reminders.
 func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
-	if len(q.Unknown) != 0 || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
+	if len(q.Unknown) != 0 || !q.Router.valid() || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
 	if err := validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
@@ -123,7 +139,11 @@ func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (SchedulePro
 		q.ProviderID == "" || q.ModelID == "" || q.ProviderID == provider.FixtureProviderID {
 		return s.propose(ctx, q, q.local(ref), ref)
 	}
-	label, data, modelErr := translator.SuggestSchedule(ctx, q.Source.ConversationID, q.ProviderID, q.ModelID, q.Source.Draft, ref.In(loc))
+	providerID, modelID := q.ProviderID, q.ModelID
+	if q.Router != nil {
+		providerID, modelID = q.Router.ProviderID, q.Router.ModelID
+	}
+	label, data, modelErr := translator.SuggestSchedule(ctx, q.Source.ConversationID, providerID, modelID, q.Source.Draft, ref.In(loc))
 	if err := ctx.Err(); err != nil {
 		return ScheduleProposal{}, err
 	}
@@ -131,8 +151,8 @@ func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (SchedulePro
 		return s.propose(ctx, q, q.local(ref), s.now().UTC())
 	}
 	read := translation(label, data, q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref)
-	// After a positive classification a failed extraction still requires
-	// review. The local grammar may fill gaps, but cannot send it as chat.
+	// An incomplete create decision still requires review. The offline
+	// grammar may recover it, but cannot send it as ordinary chat.
 	if label == "create" && read.issue == "translation_unclear" {
 		if local := q.local(ref); local.route != "chat" {
 			read = local

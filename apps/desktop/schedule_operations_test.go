@@ -192,13 +192,11 @@ func TestScheduleIntentWithConfiguredModel(t *testing.T) {
 		var reply string
 		switch {
 		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == question:
-			reply = "chat"
-		case strings.HasPrefix(id, "schedule_intent_") && (source["draft"] == unusual || source["draft"] == conversion):
-			reply = "create"
-		case strings.HasPrefix(id, "schedule_preview_") && source["draft"] == unusual:
-			reply = `{"kind":"once","when":"等一刻钟","afterSeconds":900,"action":"reminder","text":"浇花"}`
-		case strings.HasPrefix(id, "schedule_preview_") && source["draft"] == conversion:
-			reply = `{"kind":"once","when":"两分钟后","afterSeconds":120,"action":"prompt","text":"告诉我200日元是多少人民币","live":false}`
+			reply = `{"route":"chat"}`
+		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == unusual:
+			reply = `{"route":"create","preview":{"kind":"once","when":"等一刻钟","afterSeconds":900,"action":"reminder","text":"浇花"}}`
+		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == conversion:
+			reply = `{"route":"create","preview":{"kind":"once","when":"两分钟后","afterSeconds":120,"action":"prompt","text":"告诉我200日元是多少人民币","live":false}}`
 		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == fallback:
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -221,9 +219,9 @@ func TestScheduleIntentWithConfiguredModel(t *testing.T) {
 		calls              int32
 	}{
 		{question, "chat", "", 1},
-		{unusual, "review", "浇花", 3},
-		{fallback, "review", "喝水", 4},
-		{conversion, "clarify", "", 6},
+		{unusual, "review", "浇花", 2},
+		{fallback, "review", "喝水", 3},
+		{conversion, "clarify", "", 4},
 	} {
 		in := scheduler.ScheduleResolve{
 			BotID: c.BotID, ProviderID: saved.ID, ModelID: "intent-test", Timezone: "UTC",
@@ -281,7 +279,7 @@ func TestScheduleIntentWithConfiguredModel(t *testing.T) {
 	if saved, err := db.Schedules().List(ctx); err != nil || len(saved) != 0 {
 		t.Fatal("classification created a schedule", err)
 	}
-	if log, err := db.Conversations().Calls(ctx, c.ID, 10); err != nil || len(log) != 6 {
+	if log, err := db.Conversations().Calls(ctx, c.ID, 10); err != nil || len(log) != 4 {
 		t.Fatal("incomplete model call history", err)
 	}
 }

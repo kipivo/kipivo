@@ -50,9 +50,9 @@ func translation(label string, raw []byte, draft, zone, provider, model string, 
 		if !present {
 			return span == ""
 		}
-		return quoted(span)
+		return containsTiming(draft, span)
 	}
-	if len(raw) > 24<<10 || json.Unmarshal(raw, &v, json.RejectUnknownMembers(true)) != nil || !quoted(v.When) ||
+	if len(raw) > 24<<10 || json.Unmarshal(raw, &v, json.RejectUnknownMembers(true)) != nil || !containsTiming(draft, v.When) ||
 		!evidence(v.Count != 0 || v.Until != "", v.EndQuote) || !evidence(v.Zone != "", v.ZoneQuote) ||
 		v.AfterSeconds < 0 || v.AfterSeconds > int64((1<<63-1)/time.Second) || v.AfterSeconds > 0 && (v.At != "" || v.Kind == Calendar) {
 		return unclear
