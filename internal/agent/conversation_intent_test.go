@@ -122,6 +122,7 @@ func TestConversationIntentOutputBudget(t *testing.T) {
 		name                string
 		window, limit, want int
 	}{
+		{"automatic chat output", 32768, 0, 512},
 		{"room for reasoning", 8192, 1024, 512},
 		{"configured output limit", 8192, 96, 96},
 		{"remaining context", 600, 256, 200},

@@ -21,6 +21,21 @@ func msg(id string, role storage.MessageRole, text string) storage.Message {
 	}
 }
 
+func TestAutoOutputPlansHeadroomWithoutSendingACap(t *testing.T) {
+	for _, tc := range []struct{ window, limit, reserve int }{
+		{32768, 0, 4096}, {131072, 0, 4096}, {512, 0, 64}, {4096, 0, 512}, {32768, 8192, 8192},
+	} {
+		caps := provider.Capabilities{ContextWindow: tc.window, MaxOutputTokens: tc.limit}
+		if got := resolveInputCapacity(caps); got != tc.window-256-tc.reserve {
+			t.Fatalf("window %d, limit %d: capacity %d", tc.window, tc.limit, got)
+		}
+		req, err := pinnedRequest(ContextInput{Model: provider.ModelSpec{Capabilities: caps}, Branch: []storage.Message{msg("q", storage.RoleUser, "hello")}})
+		if err != nil || req.MaxOutputTokens != tc.limit {
+			t.Fatalf("output=%d wanted=%d error=%v", req.MaxOutputTokens, tc.limit, err)
+		}
+	}
+}
+
 func TestContextBuilderTrimsOldestTurnsAndRejectsOverflowOrUnsupportedTools(t *testing.T) {
 	ctx := context.Background()
 	builder := &DefaultContextBuilder{

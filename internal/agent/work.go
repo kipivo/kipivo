@@ -383,7 +383,7 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 			err  *apperr.Error
 		}, len(wave))
 		prepareCall := func(child context.Context, i int) {
-			slots[i].call, slots[i].err = m.prepareWorkCall(child, run, p, wave[i], inputs[i], ids[i])
+			slots[i].call, slots[i].err = m.prepareWorkCall(child, run, p, wave[i], inputs[i], ids[i], len(wave)-i)
 		}
 		prepare := func(children []context.Context) error {
 			if p.task != nil {
@@ -474,7 +474,7 @@ func (p *workPlan) workRequest(run storage.Run, j workJob, input string, spec pr
 	return req
 }
 
-func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input, branch string) (preparedCall, *apperr.Error) {
+func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *workPlan, j workJob, input, branch string, remaining int) (preparedCall, *apperr.Error) {
 	if input == "" {
 		return preparedCall{}, apperr.New(apperr.CodeContextChanged, "work.missing_dependency")
 	}
@@ -490,16 +490,17 @@ func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *wo
 		return preparedCall{}, bad
 	}
 	spec, err := a.ResolveModel(ctx, t.ModelID)
-	if err != nil || spec.ModelID != t.ModelID || spec.ProviderID != t.ProviderID || spec.Capabilities.MaxOutputTokens <= 0 {
+	if err != nil || spec.ModelID != t.ModelID || spec.ProviderID != t.ProviderID || outputReserve(spec.Capabilities) <= 0 {
 		return preparedCall{}, bad
 	}
-	req := p.workRequest(run, j, input, spec)
 	var d *taskDispatch
 	if p.task != nil {
-		if spec != p.task.targets[j.Target].Model {
+		target := p.task.targets[j.Target]
+		if !target.acceptsModel(spec) {
 			return preparedCall{}, apperr.New(apperr.CodeContextChanged, "task.model_changed")
 		}
 		// Always use the reviewed adapter. The database identity is checked at dispatch.
+		spec = target.Model
 		a = p.task.adapters[j.Target]
 		hash, err := p.inputHash(j, input, run)
 		if err != nil {
@@ -507,7 +508,15 @@ func (m *Manager) prepareWorkCall(parent context.Context, run storage.Run, p *wo
 		}
 		d = &taskDispatch{task: p.task, target: j.Target, step: storage.TaskCheckpoint{StepID: p.plan.Steps[j.Step-1].ID, BranchID: branch, InputHash: hash}}
 	}
-	call, e := m.record(a, run.ConversationID, run.ID, j.Kind, j.Step).prepare(ctx, req)
+	rec := m.record(a, run.ConversationID, run.ID, j.Kind, j.Step)
+	rec.budgetShares = remaining
+	if p.task != nil {
+		// A lost receipt retains its full reservation. Leave one extra
+		// share unspent so an automatic final step can be retried after
+		// confirmation, subject to the same budget and dispatch floor.
+		rec.budgetShares++
+	}
+	call, e := rec.prepare(ctx, p.workRequest(run, j, input, spec))
 	call.task = d
 	return call, e
 }

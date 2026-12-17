@@ -67,7 +67,7 @@ func (p *piRun) loop(ctx context.Context) error {
 	request := map[string]any{
 		"type": "run", "limit": p.limit, "instructions": req.Instructions, "messages": messages, "tools": defs,
 		"model": req.Model.ModelID, "provider": req.Model.ProviderID,
-		"window": req.Model.Capabilities.ContextWindow, "output": req.MaxOutputTokens,
+		"window": req.Model.Capabilities.ContextWindow, "output": outputReserve(req.Model.Capabilities),
 	}
 	invalid := apperr.New(apperr.CodeProviderUnavailable, "pi.invalid_frame")
 	for {

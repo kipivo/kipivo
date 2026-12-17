@@ -115,22 +115,56 @@ func TestBudgetKeepsUnknownUsageAndSettlesReceipts(t *testing.T) {
 
 func TestBudgetReserveBoundedClampsOutput(t *testing.T) {
 	b := &tokenBudget{limit: 4000}
-	out, reserved, ok := b.reserveBounded(50, 16384, 64)
+	out, reserved, ok := b.reserveBounded(50, 16384, 32768, 1)
 	if !ok || out != 3950 || reserved != 4000 {
 		t.Fatalf("expected clamped output 3950/4000, got out=%d reserved=%d ok=%v", out, reserved, ok)
 	}
-	if _, _, ok := b.reserveBounded(10, 1024, 64); ok {
+	if _, _, ok := b.reserveBounded(10, 1024, 32768, 1); ok {
 		t.Fatal("expected exhausted budget to reject second call")
 	}
 	in, usedOut := 50, 150
 	b.settle(reserved, &provider.Usage{InputTokens: &in, OutputTokens: &usedOut})
-	out2, reserved2, ok := b.reserveBounded(3750, 1024, 64)
+	out2, reserved2, ok := b.reserveBounded(3750, 1024, 32768, 1)
 	if ok || out2 != 0 || reserved2 != 0 {
 		t.Fatalf("expected headroom below minOutput (50 < 64) to reject, got out=%d reserved=%d ok=%v", out2, reserved2, ok)
 	}
-	out3, reserved3, ok := b.reserveBounded(3700, 1024, 64)
+	out3, reserved3, ok := b.reserveBounded(3700, 1024, 32768, 1)
 	if !ok || out3 != 100 || reserved3 != 3800 {
 		t.Fatalf("expected clamped output 100/3800, got out=%d reserved=%d ok=%v", out3, reserved3, ok)
+	}
+}
+
+func TestAutoOutputUsesOnlyExplicitBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name                                             string
+		limit, spent, estimate, cap, room, pending, want int
+	}{
+		{"no limit", 0, 0, 90, 0, 8192, 1, 0},
+		{"manual only", 0, 0, 90, 7000, 8192, 1, 7000},
+		{"larger than local reserve", 9000, 100, 90, 0, 20000, 1, 8810},
+		{"context headroom", 9000, 100, 90, 0, 4000, 1, 4000},
+		{"manual below budget", 9000, 100, 90, 150, 20000, 2, 150},
+		{"manual clamped by budget", 900, 100, 90, 1000, 20000, 1, 710},
+		{"insufficient remaining", 200, 100, 90, 0, 20000, 1, -1},
+		{"manual tiny output", 200, 100, 90, 8, 20000, 1, 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &tokenBudget{limit: tc.limit, spent: tc.spent}
+			got, reserved, ok := b.reserveBounded(tc.estimate, tc.cap, tc.room, tc.pending)
+			if tc.want < 0 {
+				if ok || reserved != 0 || b.spent != tc.spent {
+					t.Fatal("unaffordable call was admitted")
+				}
+				return
+			}
+			wantReserved := 0
+			if tc.limit > 0 {
+				wantReserved = tc.estimate + tc.want
+			}
+			if !ok || got != tc.want || reserved != wantReserved || b.spent != tc.spent+wantReserved {
+				t.Fatalf("output=%d reserved=%d spent=%d ok=%t", got, reserved, b.spent, ok)
+			}
+		})
 	}
 }
 

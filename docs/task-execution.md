@@ -372,6 +372,10 @@ Apply an optional `tokenLimit` to **the entire plan task across starts, resumes 
 | Reuse         | Add zero reservation, charge or calls. Refer to historical spending without repeating `run.usage`.                                                                                                  |
 | Resume        | Remaining tokens equal `max(0, token_limit - sum(charged_tokens))`. Retain the original uncertain charge and account for any confirmed resend separately.                                           |
 
+For automatic output on a budgeted plan, divide the balance by the number of calls still being prepared in the wave plus one. Subtract the estimated input and bound the output by the available context. The extra share stays unspent so a missing receipt can leave room for a confirmed retry. Only dispatched calls incur a durable charge. A small balance or an overrun can still prevent another call. The minimum dispatch allowance and the total remaining budget still apply. Manual limits keep their existing order of reservation. Without a budget, an automatic model leaves the output limit to the provider.
+
+Tasks created under the previous implicit 4,096-token fallback keep that pinned limit on resume and replay when the model revision, destination and every other capability still match. Changing an explicit setting still invalidates the review.
+
 For unlimited tasks, store a zero reservation and keep measured usage in `model_calls`. Display unknown usage explicitly. Keep reserved tokens separate from provider billing. Deduplicate by actual call ID and calculate estimated currency amounts only from reviewed prices and reliable usage. Keep global, provider and model limits in `callPool`. Release slots when the provider stream ends. Reuse, review and result commits require no model capacity.
 
 ## Replay across revisions

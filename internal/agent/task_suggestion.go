@@ -33,7 +33,8 @@ func (m *Manager) SuggestTask(parent context.Context, id string, revision int64,
 		return empty, err
 	}
 	spec, err := a.ResolveModel(ctx, modelID)
-	if err != nil || spec.ProviderID != providerID || spec.ModelID != modelID || spec.Capabilities.MaxOutputTokens < 128 {
+	output := outputReserve(spec.Capabilities)
+	if err != nil || spec.ProviderID != providerID || spec.ModelID != modelID || output < 128 {
 		return empty, bad
 	}
 	req := provider.Request{Model: spec}
@@ -66,7 +67,7 @@ func (m *Manager) SuggestTask(parent context.Context, id string, revision int64,
 	}
 	var users []string
 	project := func(q taskChoice) (provider.Request, error) {
-		if q.Count < 1 || q.Count > len(sources) || q.UserBytes < 1 || q.UserBytes > 8192 || q.AssistantBytes < 1 || q.AssistantBytes > 8192 || q.MaxOutput < 1 || q.MaxOutput > spec.Capabilities.MaxOutputTokens || !validText(q.Instructions, 8192) || len(q.Plan) > 65536 {
+		if q.Count < 1 || q.Count > len(sources) || q.UserBytes < 1 || q.UserBytes > 8192 || q.AssistantBytes < 1 || q.AssistantBytes > 8192 || q.MaxOutput < 1 || q.MaxOutput > output || !validText(q.Instructions, 8192) || len(q.Plan) > 65536 {
 			return req, bad
 		}
 		r := req
@@ -93,7 +94,7 @@ func (m *Manager) SuggestTask(parent context.Context, id string, revision int64,
 		r.Snapshot.Omitted = len(src.history) - len(r.Snapshot.MessageIDs)
 		return r, nil
 	}
-	args := map[string]any{"turns": len(sources), "plan": policyPlan(src.plan), "window": spec.Capabilities.ContextWindow, "output": spec.Capabilities.MaxOutputTokens, "margin": defaultSafetyMarginTokens}
+	args := map[string]any{"turns": len(sources), "plan": policyPlan(src.plan), "window": spec.Capabilities.ContextWindow, "output": output, "margin": defaultSafetyMarginTokens}
 	var q taskChoice
 	err = decide(ctx, w, "task", args, &q, func(q taskChoice) (int, error) {
 		r, e := project(q)

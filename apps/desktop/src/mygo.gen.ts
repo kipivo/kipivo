@@ -185,6 +185,10 @@ export interface Capabilities {
   reasoning: boolean;
   structuredOutput: boolean;
   contextWindow: number;
+  /**
+   * Zero leaves the output limit to the provider. Context planning still
+   * reserves space for the answer independently of the wire request.
+   */
   maxOutputTokens: number;
 }
 

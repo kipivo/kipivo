@@ -67,12 +67,22 @@ func eligibleHistory(branch []storage.Message) []*storage.Message {
 	return out
 }
 
+// outputReserve is a local planning allowance, never an implicit request cap.
+// Keep the previous headroom on a 32K window and scale down for small models.
+func outputReserve(caps provider.Capabilities) int {
+	if caps.MaxOutputTokens != 0 {
+		return caps.MaxOutputTokens
+	}
+	return min(4096, caps.ContextWindow/8)
+}
+
 func resolveBudget(caps provider.Capabilities, budget ContextBudget) ContextBudget {
 	if budget.ContextWindow <= 0 {
 		budget.ContextWindow = caps.ContextWindow
 	}
 	if budget.ReservedOutput <= 0 {
-		budget.ReservedOutput = caps.MaxOutputTokens
+		caps.ContextWindow = budget.ContextWindow
+		budget.ReservedOutput = outputReserve(caps)
 	}
 	if budget.SafetyMargin <= 0 {
 		budget.SafetyMargin = defaultSafetyMarginTokens
@@ -107,7 +117,7 @@ func pinnedRequest(in ContextInput) (provider.Request, error) {
 		BranchLength: len(in.Branch), RequestID: in.RequestID,
 		Model: in.Model, Instructions: in.Bot.Instructions,
 		Messages: []provider.TurnMessage{{SourceID: current.ID, Role: current.Role, Content: joinTextParts(current.Parts)}},
-		Tools:    in.AllowedTools, MaxOutputTokens: budget.ReservedOutput,
+		Tools:    in.AllowedTools, MaxOutputTokens: in.Model.Capabilities.MaxOutputTokens,
 	}, nil
 }
 

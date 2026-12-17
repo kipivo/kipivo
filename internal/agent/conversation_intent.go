@@ -33,7 +33,8 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
 	spec, err := adapter.ResolveModel(ctx, modelID)
-	if err != nil || spec.ModelID != modelID || spec.ProviderID != providerID || spec.Capabilities.MaxOutputTokens < 1 {
+	output := outputReserve(spec.Capabilities)
+	if err != nil || spec.ModelID != modelID || spec.ProviderID != providerID || output < 1 {
 		return "ask", unavailable
 	}
 	data, _ := json.Marshal(task)
@@ -52,13 +53,13 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 	}
 	var q intentChoice
 	caps := spec.Capabilities
-	args := map[string]any{"window": caps.ContextWindow, "output": caps.MaxOutputTokens, "margin": defaultSafetyMarginTokens}
+	args := map[string]any{"window": caps.ContextWindow, "output": output, "margin": defaultSafetyMarginTokens}
 	err = decide(ctx, w, "intent", args, &q, func(probe intentChoice) (int, error) {
 		r := req
 		r.Instructions = probe.Instructions
 		return adapter.EstimateTokens(ctx, r)
 	})
-	if err != nil || !validText(q.Instructions, 8192) || q.MaxOutput < 1 || q.MaxOutput > caps.MaxOutputTokens {
+	if err != nil || !validText(q.Instructions, 8192) || q.MaxOutput < 1 || q.MaxOutput > output {
 		return "ask", unavailable
 	}
 	req.Instructions, req.MaxOutputTokens = q.Instructions, q.MaxOutput

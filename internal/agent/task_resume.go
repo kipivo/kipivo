@@ -144,7 +144,7 @@ func (m *Manager) reviewResume(ctx context.Context, s TaskResumeSource) (*resume
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Equal(live.targets, p.task.targets) {
+	if !slices.EqualFunc(p.task.targets, live.targets, taskTarget.matches) {
 		return nil, taskChanged()
 	}
 	p.task.adapters = live.adapters

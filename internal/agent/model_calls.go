@@ -23,6 +23,7 @@ type recordedAdapter struct {
 	validateText            func() bool
 	conversation, run, kind string
 	step                    int
+	budgetShares            int // unprepared siblings including this call, plus any recovery share
 }
 
 func (m *Manager) record(a provider.Adapter, conversation, run, kind string, step int) recordedAdapter {
@@ -80,7 +81,8 @@ func (a recordedAdapter) prepare(ctx context.Context, req provider.Request) (pre
 	s.Counter = req.Model.TokenCounter
 	caps := req.Model.Capabilities
 	caps.MaxOutputTokens = req.MaxOutputTokens
-	s.InputCapacity = resolveInputCapacity(caps)
+	budget := resolveBudget(caps, ContextBudget{})
+	s.InputCapacity = budget.InputCapacity()
 	s.CapabilityRevision = req.Model.CapabilityRevision
 	if req.BranchLength > 0 {
 		// A follow-up may have evicted the summary and further raw turns.
@@ -118,8 +120,8 @@ func (a recordedAdapter) prepare(ctx context.Context, req provider.Request) (pre
 	if caps.ContextWindow > 0 && estimate > s.InputCapacity {
 		return preparedCall{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}
-	const minBudgetOutputTokens = 64
-	clampedOutput, reservation, ok := a.budget.reserveBounded(estimate, req.MaxOutputTokens, minBudgetOutputTokens)
+	contextRoom := budget.ContextWindow - budget.SafetyMargin - estimate
+	clampedOutput, reservation, ok := a.budget.reserveBounded(estimate, req.MaxOutputTokens, contextRoom, a.budgetShares)
 	if !ok {
 		return preparedCall{}, apperr.New(apperr.CodeContextOverflow, "work.token_limit")
 	}

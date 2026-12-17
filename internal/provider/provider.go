@@ -18,7 +18,9 @@ type Capabilities struct {
 	Reasoning        bool `json:"reasoning"`
 	StructuredOutput bool `json:"structuredOutput"`
 	ContextWindow    int  `json:"contextWindow"`
-	MaxOutputTokens  int  `json:"maxOutputTokens"`
+	// Zero leaves the output limit to the provider. Context planning still
+	// reserves space for the answer independently of the wire request.
+	MaxOutputTokens int `json:"maxOutputTokens"`
 }
 
 // ModelSpec pairs a provider model identifier with its resolved capability snapshot.
@@ -60,7 +62,7 @@ type Request struct {
 	Instructions    string
 	Messages        []TurnMessage
 	Tools           []ToolDefinition
-	MaxOutputTokens int
+	MaxOutputTokens int // Effective per-call cap. Zero omits the wire parameter.
 }
 
 // StreamEventKind normalizes provider stream frames into engine-level updates.

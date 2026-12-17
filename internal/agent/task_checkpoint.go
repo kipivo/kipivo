@@ -24,6 +24,21 @@ type taskTarget struct {
 	Destination string
 }
 
+// Older tasks pinned the previous fallback. Keep its exact request cap and
+// input hash on resume/replay. A saved setting has a different revision and
+// destination, so changing one still requires a new task.
+func (t taskTarget) acceptsModel(live provider.ModelSpec) bool {
+	if live.Capabilities.MaxOutputTokens == 0 && t.Model.Capabilities.MaxOutputTokens == 4096 &&
+		(live.CapabilityRevision == "text-fallback" || live.CapabilityRevision == "catalog-tools") {
+		live.Capabilities.MaxOutputTokens = 4096
+	}
+	return t.Model == live
+}
+
+func (t taskTarget) matches(live taskTarget) bool {
+	return t.Target == live.Target && t.Destination == live.Destination && t.acceptsModel(live.Model)
+}
+
 type planExecution struct {
 	attempt   storage.TaskAttempt
 	targets   []taskTarget
@@ -94,7 +109,7 @@ func (m *Manager) resolveTaskTargets(ctx context.Context, targets []WorkTarget) 
 		if err != nil {
 			return nil, err
 		}
-		if spec.ProviderID != t.ProviderID || spec.ModelID != t.ModelID || spec.Capabilities.MaxOutputTokens <= 0 {
+		if spec.ProviderID != t.ProviderID || spec.ModelID != t.ModelID || outputReserve(spec.Capabilities) <= 0 {
 			return nil, taskChanged()
 		}
 		p.targets = append(p.targets, taskTarget{t, spec, identity})

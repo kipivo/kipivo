@@ -103,21 +103,28 @@ func (b *tokenBudget) reserve(n int) bool {
 	return true
 }
 
-// reserveBounded reserves estimate + output tokens under the shared budget,
-// clamping maxOutput to the remaining headroom when a tight budget is set so
-// large model output caps do not reject otherwise affordable requests.
-func (b *tokenBudget) reserveBounded(estimate, maxOutput, minOutput int) (int, int, bool) {
+// An automatic call without a budget sends no cap. With a budget, share the
+// remaining balance across the outstanding shares of an ordered wave.
+// Only actual calls reserve tokens. Explicit caps retain selection-order priority.
+func (b *tokenBudget) reserveBounded(estimate, maxOutput, contextRoom, budgetShares int) (int, int, bool) {
 	if b == nil || b.limit == 0 {
 		return maxOutput, 0, true
 	}
-	if estimate < 0 || maxOutput < 1 {
+	if estimate < 0 || maxOutput < 0 || (maxOutput == 0 && contextRoom < 1) {
 		return 0, 0, false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	const minOutput = 64
 	room := b.limit - b.spent - estimate
-	floor := min(maxOutput, max(1, minOutput))
-	if room < floor {
+	if maxOutput == 0 {
+		maxOutput = contextRoom
+		if budgetShares > 1 {
+			share := (b.limit-b.spent)/budgetShares - estimate
+			room = min(room, max(minOutput, share))
+		}
+	}
+	if room < min(maxOutput, minOutput) {
 		return 0, 0, false
 	}
 	actualOutput := min(maxOutput, room)

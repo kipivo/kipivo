@@ -20,6 +20,7 @@ type summaryAdapter struct {
 	result    provider.Outcome
 	notes     string
 	propose   bool
+	automatic bool
 	summaries []provider.Request
 }
 
@@ -34,6 +35,9 @@ func (a *summaryAdapter) ResolveModel(ctx context.Context, id string) (provider.
 	model, err := a.FixtureAdapter.ResolveModel(ctx, id)
 	model.Capabilities.ContextWindow = 2400
 	model.Capabilities.MaxOutputTokens = 512
+	if a.automatic {
+		model.Capabilities.MaxOutputTokens = 0
+	}
 	return model, err
 }
 
@@ -90,6 +94,22 @@ func summaryEnvironment(t *testing.T, a *summaryAdapter) (*sqlite.Store, *Manage
 		t.Fatal(err)
 	}
 	return db, mgr, StartRunInput{ConversationID: id, ExpectedRevision: rev, ClientRequestID: "test", Content: "current-input", ProviderID: a.ID(), ModelID: provider.FixtureModelID}
+}
+
+func TestAutomaticChatOutputStillBoundsSummary(t *testing.T) {
+	a := newSummaryAdapter()
+	a.automatic = true
+	_, m, in := summaryEnvironment(t, a)
+	if _, err := m.StartRun(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if len(a.summaries) != 1 || a.summaries[0].MaxOutputTokens <= 0 || a.summaries[0].MaxOutputTokens > 300 {
+		t.Fatal("expected a bounded summary within the local reserve")
+	}
+	if req := a.LastRequest(); req == nil || req.MaxOutputTokens != 0 {
+		t.Fatal("summary budget leaked into chat")
+	}
 }
 
 func TestSummaryPreviewAndRun(t *testing.T) {

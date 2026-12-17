@@ -102,9 +102,10 @@ func (m *Manager) planSummary(ctx context.Context, w *piworker.Session, adapter 
 	}
 	caps := req.Model.Capabilities
 	capacity := resolveInputCapacity(caps)
+	output := outputReserve(caps)
 	args := map[string]any{
 		"capacity": capacity, "history": len(history), "omitted": omitted, "cached": cached.MessageCount,
-		"starts": turnStarts(req.Messages), "window": caps.ContextWindow, "output": caps.MaxOutputTokens,
+		"starts": turnStarts(req.Messages), "window": caps.ContextWindow, "output": output,
 		"margin": defaultSafetyMarginTokens,
 	}
 	project := func(q compactChoice) (provider.Request, error) {
@@ -162,7 +163,7 @@ func (m *Manager) planSummary(ctx context.Context, w *piworker.Session, adapter 
 	if q.Action == "reuse" {
 		return requestPlan{Request: r, summarized: cached.MessageCount}, nil
 	}
-	if q.Action != "generate" || q.MaxOutput < 1 || q.MaxOutput > caps.MaxOutputTokens || len(r.Messages) == 0 {
+	if q.Action != "generate" || q.MaxOutput < 1 || q.MaxOutput > output || len(r.Messages) == 0 {
 		return plain, policyError(ctx, piworker.ErrProtocol)
 	}
 	suffix := req
