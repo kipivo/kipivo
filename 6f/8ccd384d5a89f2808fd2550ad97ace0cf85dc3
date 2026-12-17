@@ -1,0 +1,34 @@
+apps/desktop/daemon_test.go
+  s_5693907ac18d9b::t_5468b8dc761971 355-373,375-379
+  s_5693907ac18d9b::t_d8795a2766bd1c 374
+apps/desktop/daemon.go
+  s_5693907ac18d9b::t_91d3b453b31345 69-70,73
+apps/desktop/schedules_bridge.go
+  s_5693907ac18d9b::t_f5d86f4dae58c2 36,211,223,235
+apps/desktop/wake_stream.go
+  s_5693907ac18d9b::t_77f9805b2330a3 22-43
+apps/desktop/wake_stream_test.go
+  s_5693907ac18d9b::t_fcb2e1a66e2551 59-84
+apps/desktop/workspace.go
+  s_5693907ac18d9b::t_ff6b0ec1331433 157-161,163,166,168-169,234
+docs/runtime.md
+  s_5693907ac18d9b::t_7e8399f09974be 58
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_4dccd0b025f890 1638-1660
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6f8ccd384d5a89f2808fd2550ad97ace0cf85dc3",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
