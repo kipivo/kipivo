@@ -83,7 +83,7 @@ Each target includes its own [release checks](#closing-a-patch). Pull a fix forw
 - [x] Cancel a running occurrence from its history without pausing the schedule. Validate ownership and persist the terminal state before closing the database.
 - [x] Link explicit retries to eligible failed occurrences. Reject a second retry of the same failure.
 - [ ] Verify notification navigation, pause, missed runs, sleep, time zone changes and restart on macOS. Execution stops with the desktop process.
-- [ ] [Proposed chat scheduling](docs/adr/0025-scheduling-in-chat.md) · Review one-time reminders and recurring jobs. Verify [local delivery and scheduled permissions](docs/plans/natural-language-schedules.md#acceptance-cases) separately.
+- [x] [Reviewed chat scheduling](docs/adr/0025-scheduling-in-chat.md) · Review one-time reminders and recurring jobs. Verify [local delivery and scheduled permissions](docs/plans/natural-language-schedules.md#acceptance-cases) separately.
 
 ## Accounts and sync
 

@@ -10,7 +10,7 @@ Start with the [0.1.23 candidate record](verification/0.1.23.md) for tested beha
 
 **Task decisions** · [Resume](adr/0010-durable-plan-tasks.md) · [Replay after edits](adr/0011-plan-replay.md) · [Task Center, Run Explorer and Compare](adr/0012-workspace-task-center.md) · [P0–P3 priorities and verification criteria](adr/0012-workspace-task-center.md#delivery-order)
 
-**Natural-language schedules · proposed** · [One-time and recurring schedules in chat](adr/0025-scheduling-in-chat.md) · [Timing, delivery and acceptance cases](plans/natural-language-schedules.md)
+**Natural-language schedules · available** · [One-time and recurring schedules in chat](adr/0025-scheduling-in-chat.md) · [Timing, delivery and acceptance cases](plans/natural-language-schedules.md)
 
 Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies and status. The [0.1.1 checklist](plans/0.1.1.md) preserves the original reliability requirements.
 
