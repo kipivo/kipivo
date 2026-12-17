@@ -1,0 +1,35 @@
+internal/agent/policy.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 20-29
+internal/agent/task_suggestion.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 58
+internal/agent/task.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 259
+internal/piworker/standby_test.go
+  s_9a443f81e961f2::t_b3b660b2ac08f5 207-232
+internal/agent/preview.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 17,110
+internal/agent/task_resume.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 151
+internal/piworker/standby.go
+  s_9a443f81e961f2::t_5f49343beaa63d 70-80,109-111
+internal/agent/task_replay.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 290
+docs/adr/0008-pi-and-daemon.md
+  s_9a443f81e961f2::t_9765aa4e591b91 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2344cf22d263fa9eb4d1f8a38a4bb507d6821362",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
