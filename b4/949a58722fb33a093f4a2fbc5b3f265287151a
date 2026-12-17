@@ -1,0 +1,21 @@
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_c0ab7b0ee9f359 3052-3075
+apps/desktop/src/features/chat/message-composer.tsx
+  s_5693907ac18d9b::t_088f0f5e1e730f 1,52,73-82,84,86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b4949a58722fb33a093f4a2fbc5b3f265287151a",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
