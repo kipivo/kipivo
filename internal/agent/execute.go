@@ -26,15 +26,17 @@ type toolExchange struct {
 }
 
 type runExecutionState struct {
-	worker           *piworker.Session
-	views            []planView
-	sources          storage.ContextSnapshot
-	seq              int64
-	assistantMsgID   string
-	nextPartOrd      int
-	currentStatus    storage.RunStatus
-	runBlocked       bool
-	summaryAttempted bool
+	scheduled         *scheduledJob
+	hasSearchEvidence bool
+	worker            *piworker.Session
+	views             []planView
+	sources           storage.ContextSnapshot
+	seq               int64
+	assistantMsgID    string
+	nextPartOrd       int
+	currentStatus     storage.RunStatus
+	runBlocked        bool
+	summaryAttempted  bool
 }
 
 func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
@@ -47,13 +49,13 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 	if err := m.store.Runs().UpdateStatus(bg, run.ID, storage.RunStatusQueued, storage.RunStatusRunning, nil); err != nil {
 		// A failed write can also leave the run queued. The status CAS
 		// preserves an earlier cancellation if it won the race.
-		if ar.work != nil && ar.work.task != nil {
+		if launch.scheduled != nil || ar.work != nil && ar.work.task != nil {
 			m.finishRun(bg, ar, run.ID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
 		}
 		return
 	}
 
-	state := &runExecutionState{seq: 1, currentStatus: storage.RunStatusRunning}
+	state := &runExecutionState{scheduled: launch.scheduled, seq: 1, currentStatus: storage.RunStatusRunning}
 	if worker == nil && (address == nil || address.quote != nil) {
 		var err error
 		worker, err = m.openRunWorker(runCtx)
@@ -83,7 +85,13 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 		}
 		resolvedInput = address.quote.withTask(address.task)
 	}
-	plan, err := m.prepareInitialRequest(runCtx, bg, worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
+	var plan requestPlan
+	var err error
+	if launch.scheduled != nil {
+		plan, err = m.scheduledPlan(launch)
+	} else {
+		plan, err = m.prepareInitialRequest(runCtx, bg, worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
+	}
 	if runCtx.Err() != nil {
 		m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")})
 		return
@@ -172,7 +180,7 @@ func (m *Manager) appendAssistantDelta(
 					maxPos = existing.Position
 				}
 			}
-			conv, err := tx.Conversations().Get(ctx, run.ConversationID)
+			conv, err := tx.Conversations().GetForRun(ctx, run.ConversationID, run.ID)
 			if err != nil {
 				return err
 			}

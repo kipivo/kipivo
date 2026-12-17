@@ -23,7 +23,8 @@ const (
 // StartRunInput captures a user-initiated run request after bridge validation.
 // Trigger is always assigned by the caller boundary, never trusted from UI.
 type StartRunInput struct {
-	detachedBot      string             // Only set by the detached command boundary.
+	scheduled        *scheduledJob
+	detachedBot      string             // Only set by isolated owner-side admissions.
 	TokenLimit       int                `json:"tokenLimit,omitempty"`
 	Work             *WorkOptions       `json:"work,omitempty"`
 	WebScope         string             `json:"webScope,omitempty"`

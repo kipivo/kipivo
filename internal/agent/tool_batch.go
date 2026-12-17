@@ -49,6 +49,12 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		if len(ids) == 0 {
 			return nil
 		}
+		if j := s.scheduled; j != nil {
+			if _, err := ScheduleConfig(ctx, p.manager.store, j.def, p.request.Model); err != nil {
+				s.runBlocked = true
+				return err
+			}
+		}
 		if err := p.manager.store.Conversations().ValidateSources(ctx, p.run.ConversationID, s.sources); err != nil {
 			return err
 		}
@@ -76,6 +82,9 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		for k, o := range outcomes {
 			i := indices[k]
 			text, e := p.manager.commitTool(bg, p.active, p.run, jobs[i].call, &s.seq, &s.sources, o.value, o.err)
+			if s.scheduled != nil && jobs[i].call.Capability == tools.CapWebSearch && o.err == nil && len(o.value.Sources) > 0 && strings.TrimSpace(o.value.Content) != "" {
+				s.hasSearchEvidence = true
+			}
 			values[i] = text
 			if e != nil {
 				return e

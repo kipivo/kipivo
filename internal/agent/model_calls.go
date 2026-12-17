@@ -162,6 +162,12 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 	err := a.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		sources := s
 		if a.state != nil {
+			if j := a.state.scheduled; j != nil {
+				if _, err := ScheduleConfig(ctx, tx, j.def, req.Model); err != nil {
+					a.state.runBlocked = true
+					return err
+				}
+			}
 			sources = a.state.sources
 		}
 		if err := tx.Conversations().ValidateSources(ctx, c.ConversationID, sources); err != nil {
@@ -213,7 +219,7 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 	if ctx.Err() == context.Canceled || out.Err != nil && out.Err.Code == apperr.CodeRunCancelled {
 		c.Status = "cancelled"
 	}
-	if ctx.Err() == context.DeadlineExceeded {
+	if ctx.Err() == context.DeadlineExceeded || a.state != nil && a.state.scheduled != nil && out.Err != nil && out.Err.Code == apperr.CodeProviderTimeout {
 		c.Status = "timeout"
 	}
 	if call.task != nil {
@@ -238,10 +244,25 @@ func (call preparedCall) dispatch(ctx context.Context, emit func(provider.Stream
 // Check the provider's terminal signal before recording success or forwarding
 // a reply to Pi. A partial delta stays visible locally as a failed response.
 func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit func(provider.StreamEvent) error, c *storage.ModelCall) provider.Outcome {
+	// An unattended stream may receive headers and then stall forever.
+	// Bound inactivity only. Waiting for capacity and other turns do not
+	// consume this window, and a timeout never authorizes a new dispatch.
+	var idle *time.Timer
+	const maxIdle = 2 * time.Minute
+	if a.state != nil && a.state.scheduled != nil {
+		var cancel context.CancelCauseFunc
+		ctx, cancel = context.WithCancelCause(ctx)
+		defer cancel(nil)
+		idle = time.AfterFunc(maxIdle, func() { cancel(context.DeadlineExceeded) })
+		defer idle.Stop()
+	}
 	// Only a committed delta owns a range of message parts. Tool proposals
 	// and summary calls may share the run without contributing any text.
 	var proposed bool
 	out := a.Adapter.Stream(ctx, req, func(ev provider.StreamEvent) error {
+		if idle != nil && (ev.TextDelta != "" || ev.ToolProposal != nil) && idle.Stop() {
+			idle.Reset(maxIdle)
+		}
 		if err := emit(ev); err != nil {
 			return err
 		}
@@ -260,6 +281,9 @@ func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit 
 		}
 		return nil
 	})
+	if idle != nil && context.Cause(ctx) == context.DeadlineExceeded {
+		out.Err = apperr.New(apperr.CodeProviderTimeout, "provider.timeout")
+	}
 	if out.Err == nil && out.StopReason == "length" && (a.state != nil || a.validateText != nil) {
 		out.Err = apperr.New(apperr.CodeOutputLimit, "provider.output_limit")
 	}

@@ -291,6 +291,9 @@ func (m *Manager) Wait() {
 }
 
 func requestFingerprint(in StartRunInput) (string, error) {
+	if in.scheduled != nil {
+		return "scheduled-v1:" + in.scheduled.occurrence + ":" + in.scheduled.def.ConfigHash, nil
+	}
 	if in.detachedBot != "" {
 		// The new conversation ID is an output, not part of the submitted intent.
 		data, err := json.Marshal([]any{in.detachedBot, in.ProviderID, in.ModelID, in.Content, in.TokenLimit})
@@ -644,6 +647,11 @@ func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
 	if reused, err := a.checkIdempotency(ctx, tx); err != nil || reused {
 		return err
 	}
+	if a.in.scheduled != nil {
+		if err := a.in.scheduled.admit(ctx, tx, a.modelSpec); err != nil {
+			return err
+		}
+	}
 	if a.in.detachedBot != "" {
 		if _, err := tx.Bots().Get(ctx, a.in.detachedBot); err != nil {
 			return err
@@ -674,8 +682,10 @@ func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
 			}
 		}
 	}
-	if err := a.resolveTurnFeatures(ctx, tx, conv, inputText); err != nil {
-		return err
+	if a.in.scheduled == nil {
+		if err := a.resolveTurnFeatures(ctx, tx, conv, inputText); err != nil {
+			return err
+		}
 	}
 	if a.in.Intent != IntentRegenerate {
 		inputMsgID, previousRunID, convRevision, err = resolveInputMessageTx(ctx, tx, conv, msgs, a.in)
@@ -683,7 +693,13 @@ func (a *runAdmitter) admit(ctx context.Context, tx storage.Tx) error {
 			return err
 		}
 	}
-	return a.persistRun(ctx, tx, inputMsgID, previousRunID, convRevision)
+	if err := a.persistRun(ctx, tx, inputMsgID, previousRunID, convRevision); err != nil {
+		return err
+	}
+	if j := a.in.scheduled; j != nil {
+		return tx.Schedules().LinkExecution(ctx, j.occurrence, conv.ID, a.runID)
+	}
+	return nil
 }
 
 // Cover the interval between accepting a request and registering its worker.
@@ -828,10 +844,12 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		address:       admitter.address,
 		work:          admitter.work,
 		tokenLimit:    in.TokenLimit,
+		scheduled:     in.scheduled,
 	})
 }
 
 type runLaunch struct {
+	scheduled     *scheduledJob
 	startEvent    storage.RunEvent
 	ctx           context.Context
 	cancel        context.CancelFunc

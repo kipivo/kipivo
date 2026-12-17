@@ -42,6 +42,13 @@ func (m *Manager) executePi(ctx context.Context, ar *activeRun, run storage.Run,
 			p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "pi.runtime_failed")
 		}
 	}
+	if j := state.scheduled; j != nil && p.outcome.Err == nil && !state.runBlocked {
+		if j.def.RequireSearch && !state.hasSearchEvidence {
+			p.outcome.Err = apperr.New(apperr.CodeEvidenceUnavailable, "schedule.evidence_required")
+		} else if strings.TrimSpace(p.text.String()) == "" {
+			p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "schedule.empty_answer")
+		}
+	}
 	if ar.team != nil && ar.team.job != nil && p.outcome.Err == nil && !state.runBlocked {
 		// Only the final model turn crosses back. Exclude intermediate assistant
 		// commentary and tool outputs from earlier Pi rounds.
@@ -159,6 +166,10 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 				return p.manager.appendAssistantDelta(bg, p.active, p.run, p.state, ev.TextDelta)
 			}
 		case provider.StreamEventToolProposal:
+			if j := p.state.scheduled; j != nil && (!j.def.RequireSearch || ev.ToolProposal == nil || ev.ToolProposal.ToolName != "web_search") {
+				p.state.runBlocked = true
+				return apperr.New(apperr.CodeToolDenied, "schedule.tool_denied")
+			}
 			if len(p.request.Tools) == 0 || !p.request.Model.Capabilities.ToolCalls {
 				return apperr.New(apperr.CodeUnsupportedCapability, "provider.tools_unsupported")
 			}
