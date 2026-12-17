@@ -28,6 +28,8 @@ type Service struct {
 	OnChanged    func(string)
 	wake         chan struct{}
 	now          func() time.Time
+	reviewMu     sync.Mutex
+	reviews      map[string]pendingReview
 
 	mu       sync.Mutex
 	cancel   context.CancelFunc
@@ -45,6 +47,7 @@ func NewService(store storage.Store, chats chat.Service, runs agent.RunManager) 
 		missedWindow: defaultMissedWindow,
 		wake:         make(chan struct{}, 1),
 		now:          time.Now,
+		reviews:      make(map[string]pendingReview),
 	}
 }
 
