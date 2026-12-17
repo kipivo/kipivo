@@ -1,0 +1,89 @@
+internal/agent/tool_batch.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 42-46
+docs/plans/natural-language-schedules.md
+  s_9a443f81e961f2::t_04d51e7e786504 57,59,65-69,119,136-137,191
+  s_9a443f81e961f2::t_9b4c7721fd3a2c 123,126,189
+internal/scheduler/chat_proposal.go
+  s_9a443f81e961f2::t_b77e5702b64d93 1-85
+internal/agent/context_layers_test.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 71
+internal/agent/schedule_proposal.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 1-134,136-142,146-163
+  s_9a443f81e961f2::t_78474c372dc3fd 135
+  s_9a443f81e961f2::t_ead58d95c03ee7 143-145
+apps/desktop/src/mygo.gen.ts
+  s_9a443f81e961f2::t_3ed53d11144589 316,899,1011,1022,1080,1237,1255
+internal/agent/pi.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 91-93,114,189-191,213-215
+internal/chat/service.go
+  s_9a443f81e961f2::t_b77e5702b64d93 65
+internal/agent/admission.go
+  s_9a443f81e961f2::t_931f946919632a 105-107,109-112
+  s_9a443f81e961f2::t_28cbaf4b818b1a 54-56,84-86
+  s_9a443f81e961f2::t_ead58d95c03ee7 108,296
+apps/desktop/chat_proposal_test.go
+  s_9a443f81e961f2::t_559ff30f603d75 1-79,81,83-152
+  s_9a443f81e961f2::t_b96cecc4f7a517 80,82
+internal/scheduler/commands.go
+  s_9a443f81e961f2::t_b77e5702b64d93 65,101-105,114,122,176-178
+  s_9a443f81e961f2::t_f36267730dc2b1 106-113
+internal/agent/manager.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 26
+apps/cli/pi_schedules_test.go
+  s_9a443f81e961f2::t_78474c372dc3fd 57,59,64-74,78,196,211,214-215,224,234-237
+apps/desktop/workspace_test.go
+  s_9a443f81e961f2::t_3ed53d11144589 89,124
+apps/desktop/chat_bridge.go
+  s_9a443f81e961f2::t_b77e5702b64d93 111,113-115,117-122,377,381
+internal/agent/context_layers.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 9,72,79-84,87-93,157
+internal/scheduler/review.go
+  s_9a443f81e961f2::t_b77e5702b64d93 20,90,96-106,124,141,144,177,223,226-230,256-262
+internal/agent/preview.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 22,25,33,55,93-96,136-143
+internal/scheduler/chat_proposal_test.go
+  s_9a443f81e961f2::t_c3d0fbc77423e0 33,42,51-53,247-270,272-299,305,342-345
+  s_9a443f81e961f2::t_931f946919632a 30-32
+  s_9a443f81e961f2::t_4ee949b89ff4ca 303-304,306-341,346-369,402-457
+  s_9a443f81e961f2::t_767f438a89d237 1-5,7-29,34-41,43-50,54-246,271,300-302
+  s_9a443f81e961f2::t_dca3b17a9ad3ac 6,370-401
+internal/agent/execute.go
+  s_9a443f81e961f2::t_ead58d95c03ee7 29,50,204-207
+  s_9a443f81e961f2::t_28cbaf4b818b1a 27-28,30,49,100,141,160,213
+  s_9a443f81e961f2::t_931f946919632a 51
+  s_9a443f81e961f2::t_b77e5702b64d93 257-258
+  s_9a443f81e961f2::t_a11c564ad6f81a 208
+apps/cli/pi_live_test.go
+  s_9a443f81e961f2::t_78474c372dc3fd 206,232
+docs/adr/0025-scheduling-in-chat.md
+  s_9a443f81e961f2::t_583d4e71b8ab6d 13,27-32,37,55-56,62-68,72-74,103
+  s_9a443f81e961f2::t_7ca2a03a779ecd 104
+internal/scheduler/translation.go
+  s_9a443f81e961f2::t_b77e5702b64d93 47-51,53-55
+internal/agent/settlement.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 47-52,104-106
+internal/agent/runner.go
+  s_9a443f81e961f2::t_28cbaf4b818b1a 30,371-380,426-428,444,458
+  s_9a443f81e961f2::t_ead58d95c03ee7 161-163,445,457
+apps/desktop/schedule_operations.go
+  s_9a443f81e961f2::t_b77e5702b64d93 19,29,41,54-55,84,110,117-118
+  s_9a443f81e961f2::t_7c47e7e640c171 119
+apps/desktop/chat_operations.go
+  s_9a443f81e961f2::t_b77e5702b64d93 27,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "62ef42d0b185106b606ee818e9c469666ab69c5f",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
