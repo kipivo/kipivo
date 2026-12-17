@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 22
+	CurrentSchemaVersion = 23
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -630,4 +630,5 @@ BEGIN
 END;
 `},
 	{version: 22, disableForeignKeys: true, sql: scheduleSchema, after: migrateSchedules},
+	{version: 23, disableForeignKeys: true, sql: optionalScheduleBudget},
 }

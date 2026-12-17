@@ -114,6 +114,36 @@ ALTER TABLE conversations ADD COLUMN scheduled_occurrence_id TEXT REFERENCES sch
 CREATE UNIQUE INDEX idx_isolated_occurrence ON conversations(scheduled_occurrence_id) WHERE scheduled_occurrence_id IS NOT NULL;
 `
 
+// Zero follows the model. v22 did not record whether a positive budget was
+// typed or prefilled, so preserve every reviewed revision and its references.
+const optionalScheduleBudget = `
+CREATE TABLE schedule_definitions_v23 (
+ schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL CHECK(revision>0),
+ name TEXT NOT NULL,
+ cron_expr TEXT NOT NULL DEFAULT '',
+ timezone TEXT NOT NULL,
+ prompt TEXT NOT NULL,
+ provider_id TEXT NOT NULL DEFAULT '',
+ model_id TEXT NOT NULL DEFAULT '',
+ missed_policy TEXT NOT NULL CHECK(missed_policy IN ('skip','run_once')),
+ action TEXT NOT NULL CHECK(action IN ('legacy','local.clock','local.reminder','agent.prompt')),
+ rule TEXT NOT NULL CHECK(json_valid(rule)),
+ token_limit INTEGER NOT NULL DEFAULT 0 CHECK(token_limit>=0),
+ require_search INTEGER NOT NULL DEFAULT 0 CHECK(require_search IN (0,1)),
+ config_hash TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(schedule_id,revision),
+ CHECK(action!='agent.prompt' OR (provider_id<>'' AND model_id<>'' AND config_hash<>'')),
+ CHECK(action NOT IN ('local.clock','local.reminder') OR
+       (provider_id='' AND model_id='' AND token_limit=0 AND require_search=0 AND config_hash=''))
+);
+INSERT INTO schedule_definitions_v23(schedule_id,revision,name,cron_expr,timezone,prompt,provider_id,model_id,missed_policy,action,rule,token_limit,require_search,config_hash)
+ SELECT schedule_id,revision,name,cron_expr,timezone,prompt,provider_id,model_id,missed_policy,action,rule,token_limit,require_search,config_hash
+ FROM schedule_definitions;
+DROP TABLE schedule_definitions;
+ALTER TABLE schedule_definitions_v23 RENAME TO schedule_definitions;
+`
+
 // Keep original timestamps for display and compatibility. Round a fractional
 // millisecond up at the eligibility boundary so an old row never fires early.
 func dueMillis(t time.Time) int64 {

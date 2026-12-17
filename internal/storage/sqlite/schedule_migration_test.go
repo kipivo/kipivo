@@ -109,6 +109,76 @@ func TestInvalidLegacyDateRollsBackMigration(t *testing.T) {
 	}
 }
 
+func TestOptionalScheduleBudgetMigration(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	old, err := openWithOptions(ctx, dir, openOptions{migrations: defaultMigrations[:22]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := storage.Schedule{ID: "lookup", BotID: DefaultBotID, Action: storage.ActionPrompt, Name: "lookup", Timezone: "UTC", MissedPolicy: storage.MissedSkip,
+		ProviderID: "provider", ModelID: "model", ConfigHash: "config", RequireSearch: true,
+		Rule: storage.ScheduleRule{Kind: "interval", IntervalSeconds: 3600}, State: storage.ScheduleActive, NextRunAt: time.Now().UTC(), TokenLimit: 8000}
+	repo := old.Schedules()
+	if err := repo.Create(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	occ := storage.ScheduleOccurrence{ID: "first", ScheduleID: s.ID, Revision: 1, ScheduledFor: s.NextRunAt, Status: storage.OccurrenceCompleted}
+	if ok, err := repo.CreateOccurrence(ctx, occ); err != nil || !ok {
+		t.Fatal("occurrence", err)
+	}
+	receipt := storage.ScheduleReceipt{RequestID: "req", ScheduleID: s.ID, Revision: 1, OccurrenceID: occ.ID, Operation: "create", Fingerprint: "fingerprint"}
+	if err := repo.SaveReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	s.Revision, s.TokenLimit = 1, 3500
+	if err := repo.Replace(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo = db.Schedules()
+	if got, err := repo.Receipt(ctx, receipt.RequestID); err != nil || got != receipt {
+		t.Fatal("lost the receipt or its occurrence link", err)
+	}
+	if got, err := repo.Occurrence(ctx, occ.ID); err != nil || got.Revision != 1 || got.Status != occ.Status {
+		t.Fatal("lost the original occurrence", err)
+	}
+	current, err := repo.Get(ctx, s.ID)
+	if err != nil || current.Revision != 2 || current.TokenLimit != 3500 || !current.Enabled {
+		t.Fatal("changed active definition", err)
+	}
+	current.TokenLimit = 0
+	if err := repo.Replace(ctx, current); err != nil {
+		t.Fatal("clearing an existing budget", err)
+	}
+	page, err := db.InboxPage(ctx, occ.ID, "", 0)
+	if err != nil || len(page.Items) != 1 || page.Items[0].TokenLimit != 8000 {
+		t.Fatal("the occurrence lost its original budget", err)
+	}
+	for rev, want := range []int{8000, 3500, 0} {
+		got, err := repo.Definition(ctx, s.ID, int64(rev+1))
+		if err != nil || got.TokenLimit != want || got.ConfigHash != s.ConfigHash || !got.RequireSearch || got.ModelID != s.ModelID {
+			t.Fatalf("definition %d budget = %d, want %d, err=%v", rev+1, got.TokenLimit, want, err)
+		}
+	}
+	current.Revision, current.TokenLimit = 3, -1
+	if err := repo.Replace(ctx, current); err == nil {
+		t.Fatal("negative budget accepted")
+	}
+	if err := repo.Delete(ctx, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.Unread(ctx); err != nil || n != 0 {
+		t.Fatal("schedule cascade lost after upgrade", n, err)
+	}
+}
+
 func TestScheduleAdvanceRollbackAndConflicts(t *testing.T) {
 	ctx := t.Context()
 	db := scheduleFixture(t, map[string]int{"a": 0})

@@ -10,10 +10,12 @@ import (
 )
 
 type TaskResult struct {
+	BotID          string                   `json:"botId"`
 	Action         string                   `json:"action"`
 	Result         string                   `json:"result,omitempty"`
 	DueMS          int64                    `json:"dueMs"`
 	Coalesced      int64                    `json:"coalesced"`
+	TokenLimit     int                      `json:"tokenLimit,omitempty"`
 	InputTokens    *int                     `json:"inputTokens,omitempty"`
 	OutputTokens   *int                     `json:"outputTokens,omitempty"`
 	Estimated      bool                     `json:"estimated,omitempty"`
@@ -126,11 +128,11 @@ func (s *Store) ConversationSchedules(ctx context.Context, id string) (Conversat
 }
 
 func inboxItems(ctx context.Context, q querier, focus, filter string, offset int, origin string) ([]TaskResult, error) {
-	query := `SELECT o.id,s.name,s.schedule_id,o.status,o.updated_at,o.seen=0 AND o.status NOT IN ('pending','running'),
+	query := `SELECT o.id,s.name,s.schedule_id,h.bot_id,o.status,o.updated_at,o.seen=0 AND o.status NOT IN ('pending','running'),
  o.reason,coalesce(o.error_code,''),s.timezone,coalesce(o.started_at,''),coalesce(o.finished_at,''),
  CASE WHEN s.action='legacy' THEN coalesce(r.conversation_id,'') ELSE coalesce(h.origin_conversation_id,'') END,
  CASE WHEN s.action='legacy' THEN coalesce(m.id,r.input_message_id,'') ELSE '' END,coalesce(o.run_id,''),
- s.action,o.due_ms,o.coalesced,
+ s.action,o.due_ms,o.coalesced,s.token_limit,
  CASE WHEN s.action='agent.prompt' AND o.status='completed' THEN coalesce((
   SELECT group_concat(p.content,'' ORDER BY p.ordinal) FROM message_parts p WHERE p.message_id=m.id AND p.kind='text'),'') ELSE o.result END,
  (SELECT sum(json_extract(cast(metadata AS TEXT),'$.inputTokens')) FROM model_calls WHERE run_id=r.id),
@@ -155,9 +157,9 @@ func inboxItems(ctx context.Context, q querier, focus, filter string, offset int
 	items := []TaskResult{}
 	for rows.Next() {
 		var item TaskResult
-		if err := rows.Scan(&item.ID, &item.Name, &item.ScheduleID, &item.Status, &item.Time, &item.Unread,
+		if err := rows.Scan(&item.ID, &item.Name, &item.ScheduleID, &item.BotID, &item.Status, &item.Time, &item.Unread,
 			&item.Reason, &item.ErrorCode, &item.Timezone, &item.StartedAt, &item.FinishedAt,
-			&item.ConversationID, &item.MessageID, &item.RunID, &item.Action, &item.DueMS, &item.Coalesced,
+			&item.ConversationID, &item.MessageID, &item.RunID, &item.Action, &item.DueMS, &item.Coalesced, &item.TokenLimit,
 			&item.Result, &item.InputTokens, &item.OutputTokens, &item.Estimated); err != nil {
 			return nil, err
 		}

@@ -82,6 +82,13 @@ It preserves every saved positive limit, including 4,096, along with tool settin
 token counters and endpoint invalidation. A profile opened at version 21 requires
 a compatible owner on subsequent launches.
 
+[Schemas 22 and 23](../internal/storage/sqlite/schedule_migration.go) introduce
+versioned schedule definitions and optional per-occurrence budgets. Zero uses
+the reviewed model’s own limits. The v23 migration preserves all positive
+values, including 8,000, because earlier definitions lack a flag distinguishing
+a prefilled amount from a user choice. Each result shows the budget of its own
+revision even after a later edit.
+
 Migration preserves historical messages and calls. Earlier runs have no
 checkpoints. The read-only CLI never upgrades a profile. Do not lower
 `user_version` to run an older binary. See [rollout and rollback](plans/task-execution.md#rollout-and-rollback).
