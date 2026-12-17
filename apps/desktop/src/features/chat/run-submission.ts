@@ -32,6 +32,8 @@ function rejection(cause: unknown) {
   if (detail.includes("REQUEST_CONFLICT")) return "请求内容与已有记录冲突，请核对对话后重试。";
   if (detail.includes("STALE_SELECTION")) return "会话版本已更新，请检查后重新发送。";
   if (detail.includes("RUN_BUSY")) return "本对话正在生成，请等待完成。";
+  if (detail.includes("UNSUPPORTED_CAPABILITY") && detail.includes("schedule."))
+    return formatAppError(cause, "请检查模型和定时设置后重试。");
   if (
     /UNSUPPORTED_CAPABILITY|PROVIDER_UNAVAILABLE|INVALID_CREDENTIALS|CONTEXT_OVERFLOW/.test(detail)
   )

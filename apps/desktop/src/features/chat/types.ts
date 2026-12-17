@@ -90,6 +90,7 @@ interface SiblingInfo {
 }
 
 export interface ConversationSnapshot {
+  scheduleProposalId?: string;
   delegatedFrom?: string;
   id: string;
   botId: string;
@@ -111,6 +112,7 @@ export type BranchSelectionMode = "restore_subtree" | "exact_endpoint";
 type RunIntentKind = "send" | "edit_send" | "regenerate";
 
 export interface StartRunInput {
+  scheduleTimezone?: string;
   work?: import("../../mygo.gen").WorkOptions;
   tokenLimit?: number;
   webScope?: "search" | "web" | "";

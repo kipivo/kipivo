@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isMyGo } from "mygo-runtime";
 import { formatAppError } from "../../lib/app-error";
-import type { IntentModel, ScheduleForm } from "../../mygo.gen";
+import { Providers, type IntentModel, type ScheduleForm } from "../../mygo.gen";
 import { isAddressed } from "../chat/conversation-address";
 import { pendingKey, resolveSchedule } from "./bridge";
 import { emptySchedule, localZone, type ScheduleModel } from "./schedule";
 import type { ScheduleEdit, ScheduleSettings } from "./schedule-editor";
+import { useChatProposal } from "./useChatProposal";
 import { useScheduleReceipt } from "./useScheduleReceipt";
 
 export interface ChatScheduleContext {
@@ -14,7 +15,8 @@ export interface ChatScheduleContext {
   draftVersion: number;
   editing: boolean;
   modelReady: boolean;
-  webReady: boolean;
+  webReady?: boolean;
+  proposalId?: string;
   router?: IntentModel;
   isSendRetry: () => boolean;
   webScope: string;
@@ -32,6 +34,16 @@ type Decision = {
   edit?: ScheduleEdit;
 };
 
+const maxProposalBytes = 16 * 1024;
+
+function fitsProposal(text: string) {
+  // One UTF-16 unit contributes at most three UTF-8 bytes.
+  return (
+    text.length * 3 <= maxProposalBytes ||
+    (text.length <= maxProposalBytes && new TextEncoder().encode(text).length <= maxProposalBytes)
+  );
+}
+
 // Only a user submission can start recognition. Identity changes discard
 // the response even when the user edits back to an identical draft.
 export function useChatSchedule(
@@ -42,7 +54,7 @@ export function useChatSchedule(
   model: ScheduleModel | undefined,
   unavailable: boolean,
   attachmentIds: string,
-  onSend: () => void,
+  onSend: (scheduleTimezone?: string) => void,
 ) {
   const {
     workspaceId,
@@ -56,6 +68,12 @@ export function useChatSchedule(
   } = context;
   const scope = pendingKey(workspaceId, conversationId);
   const receipt = useScheduleReceipt(scope);
+  const acceptedTurn = useChatProposal(
+    conversationId,
+    botId,
+    selectionRevision,
+    !editing && !receipt.unknown ? context.proposalId : undefined,
+  );
   const providerId = model?.providerId;
   const modelId = model?.modelId;
   const router = model && context.router;
@@ -99,14 +117,17 @@ export function useChatSchedule(
   );
 
   const plain = !editing && !isAddressed(draft) && !draft.trimStart().startsWith("/");
+  const submitted = draft.trim();
+  const canPropose = plain && model && !submitted.includes("conv_") && fitsProposal(submitted);
   function dismiss() {
+    acceptedTurn.dismiss();
     pending.current?.abort();
     pending.current = null;
     setDecision(undefined);
   }
-  function chat() {
+  function chat(scheduleTimezone?: string) {
     dismiss();
-    if (modelReady) onSend();
+    if (modelReady) onSend(scheduleTimezone);
     else settings("模型");
   }
   function draftRequest() {
@@ -120,11 +141,20 @@ export function useChatSchedule(
   }
   function switchModel(form: ScheduleForm) {
     // Carry editable fields across an explicit switch. Never carry a review ID.
-    setDecision({ key: sourceKey, edit: { request: { ...draftRequest(), form } } });
+    if (!acceptedTurn.edit)
+      setDecision({ key: sourceKey, edit: { request: { ...draftRequest(), form } } });
     settings(form.requireSearch ? "联网" : "模型");
   }
   async function send() {
-    if (unavailable || pending.current || current?.edit || !draft.trim()) return;
+    if (
+      unavailable ||
+      pending.current ||
+      current?.edit ||
+      acceptedTurn.edit ||
+      acceptedTurn.loading ||
+      !submitted
+    )
+      return;
     if (current?.web) {
       if (context.webReady) chat();
       else settings("联网");
@@ -137,6 +167,12 @@ export function useChatSchedule(
       return;
     }
     const request = draftRequest();
+    const timezone = request.form.timezone;
+    // A capable chat model makes the decision in its ordinary Pi turn.
+    if (canPropose && context.webReady && timezone) {
+      chat(timezone);
+      return;
+    }
     const controller = new AbortController();
     pending.current = controller;
     setDecision({
@@ -144,14 +180,28 @@ export function useChatSchedule(
       loading: model ? "正在用模型识别消息意图…" : "正在本机检查时间…",
     });
     try {
+      let routeModel = model;
+      // A fast Enter can beat the debounced capability read. Resolve it
+      // locally before deciding whether to contact a separate intent model.
+      if (canPropose && timezone && context.webReady === undefined) {
+        const spec = await Providers.resolveModelCapabilities
+          .with({ signal: controller.signal })(model.providerId, model.modelId)
+          .catch(() => undefined);
+        if (controller.signal.aborted) return;
+        if (spec?.capabilities.toolCalls) {
+          chat(timezone);
+          return;
+        }
+        // A failed read grants no authority to send a draft to a router.
+        // Keep offline reminders usable while the catalog is unavailable.
+        if (!spec) routeModel = undefined;
+      }
       const proposal = await resolveSchedule(
         {
           source: request.source,
           botId,
-          timezone: request.form.timezone,
-          providerId,
-          modelId,
-          router,
+          timezone,
+          ...(routeModel && { ...routeModel, router }),
         },
         controller.signal,
       );
@@ -177,15 +227,19 @@ export function useChatSchedule(
     switchModel,
     web: current?.web,
     error: current?.error,
-    loading: current?.loading,
-    edit: current?.edit,
+    loading: acceptedTurn.loading ? "正在核对定时草案…" : current?.loading,
+    edit: acceptedTurn.edit ?? current?.edit,
+    native: !!acceptedTurn.edit,
+    canPropose: canPropose && context.webReady,
     dismiss,
-    chat,
+    chat: () => chat(),
     send,
-    beforeConfirm: () => context.flush(conversationId, draft),
-    accepted: () => {
-      context.accepted(conversationId, draft);
-      dismiss();
-    },
+    beforeConfirm: acceptedTurn.edit ? undefined : () => context.flush(conversationId, draft),
+    accepted: acceptedTurn.edit
+      ? acceptedTurn.accepted
+      : () => {
+          context.accepted(conversationId, draft);
+          dismiss();
+        },
   };
 }

@@ -59,7 +59,7 @@ export function IntentModelSettings({
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-secondary">
-            单独设置后，识别服务会收到本次发送的文字、参考时间和时区。引用会话时仅发送任务文字。可能产生费用，聊天和定时任务仍使用原模型。
+            支持工具调用的模型会在聊天中直接判断。其他模型发送消息时，识别服务仅收到本次文字、参考时间和时区。引用会话时仅发送任务文字。单独识别可能产生费用，聊天和定时执行仍用原模型。
           </p>
           {draft && (
             <>

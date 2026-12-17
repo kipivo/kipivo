@@ -105,6 +105,7 @@ export function normalizeSnapshot(snapshot: Snapshot): ConversationSnapshot {
   return {
     id: snapshot.conversation.id,
     delegatedFrom: snapshot.delegatedFrom,
+    scheduleProposalId: snapshot.scheduleProposalId,
     botId: snapshot.conversation.botId,
     title: snapshot.conversation.title,
     pinnedAt: snapshot.conversation.pinnedAt ?? null,

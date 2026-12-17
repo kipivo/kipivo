@@ -161,7 +161,7 @@ export function useConversation(
     targetMessageId?: string,
     content?: string,
     override?: { providerId: string; modelId: string },
-    options?: Pick<StartRunInput, "work" | "tokenLimit">,
+    options?: Pick<StartRunInput, "work" | "tokenLimit" | "scheduleTimezone">,
   ) {
     if (!selected) return;
     return {
@@ -197,8 +197,15 @@ export function useConversation(
     const previous = input && submissions.previous(input.conversationId);
     return !!input && !!previous && sameIntent(previous, input);
   }
-  function handleSend() {
-    if (currentDraft.trim()) return submit("send", undefined, currentDraft.trim());
+  function handleSend(scheduleTimezone?: string) {
+    if (currentDraft.trim())
+      return submit(
+        "send",
+        undefined,
+        currentDraft.trim(),
+        undefined,
+        scheduleTimezone ? { scheduleTimezone } : undefined,
+      );
   }
   function handleRegenerate(target: string, selection?: { providerId: string; modelId: string }) {
     return submit("regenerate", target, undefined, selection);

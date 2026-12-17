@@ -41,5 +41,8 @@ describe("conversation-state (0.1.3 G6)", () => {
     expect(firstB.clientRequestId).not.toBe(firstA.clientRequestId);
     expect(editedA.clientRequestId).not.toBe(firstA.clientRequestId);
     expect(prepareIntent(firstB, { ...input, conversationId: "conv-b" })).toBe(firstB);
+    const native = prepareIntent(undefined, { ...input, scheduleTimezone: "Asia/Tokyo" });
+    expect(prepareIntent(native, input)).toBe(native);
+    expect(prepareIntent(native, { ...input, scheduleTimezone: "UTC" })).toBe(native);
   });
 });

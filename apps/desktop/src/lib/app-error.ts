@@ -83,6 +83,7 @@ const errorMessages: Record<string, string> = {
   "attachment.invalid_size": "仅支持 256 KB 以内的非空文本附件。",
   "attachment.not_found": "附件不存在或已被移除。",
   "schedule.invalid_input": "请检查定时任务的名称、时间和内容。",
+  "schedule.tools_required": "当前模型无法调用工具，请检查联网设置或切换模型后重试。",
   "schedule.changed": "草稿、对话或定时任务已变更，请重新预览。",
   "schedule.request_conflict": "请求与已有记录冲突，请核对定时任务。",
   "schedule.unknown": "暂时没有收到回执。请在定时任务中核对状态，避免重复创建。",

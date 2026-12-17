@@ -16,6 +16,7 @@ import type {
   ScheduleForm,
   ScheduleReceipt,
   ScheduleResolve,
+  ScheduleSource,
   ScheduleReview,
   ResumeTaskInput,
   Server,
@@ -74,7 +75,11 @@ async function installBridge(page: Page) {
     const skills = () => (installed ? [translate, { ...demo, enabled, automatic }] : [translate]);
     let cancelled = false;
     let notifications = false;
-    let review: { id: string; form: ScheduleForm; origin?: string; draft?: string } | undefined;
+    let chatProposal: string | undefined;
+    const conversionRequest = "两分钟后告诉我200日元是多少人民币";
+    let review:
+      | { id: string; form: ScheduleForm; origin?: string; draft?: string; proposalId?: string }
+      | undefined;
     let scheduleReceipt: ScheduleReceipt | undefined;
     let fired = false;
     const dueMs = Date.now() + 120000;
@@ -98,6 +103,7 @@ async function installBridge(page: Page) {
         form: input.form,
         origin: input.source?.conversationId,
         draft: input.source?.draft,
+        proposalId: input.source?.proposalId,
       };
       return {
         operation: input.operation,
@@ -575,6 +581,38 @@ async function installBridge(page: Page) {
                 total: 1,
               };
             return { upcoming: [], results: [], total: 0 };
+          case "Schedules.Query.proposal": {
+            const source = first as ScheduleSource;
+            if (
+              !chatProposal ||
+              source.proposalId !== chatProposal ||
+              source.conversationId !== "Alpha" ||
+              source.draft !== "" ||
+              source.selectionRevision !== 2
+            )
+              throw Error("unexpected proposal source");
+            return prepareSchedule({
+              operation: "create",
+              botId: "bot",
+              source,
+              form: {
+                kind: "once",
+                timezone: "Asia/Shanghai",
+                at: "2030-02-01T12:34:56",
+                missedPolicy: "skip",
+                action: "agent.prompt",
+                name: "定时查询",
+                text: "告诉我200日元是多少人民币",
+                providerId: "demo",
+                modelId: "custom",
+                requireSearch: true,
+              },
+            });
+          }
+          case "Schedules.Invoke.dismiss":
+            if ((first as ScheduleSource).proposalId !== chatProposal) throw Error("wrong draft");
+            chatProposal = undefined;
+            return;
           case "Schedules.Invoke.translate":
           case "Schedules.Query.resolve": {
             const input = first as ScheduleResolve;
@@ -646,7 +684,10 @@ async function installBridge(page: Page) {
             const input = first as ScheduleConfirm;
             if (!review || input.reviewId !== review.id || !input.requestId || scheduleReceipt)
               throw Error("schedule.changed");
-            if (review.origin) {
+            if (review.proposalId) {
+              if (review.proposalId !== chatProposal) throw Error("schedule.changed");
+              chatProposal = undefined;
+            } else if (review.origin) {
               if ((localStorage.getItem("draft:" + review.origin) ?? "") !== review.draft)
                 throw Error("schedule.changed");
               localStorage.removeItem("draft:" + review.origin);
@@ -1122,6 +1163,32 @@ async function installBridge(page: Page) {
                   attachments: [...attachments],
                 }
               : undefined;
+            if (conversationId === "Alpha" && chatProposal)
+              return {
+                composer,
+                conversation: {
+                  ...threads[0],
+                  selectionRevision: 2,
+                  activeLeafMessageId: "review-note",
+                },
+                scheduleProposalId: chatProposal,
+                cursorSeq: 0,
+                selectedPath: [
+                  {
+                    id: "question",
+                    role: "user",
+                    completionState: "complete",
+                    parts: [{ kind: "text", content: conversionRequest }],
+                  },
+                  {
+                    id: "review-note",
+                    role: "assistant",
+                    producingRunId: "proposal-run",
+                    completionState: "complete",
+                    parts: [{ kind: "text", content: "已生成定时草案。确认后才会创建任务。" }],
+                  },
+                ],
+              };
             if (conversationId === "Alpha" && localStorage.getItem("limited-attempts")) {
               const question = {
                 id: "q",
@@ -1273,7 +1340,28 @@ async function installBridge(page: Page) {
               providerId: string;
               modelId: string;
               intent: string;
+              scheduleTimezone?: string;
             };
+            if (
+              cmd.intent === "send" &&
+              cmd.content === conversionRequest &&
+              localStorage.getItem("tools")
+            ) {
+              if (
+                !cmd.scheduleTimezone ||
+                cmd.modelId !== "custom" ||
+                cmd.providerId !== "demo" ||
+                !cmd.clientRequestId ||
+                chatProposal
+              )
+                throw Error("wrong chat schedule");
+              chatProposal = crypto.randomUUID();
+              accepted = cmd.clientRequestId;
+              localStorage.removeItem("draft:Alpha");
+              return "proposal-run";
+            }
+            if (cmd.content === "北京天气如何" && cmd.scheduleTimezone)
+              Reflect.set(window, "chatZone", cmd.scheduleTimezone);
             if (cmd.intent === "regenerate") {
               if (
                 localStorage.getItem("limited-attempts") &&
@@ -1503,6 +1591,8 @@ async function installBridge(page: Page) {
               capabilityRevision: "configured",
             };
           case "Providers.ResolveModelCapabilities":
+            if (localStorage.getItem("capabilities-unavailable"))
+              throw Error("PROVIDER_UNAVAILABLE: provider.not_configured");
             return {
               providerId: first,
               modelId: args[1],
@@ -1970,6 +2060,7 @@ async function scheduleChat(page: Page, model = false) {
       (name) =>
         name === "Chat.StartRun" ||
         name.startsWith("Schedules.Invoke.") ||
+        name === "Schedules.Query.proposal" ||
         name === "Schedules.Query.resolve" ||
         name === "Schedules.Query.review" ||
         name === "Schedules.Query.receipt",
@@ -2123,10 +2214,65 @@ test("Web-ready chat needs no manual mode, live results link back to web setting
   await input.press("Enter");
   await expect(input).toHaveValue("");
   expect(await actions()).toEqual([
-    "Schedules.Invoke.translate",
-    "Schedules.Invoke.create",
-    "Schedules.Invoke.translate",
     "Chat.StartRun",
+    "Schedules.Query.proposal",
+    "Schedules.Invoke.create",
+    "Chat.StartRun",
+  ]);
+  expect(await page.evaluate(() => Reflect.get(window, "chatZone"))).toBeTruthy();
+});
+
+test("An unavailable capability catalog leaves local reminders usable without contacting a router", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("capabilities-unavailable", "1");
+    localStorage.setItem("com.kipivo.desktop.intent-model.one", "demo:router:small");
+  });
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill(scheduleText);
+  await input.press("Enter");
+  await expect(card).toContainText("本机报时");
+  await expect(input).toHaveValue(scheduleText);
+  expect(await actions()).toEqual(["Schedules.Query.resolve"]);
+});
+
+test("Pi chat keeps the next draft while reviewing and dismissing a schedule", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tools", "1");
+    localStorage.setItem("com.kipivo.desktop.intent-model.one", "demo:router:small");
+  });
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await input.press("Enter");
+  await expect(card).toContainText("核对定时任务");
+  await expect(input).toHaveValue("");
+  await input.fill("先存下下一条草稿");
+  await expect(card.getByRole("button", { name: "作为普通消息发送" })).toHaveCount(0);
+  await card.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(input).toHaveValue("先存下下一条草稿");
+  await expect(card).toHaveCount(0);
+  expect(await actions()).toEqual([
+    "Chat.StartRun",
+    "Schedules.Query.proposal",
+    "Schedules.Invoke.dismiss",
+  ]);
+});
+
+test("Pi chat confirms the committed turn without consuming a new draft", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("tools", "1"));
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(card).toContainText("每次必须联网搜索");
+  await input.fill("这条草稿需要保留");
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(input).toHaveValue("这条草稿需要保留");
+  expect(await actions()).toEqual([
+    "Chat.StartRun",
+    "Schedules.Query.proposal",
+    "Schedules.Invoke.create",
   ]);
 });
 

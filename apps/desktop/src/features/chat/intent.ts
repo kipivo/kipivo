@@ -1,6 +1,8 @@
 import type { StartRunInput } from "./types";
 
 export type NewIntent = Omit<StartRunInput, "clientRequestId">;
+// scheduleTimezone is admission metadata. On a retry keep the original
+// zone and routing path, even if capability discovery or the OS zone changed.
 export function sameIntent(a: NewIntent, b: NewIntent) {
   return (
     a.conversationId === b.conversationId &&

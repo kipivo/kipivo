@@ -1,3 +1,4 @@
+import { localZone } from "../schedules/schedule";
 import { chatClient } from "./bridge";
 import { useLatestRead } from "../../lib/useLatestRead";
 import { useState } from "react";
@@ -37,11 +38,13 @@ export function ContextPreview({
   providerId,
   modelId,
   draft,
+  editing,
 }: {
   id: string;
   providerId: string;
   modelId: string;
   draft: string;
+  editing: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<{
     id: string;
@@ -71,7 +74,13 @@ export function ContextPreview({
     try {
       const value = await chatClient.query(
         "context.preview",
-        { conversationId: id, providerId, modelId, draft },
+        {
+          conversationId: id,
+          providerId,
+          modelId,
+          draft,
+          scheduleTimezone: editing ? undefined : localZone(),
+        },
         signal,
       );
       if (!signal.aborted) setSnapshot({ id, providerId, modelId, draft, value });

@@ -317,7 +317,8 @@ export function LocalConversationsPanel({
                   editing: !!chat.editing,
                   modelReady,
                   router: model.router,
-                  webReady: !!model.currentModel?.capabilities.toolCalls,
+                  proposalId: selected.scheduleProposalId,
+                  webReady: model.currentModel?.capabilities.toolCalls,
                   settings: setPanel,
                   flush: chat.flushForSchedule,
                   accepted: chat.scheduled,
@@ -383,6 +384,7 @@ export function LocalConversationsPanel({
                           providerId={model.selectedProviderId}
                           modelId={model.effectiveModel}
                           draft={chat.currentDraft}
+                          editing={!!chat.editing}
                         />
                       </>
                     )}

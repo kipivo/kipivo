@@ -29,7 +29,7 @@ interface MessageComposerProps {
   activeRunId: string | null;
   attachments: Attachment[];
   onDraftChange: (value: string) => void;
-  onSend: () => void;
+  onSend: (scheduleTimezone?: string) => void;
   onCancel: () => void;
   onAttachFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onDeleteAttachment: (attachmentId: string) => void;
@@ -149,7 +149,10 @@ export function MessageComposer({
       )}
       {timing.edit && (
         <ScheduleEditor
-          key={JSON.stringify([chatModel?.providerId, chatModel?.modelId])}
+          key={
+            timing.edit.request.source?.proposalId ??
+            JSON.stringify([chatModel?.providerId, chatModel?.modelId])
+          }
           initial={timing.edit}
           scope={timing.scope}
           model={chatModel}
@@ -161,7 +164,7 @@ export function MessageComposer({
             input.current?.focus();
           }}
           close={closeTiming}
-          sendChat={draft.trim() ? timing.chat : undefined}
+          sendChat={!timing.native && draft.trim() ? timing.chat : undefined}
           attachments={!!attachments.length}
           unknown={timing.receipt.refresh}
         />
@@ -301,9 +304,11 @@ export function MessageComposer({
               type="button"
               disabled={!canSend}
               title={
-                timing.plain && intentModel
-                  ? "发送前仅用消息文字、时间和时区识别意图，最多额外调用一次模型，可能产生费用。"
-                  : undefined
+                timing.canPropose
+                  ? "在本轮对话中识别定时请求，确认后才会创建任务。"
+                  : timing.plain && intentModel
+                    ? "发送前仅用消息文字、时间和时区识别意图，最多额外调用一次模型，可能产生费用。"
+                    : undefined
               }
               onClick={() => void timing.send()}
               className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
