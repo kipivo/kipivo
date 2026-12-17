@@ -1,0 +1,37 @@
+internal/storage/sqlite/messages.go
+  s_9a443f81e961f2::t_84711935187106 13-25
+docs/adr/0021-command-admission.md
+  s_9a443f81e961f2::t_789c81166ee4ee 38-44
+  s_9a443f81e961f2::t_7dfd70f3412330 9,15
+  s_9a443f81e961f2::t_75573975b2b039 45
+internal/storage/store.go
+  s_9a443f81e961f2::t_84711935187106 81-82
+docs/plans/0.1.9.md
+  s_9a443f81e961f2::t_1a79818fbd85f2 9
+internal/agent/admission.go
+  s_9a443f81e961f2::t_fdd76a0c0357a5 1-406
+internal/storage/sqlite/store_test.go
+  s_9a443f81e961f2::t_afac9c34735728 22-64
+internal/agent/admission_test.go
+  s_9a443f81e961f2::t_3042809217ed1d 1-43,45-77,79-138
+  s_9a443f81e961f2::t_c9ce98bb3f2e88 44
+  s_9a443f81e961f2::t_71c300fd994c48 78
+docs/plans/natural-language-schedules.md
+  s_9a443f81e961f2::t_1a79818fbd85f2 155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "67a869d474d2d03b729cc061f5aa6df32d7bf731",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
