@@ -3,6 +3,8 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,6 +361,195 @@ func (s rollbackStore) WithinTx(ctx context.Context, fn func(context.Context, st
 		}
 		return errors.New("injected transaction failure")
 	})
+}
+
+// Fail the final read used to build a snapshot, after any command writes.
+type unavailableOriginsStore struct{ storage.Store }
+type unavailableOriginsTx struct{ storage.Tx }
+type unavailableOriginsRepo struct{ storage.BotRepository }
+
+func (s unavailableOriginsStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	return s.Store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		return fn(ctx, unavailableOriginsTx{tx})
+	})
+}
+
+func (tx unavailableOriginsTx) Bots() storage.BotRepository {
+	return unavailableOriginsRepo{tx.Tx.Bots()}
+}
+
+func (unavailableOriginsRepo) DelegationOrigins(context.Context, string) (map[string]string, error) {
+	return nil, errors.New("injected projection failure")
+}
+
+func conversationWithAnswer(t *testing.T) (*sqlite.Store, storage.Conversation) {
+	t.Helper()
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	c, err := chat.NewService(store).CreateConversation(ctx, chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []storage.Message{
+		{ID: "q", ConversationID: c.ID, Role: storage.RoleUser, Position: 1, CompletionState: storage.CompletionComplete},
+		{ID: "a", ConversationID: c.ID, Role: storage.RoleAssistant, Position: 2, ParentMessageID: ptr("q"), CompletionState: storage.CompletionComplete},
+	} {
+		if err := store.Messages().Create(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return store, c
+}
+
+func TestSnapshotsRequireSuccessfulCommit(t *testing.T) {
+	t.Run("commit failure", func(t *testing.T) {
+		store, c := conversationWithAnswer(t)
+		checkAbortedSnapshots(t, store, c, chat.NewService(rollbackStore{store}))
+	})
+	t.Run("projection failure", func(t *testing.T) {
+		store, c := conversationWithAnswer(t)
+		checkAbortedSnapshots(t, store, c, chat.NewService(unavailableOriginsStore{store}))
+	})
+}
+
+func checkAbortedSnapshots(t *testing.T, store storage.Store, c storage.Conversation, svc chat.Service) {
+	t.Helper()
+	ctx := t.Context()
+	check := func(snap chat.Snapshot, err error) {
+		t.Helper()
+		if err == nil || !reflect.DeepEqual(snap, chat.Snapshot{}) {
+			t.Error("returned a snapshot from an aborted transaction")
+		}
+	}
+	check(svc.OpenConversation(ctx, c.ID))
+	check(svc.GetConversation(ctx, c.ID))
+	check(svc.SelectBranch(ctx, chat.SelectBranchInput{ConversationID: c.ID, TargetMessageID: "a", ExpectedRevision: c.SelectionRevision}))
+	check(svc.SaveLocalAnswerEdit(ctx, chat.SaveLocalAnswerEditInput{ConversationID: c.ID, MessageID: "a", Content: ptr("edit")}))
+	if got, err := store.Conversations().Get(ctx, c.ID); err != nil || got.SelectionRevision != c.SelectionRevision || got.ActiveLeafMessageID != nil {
+		t.Fatal("selection survived rollback", err)
+	}
+	if m, err := store.Messages().Get(ctx, "q"); err != nil || m.LastSelectedChildID != nil {
+		t.Fatal("child hint survived rollback", err)
+	}
+	if m, err := store.Messages().Get(ctx, "a"); err != nil || m.LocalEdit != nil {
+		t.Fatal("local edit survived rollback", err)
+	}
+}
+
+func TestSelectBranchIgnoresHintOutsideSubtree(t *testing.T) {
+	ctx := t.Context()
+	store, c := conversationWithAnswer(t)
+	for _, m := range []storage.Message{
+		{ID: "other", ConversationID: c.ID, Role: storage.RoleUser, Position: 4, CompletionState: storage.CompletionComplete},
+		{ID: "newest", ConversationID: c.ID, Role: storage.RoleAssistant, Position: 3, ParentMessageID: ptr("q"), CompletionState: storage.CompletionComplete},
+	} {
+		if err := store.Messages().Create(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Messages().UpdateLastSelectedChild(ctx, "q", "other"); err != nil {
+		t.Fatal(err)
+	}
+	svc := chat.NewService(store)
+	snap, err := svc.SelectBranch(ctx, chat.SelectBranchInput{ConversationID: c.ID, TargetMessageID: "q", ExpectedRevision: c.SelectionRevision})
+	if err != nil || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].ID != "newest" {
+		t.Fatal("a stale child hint escaped the selected subtree", err)
+	}
+	if hint := snap.SelectedPath[0].LastSelectedChildID; hint == nil || *hint != "newest" {
+		t.Fatal("snapshot missed the repaired hint")
+	}
+	if reopened, err := svc.GetConversation(ctx, c.ID); err != nil || !reflect.DeepEqual(snap, reopened) {
+		t.Fatal("snapshot differs from committed selection", err)
+	}
+}
+
+func TestDraftPreservesTextAndRejectsInvalidChanges(t *testing.T) {
+	ctx := t.Context()
+	store, c := conversationWithAnswer(t)
+	svc := chat.NewService(store)
+	const text = "  unsent draft\n"
+	if err := svc.SaveDraft(ctx, " "+c.ID+" ", text); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveDraft(ctx, c.ID, strings.Repeat("x", (1<<20)+1)); err == nil {
+		t.Fatal("oversized draft accepted")
+	}
+	if err := chat.NewService(rollbackStore{store}).SaveDraft(ctx, c.ID, ""); err == nil {
+		t.Fatal("aborted clear returned success")
+	}
+	if snap, err := svc.OpenConversation(ctx, c.ID); err != nil || snap.Composer == nil || snap.Composer.Draft != text {
+		t.Fatal("draft lost after failed changes", err)
+	}
+	if err := svc.SaveDraft(ctx, c.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if draft, err := store.Conversations().Draft(ctx, c.ID); err != nil || draft != "" {
+		t.Fatal("clear did not remove the draft", err)
+	}
+}
+
+func TestChatCommandsCannotMutatePrivateExecution(t *testing.T) {
+	ctx := t.Context()
+	store, c := conversationWithAnswer(t)
+	svc := chat.NewService(store)
+	if err := store.Schedules().Create(ctx, storage.Schedule{
+		ID: "s", BotID: c.BotID, Action: storage.ActionPrompt, TokenLimit: 100, ConfigHash: "hash", ProviderID: "fixture", ModelID: "fixture",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := store.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{
+		ID: "o", ScheduleID: "s", ScheduledFor: time.Now(), Status: storage.OccurrencePending,
+	}); !ok || err != nil {
+		t.Fatal("create occurrence", err)
+	}
+	if err := store.Runs().Create(ctx, storage.Run{
+		ID: "r", ConversationID: c.ID, InputMessageID: "q", ClientRequestID: "request", BotID: c.BotID,
+		BotRevision: 1, Trigger: storage.TriggerScheduled, Status: storage.RunStatusRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Schedules().LinkExecution(ctx, "o", c.ID, "r"); err != nil {
+		t.Fatal(err)
+	}
+	notFound := func(err error) {
+		t.Helper()
+		var appErr *apperr.Error
+		if !errors.As(err, &appErr) || appErr.DisplayKey != "chat.conversation_not_found" {
+			t.Errorf("expected hidden conversation to look absent, got %v", err)
+		}
+	}
+	_, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{ConversationID: c.ID, Title: ptr("rename"), Pinned: new(true)})
+	notFound(err)
+	_, err = svc.SelectBranch(ctx, chat.SelectBranchInput{ConversationID: c.ID, TargetMessageID: "a", ExpectedRevision: c.SelectionRevision})
+	notFound(err)
+	_, err = svc.SaveLocalAnswerEdit(ctx, chat.SaveLocalAnswerEditInput{ConversationID: c.ID, MessageID: "a", Content: ptr("edit")})
+	notFound(err)
+	notFound(svc.SaveDraft(ctx, c.ID, "draft"))
+	notFound(svc.SaveDraft(ctx, c.ID, ""))
+	// Deletion is idempotent for an absent conversation. It must not reveal a private run.
+	if err := svc.DeleteConversation(ctx, c.ID); err != nil {
+		t.Error("private deletion disclosed a run", err)
+	}
+	if res, err := svc.BulkDeleteConversations(ctx, chat.BulkDeleteConversationsInput{ConversationIDs: []string{c.ID, "absent"}}); err != nil ||
+		len(res.SkippedActiveIDs) != 0 || !reflect.DeepEqual(res.DeletedIDs, []string{c.ID, "absent"}) {
+		t.Error("bulk deletion distinguished a private run from an absent conversation", err)
+	}
+	if got, err := store.Conversations().GetForRun(ctx, c.ID, "r"); err != nil || !reflect.DeepEqual(got, c) {
+		t.Error("private execution changed or became unavailable to its worker", err)
+	}
+	if m, err := store.Messages().Get(ctx, "q"); err != nil || m.LastSelectedChildID != nil {
+		t.Error("private child hint changed", err)
+	}
+	if m, err := store.Messages().Get(ctx, "a"); err != nil || m.LocalEdit != nil {
+		t.Error("private edit persisted", err)
+	}
+	if text, err := store.Conversations().Draft(ctx, c.ID); err != nil || text != "" {
+		t.Error("private draft persisted", err)
+	}
 }
 
 func TestBulkDeleteReportsOnlyCommittedDeletions(t *testing.T) {

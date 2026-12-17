@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 
-	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
 )
 
@@ -22,8 +21,7 @@ func (c *Chat) suggestConversationIntent(ctx context.Context, in ConversationInt
 		return "ask", err
 	}
 	unavailable := apperr.New(apperr.CodeProviderUnavailable, "chat.intent_unavailable")
-	m, ok := runs.(*agent.Manager)
-	if !ok || in.CurrentID == in.TargetID {
+	if in.CurrentID == in.TargetID {
 		return "ask", unavailable
 	}
 	if _, err := store.Conversations().Get(ctx, in.CurrentID); err != nil {
@@ -36,5 +34,5 @@ func (c *Chat) suggestConversationIntent(ctx context.Context, in ConversationInt
 	if err != nil || target.ID != in.TargetID || target.Busy || target.Excerpt == "" {
 		return "ask", unavailable
 	}
-	return m.SuggestIntentForConversation(ctx, in.CurrentID, in.ProviderID, in.ModelID, in.Task)
+	return runs.SuggestIntentForConversation(ctx, in.CurrentID, in.ProviderID, in.ModelID, in.Task)
 }

@@ -53,7 +53,7 @@ var ChatRunEvent = mygo.NewEvent[storage.RunEvent]("chat:run-event")
 // Chat exposes local conversation and run operations over the MyGo bridge.
 type Chat struct {
 	service chat.Service
-	runs    agent.RunManager
+	runs    *agent.Manager
 	store   storage.Store
 	dataDir string
 	initErr error
@@ -70,7 +70,7 @@ func (c *Chat) ready() (chat.Service, error) {
 	return c.service, nil
 }
 
-func (c *Chat) readyRuns() (agent.RunManager, storage.Store, error) {
+func (c *Chat) readyRuns() (*agent.Manager, storage.Store, error) {
 	if c == nil || c.runs == nil || c.store == nil {
 		if c != nil && c.initErr != nil {
 			return nil, nil, c.initErr
@@ -188,18 +188,33 @@ func (c *Chat) ReadRunPage(runID string, after int64) (storage.RunEventPage, err
 	return page, err
 }
 
+// Scheduled executions require the occurrence and run pair checked by the
+// scheduler. A wake or receipt containing a run ID cannot grant chat control.
+func (c *Chat) chatRun(ctx context.Context, runID string) (*agent.Manager, error) {
+	runs, store, err := c.readyRuns()
+	if err != nil {
+		return nil, err
+	}
+	if err := store.Runs().CheckChatRun(ctx, runID); err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
 // cancelRun requests cancellation of an active run and returns its status.
-func (c *Chat) cancelRun(runID string) (storage.RunStatus, error) {
-	runs, _, err := c.readyRuns()
+func (c *Chat) cancelRun(ctx context.Context, runID string) (storage.RunStatus, error) {
+	runs, err := c.chatRun(ctx, runID)
 	if err != nil {
 		return "", err
 	}
-	return runs.CancelRun(context.Background(), runID)
+	return runs.CancelRun(ctx, runID)
 }
 
 // ResolveToolApproval submits the user's explicit choice for a pending tool approval.
 func (c *Chat) ResolveToolApproval(in ResolveToolApprovalInput) error {
-	runs, _, err := c.readyRuns()
+	ctx := context.Background()
+	in.RunID = strings.TrimSpace(in.RunID)
+	runs, err := c.chatRun(ctx, in.RunID)
 	if err != nil {
 		return err
 	}
@@ -211,7 +226,7 @@ func (c *Chat) ResolveToolApproval(in ResolveToolApprovalInput) error {
 		}
 	}
 	return runs.ResolveApproval(
-		context.Background(),
+		ctx,
 		in.RunID,
 		in.CallID,
 		permissions.ApprovalChoice(in.Choice),
@@ -344,24 +359,20 @@ func (c *Chat) retryPendingFileCleanups() (int, error) {
 }
 
 func (c *Chat) saveDraft(id, content string) error {
-	_, store, err := c.readyRuns()
+	svc, err := c.ready()
 	if err != nil {
 		return err
 	}
-	if len(content) > 1<<20 {
-		return apperr.New(apperr.CodeStorageUnavailable, "draft.too_large")
-	}
-	return store.Conversations().SaveDraft(context.Background(), strings.TrimSpace(id), content)
+	return svc.SaveDraft(context.Background(), id, content)
 }
 
 func (c *Chat) previewContext(ctx context.Context, id, providerID, modelID, draft string) (agent.ContextPreview, error) {
-	m, ok := c.runs.(*agent.Manager)
-	if !ok || len(draft) > 1<<20 {
+	if c == nil || c.runs == nil || len(draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
 	}
-	preview, err := m.Preview(ctx, id, providerID, modelID, draft)
+	preview, err := c.runs.Preview(ctx, id, providerID, modelID, draft)
 	if err == nil && strings.TrimSpace(draft) != "" {
-		m.WarmWorker()
+		c.runs.WarmWorker()
 	}
 	return preview, err
 }

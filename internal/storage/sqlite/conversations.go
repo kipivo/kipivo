@@ -231,15 +231,16 @@ func (r *conversationRepo) Delete(ctx context.Context, id string) error {
 	if n, e := result.RowsAffected(); e != nil || n != 0 {
 		return e
 	}
-	// A zero count can also mean that an earlier delete already succeeded.
+	// A missing or private row is already absent from the user's conversation
+	// list. Only a visible conversation may disclose a blocking run.
 	var activeRunID string
-	err = r.q.QueryRowContext(ctx, `SELECT id FROM runs WHERE conversation_id=? AND status IN ('queued','running','waiting_approval') LIMIT 1`, id).Scan(&activeRunID)
+	err = r.q.QueryRowContext(ctx, `SELECT coalesce((SELECT id FROM runs
+ WHERE conversation_id=c.id AND status IN ('queued','running','waiting_approval') LIMIT 1), '')
+ FROM conversations c WHERE c.id=? AND c.scheduled_occurrence_id IS NULL`, id).Scan(&activeRunID)
 	if errors.Is(err, sql.ErrNoRows) {
-		var exists bool
-		if err = r.q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM conversations WHERE id=?)", id).Scan(&exists); err != nil || !exists {
-			return err
-		}
-	} else if err != nil {
+		return nil
+	}
+	if err != nil {
 		return wrapStorageErr("storage.conversation_delete_check_failed", err)
 	}
 	e := apperr.New(apperr.CodeRunBusy, "chat.delete_active_run")

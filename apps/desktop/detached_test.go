@@ -86,7 +86,7 @@ func TestDetachedAdmission(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	h.chat.runs.(*agent.Manager).Wait()
+	h.chat.runs.Wait()
 	first := replies[0]
 	for _, r := range replies {
 		if r != first || r.RequestID != req.RequestID || r.RunID == "" {
@@ -146,7 +146,7 @@ func TestDetachedAdmission(t *testing.T) {
 	next := req
 	next.RequestID = uuid.NewString()
 	call("run", next)
-	h.chat.runs.(*agent.Manager).Wait()
+	h.chat.runs.Wait()
 	count(2)
 	call("Chat.BulkDeleteConversations", map[string][]string{"conversationIds": {first.ConversationID}})
 	reject("receipt", req.RequestID)

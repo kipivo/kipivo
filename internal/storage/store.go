@@ -147,6 +147,8 @@ type RunRepository interface {
 	ListEventsAfter(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
 	ReplayChunk(ctx context.Context, runID string, afterSeq int64) ([]RunEvent, error)
 	SnapshotEvents(ctx context.Context, runID string) ([]RunEvent, error)
+	// Chat controls and replay share the same visibility boundary.
+	CheckChatRun(ctx context.Context, runID string) error
 	EventPage(ctx context.Context, runID string, after int64) (RunEventPage, error)
 }
 

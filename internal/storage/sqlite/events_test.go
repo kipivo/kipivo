@@ -14,6 +14,11 @@ import (
 
 func eventFixture(t testing.TB, s *Store, id string) {
 	t.Helper()
+	runFixture(t, s, id, storage.TriggerInteractive)
+}
+
+func runFixture(t testing.TB, s *Store, id string, trigger storage.RunTrigger) {
+	t.Helper()
 	ctx := t.Context()
 	if err := s.Conversations().Create(ctx, storage.Conversation{ID: id}); err != nil {
 		t.Fatal(err)
@@ -21,7 +26,7 @@ func eventFixture(t testing.TB, s *Store, id string) {
 	if err := s.Messages().Create(ctx, storage.Message{ID: id, ConversationID: id, Role: storage.RoleUser, Position: 1, CompletionState: storage.CompletionComplete}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Runs().Create(ctx, storage.Run{ID: id, ConversationID: id, InputMessageID: id, ClientRequestID: id, BotID: DefaultBotID, BotRevision: 1, Trigger: storage.TriggerInteractive, Status: storage.RunStatusRunning}); err != nil {
+	if err := s.Runs().Create(ctx, storage.Run{ID: id, ConversationID: id, InputMessageID: id, ClientRequestID: id, BotID: DefaultBotID, BotRevision: 1, Trigger: trigger, Status: storage.RunStatusRunning}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -158,5 +163,37 @@ func TestEventAndWatermarkCommitTogether(t *testing.T) {
 	}
 	if page, err := s.Runs().EventPage(ctx, "r", 0); err != nil || page.LastSeq != 1 || len(page.Events) != 1 {
 		t.Fatal("event page and watermark disagree", err)
+	}
+}
+
+func TestChatReadsExcludePrivateExecutions(t *testing.T) {
+	ctx := t.Context()
+	s := scheduleFixture(t, map[string]int{"schedule": 0})
+	runFixture(t, s, "private", storage.TriggerScheduled)
+	if ok, err := s.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{
+		ID: "occ", ScheduleID: "schedule", ScheduledFor: time.Now(), Status: storage.OccurrencePending,
+	}); err != nil || !ok {
+		t.Fatal("create occurrence", err)
+	}
+	if err := s.Schedules().LinkExecution(ctx, "occ", "private", "private"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Runs().AppendEvent(ctx, storage.RunEvent{RunID: "private", Seq: 1, Kind: storage.EventMessageAppended, Payload: []byte("{}")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Conversations().StartCall(ctx, storage.ModelCall{ID: "call", RunID: "private", ConversationID: "private"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Runs().EventPage(ctx, "private", 0); err == nil {
+		t.Error("chat page exposed an isolated execution")
+	}
+	if _, err := s.Conversations().Call(ctx, "private", "call"); err == nil {
+		t.Error("chat detail exposed an isolated model call")
+	}
+	if page, err := s.Conversations().CallPage(ctx, "private", ""); err != nil || len(page.Items) > 0 {
+		t.Error("chat list exposed isolated model calls", err)
+	}
+	if events, err := s.Runs().ReplayChunk(ctx, "private", 0); err != nil || len(events) != 1 {
+		t.Fatal("internal observer lost the committed event", err)
 	}
 }

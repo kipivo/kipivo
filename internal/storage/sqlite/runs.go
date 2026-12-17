@@ -86,6 +86,20 @@ func (r *runRepo) Get(ctx context.Context, id string) (storage.Run, error) {
 	return scanRun(r.q.QueryRowContext(ctx, `SELECT `+selectRunColumns+` FROM runs WHERE id = ?`, id))
 }
 
+// The occurrence link distinguishes a private execution from an ordinary
+// conversation, including CLI runs that share the scheduled permission scope.
+const chatRunFrom = `
+ FROM runs r JOIN conversations c ON c.id=r.conversation_id
+ WHERE r.id=? AND c.scheduled_occurrence_id IS NULL`
+
+func (r *runRepo) CheckChatRun(ctx context.Context, runID string) error {
+	var exists int
+	if err := r.q.QueryRowContext(ctx, `SELECT 1`+chatRunFrom, runID).Scan(&exists); err != nil {
+		return wrapStorageErr("run.not_found", err)
+	}
+	return nil
+}
+
 func (r *runRepo) FindByClientRequest(ctx context.Context, clientRequestID string) (*storage.Run, error) {
 	run, err := scanRun(r.q.QueryRowContext(ctx, `SELECT `+selectRunColumns+` FROM runs WHERE client_request_id = ?`, clientRequestID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -287,7 +301,7 @@ func (r *runRepo) EventPage(ctx context.Context, runID string, after int64) (sto
 	if after < 0 || runID == "" || len(runID) > 256 {
 		return page, apperr.New(apperr.CodeStaleSelection, "run.invalid_cursor")
 	}
-	err := r.q.QueryRowContext(ctx, `SELECT r.last_seq,r.status,c.selection_revision FROM runs r JOIN conversations c ON c.id=r.conversation_id WHERE r.id=?`, runID).Scan(&page.LastSeq, &page.Status, &page.SelectionRevision)
+	err := r.q.QueryRowContext(ctx, `SELECT r.last_seq,r.status,c.selection_revision`+chatRunFrom, runID).Scan(&page.LastSeq, &page.Status, &page.SelectionRevision)
 	if err != nil {
 		return page, wrapStorageErr("run.not_found", err)
 	}

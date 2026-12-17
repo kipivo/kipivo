@@ -9,8 +9,10 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"kipivo.local/kipivo/internal/agent"
+	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/storage"
@@ -85,21 +87,12 @@ func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
 	}
 }
 
-type cancellationProbe struct {
-	agent.RunManager
-	calls []string
-}
-
-func (r *cancellationProbe) CancelRun(_ context.Context, id string) (storage.RunStatus, error) {
-	r.calls = append(r.calls, id)
-	return storage.RunStatusCancelled, nil
-}
-
 func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 	c, _, db := workspaceFixture(t, t.TempDir())
 	defer db.Close()
-	probe := &cancellationProbe{RunManager: c.runs}
-	c.runs = probe
+	for _, id := range []string{"one", "two", "right"} {
+		seedBridgeRun(t, c, id, storage.TriggerInteractive)
+	}
 	host := workspaceHost{chat: *c}
 	for _, raw := range []string{
 		`{"Tasks.SubmitAttempt":{}}`,
@@ -127,8 +120,72 @@ func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := c.Invoke(t.Context(), cmd)
-	if err != nil || out.CancelRun == nil || *out.CancelRun != storage.RunStatusCancelled || !slices.Equal(probe.calls, []string{"right"}) {
+	if err != nil || out.CancelRun == nil || *out.CancelRun != storage.RunStatusCancelled {
 		t.Fatal("wrong cancellation scope", err)
+	}
+	for id, want := range map[string]storage.RunStatus{
+		"one": storage.RunStatusRunning, "two": storage.RunStatusRunning, "right": storage.RunStatusCancelled,
+	} {
+		if run, err := db.Runs().Get(t.Context(), id); err != nil || run.Status != want {
+			t.Errorf("unexpected cancellation for %s: status %s, want %s (%v)", id, run.Status, want, err)
+		}
+	}
+}
+
+func seedBridgeRun(t *testing.T, c *Chat, id string, trigger storage.RunTrigger) storage.Conversation {
+	t.Helper()
+	ctx := t.Context()
+	conv, err := c.service.CreateConversation(ctx, chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.store.Messages().Create(ctx, storage.Message{
+		ID: id, ConversationID: conv.ID, Role: storage.RoleUser, Position: 1, CompletionState: storage.CompletionComplete,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.store.Runs().Create(ctx, storage.Run{
+		ID: id, ConversationID: conv.ID, InputMessageID: id, ClientRequestID: id, BotID: conv.BotID,
+		BotRevision: 1, Trigger: trigger, Status: storage.RunStatusRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return conv
+}
+
+func TestChatCannotControlPrivateScheduleExecution(t *testing.T) {
+	ctx := t.Context()
+	c, _, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	conv := seedBridgeRun(t, c, "private", storage.TriggerScheduled)
+	if err := db.Schedules().Create(ctx, storage.Schedule{
+		ID: "s", BotID: conv.BotID, Action: storage.ActionPrompt, TokenLimit: 100, ConfigHash: "hash", ProviderID: "fixture", ModelID: "fixture",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := db.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{
+		ID: "occ", ScheduleID: "s", ScheduledFor: time.Now(), Status: storage.OccurrencePending,
+	}); err != nil || !ok {
+		t.Fatal("create occurrence", err)
+	}
+	if err := db.Schedules().LinkExecution(ctx, "occ", conv.ID, "private"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(err error) {
+		t.Helper()
+		if e, ok := errors.AsType[*apperr.Error](err); !ok || e.DisplayKey != "run.not_found" {
+			t.Errorf("private run exposed to chat: %v", err)
+		}
+	}
+	_, err := c.ReadRunPage("private", 0)
+	check(err)
+	check(c.ResolveToolApproval(ResolveToolApprovalInput{RunID: "private", CallID: "tool", Choice: "deny"}))
+	_, err = c.Invoke(ctx, ChatCommand{CancelBranch: &BranchCancellation{RunID: "private", CallID: "tool"}})
+	check(err)
+	_, err = c.Invoke(ctx, ChatCommand{CancelRun: &RunCancellation{RunID: "private"}})
+	check(err)
+	if run, err := db.Runs().Get(ctx, "private"); err != nil || run.Status != storage.RunStatusRunning {
+		t.Error("bypassed the scheduler's occurrence check", err)
 	}
 }
 

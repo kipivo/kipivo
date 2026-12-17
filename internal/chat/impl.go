@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"sort"
 	"strings"
 	"time"
 
@@ -106,69 +105,98 @@ func listConversations(ctx context.Context, tx storage.Tx, in ListInput) (ListRe
 	return page, nil
 }
 
+// The same repositories also hold private scheduled executions. Resolve the
+// user's conversation before reading or changing any of its messages or drafts.
+func (s *service) withConversation(ctx context.Context, id string, fn func(context.Context, storage.Tx, storage.Conversation) error) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+	return s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		conv, err := visibleConversation(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return fn(ctx, tx, conv)
+	})
+}
+
+// Commands and reads return only the snapshot of the transaction they commit.
+// A projection failure rolls the command back, including selection hints.
+func (s *service) withSnapshot(ctx context.Context, id string, fn func(context.Context, storage.Tx, storage.Conversation) (Snapshot, error)) (Snapshot, error) {
+	var snapshot Snapshot
+	err := s.withConversation(ctx, id, func(ctx context.Context, tx storage.Tx, conv storage.Conversation) error {
+		var err error
+		snapshot, err = fn(ctx, tx, conv)
+		return err
+	})
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return snapshot, nil
+}
+
 func (s *service) GetConversation(ctx context.Context, conversationID string) (Snapshot, error) {
-	return s.loadConversation(ctx, conversationID, false)
+	return s.withSnapshot(ctx, conversationID, readSnapshot)
 }
 
 func (s *service) OpenConversation(ctx context.Context, conversationID string) (Snapshot, error) {
-	return s.loadConversation(ctx, conversationID, true)
-}
-
-func (s *service) loadConversation(ctx context.Context, conversationID string, withComposer bool) (Snapshot, error) {
-	id := strings.TrimSpace(conversationID)
-	if id == "" {
-		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
-	}
-
-	// Read the path, tool history and active cursor from a single database revision.
-	var snapshot Snapshot
-	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-		var err error
-		snapshot, err = readSnapshot(ctx, tx, id)
-		if err != nil || !withComposer {
-			return err
-		}
-		draft, err := tx.Conversations().Draft(ctx, id)
+	return s.withSnapshot(ctx, conversationID, func(ctx context.Context, tx storage.Tx, conv storage.Conversation) (Snapshot, error) {
+		snapshot, err := readSnapshot(ctx, tx, conv)
 		if err != nil {
-			return err
+			return Snapshot{}, err
 		}
-		files, err := tx.Attachments().ListByConversation(ctx, id)
+		draft, err := tx.Conversations().Draft(ctx, conv.ID)
 		if err != nil {
-			return err
+			return Snapshot{}, err
+		}
+		files, err := tx.Attachments().ListByConversation(ctx, conv.ID)
+		if err != nil {
+			return Snapshot{}, err
 		}
 		snapshot.Composer = &ComposerState{Draft: draft, Attachments: files}
-		return nil
+		return snapshot, nil
 	})
-	return snapshot, err
 }
 
-func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, error) {
+func visibleConversation(ctx context.Context, tx storage.Tx, id string) (storage.Conversation, error) {
 	conv, err := tx.Conversations().Get(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	}
+	return conv, err
+}
+
+func readMessageTree(ctx context.Context, tx storage.Tx, id string) (messageTree, error) {
+	messages, err := tx.Messages().ListByConversation(ctx, id)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
-		}
+		return messageTree{}, err
+	}
+	return newMessageTree(id, messages)
+}
+
+func readSnapshot(ctx context.Context, tx storage.Tx, conv storage.Conversation) (Snapshot, error) {
+	tree, err := readMessageTree(ctx, tx, conv.ID)
+	if err != nil {
 		return Snapshot{}, err
 	}
-
-	msgs, err := tx.Messages().ListByConversation(ctx, id)
-	if err != nil {
-		return Snapshot{}, err
-	}
-
 	var leafID string
 	if conv.ActiveLeafMessageID != nil {
 		leafID = *conv.ActiveLeafMessageID
 	}
-	selectedPath, err := WalkBranch(id, msgs, leafID)
+	path, err := walkBranch(tree.byID, leafID)
 	if err != nil {
 		return Snapshot{}, err
 	}
+	return projectSnapshot(ctx, tx, conv, tree, path)
+}
+
+func projectSnapshot(ctx context.Context, tx storage.Tx, conv storage.Conversation, tree messageTree, selectedPath []storage.Message) (Snapshot, error) {
+	id := conv.ID
 	if selectedPath == nil {
 		selectedPath = []storage.Message{}
 	}
-
-	siblings := computeSiblings(msgs, selectedPath)
+	siblings := tree.siblings(selectedPath)
 
 	activeRun, err := tx.Runs().FindActiveByConversation(ctx, id)
 	if err != nil {
@@ -271,83 +299,37 @@ func (s *service) SelectBranch(ctx context.Context, in SelectBranchInput) (Snaps
 		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.invalid_branch_mode")
 	}
 
-	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-		msgs, err := tx.Messages().ListByConversation(ctx, convID)
+	return s.withSnapshot(ctx, convID, func(ctx context.Context, tx storage.Tx, conv storage.Conversation) (Snapshot, error) {
+		tree, err := readMessageTree(ctx, tx, conv.ID)
 		if err != nil {
-			return err
+			return Snapshot{}, err
 		}
-
-		byID := make(map[string]storage.Message, len(msgs))
-		childrenByParent := make(map[string][]storage.Message, len(msgs))
-		for _, m := range msgs {
-			byID[m.ID] = m
-			if m.ParentMessageID != nil {
-				childrenByParent[*m.ParentMessageID] = append(childrenByParent[*m.ParentMessageID], m)
+		path, err := tree.selectBranch(targetID, mode)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		leafID := path[len(path)-1].ID
+		if _, err := tx.Conversations().UpdateSelection(ctx, conv.ID, &leafID, in.ExpectedRevision); err != nil {
+			return Snapshot{}, err
+		}
+		// Only changed hints need writes. Keep the returned path in sync without
+		// reloading the full tree and all message parts after selecting a leaf.
+		for i := 1; i < len(path); i++ {
+			parent, childID := &path[i-1], path[i].ID
+			if parent.LastSelectedChildID != nil && *parent.LastSelectedChildID == childID {
+				continue
 			}
-		}
-
-		target, ok := byID[targetID]
-		if !ok {
-			return apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
-		}
-
-		leafID := target.ID
-		if mode == BranchSelectRestoreSubtree {
-			visited := map[string]struct{}{leafID: {}}
-			for {
-				cur := byID[leafID]
-				children := childrenByParent[leafID]
-				if len(children) == 0 {
-					break
-				}
-				nextID := ""
-				if cur.LastSelectedChildID != nil {
-					if _, exists := byID[*cur.LastSelectedChildID]; exists {
-						nextID = *cur.LastSelectedChildID
-					}
-				}
-				if nextID == "" {
-					sort.Slice(children, func(i, j int) bool {
-						if children[i].Position != children[j].Position {
-							return children[i].Position < children[j].Position
-						}
-						return children[i].ID < children[j].ID
-					})
-					nextID = children[len(children)-1].ID
-				}
-				if _, seen := visited[nextID]; seen {
-					return apperr.New(apperr.CodeStorageUnavailable, "chat.branch.cycle")
-				}
-				visited[nextID] = struct{}{}
-				leafID = nextID
+			if err := tx.Messages().UpdateLastSelectedChild(ctx, parent.ID, childID); err != nil {
+				return Snapshot{}, err
 			}
+			parent.LastSelectedChildID = &childID
 		}
-
-		// Record the selected child hint along the chosen path so future switches restore it.
-		curID := leafID
-		for {
-			cur := byID[curID]
-			if cur.ParentMessageID == nil {
-				break
-			}
-			parentID := *cur.ParentMessageID
-			if err := tx.Messages().UpdateLastSelectedChild(ctx, parentID, curID); err != nil {
-				return err
-			}
-			curID = parentID
+		updated, err := visibleConversation(ctx, tx, conv.ID)
+		if err != nil {
+			return Snapshot{}, err
 		}
-
-		_, err = tx.Conversations().UpdateSelection(ctx, convID, &leafID, in.ExpectedRevision)
-		if errors.Is(err, sql.ErrNoRows) {
-			return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
-		}
-		return err
+		return projectSnapshot(ctx, tx, updated, tree, path)
 	})
-	if err != nil {
-		return Snapshot{}, err
-	}
-
-	return s.GetConversation(ctx, convID)
 }
 
 func (s *service) SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEditInput) (Snapshot, error) {
@@ -357,13 +339,25 @@ func (s *service) SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEdi
 		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.message_not_found")
 	}
 
-	if err := s.store.Messages().SetLocalEdit(ctx, convID, msgID, in.Content); err != nil {
+	return s.withSnapshot(ctx, convID, func(ctx context.Context, tx storage.Tx, conv storage.Conversation) (Snapshot, error) {
+		err := tx.Messages().SetLocalEdit(ctx, conv.ID, msgID, in.Content)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.assistant_message_not_found")
 		}
-		return Snapshot{}, err
+		if err != nil {
+			return Snapshot{}, err
+		}
+		return readSnapshot(ctx, tx, conv)
+	})
+}
+
+func (s *service) SaveDraft(ctx context.Context, conversationID, content string) error {
+	if len(content) > 1<<20 {
+		return apperr.New(apperr.CodeStorageUnavailable, "draft.too_large")
 	}
-	return s.GetConversation(ctx, convID)
+	return s.withConversation(ctx, conversationID, func(ctx context.Context, tx storage.Tx, conv storage.Conversation) error {
+		return tx.Conversations().SaveDraft(ctx, conv.ID, content)
+	})
 }
 
 func (s *service) UpdateConversation(ctx context.Context, in UpdateConversationInput) (storage.Conversation, error) {
@@ -437,50 +431,4 @@ func deleteIdleConversations(ctx context.Context, conversations storage.Conversa
 		res.DeletedIDs = append(res.DeletedIDs, id)
 	}
 	return res, nil
-}
-
-func computeSiblings(all []storage.Message, path []storage.Message) []SiblingInfo {
-	byParent := make(map[string][]storage.Message)
-	for _, m := range all {
-		parentKey := ""
-		if m.ParentMessageID != nil {
-			parentKey = *m.ParentMessageID
-		}
-		byParent[parentKey] = append(byParent[parentKey], m)
-	}
-	for k := range byParent {
-		group := byParent[k]
-		sort.Slice(group, func(i, j int) bool {
-			if group[i].Position != group[j].Position {
-				return group[i].Position < group[j].Position
-			}
-			return group[i].ID < group[j].ID
-		})
-	}
-
-	out := make([]SiblingInfo, 0)
-	for _, m := range path {
-		parentKey := ""
-		if m.ParentMessageID != nil {
-			parentKey = *m.ParentMessageID
-		}
-		group := byParent[parentKey]
-		if len(group) <= 1 {
-			continue
-		}
-		ids := make([]string, len(group))
-		idx := 0
-		for i, sib := range group {
-			ids[i] = sib.ID
-			if sib.ID == m.ID {
-				idx = i
-			}
-		}
-		out = append(out, SiblingInfo{
-			MessageID:  m.ID,
-			SiblingIDs: ids,
-			Index:      idx,
-		})
-	}
-	return out
 }

@@ -111,11 +111,7 @@ func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) 
 	case q.Call != nil:
 		out.Call, err = resultOf(store.Conversations().Call(ctx, q.Call.ConversationID, q.Call.CallID))
 	case q.Limits != nil:
-		m, ok := runs.(*agent.Manager)
-		if !ok {
-			return ChatQueryResult{}, invalidOperation()
-		}
-		out.Limits = new(m.Limits())
+		out.Limits = new(runs.Limits())
 	}
 	if err != nil {
 		return ChatQueryResult{}, err
@@ -207,29 +203,31 @@ func (c *Chat) Invoke(ctx context.Context, cmd ChatCommand) (ChatCommandResult, 
 	case cmd.Cleanup != nil:
 		out.Cleanup, err = resultOf(c.retryPendingFileCleanups())
 	case cmd.CancelRun != nil && len(cmd.CancelRun.Unknown) == 0 && cmd.CancelRun.RunID != "":
-		out.CancelRun, err = resultOf(c.cancelRun(cmd.CancelRun.RunID))
-	case cmd.Configure != nil || cmd.CancelBranch != nil:
+		out.CancelRun, err = resultOf(c.cancelRun(ctx, cmd.CancelRun.RunID))
+	case cmd.CancelBranch != nil:
+		in := cmd.CancelBranch
+		if len(in.Unknown) != 0 || in.RunID == "" || in.CallID == "" {
+			return ChatCommandResult{}, invalidOperation()
+		}
+		runs, e := c.chatRun(ctx, in.RunID)
+		if e != nil {
+			return ChatCommandResult{}, e
+		}
+		out.CancelBranch, err = resultOf(true, runs.CancelBranch(in.RunID, in.CallID))
+	case cmd.Configure != nil:
 		runs, _, e := c.readyRuns()
 		if e != nil {
 			return ChatCommandResult{}, e
 		}
-		m, ok := runs.(*agent.Manager)
-		if !ok {
-			return ChatCommandResult{}, invalidOperation()
-		}
-		if in := cmd.CancelBranch; in != nil {
-			if len(in.Unknown) != 0 || in.RunID == "" || in.CallID == "" {
-				return ChatCommandResult{}, invalidOperation()
-			}
-			out.CancelBranch, err = resultOf(true, m.CancelBranch(in.RunID, in.CallID))
-		} else {
-			out.Configure, err = resultOf(true, m.SetLimits(*cmd.Configure))
-		}
+		out.Configure, err = resultOf(true, runs.SetLimits(*cmd.Configure))
 	default:
 		return ChatCommandResult{}, invalidOperation()
 	}
 	if err != nil {
 		return ChatCommandResult{}, err
+	}
+	if c.changed != nil && (cmd.Create != nil || cmd.Update != nil || cmd.Select != nil) {
+		c.changed()
 	}
 	return out, nil
 }

@@ -117,14 +117,15 @@ func (r *conversationRepo) Calls(ctx context.Context, id string, limit int) ([]s
 func (r *conversationRepo) CallPage(ctx context.Context, id, before string) (storage.CallPage, error) {
 	const size = 25
 	page := storage.CallPage{Items: []storage.CallHeader{}}
-	query := `SELECT id,status,json_remove(CAST(metadata AS TEXT),'$.snapshot','$.proposedToolIds')
-       FROM model_calls WHERE conversation_id=?`
+	query := `SELECT c.id,c.status,json_remove(CAST(c.metadata AS TEXT),'$.snapshot','$.proposedToolIds')
+       FROM model_calls c JOIN conversations v ON v.id=c.conversation_id
+       WHERE c.conversation_id=? AND v.scheduled_occurrence_id IS NULL`
 	args := []any{id}
 	if before != "" {
-		query += ` AND rowid < (SELECT rowid FROM model_calls WHERE conversation_id=? AND id=?)`
+		query += ` AND c.rowid < (SELECT rowid FROM model_calls WHERE conversation_id=? AND id=?)`
 		args = append(args, id, before)
 	}
-	rows, err := r.q.QueryContext(ctx, query+` ORDER BY rowid DESC LIMIT ?`, append(args, size+1)...)
+	rows, err := r.q.QueryContext(ctx, query+` ORDER BY c.rowid DESC LIMIT ?`, append(args, size+1)...)
 	if err != nil {
 		return page, err
 	}
@@ -152,7 +153,8 @@ func (r *conversationRepo) CallPage(ctx context.Context, id, before string) (sto
 func (r *conversationRepo) Call(ctx context.Context, id, callID string) (storage.ModelCall, error) {
 	row := r.q.QueryRowContext(ctx, `SELECT c.metadata,c.status,
       COALESCE((SELECT id FROM messages WHERE producing_run_id=c.run_id AND conversation_id=c.conversation_id AND role='assistant' LIMIT 1),'')
-      FROM model_calls c WHERE c.conversation_id=? AND c.id=?`, id, callID)
+      FROM model_calls c JOIN conversations v ON v.id=c.conversation_id
+      WHERE c.conversation_id=? AND c.id=? AND v.scheduled_occurrence_id IS NULL`, id, callID)
 	return readCall(row)
 }
 

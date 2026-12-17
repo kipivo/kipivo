@@ -119,6 +119,7 @@ type Service interface {
 	UpdateConversation(ctx context.Context, in UpdateConversationInput) (storage.Conversation, error)
 	SelectBranch(ctx context.Context, in SelectBranchInput) (Snapshot, error)
 	SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEditInput) (Snapshot, error)
+	SaveDraft(ctx context.Context, conversationID, content string) error
 	DeleteConversation(ctx context.Context, conversationID string) error
 	BulkDeleteConversations(ctx context.Context, in BulkDeleteConversationsInput) (BulkDeleteConversationsResult, error)
 }
