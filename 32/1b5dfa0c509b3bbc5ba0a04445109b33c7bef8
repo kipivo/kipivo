@@ -1,0 +1,26 @@
+apps/desktop/account_bridge.go
+  s_9a443f81e961f2::t_649405a2ea2cdf 8,91
+  s_9a443f81e961f2::t_172633943e0a79 187-188
+  s_9a443f81e961f2::t_9cd26e22bdd99f 189
+tools/native-smoke.swift
+  s_9a443f81e961f2::t_172633943e0a79 1,53-54,60,64-66,68-72,88,98
+  s_9a443f81e961f2::t_649405a2ea2cdf 3,45-52,59,67,73-77,87,89,99
+docs/verification/0.1.x.md
+  s_9a443f81e961f2::t_c8bc145683b90f 23,29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "321b5dfa0c509b3bbc5ba0a04445109b33c7bef8",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
