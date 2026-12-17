@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -87,6 +88,7 @@ func (a *Account) restore(ctx context.Context, baseURL, expectedID string) (*acc
 		var failure *apperr.Error
 		if errors.As(err, &failure) && failure.Code == apperr.CodeStorageUnavailable {
 			a.deactivate()
+			log.Print("account credential storage unavailable, workspace locked")
 		}
 		return nil, err
 	}
@@ -181,6 +183,9 @@ func (a *Account) Startup() (AccountStartup, error) {
 	pending, err := a.client.CleanupPending(origin)
 	if err != nil {
 		return AccountStartup{}, err
+	}
+	if pending {
+		log.Print("account credential cleanup pending, session restore paused")
 	}
 	return AccountStartup{BaseURL: origin, CleanupPending: pending}, nil
 }

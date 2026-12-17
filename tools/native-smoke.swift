@@ -1,5 +1,6 @@
-// Check the packaged window and session lookup with an isolated home and Keychain stub.
+// Check the packaged window and account recovery in an isolated home.
 import AppKit
+import CryptoKit
 import Foundation
 
 enum SmokeFailure: Error {
@@ -41,32 +42,39 @@ func smoke() throws {
     try fileManager.createDirectory(at: home, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let packaged = ProcessInfo.processInfo.environment["KIPIVO_BUILD_ACCOUNT_URL"] ?? "http://127.0.0.1:3001"
     defer { try? fileManager.removeItem(at: home) }
-    // HOME alone doesn't isolate the login keychain. Only acknowledge the
-    // expected session lookup and simulate errSecItemNotFound.
-    let stub = """
-    #!/bin/sh
-    [ "$1" = find-generic-password ] && [ "$2" = -s ] && [ "$3" = "\(id).account" ] || exit 1
-    [ "$4" = -a ] && [ "$5" = "account/session/$EXPECTED_ORIGIN" ] || exit 1
-    : > "$HOME/session-checked"
-    exit 44
-    """
-    let security = home.appendingPathComponent("security")
-    try stub.write(to: security, atomically: true, encoding: .utf8)
-    try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: security.path)
-    let checked = home.appendingPathComponent("session-checked")
-    for attempt in 1...2 {
+    // The app calls Security.framework directly. A private credentials directory
+    // selects the dedicated backend. Its missing file must leave the app locked
+    // without ever querying the login keychain.
+    let data = home.appendingPathComponent("Library/Application Support/\(id)")
+    try fileManager.createDirectory(at: data.appendingPathComponent("credentials"),
+                                    withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let account = data.appendingPathComponent("account")
+    try fileManager.createDirectory(at: account, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let override = "https://override.example.invalid"
+    for attempt in 1...3 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         process.arguments = ["-p", "(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))", executable.path]
-        let override = "https://override.example.invalid"
         var env = ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "PATH": home.path,
-                   "XDG_RUNTIME_DIR": home.path, "TMPDIR": home.path,
-                   "EXPECTED_ORIGIN": packaged.hasSuffix("/") ? String(packaged.dropLast()) : packaged]
-        if attempt == 2 {
+                   "XDG_RUNTIME_DIR": home.path, "TMPDIR": home.path]
+        if attempt > 1 {
             env["KIPIVO_ACCOUNT_URL"] = override
-            env["EXPECTED_ORIGIN"] = override
         }
         process.environment = env
+        // Only the expected origin can see this incomplete sign-out. Check the
+        // packaged origin, then the override, then a real failed Keychain read.
+        let origin = env["KIPIVO_ACCOUNT_URL"] ?? (packaged.hasSuffix("/") ? String(packaged.dropLast()) : packaged)
+        let digest = SHA256.hash(data: Data(origin.utf8)).map { String(format: "%02x", $0) }.joined()
+        let marker = account.appendingPathComponent("signout-\(digest)")
+        let pending = attempt < 3
+        if pending { try Data().write(to: marker) }
+        let expected = pending ? "account credential cleanup pending, session restore paused"
+                               : "account credential storage unavailable, workspace locked"
+        let diagnostic = home.appendingPathComponent("startup-\(attempt).log")
+        try Data().write(to: diagnostic)
+        let output = try FileHandle(forWritingTo: diagnostic)
+        defer { try? output.close() }
+        process.standardError = output
         let start = ProcessInfo.processInfo.systemUptime
         try process.run()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
@@ -76,18 +84,19 @@ func smoke() throws {
             throw SmokeFailure.windowTimeout
         }
         let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
-        guard waitUntil(8, { fileManager.fileExists(atPath: checked.path) }) else {
+        guard waitUntil(8, {
+            (try? String(contentsOf: diagnostic, encoding: .utf8))?.contains(expected) == true
+        }) else {
             throw SmokeFailure.sessionLookup
         }
-        let data = home.appendingPathComponent("Library/Application Support/\(id)")
         guard !fileManager.fileExists(atPath: data.appendingPathComponent("kipivo.db").path),
               !fileManager.fileExists(atPath: data.appendingPathComponent("profiles").path) else {
             throw SmokeFailure.unexpectedWorkspace
         }
         guard app.terminate(), waitUntil(8, { !process.isRunning }) else { throw SmokeFailure.quitTimeout }
         guard process.terminationReason == .exit && process.terminationStatus == 0 else { throw SmokeFailure.failedExit }
-        try fileManager.removeItem(at: checked)
-        print("Launch \(attempt) showed a window in \(elapsed) ms, checked the session and quit cleanly.")
+        if pending { try fileManager.removeItem(at: marker) }
+        print("Launch \(attempt) showed a window in \(elapsed) ms, kept the workspace locked and quit cleanly.")
     }
 }
 
