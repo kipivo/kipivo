@@ -1,0 +1,41 @@
+docs/adr/0012-workspace-task-center.md
+  s_5693907ac18d9b::t_720fc0408fc325 67
+docs/README.md
+  s_5693907ac18d9b::t_720fc0408fc325 13
+  s_5693907ac18d9b::t_83caeef13c476f 14
+docs/adr/README.md
+  s_5693907ac18d9b::t_720fc0408fc325 31
+docs/plans/natural-language-schedules.md
+  s_5693907ac18d9b::t_6c899b103de91e 78-79,82,84,91-101,109-113,115,117
+  s_5693907ac18d9b::t_477c8c09c473c2 157-161,169-175,177
+  s_5693907ac18d9b::t_072a44216e41ff 69-73
+  s_5693907ac18d9b::t_8fef437d7e5606 118-124,129,131-132,135-137,139,142-143,145-156
+  s_5693907ac18d9b::t_2cc6850bac7018 61-62,68,74-75,138,141,144
+  s_5693907ac18d9b::t_e605e9d6dbc4e5 36,38-39,57,59-60,67,114,116,133-134,140,176
+  s_5693907ac18d9b::t_720fc0408fc325 3
+  s_5693907ac18d9b::t_187de397a71eb8 9-14,22-28,40-45,48-53,85-90,102-108,125-128,130,162-168
+  s_5693907ac18d9b::t_62cace6eb04651 46-47,178-197
+  s_5693907ac18d9b::t_117954b0864703 1-2,4-8,15-21,29-35,37,54,58,63-66,76-77
+  s_5693907ac18d9b::t_ff6b79e79a2ba2 55,83
+  s_5693907ac18d9b::t_df51662e55a14c 56,80-81
+ROADMAP.md
+  s_5693907ac18d9b::t_720fc0408fc325 86
+docs/adr/0025-scheduling-in-chat.md
+  s_5693907ac18d9b::t_905064ab80124d 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5ead264ffdaebd0cf794a4792c993fd50b3e20bc",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
