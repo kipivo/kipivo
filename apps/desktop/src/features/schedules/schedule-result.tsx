@@ -8,10 +8,12 @@ export function ScheduleResult({
   item,
   read,
   open,
+  openWeb,
 }: {
   item: TaskResult;
   read: () => void;
   open?: () => void;
+  openWeb: (botId: string) => void;
 }) {
   const note = occurrenceNote(item);
   const tokens = usage(item);
@@ -63,7 +65,24 @@ export function ScheduleResult({
           {instantLabel(item.finishedAt || item.time, item.timezone)}
         </span>
         {note && <span>{note}</span>}
+        {[
+          "missing_evidence",
+          "search_blocked",
+          "search_unavailable",
+          "tools_required",
+          "missing_scheduled_grant",
+          "scheduled_access_changed",
+        ].includes(item.reason) && (
+          <button
+            type="button"
+            className="font-medium text-accent hover:underline"
+            onClick={() => openWeb(item.botId)}
+          >
+            检查联网设置
+          </button>
+        )}
         {tokens && <span>{tokens}</span>}
+        {!!item.tokenLimit && <span>本次预算 {item.tokenLimit} Token</span>}
       </div>
     </div>
   );

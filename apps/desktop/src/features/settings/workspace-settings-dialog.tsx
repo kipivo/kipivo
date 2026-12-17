@@ -17,7 +17,7 @@ import { KipivoIcon } from "@kipivo/ui";
 import { useModalDialog } from "../../layouts/modal-layer";
 import { useSession } from "../auth/session-gate";
 import { DesktopVersion } from "../home/desktop-version";
-import { WebSearchSettings } from "./web-search-settings";
+import type { ScheduleSettings } from "../schedules/schedule-editor";
 import { PreferencesSettingsContent } from "./preferences-settings-content";
 
 export type SettingsTab =
@@ -68,10 +68,11 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "联网",
-    group: "扩展与工具",
+    group: "工作区",
     label: "联网搜索",
     dialogTitle: "联网搜索",
-    keywords: "搜索源 备用源 DuckDuckGo Brave Tavily SearXNG 网页",
+    keywords:
+      "联网 权限 工具调用 检测 定时 搜索源 备用源 DuckDuckGo 必应 Bing Brave Tavily SearXNG 网页",
     icon: Globe,
   },
   {
@@ -183,6 +184,7 @@ export function WorkspaceSettingsDialog({
   onClose,
   renderAccount,
   renderProviders,
+  renderWeb,
   renderBots,
   renderIntegrations,
   renderSchedules,
@@ -192,12 +194,19 @@ export function WorkspaceSettingsDialog({
   onClose: () => void;
   renderAccount: () => ReactNode;
   renderProviders: () => ReactNode;
+  renderWeb: (fromSchedule: boolean, botId?: string) => ReactNode;
   renderBots: () => ReactNode;
   renderIntegrations: (kind: "技能" | "插件" | "MCP") => ReactNode;
-  renderSchedules: () => ReactNode;
+  renderSchedules: (settings: ScheduleSettings) => ReactNode;
 }) {
   const dialog = useModalDialog({ onBackdrop: onClose });
   const [query, setQuery] = useState("");
+  const [returnToSchedule, setReturnToSchedule] = useState<{ botId?: string }>();
+  const keepSchedule = !!returnToSchedule && (tab === "联网" || tab === "模型");
+  function select(next: SettingsTab) {
+    setReturnToSchedule(undefined);
+    onSelectTab(next);
+  }
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -228,7 +237,7 @@ export function WorkspaceSettingsDialog({
       case "模型":
         return renderProviders();
       case "联网":
-        return <WebSearchSettings />;
+        return renderWeb(keepSchedule, returnToSchedule?.botId);
       case "Bot":
         return renderBots();
       case "技能":
@@ -236,7 +245,7 @@ export function WorkspaceSettingsDialog({
       case "MCP":
         return renderIntegrations(tab);
       case "定时":
-        return renderSchedules();
+        return null;
       case "关于":
         return <AboutSettingsContent />;
     }
@@ -289,7 +298,7 @@ export function WorkspaceSettingsDialog({
                         key={item.id}
                         type="button"
                         aria-current={active ? "page" : undefined}
-                        onClick={() => onSelectTab(item.id)}
+                        onClick={() => select(item.id)}
                         className={`flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors sm:w-full ${
                           active
                             ? "bg-hover font-medium text-ink"
@@ -324,9 +333,31 @@ export function WorkspaceSettingsDialog({
               <X size={16} />
             </button>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-6 text-left">
-            {renderContent()}
-          </div>
+          {(tab === "定时" || keepSchedule) && (
+            <div
+              hidden={tab !== "定时"}
+              className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-6 text-left"
+            >
+              {renderSchedules((next, botId) => {
+                setReturnToSchedule(next === "定时" ? undefined : { botId });
+                onSelectTab(next);
+              })}
+            </div>
+          )}
+          {tab !== "定时" && (
+            <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-6 text-left">
+              {keepSchedule && (
+                <button
+                  type="button"
+                  className="mb-3 text-xs font-medium text-accent hover:underline"
+                  onClick={() => select("定时")}
+                >
+                  返回定时任务
+                </button>
+              )}
+              {renderContent()}
+            </div>
+          )}
         </div>
       </div>
     </dialog>

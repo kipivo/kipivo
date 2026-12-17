@@ -2,14 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn, uiButton } from "@kipivo/ui";
 import { CalendarClock } from "@kipivo/ui/icons";
 import { toast } from "@kipivo/ui/toast";
-import type { ScheduleProposal, ScheduleReceipt, ScheduleReview } from "../../mygo.gen";
+import type {
+  ScheduleForm,
+  ScheduleProposal,
+  ScheduleReceipt,
+  ScheduleReview,
+} from "../../mygo.gen";
 import { confirmSchedule, reviewSchedule, scheduleError } from "./bridge";
 import { cadence, emptySchedule, instantLabel, issues, type ScheduleModel } from "./schedule";
 import { ScheduleFields } from "./schedule-fields";
 import type { useScheduleReceipt } from "./useScheduleReceipt";
 
 export type ScheduleEdit = { request: ScheduleReview; proposal?: ScheduleProposal };
-export type ScheduleSettings = (tab: "Bot" | "模型" | "定时") => void;
+export type ScheduleSettings = (tab: "联网" | "模型" | "定时", botId?: string) => void;
 
 export function PendingSchedule({
   receipt,
@@ -85,8 +90,8 @@ function ReviewDetails({ proposal: p }: { proposal: ScheduleProposal }) {
             </p>
             {model && (
               <p>
-                {f.requireSearch ? "仅允许定时联网搜索，查不到时停止" : "不使用工具"} · 不带聊天历史
-                · 连续两分钟无输出时停止
+                {f.requireSearch ? "每次必须联网搜索，查不到时停止" : "不使用工具"} · 不带聊天历史 ·
+                连续两分钟无输出时停止
               </p>
             )}
           </>
@@ -110,11 +115,11 @@ export function ScheduleEditor({
   scope,
   model,
   settings,
+  switchModel,
   beforeConfirm,
   accepted,
   close,
   sendChat,
-  translateDraft,
   attachments,
   unknown,
 }: {
@@ -122,11 +127,11 @@ export function ScheduleEditor({
   scope: string;
   model?: ScheduleModel;
   settings: ScheduleSettings;
+  switchModel?: (form: ScheduleForm) => void;
   beforeConfirm?: () => Promise<boolean>;
   accepted: (receipt: ScheduleReceipt) => void;
   close: () => void;
   sendChat?: () => void;
-  translateDraft?: () => void;
   attachments?: boolean;
   unknown: () => void;
 }) {
@@ -142,7 +147,8 @@ export function ScheduleEditor({
   const editable = request.operation === "create" || request.operation === "replace";
   const review = proposal?.route === "review" && !!proposal.reviewId && !!proposal.form;
   const manage = proposal?.route === "manage";
-  const issue = proposal?.issue;
+  const issue =
+    proposal?.issue === "model_required" && form.requireSearch ? "tools_required" : proposal?.issue;
   const expires = proposal?.expiresMs;
   const id = proposal?.reviewId;
   const stale = !!id && expired === id;
@@ -160,6 +166,15 @@ export function ScheduleEditor({
   }
   async function submit() {
     if (pending.current) return;
+    if (
+      !review &&
+      editable &&
+      form.tokenLimit != null &&
+      (!Number.isInteger(form.tokenLimit) || form.tokenLimit < 1 || form.tokenLimit > 100_000_000)
+    ) {
+      setError(issues.invalid_budget ?? "请检查每次 Token 预算。");
+      return;
+    }
     if (
       !review &&
       editable &&
@@ -247,27 +262,24 @@ export function ScheduleEditor({
                 {issues[issue] ?? issues.invalid_input}
               </p>
             )}
-            {translateDraft && proposal === initial.proposal && (
-              <div className="flex flex-wrap items-center gap-2 text-secondary">
-                <button
-                  type="button"
-                  className={uiButton.secondary}
-                  disabled={busy}
-                  onClick={translateDraft}
-                >
-                  {issue === "translation_unavailable" ? "重试 AI 识别" : "用 AI 识别原文"}
-                </button>
-                <span>模型将读取原文、时间和时区，最多调用两次，可能产生费用。</span>
-              </div>
-            )}
-            {issue === "grant_required" && (
-              <button type="button" className={uiButton.secondary} onClick={() => settings("Bot")}>
-                管理 Bot 授权
-              </button>
-            )}
-            {(issue === "model_required" || issue === "tools_required") && (
-              <button type="button" className={uiButton.secondary} onClick={() => settings("模型")}>
-                查看模型设置
+            {(issue === "model_required" ||
+              issue === "tools_required" ||
+              issue === "grant_required") && (
+              <button
+                type="button"
+                className={uiButton.secondary}
+                disabled={busy}
+                onClick={() => {
+                  if (editable) edit();
+                  if (switchModel) switchModel(form);
+                  else
+                    settings(
+                      issue === "model_required" ? "模型" : "联网",
+                      proposal?.botId ?? request.botId,
+                    );
+                }}
+              >
+                {issue === "model_required" ? "查看模型设置" : "设置联网"}
               </button>
             )}
             {editable && (
@@ -289,8 +301,11 @@ export function ScheduleEditor({
         )}
       </div>
       {review && (form.action === "agent.prompt" || form.action === "legacy") && (
-        <p className="font-medium text-ink">
-          {form.tokenLimit && "每次预算 " + form.tokenLimit + " Token · "}
+        <p className="font-medium text-ink tabular-nums">
+          {form.action === "agent.prompt" &&
+            (form.tokenLimit
+              ? "每次预算 " + form.tokenLimit + " Token（含各轮输入和输出） · "
+              : "跟随模型设置，无额外 Token 上限 · ")}
           {form.kind !== "once" && request.operation !== "occurrence.retry"
             ? "每次运行可能产生费用，请留意累计用量。"
             : "本次运行可能产生费用。"}

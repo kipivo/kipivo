@@ -44,7 +44,7 @@ export function changeAction(
       : form.name,
     text: action === "local.clock" ? "" : form.text,
     missedPolicy: prompt ? "skip" : "run_once",
-    tokenLimit: prompt ? 8000 : undefined,
+    tokenLimit: undefined,
     providerId: prompt ? model?.providerId : undefined,
     modelId: prompt ? model?.modelId : undefined,
     requireSearch: undefined,
@@ -123,7 +123,7 @@ export function editForm(s: Schedule, now = Date.now()): ScheduleForm {
     count: r.count ? Math.max(1, r.count - s.slots) : undefined,
     providerId: s.providerId || undefined,
     modelId: s.modelId || undefined,
-    tokenLimit: s.tokenLimit,
+    tokenLimit: s.tokenLimit || undefined,
     requireSearch: s.requireSearch,
   };
 }
@@ -177,22 +177,36 @@ const reasons: Record<string, string> = {
   interrupted_run_missing: "找不到执行记录，可能已计费",
   missing_scheduled_grant: "定时授权不可用",
   scheduled_access_changed: "配置或定时授权已变化，请重新审核",
-  missing_evidence: "本次未取得有效的搜索结果",
-  EVIDENCE_UNAVAILABLE: "本次未取得有效的搜索结果",
+  tools_required: "本次未执行，请切换到支持工具调用的模型后重新设置定时任务",
+  model_required: "本次未执行，请切换到可用模型后重新设置定时任务",
+  search_required: "本次未执行，请使用支持工具调用的模型并开启每次联网搜索",
+  search_blocked: "搜索源解析到非公网地址，已拦截。请更换搜索源或检查网络",
+  search_unavailable: "连接搜索源失败，请测试搜索源或检查网络",
+  missing_evidence: "本次未取得有效的搜索结果，请检查搜索源",
+  EVIDENCE_UNAVAILABLE: "本次未取得有效的搜索结果，请检查搜索源",
   RUN_INTERRUPTED: "执行中断，可能已计费",
   interrupted_on_restart: "执行中断，可能已计费",
   RUN_CANCELLED: "已停止执行",
   TOOL_DENIED: "配置或定时授权不可用",
+  TOKEN_BUDGET_EXCEEDED: "剩余预算不足以发起下一轮模型请求。可提高每次 Token 预算，或留空跟随模型",
+  context_overflow: "超出模型上下文长度，请缩短任务内容或更换模型",
+  // Older runs used the same error code for both checks.
   CONTEXT_OVERFLOW: "上下文或本次 Token 预算不足",
   OUTPUT_LIMIT: "模型达到输出上限",
   RATE_LIMITED: "模型服务限流",
-  PROVIDER_UNAVAILABLE: "模型服务暂不可用",
+  PROVIDER_UNAVAILABLE: "模型服务暂不可用，请切换模型或稍后再试",
   PROVIDER_TIMEOUT: "模型响应超时，可能已计费",
 };
 export function occurrenceNote(item: Pick<TaskResult, "reason" | "errorCode" | "coalesced">) {
-  // A generic restart code alone cannot tell us whether a call was admitted.
+  // Pre-dispatch reasons give more precise recovery steps than a generic code.
   const reason =
-    item.reason === "not_admitted" || item.reason === "interrupted_before_run_start"
+    item.reason === "not_admitted" ||
+    item.reason === "interrupted_before_run_start" ||
+    item.reason === "search_blocked" ||
+    item.reason === "search_unavailable" ||
+    item.reason === "context_overflow" ||
+    item.reason === "tools_required" ||
+    item.reason === "model_required"
       ? item.reason
       : item.errorCode || item.reason;
   return [
@@ -232,14 +246,12 @@ export const issues: Record<string, string> = {
   multiple_actions: "一次只能创建一项任务，请拆开设置。",
   unsupported_action: "仅支持应用内提醒、报时和生成内容。无法发给他人或执行外部操作。",
   too_long: "草稿过长，请缩短后重试。",
-  budget_required: "请设置每次执行的 Token 预算。",
-  model_required: "请先配置并选定可用模型。",
-  tools_required: "该任务需要支持工具调用的模型。",
-  grant_required: "请先在 Bot 管理中允许该 Bot 的定时联网搜索。",
-  search_required: "这项任务需要最新资料，请勾选定时联网搜索。",
+  invalid_budget: "每次 Token 预算请填 1 至 100000000 的整数，或留空跟随模型。",
+  model_required: "当前模型不可用，请切换模型或检查配置。",
+  tools_required: "这项任务需要联网搜索。请检测并开启联网，或切换到支持工具调用的模型后重新预览。",
+  grant_required: "请在联网设置中允许定时任务搜索网页，然后重新预览。",
+  search_required: "这项任务需要最新资料，请编辑任务并勾选「每次必须联网搜索」。",
   config_changed: "Bot、模型或联网配置已变更，请编辑并重新审核。",
   translation_unclear: "模型没有提取到明确的定时任务。可以手动补充，或作为普通消息发送。",
-  translation_unavailable: "模型未能完成识别。可重试或手动填写。",
-  resolve_failed: "暂时无法识别，请重试或作为普通消息发送。",
   no_next_occurrence: "找不到下一次执行时间，请检查规则。",
 };

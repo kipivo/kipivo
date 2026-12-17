@@ -12,6 +12,7 @@ import { Integrations } from "../skills/skills-panel";
 import { SchedulePanel } from "../schedules/schedule-panel";
 import { ProviderPanel } from "../providers/provider-panel";
 import { useModels } from "../providers/useModels";
+import { WebAccessPanel } from "../settings/web-access-panel";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { WorkspaceSettingsDialog, type SettingsTab } from "../settings/workspace-settings-dialog";
 import { ConversationSidebar } from "../conversations/conversation-sidebar";
@@ -125,6 +126,7 @@ export function LocalConversationsPanel({
     setFocusId("");
   };
   const openModelSettings = () => setPanel("模型能力");
+  const openWeb = () => setPanel("联网");
   useEffect(() => {
     return () => {
       if (exportTimerRef.current !== null) {
@@ -284,6 +286,7 @@ export function LocalConversationsPanel({
             <MessageHistory
               botName={currentBot?.name}
               openSchedules={() => setPanel("定时")}
+              openWeb={openWeb}
               openModelSettings={openModelSettings}
               chat={chat}
               selected={selected}
@@ -308,8 +311,12 @@ export function LocalConversationsPanel({
                   workspaceId,
                   selectionRevision: selected.selectionRevision,
                   draftVersion: chat.draftVersion,
+                  isSendRetry: chat.isSendRetry,
+                  webScope: chat.webScope,
+                  tokenLimit: chat.nextBudget,
                   editing: !!chat.editing,
                   modelReady,
+                  webReady: !!model.currentModel?.capabilities.toolCalls,
                   settings: setPanel,
                   flush: chat.flushForSchedule,
                   accepted: chat.scheduled,
@@ -356,9 +363,8 @@ export function LocalConversationsPanel({
                           autoSearch={!!currentBot?.webSearch}
                           autoFetch={!!currentBot?.fetchContent}
                           supported={!!model.currentModel?.capabilities.toolCalls}
-                          disabled={!!activeRunId || busy || !model.currentModel}
-                          openModelSettings={openModelSettings}
-                          setScope={chat.setWebScope}
+                          disabled={!!activeRunId || busy}
+                          openWeb={openWeb}
                         />
                         <ContextPreview
                           key={JSON.stringify([
@@ -443,13 +449,32 @@ export function LocalConversationsPanel({
           onClose={close}
           renderAccount={() => <AuthView embedded onBack={close} />}
           renderProviders={() => (
-            <ProviderPanel {...model} showCapabilities={panel === "模型能力"} />
+            <ProviderPanel {...model} showCapabilities={panel === "模型能力"} openWeb={openWeb} />
+          )}
+          renderWeb={(fromSchedule, ownerId) => (
+            <WebAccessPanel
+              model={model}
+              bot={ownerId ? bots.find((b) => b.id === ownerId) : currentBot}
+              setBots={setBots}
+              configure={() => setPanel("模型")}
+              scope={chat.webScope}
+              setScope={
+                selected &&
+                !fromSchedule &&
+                !busy &&
+                !activeRunId &&
+                !isAddressed(chat.currentDraft)
+                  ? chat.setWebScope
+                  : undefined
+              }
+            />
           )}
           renderBots={() =>
             currentBot ? (
               <BotPanel
                 key={currentBot.id}
                 currentBot={currentBot}
+                openWeb={openWeb}
                 bots={bots}
                 setBots={setBots}
                 setSelectedBotId={(id) => {
@@ -465,11 +490,11 @@ export function LocalConversationsPanel({
           renderIntegrations={(kind) => (
             <Integrations bots={bots} current={currentBot?.id ?? ""} kind={kind} />
           )}
-          renderSchedules={() => (
+          renderSchedules={(settings) => (
             <SchedulePanel
               key={currentBot?.id}
               workspaceId={workspaceId}
-              settings={setPanel}
+              settings={settings}
               modelReady={modelReady && !selectedProvider?.builtIn}
               openResult={async (id, message) => {
                 if (

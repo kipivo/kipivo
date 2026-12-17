@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isMyGo } from "mygo-runtime";
+import { formatAppError } from "../../lib/app-error";
+import type { ScheduleForm } from "../../mygo.gen";
 import { isAddressed } from "../chat/conversation-address";
 import { pendingKey, resolveSchedule } from "./bridge";
 import { emptySchedule, localZone, type ScheduleModel } from "./schedule";
@@ -12,12 +14,22 @@ export interface ChatScheduleContext {
   draftVersion: number;
   editing: boolean;
   modelReady: boolean;
+  webReady: boolean;
+  isSendRetry: () => boolean;
+  webScope: string;
+  tokenLimit?: number;
   settings: ScheduleSettings;
   flush: (id: string, text: string) => Promise<boolean>;
   accepted: (id: string, text: string) => void;
 }
 
-type Decision = { key: object; loading?: string; edit?: ScheduleEdit };
+type Decision = {
+  key: object;
+  web?: boolean;
+  loading?: string;
+  error?: string;
+  edit?: ScheduleEdit;
+};
 
 // Only a user submission can start recognition. Identity changes discard
 // the response even when the user edits back to an identical draft.
@@ -31,21 +43,28 @@ export function useChatSchedule(
   attachmentIds: string,
   onSend: () => void,
 ) {
-  const { workspaceId, selectionRevision, draftVersion, editing, modelReady, settings } = context;
+  const {
+    workspaceId,
+    selectionRevision,
+    draftVersion,
+    editing,
+    modelReady,
+    settings,
+    webScope,
+    tokenLimit,
+  } = context;
   const scope = pendingKey(workspaceId, conversationId);
   const receipt = useScheduleReceipt(scope);
   const providerId = model?.providerId;
   const modelId = model?.modelId;
-  const key = useMemo(
+  const sourceKey = useMemo(
     () => ({
       scope,
       botId,
       draft,
       draftVersion,
       selectionRevision,
-      providerId,
-      modelId,
-      modelReady,
+      tokenLimit,
       editing,
       unavailable,
       attachmentIds,
@@ -56,17 +75,19 @@ export function useChatSchedule(
       draft,
       draftVersion,
       selectionRevision,
-      providerId,
-      modelId,
-      modelReady,
+      tokenLimit,
       editing,
       unavailable,
       attachmentIds,
     ],
   );
+  const key = useMemo(
+    () => ({ sourceKey, providerId, modelId, modelReady, webScope }),
+    [sourceKey, providerId, modelId, modelReady, webScope],
+  );
   const pending = useRef<AbortController | null>(null);
   const [decision, setDecision] = useState<Decision>();
-  const current = decision?.key === key ? decision : undefined;
+  const current = decision?.key === key || decision?.key === sourceKey ? decision : undefined;
   useLayoutEffect(
     () => () => {
       pending.current?.abort();
@@ -76,7 +97,6 @@ export function useChatSchedule(
   );
 
   const plain = !editing && !isAddressed(draft) && !draft.trimStart().startsWith("/");
-  const translate = !!model && !!draft.trim();
   function dismiss() {
     pending.current?.abort();
     pending.current = null;
@@ -87,65 +107,55 @@ export function useChatSchedule(
     if (modelReady) onSend();
     else settings("模型");
   }
-  const allowTranslation =
-    translate &&
-    current?.edit?.proposal?.route === "clarify" &&
-    current.edit.proposal.issue !== "translation_unclear" &&
-    !receipt.unknown;
-  async function start(explicit = false) {
-    if (unavailable || pending.current || (current && !(explicit && allowTranslation))) return;
-    if (!plain || !isMyGo()) {
-      if (!explicit) chat();
-      return;
-    }
+  function draftRequest() {
     const source = { conversationId, selectionRevision, draft };
-    const timezone = localZone();
-    // Keep a local fallback for missing or failed proposals. The model only
-    // receives the original source, never a partially edited form.
-    const request = {
-      operation: "create",
-      botId,
-      source,
-      form: { ...emptySchedule(timezone), text: draft },
-    };
-    if (explicit && !draft.trim()) {
-      setDecision({ key, edit: { request } });
+    const form = { ...emptySchedule(localZone()), text: draft };
+    return { operation: "create", botId, source, form };
+  }
+  function openEditor() {
+    if (!plain || unavailable || pending.current || receipt.unknown) return;
+    setDecision({ key, edit: { request: draftRequest() } });
+  }
+  function switchModel(form: ScheduleForm) {
+    // Carry editable fields across an explicit switch. Never carry a review ID.
+    setDecision({ key: sourceKey, edit: { request: { ...draftRequest(), form } } });
+    settings(form.requireSearch ? "联网" : "模型");
+  }
+  async function send() {
+    if (unavailable || pending.current || current?.edit || !draft.trim()) return;
+    if (current?.web) {
+      if (context.webReady) chat();
+      else settings("联网");
       return;
     }
-    const paid = explicit && translate;
+    // A lost response may already have started a run. Reconcile it using
+    // the original request ID without another classification or preview.
+    if (!plain || !isMyGo() || context.isSendRetry()) {
+      chat();
+      return;
+    }
+    const request = draftRequest();
     const controller = new AbortController();
     pending.current = controller;
     setDecision({
       key,
-      loading: paid ? "正在用模型识别定时意图，最多调用两次…" : "正在本机检查时间…",
+      loading: model ? "正在用模型识别消息意图…" : "正在本机检查时间…",
     });
     try {
       const proposal = await resolveSchedule(
-        { source, botId, timezone, providerId, modelId },
-        paid,
+        { source: request.source, botId, timezone: request.form.timezone, providerId, modelId },
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      if (proposal.route === "chat") {
-        if (!explicit) chat();
-        else setDecision({ key, edit: { request } });
-        return;
-      }
-      setDecision({ key, edit: { request, proposal } });
-    } catch {
+      if (proposal.route === "chat" && proposal.needsWeb && !context.webReady) {
+        setDecision({ key: sourceKey, web: true });
+      } else if (proposal.route === "chat") chat();
+      else setDecision({ key, edit: { request, proposal } });
+    } catch (error) {
+      // Provider failures already fall back in Go. A stale workspace or
+      // broken bridge must not send a message into a different selection.
       if (controller.signal.aborted) return;
-      setDecision({
-        key,
-        edit: {
-          request,
-          proposal: {
-            operation: "create",
-            route: "clarify",
-            slots: 0,
-            issue: paid ? "translation_unavailable" : "resolve_failed",
-          },
-        },
-      });
+      setDecision({ key, error: formatAppError(error, "未能检查消息，草稿已保留。请重新发送。") });
     } finally {
       if (pending.current === controller) pending.current = null;
     }
@@ -154,13 +164,15 @@ export function useChatSchedule(
     scope,
     receipt,
     plain,
-    translate,
-    translateDraft: allowTranslation ? () => void start(true) : undefined,
+    openEditor,
+    switchModel,
+    web: current?.web,
+    error: current?.error,
     loading: current?.loading,
     edit: current?.edit,
     dismiss,
     chat,
-    start,
+    send,
     beforeConfirm: () => context.flush(conversationId, draft),
     accepted: () => {
       context.accepted(conversationId, draft);

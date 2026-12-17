@@ -15,8 +15,10 @@ import { useScheduleRead } from "./useScheduleRead";
 export function ScheduleCards({
   conversation,
   manage,
+  openWeb,
 }: {
   conversation: string;
+  openWeb: () => void;
   manage: () => void;
 }) {
   const [data, setData] = useState<ConversationSchedules>();
@@ -88,6 +90,7 @@ export function ScheduleCards({
         {results.slice(0, expanded ? results.length : 1).map((item) => (
           <li key={item.id} className="py-2">
             <ScheduleResult
+              openWeb={openWeb}
               item={item}
               read={() => void change(() => Automations.markRead(item.id))}
             />

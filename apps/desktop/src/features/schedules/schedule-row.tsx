@@ -160,7 +160,11 @@ export function ScheduleRow({
                     <Badge tone={badgeTone(occ.status)} dot live={occ.status === "running"}>
                       {occurrenceLabels[occ.status]}
                     </Badge>
-                    {occurrenceNote({ reason: occ.reason ?? "", coalesced: occ.coalesced })}
+                    {occurrenceNote({
+                      reason: occ.reason ?? "",
+                      errorCode: occ.errorCode,
+                      coalesced: occ.coalesced,
+                    })}
                     {occ.retryOf && <span>手动重试</span>}
                     {occ.retried && <span>已重试</span>}
                     {occ.errorCode && occ.errorCode !== occ.reason && (

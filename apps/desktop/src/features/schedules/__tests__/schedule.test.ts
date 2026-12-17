@@ -40,6 +40,16 @@ const calendar: Schedule = {
 };
 
 describe("schedule edits", () => {
+  test("prompts for a model switch when tools became unavailable before dispatch", () => {
+    expect(
+      occurrenceNote({
+        reason: "tools_required",
+        errorCode: "UNSUPPORTED_CAPABILITY",
+        coalesced: 0,
+      }),
+    ).toContain("切换到支持工具调用的模型");
+    expect(occurrenceNote({ reason: "search_required", coalesced: 0 })).toContain("联网搜索");
+  });
   test("explains charge uncertainty only after a possible dispatch", () => {
     const failed = { errorCode: "RUN_INTERRUPTED", coalesced: 0 };
     expect(occurrenceNote({ ...failed, reason: "not_admitted" })).toContain("未启动");
@@ -72,14 +82,29 @@ describe("schedule edits", () => {
       expect(form[k]).toBeUndefined();
     }
   });
-  test("switching to a clock drops text and model access", () => {
+  test("new prompts follow the model and edits preserve reviewed budgets", () => {
     const model = { providerId: "provider", modelId: "model" };
     const prompt = changeAction(emptySchedule("UTC"), "agent.prompt", model);
-    expect(prompt.tokenLimit).toBeGreaterThan(0);
-    const clock = changeAction({ ...prompt, text: "test", requireSearch: true }, "local.clock");
+    expect(prompt.tokenLimit).toBeUndefined();
+    const existing = { ...calendar, ...model, action: "agent.prompt" };
+    expect(editForm({ ...existing, tokenLimit: 0 }).tokenLimit).toBeUndefined();
+    expect(editForm({ ...existing, tokenLimit: 8000 }).tokenLimit).toBe(8000);
+    const clock = changeAction(
+      { ...prompt, text: "test", tokenLimit: 3000, requireSearch: true },
+      "local.clock",
+    );
     expect(clock.text).toBe("");
     for (const k of ["tokenLimit", "providerId", "modelId", "requireSearch"])
       expect(clock[k]).toBeUndefined();
+    expect(changeAction(clock, "agent.prompt", model).tokenLimit).toBeUndefined();
+  });
+  test("shows the specific limit that blocked the request and preserves legacy uncertainty", () => {
+    const old = { reason: "run_failed", errorCode: "CONTEXT_OVERFLOW", coalesced: 0 };
+    expect(occurrenceNote(old)).toContain("上下文或本次 Token 预算");
+    expect(occurrenceNote({ ...old, reason: "context_overflow" })).not.toContain("预算");
+    const limited = occurrenceNote({ ...old, errorCode: "TOKEN_BUDGET_EXCEEDED" });
+    expect(limited).toContain("留空跟随模型");
+    expect(limited).not.toContain("上下文");
   });
   test("labels both instants at a fall-back transition distinctly", () => {
     expect(instantLabel("2026-11-01T05:30:00Z", "America/New_York")).toBe(

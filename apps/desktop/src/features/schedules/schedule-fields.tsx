@@ -66,14 +66,22 @@ export function ScheduleFields({
             )}
           </div>
           <label className="grid min-w-0 gap-1">
-            每次 Token 预算
+            每次 Token 预算（选填）
             <input
-              className={uiField}
+              className={cn(uiField, "tabular-nums")}
               type="number"
               min={1}
               max={100000000}
+              placeholder="留空跟随模型"
               value={f.tokenLimit ?? ""}
-              onChange={(e) => update({ tokenLimit: Number(e.target.value) })}
+              onChange={({ currentTarget: input }) =>
+                update({
+                  tokenLimit:
+                    input.value === "" && !input.validity.badInput
+                      ? undefined
+                      : Number(input.value),
+                })
+              }
             />
           </label>
           <label className="flex items-center gap-2 text-ink">

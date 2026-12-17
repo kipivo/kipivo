@@ -19,11 +19,13 @@ export function MessageHistory({
   selection,
   openModelSettings,
   openSchedules,
+  openWeb,
 }: {
   botName?: string;
   providers: ProviderView[];
   selection: Selection;
   openModelSettings: () => void;
+  openWeb: () => void;
   openSchedules: () => void;
   chat: ConversationController;
   selected: ConversationSnapshot;
@@ -89,6 +91,7 @@ export function MessageHistory({
         resolvingCallId={resolvingCallId}
         onResolveApproval={handleResolveApproval}
         openConversation={(id) => void chat.handleOpen(id)}
+        openWeb={openWeb}
       />
     );
   }
@@ -341,7 +344,12 @@ export function MessageHistory({
               <output className="mt-3 text-xs text-secondary">等待回复…</output>
             </div>
           )}
-          <ScheduleCards key={selected.id} conversation={selected.id} manage={openSchedules} />
+          <ScheduleCards
+            key={selected.id}
+            conversation={selected.id}
+            manage={openSchedules}
+            openWeb={openWeb}
+          />
         </div>
       </section>
       {!following && (

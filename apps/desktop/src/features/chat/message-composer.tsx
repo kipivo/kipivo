@@ -111,6 +111,11 @@ export function MessageComposer({
   return (
     <>
       <PendingSchedule receipt={timing.receipt} inspect={() => schedule.settings("定时")} />
+      {timing.error && (
+        <p role="alert" className="py-2 text-xs text-accent">
+          {timing.error}
+        </p>
+      )}
       {timing.loading && (
         <div className="flex items-center justify-between gap-2 py-2 text-xs text-secondary">
           <output>{timing.loading}</output>
@@ -119,12 +124,37 @@ export function MessageComposer({
           </button>
         </div>
       )}
+      {timing.web && (
+        <fieldset
+          aria-label="实时查询"
+          className="flex min-w-0 flex-wrap items-center gap-2 border-b border-line py-2 text-xs"
+        >
+          <p className="min-w-0 flex-1 basis-44 text-secondary">
+            {schedule.webReady
+              ? "联网已开启，可以继续发送。"
+              : "这个问题需要最新资料。请先开启联网或切换模型。"}
+          </p>
+          <button type="button" className={uiButton.secondary} onClick={closeTiming}>
+            取消
+          </button>
+          {!schedule.webReady && schedule.modelReady && (
+            <button type="button" className={uiButton.secondary} onClick={timing.chat}>
+              仍然发送
+            </button>
+          )}
+          <button type="button" className={uiButton.primary} onClick={() => void timing.send()}>
+            {schedule.webReady ? "继续发送" : "设置联网"}
+          </button>
+        </fieldset>
+      )}
       {timing.edit && (
         <ScheduleEditor
+          key={JSON.stringify([intentModel?.providerId, intentModel?.modelId])}
           initial={timing.edit}
           scope={timing.scope}
           model={intentModel}
           settings={schedule.settings}
+          switchModel={timing.switchModel}
           beforeConfirm={timing.beforeConfirm}
           accepted={() => {
             timing.accepted();
@@ -132,7 +162,6 @@ export function MessageComposer({
           }}
           close={closeTiming}
           sendChat={draft.trim() ? timing.chat : undefined}
-          translateDraft={composing ? undefined : timing.translateDraft}
           attachments={!!attachments.length}
           unknown={timing.receipt.refresh}
         />
@@ -166,21 +195,17 @@ export function MessageComposer({
           {timing.plain && !timing.loading && !timing.edit && (
             <button
               type="button"
-              aria-label="定时预览"
-              title={
-                timing.translate
-                  ? "模型将读取当前文字、时间和时区，最多调用两次，可能产生费用。确认后才会创建。"
-                  : "在本机预览或填写定时任务"
-              }
+              aria-label="手动设置定时任务"
+              title="手动设置定时任务"
               disabled={busy || composing || !!activeRunId || !!timing.receipt.unknown}
               className={cn(
                 uiButton.secondary,
                 "gap-1 px-2 py-0.5 text-[11px] text-secondary hover:text-ink",
               )}
-              onClick={() => void timing.start(true)}
+              onClick={timing.openEditor}
             >
               <CalendarClock size={13} />
-              {timing.translate ? "定时 · AI" : "定时"}
+              定时
             </button>
           )}
           {attachments.map((att) => (
@@ -254,7 +279,7 @@ export function MessageComposer({
             }
             if (event.key === "Enter" && !event.shiftKey && !busy && !activeRunId) {
               event.preventDefault();
-              if (canSend) void timing.start();
+              if (canSend) void timing.send();
             }
           }}
           placeholder="输入消息，@ 发给 Bot 或会话，# 引用会话"
@@ -275,7 +300,12 @@ export function MessageComposer({
             <button
               type="button"
               disabled={!canSend}
-              onClick={() => void timing.start()}
+              title={
+                timing.plain && intentModel
+                  ? "发送前由当前模型识别定时意图，仅使用消息文字、时间和时区，最多额外调用两次，可能产生费用。"
+                  : undefined
+              }
+              onClick={() => void timing.send()}
               className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
             >
               发送

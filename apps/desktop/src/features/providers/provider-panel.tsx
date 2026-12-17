@@ -1,7 +1,7 @@
 import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { useLatestRead } from "../../lib/useLatestRead";
+import { ModelPicker } from "./model-picker";
 import { formatAppError } from "../../lib/app-error";
 import { devCredentialHint, sqliteDev } from "../../lib/dev-storage";
 import {
@@ -13,7 +13,6 @@ import {
 import { AddProviderForm } from "./add-provider-form";
 import { ModelSettingsPanel } from "../chat/model-settings-panel";
 const DEFAULT_PROVIDER_ID = "fixture";
-const DEFAULT_MODEL_ID = "fixture-text";
 
 export function ProviderPanel({
   providers,
@@ -28,6 +27,7 @@ export function ProviderPanel({
   onCatalogChange,
   onStart,
   showCapabilities,
+  openWeb,
 }: {
   providers: ProviderView[];
   setProviders: Dispatch<SetStateAction<ProviderView[]>>;
@@ -41,6 +41,7 @@ export function ProviderPanel({
   onCatalogChange: () => void;
   onStart?: () => void;
   showCapabilities?: boolean;
+  openWeb?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -155,66 +156,17 @@ export function ProviderPanel({
         <SettingsSection title="当前模型服务">
           <SettingsCard>
             <div className="space-y-3 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="选择模型服务"
-                  value={selectedProviderId}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setSelectedProviderId(next);
-                    if (next === DEFAULT_PROVIDER_ID) {
-                      setModelId(DEFAULT_MODEL_ID);
-                    } else {
-                      setAdding(false);
-                      setModelId("");
-                    }
-                  }}
-                  className={uiField + " min-w-0 flex-1"}
-                >
-                  {!providerAvailable && (
-                    <option value={selectedProviderId} disabled>
-                      服务不可用，请重新选择
-                    </option>
-                  )}
-                  {onStart && (
-                    <option value="fixture" disabled>
-                      选择已保存的服务
-                    </option>
-                  )}
-                  {providers
-                    .filter((p) => !onStart || (!p.builtIn && p.hasCredential))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.displayName}
-                        {p.credentialUnavailable
-                          ? "（密钥暂不可用）"
-                          : !p.builtIn && !p.hasCredential
-                            ? "（未设密钥）"
-                            : ""}
-                      </option>
-                    ))}
-                </select>
-                {!configuring && selectedProviderId !== DEFAULT_PROVIDER_ID ? (
-                  <input
-                    type="text"
-                    value={modelId}
-                    onChange={(event) => setModelId(event.target.value)}
-                    placeholder="模型名，如 gpt-4o-mini"
-                    aria-label="模型名称"
-                    className={uiField + " w-44"}
-                  />
-                ) : null}
-              </div>
-
-              {!configuring && chosen && (
-                <Catalog
-                  key={selectedProviderId}
-                  id={selectedProviderId}
-                  endpoint={chosen.endpoint}
-                  select={setModelId}
-                  onCatalogChange={onCatalogChange}
-                />
-              )}
+              <ModelPicker
+                providers={providers}
+                selectedProviderId={selectedProviderId}
+                setSelectedProviderId={setSelectedProviderId}
+                modelId={modelId}
+                setModelId={setModelId}
+                onCatalogChange={onCatalogChange}
+                configuredOnly={!!onStart}
+                hideModel={configuring}
+                onSwitch={() => setAdding(false)}
+              />
 
               {!configuring && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -257,6 +209,7 @@ export function ProviderPanel({
                     key={JSON.stringify([selectedProviderId, effectiveModel])}
                     model={currentModel}
                     defaultExpanded={showCapabilities}
+                    openWeb={openWeb}
                     onSaved={(updated) =>
                       setResolvedModel((prev) =>
                         prev?.providerId === updated.providerId && prev.modelId === updated.modelId
@@ -341,84 +294,6 @@ export function ProviderPanel({
             </div>
           </SettingsCard>
         </SettingsSection>
-      )}
-    </div>
-  );
-}
-function Catalog({
-  id,
-  endpoint,
-  select,
-  onCatalogChange,
-}: {
-  onCatalogChange: () => void;
-  id: string;
-  endpoint: string;
-  select: (value: string) => void;
-}) {
-  const [ids, setIds] = useState<string[]>([]),
-    [busy, setBusy] = useState(false),
-    [status, setStatus] = useState("");
-  const read = useLatestRead();
-  async function test() {
-    const signal = read.start();
-    setBusy(true);
-    setIds([]);
-    try {
-      const models = await Providers.listModels.with({ signal })(id);
-      if (signal.aborted) return;
-      setIds(models);
-      onCatalogChange();
-      setStatus(
-        models.length
-          ? "连接正常 · " + models.length + " 个模型"
-          : "连接正常，服务未列出模型，请手动填写。",
-      );
-    } catch (e) {
-      if (signal.aborted) return;
-      const detail = String(e);
-      setStatus(
-        formatAppError(
-          e,
-          /UNSUPPORTED|discovery_unsupported/.test(detail)
-            ? "服务不支持模型列表，请手动填写"
-            : "未能连接服务，请检查地址或网络。",
-        ),
-      );
-    } finally {
-      if (!signal.aborted) setBusy(false);
-    }
-  }
-  return (
-    <div className="space-y-2 rounded-lg border border-line bg-canvas px-3 py-2.5">
-      <p className="text-[11px] break-all text-secondary">
-        将使用已保存的密钥读取 {endpoint}/models。服务明确支持工具调用时自动启用，手动设置优先。
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          className={uiButton.secondary}
-          onClick={() => void test()}
-        >
-          {busy ? "连接中…" : "测试连接并获取模型"}
-        </button>
-        {status && <output className="text-[11px] text-secondary">{status}</output>}
-      </div>
-      {ids.length > 0 && (
-        <select
-          aria-label="服务模型列表"
-          className={uiField}
-          value=""
-          onChange={(e) => select(e.target.value)}
-        >
-          <option value="" disabled>
-            从列表选择
-          </option>
-          {ids.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
       )}
     </div>
   );

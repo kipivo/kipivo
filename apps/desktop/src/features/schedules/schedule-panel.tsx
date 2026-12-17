@@ -184,7 +184,13 @@ export function SchedulePanel({
   }
   return (
     <div className="space-y-5 text-xs">
-      <TaskInbox key={focusId} focus={focusId} refreshKey={refreshKey} openResult={openResult} />
+      <TaskInbox
+        openWeb={(botId) => settings("联网", botId)}
+        key={focusId}
+        focus={focusId}
+        refreshKey={refreshKey}
+        openResult={openResult}
+      />
       {(errorMessage || readError) && (
         <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
           {errorMessage || readError}

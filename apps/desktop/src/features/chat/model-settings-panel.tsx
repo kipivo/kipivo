@@ -9,10 +9,12 @@ export function ModelSettingsPanel({
   model,
   onSaved,
   defaultExpanded = false,
+  openWeb,
 }: {
   model: ModelSpec;
   onSaved: (model: ModelSpec) => void;
   defaultExpanded?: boolean;
+  openWeb?: () => void;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const { providerId, modelId, capabilities } = model;
@@ -162,7 +164,18 @@ export function ModelSettingsPanel({
           <p className="text-secondary">
             自动识别失败时使用近似估算。自定义模型别名可按服务说明选择词表。
           </p>
-          <p className="text-secondary">仅用于当前服务的 {modelId}。联网授权仍由 Bot 单独管理。</p>
+          <p className="text-secondary">
+            仅用于当前服务的 {modelId}。
+            {openWeb && (
+              <button
+                type="button"
+                onClick={openWeb}
+                className="font-medium text-accent hover:underline"
+              >
+                检测联网能力与管理权限
+              </button>
+            )}
+          </p>
           <p className="text-secondary">
             对话超出窗口时，可能会将较早的消息发给当前模型生成摘要，每轮最多额外调用一次。原文保留在本机。
           </p>

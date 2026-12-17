@@ -156,18 +156,17 @@ export function useConversation(
     }
   }
 
-  async function submit(
+  function requestInput(
     intent: StartRunInput["intent"],
     targetMessageId?: string,
     content?: string,
     override?: { providerId: string; modelId: string },
     options?: Pick<StartRunInput, "work" | "tokenLimit">,
   ) {
-    if (busy || !selected || activeRunId || !(override?.modelId ?? modelId)) return false;
-    const id = selected.id;
-    const input = {
+    if (!selected) return;
+    return {
       intent,
-      conversationId: id,
+      conversationId: selected.id,
       expectedRevision: selected.selectionRevision,
       providerId: override?.providerId ?? providerId,
       modelId: override?.modelId ?? modelId,
@@ -177,17 +176,26 @@ export function useConversation(
       tokenLimit: intent === "send" && !options?.work ? nextBudget : undefined,
       ...options,
     };
-    const previous = submissions.previous(id);
+  }
+  async function submit(...args: Parameters<typeof requestInput>) {
+    const input = requestInput(...args);
+    if (busy || activeRunId || !input?.modelId) return false;
+    const previous = submissions.previous(input.conversationId);
     if (previous && !sameIntent(previous, input)) {
       if (!window.confirm("上一请求尚未确认，可能已经执行。确定以新的内容或模型发起另一次请求？"))
         return false;
     }
     const request = prepareIntent(previous, input);
     return submissions.submit(gateway, selection, drafts, request, () => {
-      if (intent === "send" && !options?.work) setNextBudget(undefined);
+      if (input.intent === "send" && !input.work) setNextBudget(undefined);
       setWebScope("");
       setEditing(null);
     });
+  }
+  function isSendRetry() {
+    const input = requestInput("send", undefined, currentDraft);
+    const previous = input && submissions.previous(input.conversationId);
+    return !!input && !!previous && sameIntent(previous, input);
   }
   function handleSend() {
     if (currentDraft.trim()) return submit("send", undefined, currentDraft.trim());
@@ -388,6 +396,7 @@ export function useConversation(
     handleDeleteAttachment,
     handleResolveApproval,
     handleSend,
+    isSendRetry,
     nextBudget,
     setNextBudget,
     handleWork: (prompt: string, options: Pick<StartRunInput, "work" | "tokenLimit">) =>

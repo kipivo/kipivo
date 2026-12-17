@@ -4,6 +4,7 @@ import type { ToolTimelineItem } from "./tool-timeline";
 
 interface ToolTimelineViewProps {
   openConversation: (id: string) => void;
+  openWeb: () => void;
   items: ToolTimelineItem[];
   activeRunId: string | null;
   resolvingCallId: string | null;
@@ -19,6 +20,7 @@ export function ToolTimelineView({
   activeRunId,
   resolvingCallId,
   openConversation,
+  openWeb,
   onResolveApproval,
 }: ToolTimelineViewProps) {
   if (items.length === 0) return null;
@@ -104,6 +106,20 @@ export function ToolTimelineView({
                               : "执行中"}
               </span>
             </div>
+            {item.status === "failed" && item.toolName === "web_search" && (
+              <p className="mt-1 text-xs text-secondary">
+                {item.errorCode === "SEARCH_BLOCKED"
+                  ? "搜索地址指向非公网地址，连接已拦截。"
+                  : "搜索失败，请检查搜索源和网络。"}
+                <button
+                  type="button"
+                  className="ml-1 font-medium text-accent hover:underline"
+                  onClick={openWeb}
+                >
+                  检查联网设置
+                </button>
+              </p>
+            )}
             {item.status === "waiting_approval" && item.runId === activeRunId && (
               <p className="mt-1 text-xs text-secondary">
                 {item.toolName.startsWith("mcp_")

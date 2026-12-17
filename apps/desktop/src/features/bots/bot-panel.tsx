@@ -10,6 +10,7 @@ export function BotPanel({
   bots,
   setBots,
   setSelectedBotId,
+  openWeb,
   model,
 }: {
   currentBot: BotView;
@@ -17,13 +18,13 @@ export function BotPanel({
   setBots: Dispatch<SetStateAction<BotView[]>>;
   setSelectedBotId: (id: string) => void;
   model: string;
+  openWeb: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [ref, setRef] = useState(currentBot.defaultModelRef || "");
   const currentBotId = currentBot.id,
     selectedBotId = currentBot.id;
-  const [savingPerm, setSavingPerm] = useState<"web_search" | "fetch_content" | null>(null);
   const [editBotName, setEditBotName] = useState(currentBot.name);
   const [specialty, setSpecialty] = useState(currentBot.specialty ?? "");
   const [newSpecialty, setNewSpecialty] = useState("");
@@ -178,46 +179,6 @@ export function BotPanel({
     }
   }
 
-  async function handleToggleScopedBotPerm(
-    botId: string,
-    capability: "web_search" | "fetch_content",
-    enabled: boolean,
-    scheduled = false,
-  ) {
-    const previous = bots;
-    setSavingPerm(capability);
-    setErrorMessage(null);
-    setBots((prev) =>
-      prev.map((b) =>
-        b.id !== botId
-          ? b
-          : scheduled
-            ? {
-                ...b,
-                scheduledWebSearch: capability === "web_search" ? enabled : b.scheduledWebSearch,
-                scheduledFetchContent:
-                  capability === "fetch_content" ? enabled : b.scheduledFetchContent,
-              }
-            : {
-                ...b,
-                webSearch: capability === "web_search" ? enabled : b.webSearch,
-                fetchContent: capability === "fetch_content" ? enabled : b.fetchContent,
-              },
-      ),
-    );
-    try {
-      const updated = scheduled
-        ? await Bots.setBotScheduledWebPermission({ botId, capability, enabled })
-        : await Bots.setBotWebPermission({ botId, capability, enabled });
-      setBots((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-    } catch (error) {
-      setBots(previous);
-      setErrorMessage(formatAppError(error, "保存 Bot 权限失败"));
-    } finally {
-      setSavingPerm(null);
-    }
-  }
-
   return (
     <div className="space-y-5 text-xs">
       {errorMessage && (
@@ -346,7 +307,7 @@ export function BotPanel({
                     type="checkbox"
                     className="accent-accent"
                     aria-label={"与 " + peer.name + " 互相委派"}
-                    disabled={busy || savingPerm !== null}
+                    disabled={busy}
                     checked={currentBot.partnerIds?.includes(peer.id) ?? false}
                     onChange={(e) => void togglePartner(peer.id, e.target.checked)}
                   />
@@ -356,69 +317,17 @@ export function BotPanel({
         )}
       </section>
 
-      <SettingsSection title={`${currentBot.name} 独立联网权限`}>
+      <SettingsSection title="联网搜索">
         <SettingsCard>
-          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-ink">
-            <span>自动允许网页搜索（web_search）</span>
-            <input
-              type="checkbox"
-              checked={currentBot.webSearch}
-              disabled={savingPerm !== null}
-              onChange={(event) =>
-                void handleToggleScopedBotPerm(currentBot.id, "web_search", event.target.checked)
-              }
-              className="accent-accent"
-            />
-          </label>
-          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-ink">
-            <span>自动允许读取公开网页（fetch_content）</span>
-            <input
-              type="checkbox"
-              checked={currentBot.fetchContent}
-              disabled={savingPerm !== null}
-              onChange={(event) =>
-                void handleToggleScopedBotPerm(currentBot.id, "fetch_content", event.target.checked)
-              }
-              className="accent-accent"
-            />
-          </label>
-          <div className="bg-canvas px-4 py-2 text-[11px] font-medium text-secondary">
-            {currentBot.name} 定时任务独立权限（与交互式隔离）
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <p className="text-secondary">
+              聊天{currentBot.webSearch ? "自动搜索" : "搜索前询问"} · 定时任务
+              {currentBot.scheduledWebSearch ? "允许搜索" : "未授权搜索"}
+            </p>
+            <button type="button" className={uiButton.secondary} onClick={openWeb}>
+              管理联网
+            </button>
           </div>
-          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-ink">
-            <span>定时任务允许网页搜索（scheduled）</span>
-            <input
-              type="checkbox"
-              checked={currentBot.scheduledWebSearch}
-              disabled={savingPerm !== null}
-              onChange={(event) =>
-                void handleToggleScopedBotPerm(
-                  currentBot.id,
-                  "web_search",
-                  event.target.checked,
-                  true,
-                )
-              }
-              className="accent-accent"
-            />
-          </label>
-          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-ink">
-            <span>定时任务允许读取网页（scheduled）</span>
-            <input
-              type="checkbox"
-              checked={currentBot.scheduledFetchContent}
-              disabled={savingPerm !== null}
-              onChange={(event) =>
-                void handleToggleScopedBotPerm(
-                  currentBot.id,
-                  "fetch_content",
-                  event.target.checked,
-                  true,
-                )
-              }
-              className="accent-accent"
-            />
-          </label>
         </SettingsCard>
       </SettingsSection>
 

@@ -9,15 +9,12 @@ import {
 } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 
-export async function resolveSchedule(
-  input: ScheduleResolve,
-  translate: boolean,
-  signal: AbortSignal,
-) {
+export async function resolveSchedule(input: ScheduleResolve, signal: AbortSignal) {
   signal.throwIfAborted();
-  const proposal = translate
-    ? (await Schedules.invoke.with({ signal })({ translate: input })).translate
-    : (await Schedules.query.with({ signal })({ resolve: input })).resolve;
+  const proposal =
+    input.providerId && input.modelId
+      ? (await Schedules.invoke.with({ signal })({ translate: input })).translate
+      : (await Schedules.query.with({ signal })({ resolve: input })).resolve;
   signal.throwIfAborted();
   if (!proposal) throw new Error("Missing schedule decision");
   return proposal;

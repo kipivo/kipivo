@@ -10,7 +10,9 @@ export function TaskInbox({
   focus,
   refreshKey,
   openResult,
+  openWeb,
 }: {
+  openWeb: (botId: string) => void;
   focus: string;
   refreshKey: number;
   openResult: (id: string, message: string) => Promise<boolean>;
@@ -92,6 +94,7 @@ export function TaskInbox({
             {rows.map((item) => (
               <li key={item.id} className="px-4 py-2.5">
                 <ScheduleResult
+                  openWeb={openWeb}
                   item={item}
                   read={() => void read(item, false)}
                   open={() => void read(item, true)}

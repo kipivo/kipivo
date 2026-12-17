@@ -80,6 +80,18 @@ async function installBridge(page: Page) {
     const dueMs = Date.now() + 120000;
     function prepareSchedule(input: ScheduleReview) {
       if (!input.form) throw Error("missing form");
+      if (
+        input.form.requireSearch &&
+        input.form.modelId !== "search-model" &&
+        !localStorage.getItem("tools")
+      )
+        return {
+          operation: input.operation,
+          route: "clarify",
+          issue: "tools_required",
+          form: input.form,
+          slots: 0,
+        };
       const id = crypto.randomUUID();
       review = {
         id,
@@ -114,12 +126,14 @@ async function installBridge(page: Page) {
     });
     const resultItem = () => ({
       id: "sample-occurrence",
+      botId: localStorage.getItem("inbox-peer") ? "peer" : "bot",
       name: review?.form.name,
       scheduleId: "sample-schedule",
-      status: "completed",
+      status: localStorage.getItem("blocked-search") ? "failed" : "completed",
+      tokenLimit: review?.form.tokenLimit,
       unread,
       action: review?.form.action,
-      result: "[提示](https://example.invalid) /help",
+      result: localStorage.getItem("blocked-search") ? "" : "[提示](https://example.invalid) /help",
       time: new Date(dueMs + 1000).toISOString(),
       timezone: review?.form.timezone,
       finishedAt: new Date(dueMs + 1000).toISOString(),
@@ -127,7 +141,16 @@ async function installBridge(page: Page) {
       conversationId: review?.origin,
       messageId: "",
       coalesced: 0,
-      reason: "",
+      reason: localStorage.getItem("blocked-search") ? "search_blocked" : "",
+      errorCode: localStorage.getItem("blocked-search") ? "SEARCH_BLOCKED" : undefined,
+      ...(localStorage.getItem("budget-exceeded") && {
+        status: "failed",
+        reason: "run_failed",
+        errorCode: "TOKEN_BUDGET_EXCEEDED",
+        result: "",
+        inputTokens: 4087,
+        outputTokens: 277,
+      }),
     });
     function scheduleWake() {
       window.dispatchEvent(new CustomEvent("schedule:changed", { detail: "sample-occurrence" }));
@@ -556,10 +579,8 @@ async function installBridge(page: Page) {
           case "Schedules.Query.resolve": {
             const input = first as ScheduleResolve;
             const paid = method === "Schedules.Invoke.translate";
-            if (paid && localStorage.getItem("schedule-timeout")) {
-              localStorage.removeItem("schedule-timeout");
-              throw Error("PROVIDER_TIMEOUT");
-            }
+            if (paid && localStorage.getItem("stale-schedule-source"))
+              throw Error("STALE_SELECTION: schedule.changed");
             if (paid && localStorage.getItem("schedule-unclear"))
               return {
                 operation: "create",
@@ -577,8 +598,28 @@ async function installBridge(page: Page) {
                   "conversationId,draft,selectionRevision")
             )
               throw Error("unexpected model input");
+            if (input.source.draft === "北京天气如何")
+              return { operation: "create", route: "chat", needsWeb: true, slots: 0 };
+            if (paid && input.source.draft === "两分钟后告诉我200日元是多少人民币")
+              return prepareSchedule({
+                operation: "create",
+                botId: input.botId,
+                source: input.source,
+                form: {
+                  kind: "once",
+                  timezone: input.timezone,
+                  at: "2030-02-01T12:34:56",
+                  missedPolicy: "skip",
+                  action: "agent.prompt",
+                  name: "定时查询",
+                  text: "告诉我200日元是多少人民币",
+                  providerId: input.providerId,
+                  modelId: input.modelId,
+                  requireSearch: true,
+                },
+              });
             if (
-              !paid &&
+              !(paid && input.source.draft.includes("喝水")) &&
               input.source.draft !== "2分钟后发我下当前的时间" &&
               !localStorage.getItem("force-review")
             )
@@ -1049,9 +1090,9 @@ async function installBridge(page: Page) {
               calls.push("old-intent-finished");
               return "send";
             }
-            if (input.task === "暂时断网") throw Error("offline");
-            if (input.task === "提炼重点") return "quote";
-            if (input.task === "替我问问那边") return "send";
+            if (input.task.includes("暂时断网")) throw Error("offline");
+            if (["提炼重点", "总结", "总结要点"].includes(input.task)) return "quote";
+            if (["替我问问那边", "把总结交给那边"].includes(input.task)) return "send";
             return "ask";
           }
           case "Chat.Query.conversation.preview": {
@@ -1248,7 +1289,7 @@ async function installBridge(page: Page) {
                 ? cmd.content !== localStorage.getItem("expectedAddress")
                 : team()
                   ? !cmd.content.includes("「资料员」")
-                  : cmd.content !== "line 1\nline 2")
+                  : cmd.content !== "line 1\nline 2" && cmd.content !== "北京天气如何")
             )
               throw Error("wrong intent");
             if (localStorage.getItem("conflicting-receipt")) {
@@ -1258,6 +1299,14 @@ async function installBridge(page: Page) {
             }
             calls.push(cmd.webScope ?? "send");
             if (calls.at(-1) === "") calls[calls.length - 1] = "send";
+            if (localStorage.getItem("uncertain-send")) {
+              const id = localStorage.getItem("uncertain-send");
+              if (id === "first") {
+                localStorage.setItem("uncertain-send", cmd.clientRequestId);
+                throw Error("lost response");
+              }
+              if (id !== cmd.clientRequestId) throw Error("changed request id");
+            }
             if (localStorage.getItem("hold-send")) {
               await new Promise<void>((resolve) => Object.assign(window, { releaseSend: resolve }));
             }
@@ -1373,11 +1422,20 @@ async function installBridge(page: Page) {
           case "Bots.SetBotWebPermission":
           case "Bots.SetBotScheduledWebPermission": {
             const cmd = first as { botId: string; capability: string; enabled: boolean };
-            if (cmd.botId !== "bot" || cmd.capability !== "web_search") throw Error("wrong grant");
-            if (method === "Bots.SetBotWebPermission") bot.webSearch = cmd.enabled;
-            else bot.scheduledWebSearch = cmd.enabled;
+            if (cmd.botId !== "bot" || !["web_search", "fetch_content"].includes(cmd.capability))
+              throw Error("wrong grant");
+            if (localStorage.getItem("deny-permission")) throw Error("test failure");
+            const scheduled = method === "Bots.SetBotScheduledWebPermission";
+            if (cmd.capability === "web_search")
+              bot[scheduled ? "scheduledWebSearch" : "webSearch"] = cmd.enabled;
+            else bot[scheduled ? "scheduledFetchContent" : "fetchContent"] = cmd.enabled;
             return { ...bot };
           }
+          case "Providers.CheckSearchSource":
+            if (args.length !== 1 || first !== searchSettings.primary)
+              throw Error("unexpected source");
+            if (first === "duckduckgo") throw Error("TOOL_DENIED: tools.disallowed_destination");
+            return 5;
           case "Providers.GetSearchSettings":
             return { ...searchSettings };
           case "Providers.SaveSearchSettings": {
@@ -1431,6 +1489,18 @@ async function installBridge(page: Page) {
                   !localStorage.getItem("key-missing") && !localStorage.getItem("key-unavailable"),
               },
             ];
+          case "Providers.EnableModelTools":
+            if (args.length !== 2 || first !== "demo" || args[1] !== "custom")
+              throw Error("unexpected probe parameters");
+            if (localStorage.getItem("reject-tools"))
+              throw Error("UNSUPPORTED_CAPABILITY: provider.tools_check_failed");
+            localStorage.setItem("tools", "1");
+            return {
+              providerId: first,
+              modelId: args[1],
+              capabilities: { toolCalls: true, contextWindow: 32768, maxOutputTokens: 0 },
+              capabilityRevision: "configured",
+            };
           case "Providers.ResolveModelCapabilities":
             return {
               providerId: first,
@@ -1439,7 +1509,7 @@ async function installBridge(page: Page) {
               capabilities: {
                 contextWindow: 32768,
                 maxOutputTokens: Number(localStorage.getItem("saved-output") ?? 0),
-                toolCalls: !!localStorage.getItem("tools"),
+                toolCalls: !!localStorage.getItem("tools") || args[1] === "search-model",
               },
             };
           case "Providers.InspectModel":
@@ -1815,17 +1885,28 @@ test("E15 chat and scheduled grants can be changed independently", async ({ page
   await installBridge(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Bot · Test" }).click();
-  const interactive = page.getByRole("checkbox", {
-    name: "自动允许网页搜索（web_search）",
-    exact: true,
-  });
-  const scheduled = page.getByRole("checkbox", { name: /定时任务允许网页搜索/ });
-  await interactive.check();
+  await page.getByRole("button", { name: "管理联网" }).click();
+  const interactive = page.getByRole("switch", { name: "聊天自动搜索网页" });
+  const scheduled = page.getByRole("switch", { name: "定时任务允许搜索网页" });
+  await interactive.click();
+  await expect(interactive).toBeChecked();
   await expect(scheduled).not.toBeChecked();
-  await scheduled.check();
-  await interactive.uncheck();
+  await scheduled.click();
+  await expect(scheduled).toBeChecked();
+  await interactive.click();
   await expect(scheduled).toBeChecked();
   await expect(interactive).not.toBeChecked();
+  const fetch = page.getByRole("switch", { name: "聊天自动读取公开网页" });
+  const scheduledFetch = page.getByRole("switch", { name: "定时任务允许读取公开网页" });
+  await fetch.click();
+  await expect(fetch).toBeChecked();
+  await expect(scheduledFetch).not.toBeChecked();
+  await page.evaluate(() => localStorage.setItem("deny-permission", "1"));
+  await scheduledFetch.click();
+  await expect(page.getByRole("alert")).toContainText("保存联网权限失败");
+  await expect(scheduledFetch).not.toBeChecked();
+  await expect(fetch).toBeChecked();
+  await expect(scheduled).toBeChecked();
 });
 
 test("E17 remove an imported text attachment", async ({ page }) => {
@@ -1882,7 +1963,7 @@ async function scheduleChat(page: Page, model = false) {
   await page.getByRole("button", { name: "Alpha", exact: true }).click();
   const input = page.getByLabel("消息输入框");
   const card = page.getByRole("region", { name: "定时任务预览" });
-  const start = page.getByRole("button", { name: "定时预览" });
+  const manual = page.getByRole("button", { name: "手动设置定时任务" });
   const actions = async () =>
     (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
       (name) =>
@@ -1892,8 +1973,127 @@ async function scheduleChat(page: Page, model = false) {
         name === "Schedules.Query.review" ||
         name === "Schedules.Query.receipt",
     );
-  return { input, card, start, actions };
+  return { input, card, manual, actions };
 }
+
+test("Web setup keeps the live question and grants, then sends exactly once", async ({ page }) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill("北京天气如何");
+  await input.press("Enter");
+  const prompt = page.getByRole("group", { name: "实时查询" });
+  await expect(prompt).toContainText("最新资料");
+  await expect(card).toHaveCount(0);
+  await expect(input).toHaveValue("北京天气如何");
+  await prompt.getByRole("button", { name: "设置联网" }).click();
+  const panel = page.getByRole("dialog", { name: "联网搜索" });
+  await expect(panel.getByText("搜索源 · DuckDuckGo")).toBeVisible();
+  const calls = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter((name) =>
+      /EnableModelTools|CheckSearchSource|Permission|SaveSearchSettings|SaveModelSettings/.test(
+        name,
+      ),
+    );
+  expect(await calls()).toEqual([]);
+  if (process.env.KIPIVO_WEB_CAPTURE)
+    await page.screenshot({ path: process.env.KIPIVO_WEB_CAPTURE + "/setup.png" });
+  await panel.getByRole("button", { name: "检测并开启" }).click();
+  await expect(panel).toContainText("已验证并开启工具调用");
+  await expect(panel.getByRole("switch", { name: "定时任务允许搜索网页" })).not.toBeChecked();
+  expect(await calls()).toEqual(["Providers.EnableModelTools"]);
+  await panel.getByRole("button", { name: "测试搜索源" }).click();
+  await expect(panel).toContainText("非公网地址");
+  await panel.getByLabel("首选搜索源").selectOption("bing");
+  await panel.getByLabel("备用搜索源").selectOption("none");
+  await panel.getByRole("button", { name: "保存搜索设置" }).click();
+  await expect(panel).toContainText("已关闭备用源");
+  await panel.getByRole("button", { name: "收起", exact: true }).click();
+  await panel.getByRole("button", { name: "测试搜索源" }).click();
+  await expect(panel).toContainText("必应 Bing 返回了 5 条有效结果");
+  await expect(panel.getByRole("switch", { checked: true })).toHaveCount(0);
+  expect(await calls()).toEqual([
+    "Providers.EnableModelTools",
+    "Providers.CheckSearchSource",
+    "Providers.SaveSearchSettings",
+    "Providers.CheckSearchSource",
+  ]);
+  if (process.env.KIPIVO_WEB_CAPTURE)
+    await page.screenshot({ path: process.env.KIPIVO_WEB_CAPTURE + "/verified.png" });
+  await page.setViewportSize({ width: 480, height: 440 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await panel.getByRole("switch", { name: "定时任务允许搜索网页" }).scrollIntoViewIfNeeded();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.KIPIVO_WEB_CAPTURE)
+    await page.screenshot({ path: process.env.KIPIVO_WEB_CAPTURE + "/narrow.png" });
+  await panel.getByRole("button", { name: "关闭设置" }).click();
+  await expect(input).toHaveValue("北京天气如何");
+  await expect(prompt.getByRole("button", { name: "继续发送" })).toBeVisible();
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+  await prompt.getByRole("button", { name: "继续发送" }).click();
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Chat.StartRun"]);
+});
+
+test("Web setup cancels on switch and handles a rejected probe without sending", async ({
+  page,
+}) => {
+  const { input, actions } = await scheduleChat(page, true);
+  await page.evaluate(() => localStorage.setItem("reject-tools", "1"));
+  await input.fill("北京天气如何");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "设置联网" }).click();
+  const panel = page.getByRole("dialog", { name: "联网搜索" });
+  const enable = panel.getByRole("button", { name: "检测并开启" });
+  await enable.click();
+  await expect(panel.getByRole("alert")).toContainText("切换模型");
+  expect(await page.evaluate(() => localStorage.getItem("tools"))).toBeNull();
+  await page.evaluate(() => localStorage.setItem("hold-read", "Providers.EnableModelTools"));
+  await enable.click();
+  await expect(panel.getByRole("button", { name: "取消检测" })).toBeVisible();
+  await panel.getByRole("button", { name: "切换模型" }).click();
+  const name = panel.getByLabel("模型名称");
+  await name.fill("");
+  await name.pressSequentially("search-model");
+  await expect(name).toHaveValue("search-model");
+  await expect
+    .poll(() => page.evaluate<string[]>(() => Reflect.get(window, "testCalls")))
+    .toContain("aborted:Providers.EnableModelTools");
+  await expect(panel).toContainText("模型联网已开启");
+  await panel.getByRole("button", { name: "关闭设置" }).click();
+  await expect(input).toHaveValue("北京天气如何");
+  await input.fill("line 1\nline 2");
+  await expect(page.getByRole("group", { name: "实时查询" })).toHaveCount(0);
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+});
+
+test("Web-ready chat needs no manual mode, live results link back to web settings", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("tools", "1"));
+  const { input, actions, card } = await scheduleChat(page, true);
+  await expect(page.getByRole("button", { name: "联网设置" })).toHaveText("联网前询问");
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await input.press("Enter");
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(input).toHaveValue("");
+  await page.evaluate(() => {
+    localStorage.setItem("blocked-search", "1");
+    window.dispatchEvent(new Event("fire-schedule"));
+  });
+  const results = page.getByRole("region", { name: "对话定时任务" });
+  await expect(results).toContainText("非公网地址");
+  await results.getByRole("button", { name: "检查联网设置" }).click();
+  await expect(page.getByRole("dialog", { name: "联网搜索" })).toBeVisible();
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  await input.fill("北京天气如何");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual([
+    "Schedules.Invoke.translate",
+    "Schedules.Invoke.create",
+    "Schedules.Invoke.translate",
+    "Chat.StartRun",
+  ]);
+});
 
 test("S01/S04/S16 confirm one local review, recover a lost receipt and share one literal result", async ({
   page,
@@ -1959,91 +2159,129 @@ test("S03 IME does not submit and an explicit chat bypass only sends once", asyn
   await card.getByRole("button", { name: "作为普通消息发送" }).click();
   await expect(input).toHaveValue("");
   expect(await actions()).toEqual([
-    "Schedules.Query.resolve",
-    "Schedules.Query.resolve",
+    "Schedules.Invoke.translate",
+    "Schedules.Invoke.translate",
     "Chat.StartRun",
   ]);
 });
 
-test("S03 plain chat does not ask for model intent even with a provider", async ({ page }) => {
-  const { input, actions } = await scheduleChat(page, true);
+test("S03 a normal send classifies once and proceeds directly to chat", async ({ page }) => {
+  const { input, card, actions } = await scheduleChat(page, true);
   await input.fill("line 1\nline 2");
+  expect(await actions()).toEqual([]);
   await input.press("Enter");
   await expect(input).toHaveValue("");
-  expect(await actions()).toEqual(["Schedules.Query.resolve", "Chat.StartRun"]);
+  await expect(card).toHaveCount(0);
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Chat.StartRun"]);
 });
 
-test("S03/S05 explicit model translation cancels on edit and a changed draft invalidates review", async ({
-  page,
-}) => {
-  const { input, card, start, actions } = await scheduleChat(page, true);
+test("S03 retrying an unconfirmed send reuses the ID without reclassifying", async ({ page }) => {
+  const { input, actions } = await scheduleChat(page, true);
+  await page.evaluate(() => localStorage.setItem("uncertain-send", "first"));
+  await input.fill("line 1\nline 2");
+  await input.press("Enter");
+  await expect(page.getByText(/请求未确认，保留了输入/)).toBeVisible();
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Chat.StartRun", "Chat.StartRun"]);
+});
+
+test("S03/S05 editing cancels classification and invalidates a later preview", async ({ page }) => {
+  const { input, card, actions } = await scheduleChat(page, true);
   await input.fill("等一刻钟喊我喝水");
-  await expect(start).toContainText("AI");
+  await expect(page.getByText("定时 · AI")).toHaveCount(0);
   expect(await actions()).toEqual([]);
   await page.evaluate(() => localStorage.setItem("hold-read", "Schedules.Invoke.translate"));
-  await start.click();
+  await input.press("Enter");
   await expect(page.getByText(/正在用模型识别/)).toBeVisible();
+  await input.press("Enter");
   await input.fill("过一会叫我喝水");
   await expect
     .poll(() => page.evaluate<string[]>(() => Reflect.get(window, "testCalls")))
     .toContain("aborted:Schedules.Invoke.translate");
-  await start.click();
+  expect(await actions()).toEqual([]);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(card).toContainText("喝水");
   await input.fill("修改后的新文字");
   await expect(card).toHaveCount(0);
   expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
 });
 
-test("S03 an unclear local interval offers explicit translation of the original draft", async ({
+for (const action of ["cancel", "switch"]) {
+  test("S03 stop recognition on " + action + " without fallback or dispatch", async ({ page }) => {
+    const { input, card, actions } = await scheduleChat(page, true);
+    await page.evaluate(() => localStorage.setItem("hold-read", "Schedules.Invoke.translate"));
+    await input.fill(scheduleText);
+    await input.press("Enter");
+    await expect(page.getByText(/正在用模型识别/)).toBeVisible();
+    if (action === "cancel") {
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await expect(input).toHaveValue(scheduleText);
+    } else {
+      await page.getByRole("button", { name: "Beta", exact: true }).click();
+      await expect(input).not.toHaveValue(scheduleText);
+    }
+    await expect
+      .poll(() => page.evaluate<string[]>(() => Reflect.get(window, "testCalls")))
+      .toContain("aborted:Schedules.Invoke.translate");
+    await expect(card).toHaveCount(0);
+    expect(await actions()).toEqual([]);
+  });
+}
+
+test("S03 an ordinary Enter recognizes a compound interval before local rules", async ({
   page,
 }) => {
   const { input, card, actions } = await scheduleChat(page, true);
   await input.fill("一个半小时后提醒我喝水");
   await input.press("Enter");
-  await expect(card).toContainText("最多调用两次");
-  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
-  expect(await actions()).toEqual(["Schedules.Query.resolve"]);
-  await card.getByRole("button", { name: "用 AI 识别原文" }).click();
   await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
   await expect(input).toHaveValue("一个半小时后提醒我喝水");
-  expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Invoke.translate"]);
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Schedules.Invoke.create"]);
 });
 
-test("S03 a model timeout preserves the draft and waits for an explicit retry", async ({
+test("S03 a stale source does not fall through to sending or a second request", async ({
   page,
 }) => {
-  const { input, card, start, actions } = await scheduleChat(page, true);
-  await page.evaluate(() => localStorage.setItem("schedule-timeout", "1"));
+  const { input, card, actions } = await scheduleChat(page, true);
+  await page.evaluate(() => localStorage.setItem("stale-schedule-source", "1"));
   const draft = "等一刻钟叫我喝水";
   await input.fill(draft);
-  await start.click();
-  await expect(card.getByRole("alert")).toContainText("模型未能完成识别");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
   await expect(input).toHaveValue(draft);
-  await expect(card.getByLabel("提醒内容")).toHaveValue(draft);
-  await expect(start).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
-  await card.getByRole("button", { name: "重试 AI 识别" }).click();
-  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
-  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Schedules.Invoke.translate"]);
-  await expect(input).toHaveValue(draft);
+});
+
+test("S03 a manual schedule skips classification even with a model", async ({ page }) => {
+  const { input, card, manual, actions } = await scheduleChat(page, true);
+  await input.fill("喝水");
+  await manual.click();
+  await expect(card.getByLabel("提醒内容")).toHaveValue("喝水");
+  await card.getByRole("button", { name: "取消" }).click();
+  await expect(input).toHaveValue("喝水");
+  expect(await actions()).toEqual([]);
 });
 
 test("S03 editing an unclear translation never retries or overwrites the original", async ({
   page,
 }) => {
-  const { input, card, start, actions } = await scheduleChat(page, true);
+  const { input, card, manual, actions } = await scheduleChat(page, true);
   await page.evaluate(() => localStorage.setItem("schedule-unclear", "1"));
   const draft = "有空的时候提醒我休息";
   await input.fill(draft);
-  await start.click();
+  await input.press("Enter");
   await expect(card.getByLabel("提醒内容")).toHaveValue(draft);
   await expect(card.getByRole("button", { name: /AI 识别/ })).toHaveCount(0);
   await card.getByLabel("提醒内容").fill("休息");
-  await expect(start).toHaveCount(0);
+  await expect(manual).toHaveCount(0);
   await card.getByRole("button", { name: "取消" }).click();
   await expect(input).toHaveValue(draft);
-  await expect(start).toBeVisible();
+  await expect(manual).toBeVisible();
   expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
 });
 
@@ -2062,6 +2300,61 @@ test("S05 expired review requires a new preview and never silently shifts its de
   expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Query.review"]);
 });
 
+test("S13 live requests require a model switch and fresh review before confirmation", async ({
+  page,
+}) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  const draft = "两分钟后告诉我200日元是多少人民币";
+  await input.fill(draft);
+  await input.press("Enter");
+  await expect(card.getByRole("alert")).toContainText("切换到支持工具调用的模型");
+  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  await expect(card.getByLabel("每次必须联网搜索")).toBeChecked();
+  await card.getByRole("button", { name: "设置联网" }).click();
+  await page
+    .getByRole("dialog", { name: "联网搜索" })
+    .getByRole("button", { name: "切换模型" })
+    .click();
+  const settings = page.getByRole("dialog");
+  await settings.getByLabel("模型名称").fill("search-model");
+  await settings.getByRole("button", { name: "关闭设置" }).click();
+  await expect(input).toHaveValue(draft);
+  await expect(card.getByLabel("发给模型的指令")).toHaveValue("告诉我200日元是多少人民币");
+  await expect(card.getByLabel("每次 Token 预算")).toHaveValue("");
+  await card.getByRole("button", { name: "使用当前模型 search-model" }).click();
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("每次必须联网搜索，查不到时停止");
+  await expect(card).toContainText("跟随模型设置，无额外 Token 上限");
+  await expect(card).toContainText("search-model");
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Schedules.Query.review"]);
+});
+
+test("Scheduled lookups display a reviewed budget separately from prior usage", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tools", "1");
+    localStorage.setItem("budget-exceeded", "1");
+  });
+  const { input, card } = await scheduleChat(page, true);
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await input.press("Enter");
+  await expect(card).toContainText("跟随模型设置");
+  await card.getByRole("button", { name: "编辑", exact: true }).click();
+  await card.getByLabel("每次 Token 预算").fill("8000");
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("每次预算 8000 Token");
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(input).toHaveValue("");
+  await page.evaluate(() => window.dispatchEvent(new Event("fire-schedule")));
+  const results = page.getByRole("region", { name: "对话定时任务" });
+  await expect(results).toContainText("本次预算 8000 Token");
+  await expect(results).toContainText("Token 4087 入 / 277 出");
+  await expect(results).toContainText("留空跟随模型");
+  await expect(results).not.toContainText("上下文");
+});
+
 test("S07/S13 review a bounded weekly model job in a narrow window", async ({ page }) => {
   const { input, card, actions } = await scheduleChat(page, true);
   await page.setViewportSize({ width: 480, height: 440 });
@@ -2078,7 +2371,15 @@ test("S07/S13 review a bounded weekly model job in a narrow window", async ({ pa
   await expect(card).toContainText("请检查结束时间");
   await card.getByLabel("结束条件").selectOption("count");
   await card.getByLabel("计划执行次数").fill("3");
-  await card.getByLabel("每次 Token 预算").fill("3000");
+  const budget = card.getByLabel("每次 Token 预算");
+  await expect(budget).toHaveValue("");
+  await expect(budget).toHaveAttribute("placeholder", "留空跟随模型");
+  for (const invalid of ["0", "-1", "1.5", "100000001"]) {
+    await budget.fill(invalid);
+    await card.getByRole("button", { name: "预览定时任务" }).click();
+    await expect(card.getByRole("alert")).toContainText("留空跟随模型");
+  }
+  await budget.fill("3000");
   await card.getByRole("button", { name: "预览定时任务" }).click();
   await expect(card).toContainText("每周一、四 09:30");
   await expect(card).toContainText("剩余 3 次");
@@ -2088,7 +2389,55 @@ test("S07/S13 review a bounded weekly model job in a narrow window", async ({ pa
   await expect(input).toBeInViewport({ ratio: 1 });
   await expect(card.getByRole("button", { name: "确认定时" })).toBeInViewport();
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Query.review"]);
+  await card.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(budget).toHaveValue("3000");
+  await budget.clear();
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("跟随模型设置，无额外 Token 上限");
+  await expect(card).not.toContainText("每次预算");
+  expect(await actions()).toEqual([
+    "Schedules.Invoke.translate",
+    "Schedules.Query.review",
+    "Schedules.Query.review",
+  ]);
+});
+
+test("Web settings target the scheduled Bot and keep the manual draft", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("team", "1");
+    localStorage.setItem("blocked-search", "1");
+    localStorage.setItem("inbox-peer", "1");
+    localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("fire-schedule")));
+  const settings = page.getByRole("dialog");
+  await settings.getByRole("button", { name: "检查联网设置" }).click();
+  await expect(settings.getByRole("region", { name: "资料员 的自动联网权限" })).toBeVisible();
+  await expect(settings.getByText("仅下一条消息")).toHaveCount(0);
+  await settings.getByRole("button", { name: "返回定时任务" }).click();
+  await settings.getByRole("button", { name: "新建定时任务" }).click();
+  const card = page.getByRole("region", { name: "定时任务预览" });
+  await card.getByLabel("执行方式").selectOption("agent.prompt");
+  await card.getByLabel("任务名称").fill("查天气");
+  await expect(card.getByLabel("每次 Token 预算")).toHaveValue("");
+  await card.getByLabel("发给模型的指令").fill("查询北京天气");
+  await card.getByLabel("每次必须联网搜索").check();
+  await card.getByLabel("执行时间", { exact: true }).fill("2030-02-01T12:30:00");
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await card.getByRole("button", { name: "设置联网" }).click();
+  await expect(settings.getByRole("region", { name: "Test 的自动联网权限" })).toBeVisible();
+  await settings.getByRole("button", { name: "检测并开启" }).click();
+  await expect(settings).toContainText("已验证并开启工具调用");
+  await settings.getByRole("button", { name: "返回定时任务" }).click();
+  await expect(card.getByLabel("任务名称")).toHaveValue("查天气");
+  await expect(card.getByLabel("发给模型的指令")).toHaveValue("查询北京天气");
+  await expect(card.getByLabel("每次必须联网搜索")).toBeChecked();
+  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
 });
 
 test("S02 settings use the same two-step editor without a provider or chat", async ({ page }) => {
@@ -2495,11 +2844,12 @@ test("E10/E13 lost acknowledgment resolves once with the selected web scope", as
   await page.getByText("Alpha", { exact: true }).click();
   const box = page.getByLabel("消息输入框");
   await box.fill("line 1\nline 2");
-  await page.getByRole("button", { name: "本轮联网审批" }).click();
+  await page.getByRole("button", { name: "联网设置" }).click();
   await page.getByRole("button", { name: /本轮允许联网/ }).click();
+  await page.getByRole("button", { name: "关闭设置" }).click();
   await box.press("Enter");
   await expect(box).toHaveValue("");
-  await expect(page.getByRole("button", { name: "本轮联网审批" })).toHaveText(/请求批准/);
+  await expect(page.getByRole("button", { name: "联网设置" })).toHaveText(/联网前询问/);
   await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual(["web"]);
 });
@@ -2535,8 +2885,8 @@ test("E12 group unanswered attempts, inspect model settings, and retire the noti
   if (process.env.KIPIVO_CAPTURE)
     await page.screenshot({ path: "test-results/limit-settings.png" });
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "工具未启用，查看模型能力" }).click();
-  await expect(page.getByLabel("支持工具调用")).not.toBeChecked();
+  await page.getByRole("button", { name: "联网设置" }).click();
+  await expect(page.getByRole("dialog", { name: "联网搜索" })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
   await retry.click();
@@ -3271,12 +3621,13 @@ test("Automatic web permissions and search failover settings stay separate from 
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Alpha", exact: true }).click();
-  const web = page.getByRole("button", { name: "本轮联网审批" });
+  const web = page.getByRole("button", { name: "联网设置" });
   await expect(web).toHaveText("自动联网");
   await page.getByRole("button", { name: "Bot · Test" }).click();
-  await expect(page.getByRole("checkbox", { name: /定时任务允许网页搜索/ })).not.toBeChecked();
-  await page.getByRole("checkbox", { name: /自动允许网页搜索/ }).uncheck();
-  await page.getByRole("button", { name: "联网搜索", exact: true }).click();
+  await page.getByRole("button", { name: "管理联网" }).click();
+  await expect(page.getByRole("switch", { name: "定时任务允许搜索网页" })).not.toBeChecked();
+  await page.getByRole("switch", { name: "聊天自动搜索网页" }).click();
+  await page.getByRole("button", { name: "更换搜索源" }).click();
   const primary = page.getByRole("combobox", { name: "首选搜索源" });
   const fallback = page.getByRole("combobox", { name: "备用搜索源" });
   await expect(primary).toHaveValue("duckduckgo");
@@ -3294,6 +3645,7 @@ test("Automatic web permissions and search failover settings stay separate from 
   await expect(web).toHaveText("自动读网页");
   await page.getByRole("button", { name: "Bot · Test" }).click();
   await page.getByRole("button", { name: "联网搜索", exact: true }).click();
+  await page.getByRole("button", { name: "更换搜索源" }).click();
   await expect(primary).toHaveValue("brave");
   await expect(fallback).toHaveValue("searxng");
   await expect(key).toHaveAttribute("placeholder", /已保存/);
@@ -3543,28 +3895,33 @@ async function openIntentComposer(page: Page) {
   };
 }
 
-test("Intent fallback leaves restored drafts and local decisions private", async ({ page }) => {
-  const { box, card, requests, quote } = await openIntentComposer(page);
+test("Intent keeps restored drafts and explicit addresses private", async ({ page }) => {
+  const { box, requests } = await openIntentComposer(page);
   await page.clock.install();
   await page.clock.fastForward(1500);
-  for (const draft of [
-    previewID,
-    previewID + " 别转发",
-    previewID + " 总结再发送到原会话",
-    "@" + previewID + " 提炼重点",
-    previewID + " 总结要点",
-  ]) {
+  for (const draft of [previewID, "@" + previewID + " 提炼重点", "#" + previewID + " 总结"]) {
     await box.fill(draft);
     await page.clock.fastForward(1500);
   }
-  await expect(quote).toContainText("建议");
-  await expect(card).not.toContainText("模型建议");
   expect(await requests()).toEqual([]);
 });
 
-test("Intent fallback debounces edits, keeps Enter blocked and lets the user override", async ({
+test("Intent gives the model priority over keywords and respects an explicit ask", async ({
   page,
 }) => {
+  const { box, requests, card, send, quote } = await openIntentComposer(page);
+  await box.fill(previewID + " 把总结交给那边");
+  await expect(quote).not.toContainText("建议");
+  await expect(send).toContainText("模型建议");
+  await box.fill(previewID + " 总结一下再决定");
+  await expect(card).toContainText("请选择发送或引用");
+  await expect(card).not.toContainText("建议");
+  await box.fill(previewID + " 暂时断网，帮我总结");
+  await expect(quote).toContainText("本地建议");
+  expect(await requests()).toEqual(Array(3).fill("Chat.Invoke.conversation.intent"));
+});
+
+test("Intent debounces edits, keeps Enter blocked and lets the user override", async ({ page }) => {
   const { box, requests, quote, send } = await openIntentComposer(page);
   await box.fill("提炼");
   await pasteID(page, previewID);
@@ -3580,9 +3937,7 @@ test("Intent fallback debounces edits, keeps Enter blocked and lets the user ove
   expect(await requests()).toEqual(["Chat.Invoke.conversation.intent"]);
 });
 
-test("Intent fallback ignores late answers and fails back to manual selection", async ({
-  page,
-}) => {
+test("Intent ignores late answers and fails back to manual selection", async ({ page }) => {
   const { box, card, requests, send, quote } = await openIntentComposer(page);
   await box.fill(previewID + " 等一下");
   await expect.poll(requests).toHaveLength(1);
@@ -3594,7 +3949,7 @@ test("Intent fallback ignores late answers and fails back to manual selection", 
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
     .toContain("old-intent-finished");
-  await expect(quote).toContainText("建议");
+  await expect(quote).toContainText("模型建议");
   await expect(send).not.toContainText("建议");
   await box.fill(previewID + " 替我问问那边");
   await expect(send).toContainText("模型建议");
@@ -3605,7 +3960,7 @@ test("Intent fallback ignores late answers and fails back to manual selection", 
   await expect(card).toContainText("请手动选择");
   await quote.click();
   await expect(box).toHaveValue("#" + previewID + " 暂时断网");
-  expect(await requests()).toEqual(Array(4).fill("Chat.Invoke.conversation.intent"));
+  expect(await requests()).toEqual(Array(5).fill("Chat.Invoke.conversation.intent"));
 });
 
 test("Task plan, memory review and model call snapshot", async ({ page }) => {
