@@ -1,0 +1,102 @@
+apps/cli/pi_schedules_test.go
+  s_9a443f81e961f2::t_06b863f08cd948 30,33
+  s_9a443f81e961f2::t_7b9e3e4db8a370 119-120
+internal/agent/pi.go
+  s_9a443f81e961f2::t_615183cfba3d98 47-51
+internal/scheduler/translation.go
+  s_9a443f81e961f2::t_615183cfba3d98 37-38
+  s_9a443f81e961f2::t_a04d21ec2c7ef3 90
+apps/desktop/schedule_operations_test.go
+  s_9a443f81e961f2::t_60c825e507b513 252-254,275
+  s_9a443f81e961f2::t_0759913a8e1268 174,196,199-201,226,278,284
+  s_9a443f81e961f2::t_c8ec8cc5d93c6c 248-251,255-274,276-277
+  s_9a443f81e961f2::t_3af14c5eba7260 6-9,11,156-173,175-195,197-198,202-225,227-247,279-283,285-286
+  s_9a443f81e961f2::t_b138e58f4c1ba4 287
+internal/scheduler/interpret.go
+  s_9a443f81e961f2::t_378279d28658be 17-18,20-24,202
+  s_9a443f81e961f2::t_06b863f08cd948 32
+  s_9a443f81e961f2::t_7b9e3e4db8a370 19
+  s_9a443f81e961f2::t_615183cfba3d98 12,75
+  s_9a443f81e961f2::t_aea2656e72a760 25-26
+internal/scheduler/translation_test.go
+  s_9a443f81e961f2::t_9cd19c846ef900 6,8,11,22,32-34,73-84,86-96,98,100-106,108-125,128-136,223-224
+  s_9a443f81e961f2::t_615183cfba3d98 200-222
+  s_9a443f81e961f2::t_5cfa35e32e73f5 85,97,99,107
+  s_9a443f81e961f2::t_6e4caad98f89db 21,39-40,59,126-127
+docs/errors.md
+  s_9a443f81e961f2::t_590cc6e6322add 13-35
+internal/agent/model_calls.go
+  s_9a443f81e961f2::t_7b9e3e4db8a370 126-128
+internal/agent/execute.go
+  s_9a443f81e961f2::t_615183cfba3d98 29,490-498
+internal/scheduler/form.go
+  s_9a443f81e961f2::t_7b9e3e4db8a370 124-125
+  s_9a443f81e961f2::t_fd44593b0e40d4 86-91,130-131
+internal/scheduler/review_test.go
+  s_9a443f81e961f2::t_848a691fcf05e9 191-228
+internal/agent/schedule_intent.go
+  s_9a443f81e961f2::t_615183cfba3d98 68
+  s_9a443f81e961f2::t_06b863f08cd948 36-38,62-63,76
+  s_9a443f81e961f2::t_0b703e23f86501 61
+internal/scheduler/scheduled_run_test.go
+  s_9a443f81e961f2::t_dae51270b0d5e0 216
+  s_9a443f81e961f2::t_75062ed4d4a2c5 27,35,303-353
+  s_9a443f81e961f2::t_fd06c4d5713900 7-8,104-141,145-150,152-211,385
+  s_9a443f81e961f2::t_7b9e3e4db8a370 263-264
+  s_9a443f81e961f2::t_615183cfba3d98 356,366-369,383-384
+  s_9a443f81e961f2::t_43d5871a388227 142-144,151
+  s_9a443f81e961f2::t_d817ad3050cef1 217,354,390
+internal/scheduler/language.go
+  s_9a443f81e961f2::t_0b703e23f86501 43
+  s_9a443f81e961f2::t_c8e665a3c79df6 17,40-42,46-59,77
+internal/agent/scheduled_run.go
+  s_9a443f81e961f2::t_55f1d46fc7f57e 41
+  s_9a443f81e961f2::t_7b9e3e4db8a370 37
+internal/agent/schedule_config.go
+  s_9a443f81e961f2::t_7b9e3e4db8a370 21
+docs/plans/natural-language-schedules.md
+  s_9a443f81e961f2::t_29e26c40bca50b 3,11,34,36,57,61,63,65,67,71,75,89,120,183,185,196-217
+  s_9a443f81e961f2::t_590cc6e6322add 73,81,83-87,138,140-145,156
+internal/scheduler/review.go
+  s_9a443f81e961f2::t_6579dffadcfc1e 229-231
+  s_9a443f81e961f2::t_06b863f08cd948 89-93,99,110-111,113,119,124,126-127,130-135,137-141
+  s_9a443f81e961f2::t_615183cfba3d98 47-48,101,149
+  s_9a443f81e961f2::t_bded8296be77a2 122-123,136
+  s_9a443f81e961f2::t_28b2b82fe1ddbe 54,245
+internal/scheduler/claim.go
+  s_9a443f81e961f2::t_2f4378a6499f1d 22,61-62,137,141-146,149-152
+docs/adr/0025-scheduling-in-chat.md
+  s_9a443f81e961f2::t_590cc6e6322add 23,54,64,89
+  s_9a443f81e961f2::t_4113d0cb446520 62
+  s_9a443f81e961f2::t_3bc48915f4bf91 27-32,34-36,53,60,72-73,78,93
+internal/scheduler/scheduler.go
+  s_9a443f81e961f2::t_615183cfba3d98 270-277,280
+  s_9a443f81e961f2::t_46fa4b6d397aff 278-279
+internal/agent/conversation_intent.go
+  s_9a443f81e961f2::t_b7c375b2db9826 16-17,36,70
+internal/apperr/apperr.go
+  s_9a443f81e961f2::t_7b9e3e4db8a370 17
+  s_9a443f81e961f2::t_615183cfba3d98 24-25
+tools/pi-advice.ts
+  s_9a443f81e961f2::t_0b703e23f86501 12
+  s_9a443f81e961f2::t_615183cfba3d98 10
+internal/scheduler/language_test.go
+  s_9a443f81e961f2::t_84a0d2504964ec 13-41,45-54
+  s_9a443f81e961f2::t_87e08de0f1437c 42-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d1dd45cea445d573a9608518674c9cb5c195130b",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
