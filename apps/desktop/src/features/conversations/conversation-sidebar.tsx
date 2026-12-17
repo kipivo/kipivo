@@ -327,7 +327,6 @@ export function ConversationSidebar({
                   <>
                     <button
                       type="button"
-                      disabled={busy}
                       onClick={() => void handleOpen(item.id)}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-medium text-ink hover:text-accent"
                     >

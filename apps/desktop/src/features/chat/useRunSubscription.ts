@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState, type Dispatch, type SetStateAction } from "react";
+import { reconcileSnapshot } from "./conversation-selection";
 import { parsePayload } from "./tool-timeline";
 import type { ConversationClient } from "./bridge";
 import type { ConversationSnapshot, RunEvent } from "./types";
@@ -53,24 +54,12 @@ export function appendRunText(
 export function useRunSubscription(
   gateway: ConversationClient,
   snapshot: ConversationSnapshot | null,
-  setSnapshot: (value: ConversationSnapshot) => void,
-  report: (text: string) => void,
+  setSnapshot: Dispatch<SetStateAction<ConversationSnapshot | null>>,
 ) {
   const thread = snapshot?.id,
     run = snapshot?.activeRun?.id;
   const current = useEffectEvent(() => snapshot);
-  const accept = useEffectEvent((value: ConversationSnapshot) => {
-    if (
-      !snapshot ||
-      value.id !== thread ||
-      snapshot?.activeRun?.id !== run ||
-      value.selectionRevision < snapshot.selectionRevision ||
-      (value.activeRun?.id === run && value.cursorSeq < snapshot.cursorSeq)
-    )
-      return;
-    setSnapshot(value);
-  });
-  const error = useEffectEvent(report);
+  const [failedRun, setFailedRun] = useState<string>();
   useEffect(() => {
     if (!thread || !run) return;
     const id = run,
@@ -80,6 +69,9 @@ export function useRunSubscription(
       again = false;
     let base = current()!;
     let wakeSeq = base.cursorSeq;
+    function accept(next: ConversationSnapshot) {
+      setSnapshot((prev) => reconcileSnapshot(prev, next, id));
+    }
     async function drain() {
       if (busy) {
         again = true;
@@ -122,8 +114,9 @@ export function useRunSubscription(
           accept(latest);
           if (latest.activeRun?.id !== id) break;
         } while (again && alive);
+        if (alive) setFailedRun((prev) => (prev === id ? undefined : prev));
       } catch {
-        if (alive) error("消息暂时未能同步，正在重新连接。");
+        if (alive) setFailedRun(id);
       } finally {
         busy = false;
       }
@@ -145,5 +138,6 @@ export function useRunSubscription(
       window.removeEventListener("online", refresh);
       window.clearInterval(timer);
     };
-  }, [gateway, thread, run]);
+  }, [gateway, thread, run, setSnapshot]);
+  return run && failedRun === run ? "消息暂时未能同步，正在重新连接。" : null;
 }

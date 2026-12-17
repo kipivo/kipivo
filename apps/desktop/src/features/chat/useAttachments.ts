@@ -1,11 +1,11 @@
 import { chatClient } from "./bridge";
-import { useState, useEffect, useRef, type ChangeEvent } from "react";
-import { formatAppError } from "../../lib/app-error";
+import { useState, type ChangeEvent } from "react";
 import type { Attachment } from "../../mygo.gen";
+import type { ConversationSelection } from "./conversation-selection";
 
 export function useAttachments(
   selectedId: string | null,
-  setBusy: (busy: boolean) => void,
+  selection: ConversationSelection,
   setErrorMessage: (message: string | null) => void,
   setPendingFiles: (count: number | null) => void,
 ) {
@@ -13,13 +13,8 @@ export function useAttachments(
     id: null,
     files: [],
   });
-  const selectedIdRef = useRef(selectedId);
   const attachments = state.id === selectedId ? state.files : [];
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
   function restoreAttachments(id: string, files: Attachment[]) {
-    selectedIdRef.current = id;
     setState({ id, files: files ?? [] });
   }
 
@@ -32,30 +27,23 @@ export function useAttachments(
       setErrorMessage("仅支持 256 KB 以内的非空文本附件");
       return;
     }
-    setBusy(true);
-    setErrorMessage(null);
-    try {
+    await selection.run("添加附件失败", async (view) => {
       const content = await file.text();
+      if (!selection.live()) return;
       const added = await chatClient.invoke("attachment.add", {
         conversationId: targetId,
         name: file.name,
         mimeType: file.type || "text/plain",
         content,
       });
-      if (selectedIdRef.current === targetId) {
+      if (view.current()) {
         setState((prev) =>
           prev.id === targetId
             ? { id: targetId, files: [...prev.files, added] }
             : { id: targetId, files: [added] },
         );
       }
-    } catch (error) {
-      if (selectedIdRef.current === targetId) {
-        setErrorMessage(formatAppError(error, "添加附件失败"));
-      }
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleDeleteAttachment(attachmentId: string) {
@@ -67,28 +55,21 @@ export function useAttachments(
       !window.confirm("移除附件「" + file.name + "」？不再用于后续对话，原始文件会保留。")
     )
       return;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
+    await selection.run("删除附件失败", async (view) => {
       const result = await chatClient.invoke("attachment.remove", {
         conversationId: targetId,
         attachmentId,
       });
+      if (!selection.live()) return;
       setPendingFiles(result.pendingFiles ?? null);
-      if (selectedIdRef.current === targetId) {
+      if (view.current()) {
         setState((prev) =>
           prev.id === targetId
             ? { id: targetId, files: prev.files.filter((a) => a.id !== attachmentId) }
             : prev,
         );
       }
-    } catch (error) {
-      if (selectedIdRef.current === targetId) {
-        setErrorMessage(formatAppError(error, "删除附件失败"));
-      }
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return { attachments, restoreAttachments, handleAttachFile, handleDeleteAttachment };

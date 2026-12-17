@@ -206,10 +206,7 @@ export function LocalConversationsPanel({
         {chat.errorMessage && (
           <p role="alert" className="px-4 py-2 text-xs text-accent">
             {chat.errorMessage}{" "}
-            <button
-              disabled={busy}
-              onClick={() => void (selected ? chat.handleOpen(selected.id) : chat.reloadList())}
-            >
+            <button disabled={busy} onClick={chat.retryRead}>
               刷新
             </button>
           </p>

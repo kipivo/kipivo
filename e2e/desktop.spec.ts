@@ -1258,6 +1258,9 @@ async function installBridge(page: Page) {
             }
             calls.push(cmd.webScope ?? "send");
             if (calls.at(-1) === "") calls[calls.length - 1] = "send";
+            if (localStorage.getItem("hold-send")) {
+              await new Promise<void>((resolve) => Object.assign(window, { releaseSend: resolve }));
+            }
             active = true;
             accepted = cmd.clientRequestId;
             localStorage.removeItem("draft:Alpha");
@@ -2437,6 +2440,50 @@ test("E10 a conflicting send keeps its draft even if the request ID has a receip
   await expect(box).toHaveValue("line 1\nline 2");
   expect(await page.evaluate(() => localStorage.getItem("draft:Alpha"))).toBe("line 1\nline 2");
 });
+
+for (const reopenEarly of [false, true]) {
+  test(
+    "E10 switch threads and reopen " + (reopenEarly ? "before" : "after") + " a delayed receipt",
+    async ({ page }) => {
+      await installBridge(page);
+      await page.addInitScript(() => {
+        localStorage.setItem("hold-send", "1");
+        localStorage.setItem("drop", "1");
+      });
+      await page.goto("/");
+      const alpha = page.getByRole("button", { name: "Alpha", exact: true });
+      const beta = page.getByRole("button", { name: "Beta", exact: true });
+      const back = page.getByRole("button", { name: "返回列表" });
+      const box = page.getByLabel("消息输入框");
+      const stop = page.getByRole("button", { name: "停止" });
+      await alpha.click();
+      await box.fill("line 1\nline 2");
+      await box.press("Enter");
+      await page.waitForFunction(() => typeof Reflect.get(window, "releaseSend") === "function");
+      await expect(back).toBeEnabled();
+      if (reopenEarly) await back.click();
+      await beta.click();
+      await expect(page.getByRole("heading", { name: "Beta" })).toBeVisible();
+      await box.fill("new draft in Beta");
+      if (reopenEarly) await alpha.click();
+      await page.evaluate(() => Reflect.get(window, "releaseSend")());
+      const calls = () => page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+      await expect.poll(calls).toContain("Chat.Query.run.receipt");
+      if (!reopenEarly) {
+        await expect(box).toHaveValue("new draft in Beta");
+        await expect(stop).toHaveCount(0);
+        await alpha.click();
+      }
+      await expect(stop).toBeVisible();
+      await expect(box).toHaveValue("");
+      await beta.click();
+      await expect(box).toHaveValue("new draft in Beta");
+      const recorded = await calls();
+      expect(recorded.filter((m) => m === "Chat.StartRun")).toHaveLength(1);
+      expect(recorded.filter((m) => m === "Chat.Query.run.receipt")).toHaveLength(1);
+    },
+  );
+}
 
 test("E10/E13 lost acknowledgment resolves once with the selected web scope", async ({ page }) => {
   await installBridge(page);

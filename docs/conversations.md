@@ -19,6 +19,10 @@ When the user selects B and asks F, the provider receives Q, B and F in that ord
 
 ## Commands and invariants
 
+The [chat service](../internal/chat/impl.go) looks up a visible conversation in the same transaction as its messages and draft. Branch selection and local edits return a snapshot of the committed change. Projection failure rolls back the change. A subtree hint must point to a direct child. The worker uses the occurrence link to write a private scheduled answer, which stays out of chat reads and edits. Only the scheduler can stop that execution after verifying the occurrence and run IDs together.
+
+Each successful [navigation](../apps/desktop/src/features/chat/conversation-selection.ts) owns a new view, even when reopening the same conversation. An earlier reply may reconcile its [request receipt](../apps/desktop/src/features/chat/run-submission.ts) and [draft](../apps/desktop/src/features/chat/conversation-state.ts) without replacing the current view. Each conversation serializes draft saves with admission so retyping identical text survives an older acknowledgement. Users can leave while a send is pending. Reopening waits only for the target conversation's queued writes before reading its snapshot.
+
 | Intent                 | Store operation                                                                                                                             | Provider context                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Send                   | Attach a new user message to the selected leaf. Capture its ID in the run.                                                                  | Ancestors through the new input                                                    |

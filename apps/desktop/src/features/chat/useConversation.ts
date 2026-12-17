@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useLayoutEffect } from "react";
 import { formatAppError } from "../../lib/app-error";
 import { useAttachments } from "./useAttachments";
 import type { ComposerState, ResumeTaskInput, TaskAttemptMode } from "../../mygo.gen";
@@ -7,6 +7,8 @@ import { taskClient } from "../tasks/bridge";
 import { useCleanup } from "./useCleanup";
 import { useDrafts } from "./useDrafts";
 import { prepareIntent, sameIntent } from "./intent";
+import { createConversationSelection } from "./conversation-selection";
+import { createRunSubmissions, submitWithReceipt } from "./run-submission";
 import { applyRunEventsToTimeline } from "./tool-timeline";
 import { useRunSubscription } from "./useRunSubscription";
 import type { ConversationSnapshot, StartRunInput } from "./types";
@@ -32,105 +34,104 @@ export function useConversation(
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
 
-  const cleanup = useCleanup();
-  const { state, items, reloadList, include, forget } = useConversationList(
-    gateway,
-    selected?.id,
-    selected?.activeRun?.status,
-    setErrorMessage,
-    cleanup.setCount,
+  const [selection] = useState(() =>
+    createConversationSelection(setBusy, setErrorMessage, setSelected),
   );
-  const drafts = useDrafts(setErrorMessage);
+  useLayoutEffect(() => selection.mount(), [selection]);
+  const [submissions] = useState(createRunSubmissions);
+  const cleanup = useCleanup();
+  const {
+    state,
+    items,
+    reloadList,
+    include,
+    forget,
+    error: listError,
+  } = useConversationList(gateway, selected?.id, selected?.activeRun?.status, cleanup.setCount);
+  const drafts = useDrafts(selection);
   const activeRunId = selected?.activeRun?.id ?? null;
   const selectedId = selected?.id ?? null;
   const { attachments, restoreAttachments, handleAttachFile, handleDeleteAttachment } =
-    useAttachments(selectedId, setBusy, setErrorMessage, cleanup.setCount);
+    useAttachments(selectedId, selection, setErrorMessage, cleanup.setCount);
   const currentDraft = selectedId ? (drafts.drafts[selectedId] ?? "") : "";
   const [draftVersion, increment] = useState(0);
   const [webScope, setWebScope] = useState<"" | "search" | "web">("");
   const [nextBudget, setNextBudget] = useState<number>();
-  const pending = useRef(new Map<string, StartRunInput>());
   const positions = useRef(new Map<string, ReadingPosition>());
-  const lock = useRef(false);
-  const openSeq = useRef(0);
   const toolTimeline = useMemo(
     () => applyRunEventsToTimeline([], selected?.toolEvents ?? []),
     [selected?.toolEvents],
   );
-  useRunSubscription(gateway, selected, setSelected, setErrorMessage);
-  function leave() {
-    openSeq.current++;
+  const runError = useRunSubscription(gateway, selected, setSelected);
+  function select(snapshot: ConversationSnapshot | null, keepOpening = false) {
+    selection.select(snapshot, keepOpening);
     setNextBudget(undefined);
-    setSelected(null);
     setEditing(null);
     setWebScope("");
+    setResolvingCallId(null);
+    setCopiedId(null);
+  }
+  function leave() {
+    select(null);
   }
   function openSnapshot(snap: ConversationSnapshot, composer: ComposerState) {
     selectBot(snap.botId);
-    setNextBudget(undefined);
-    setEditing(null);
-    setWebScope("");
-    setSelected(snap);
+    select(snap);
     drafts.restore(snap.id, composer.draft);
     restoreAttachments(snap.id, composer.attachments);
   }
-  async function handleCreate() {
-    const seq = ++openSeq.current;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
+  function handleCreate() {
+    return selection.navigate("创建对话失败", async (view) => {
       const created = await gateway.createConversation({
         botId: selectedBotId || undefined,
         title: "新对话",
       });
-      include(created.summary);
-      if (seq === openSeq.current) openSnapshot(created.snapshot, created.composer);
-    } catch (error) {
-      if (seq === openSeq.current) setErrorMessage(formatAppError(error, "创建对话失败"));
-    } finally {
-      if (seq === openSeq.current) setBusy(false);
-    }
+      if (selection.live()) include(created.summary);
+      if (view.current()) openSnapshot(created.snapshot, created.composer);
+    });
   }
 
-  async function handleOpen(id: string, messageId?: string) {
-    const seq = ++openSeq.current;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const opened = await gateway.openConversation(id);
-      let snap = opened.snapshot;
-      if (seq !== openSeq.current) return false;
-      if (messageId && !snap.selectedPath.some((m) => m.id === messageId)) {
-        snap = await gateway.selectBranch({
-          conversationId: id,
-          targetMessageId: messageId,
-          mode: "restore_subtree",
-          expectedRevision: snap.selectionRevision,
-        });
+  function handleOpen(id: string, messageId?: string) {
+    return selection.navigate("无法打开对话", async (view) => {
+      try {
+        // A rapid return to this thread must read after its pending admission.
+        // Writes in other conversations never block navigation.
+        await drafts.flush(id);
+        if (!view.current()) return false;
+        const opened = await gateway.openConversation(id);
+        let snap = opened.snapshot;
+        if (!view.current()) return false;
+        if (messageId && !snap.selectedPath.some((m) => m.id === messageId)) {
+          snap = await gateway.selectBranch({
+            conversationId: id,
+            targetMessageId: messageId,
+            mode: "restore_subtree",
+            expectedRevision: snap.selectionRevision,
+          });
+        }
+        if (!view.current()) return false;
+        openSnapshot(snap, opened.composer);
+        if (messageId) {
+          const openedView = selection.watch();
+          requestAnimationFrame(() => {
+            if (!openedView.current()) return;
+            const target = document.querySelector<HTMLElement>(
+              '[data-message="' + CSS.escape(messageId) + '"]',
+            );
+            target?.scrollIntoView({ block: "center" });
+            target?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 500 });
+          });
+        }
+        return true;
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error;
+        if (view.current()) {
+          leave();
+          reloadList();
+        }
+        return false;
       }
-      if (seq !== openSeq.current) return false;
-      openSnapshot(snap, opened.composer);
-      if (messageId)
-        requestAnimationFrame(() => {
-          const target = document.querySelector<HTMLElement>(
-            '[data-message="' + CSS.escape(messageId) + '"]',
-          );
-          target?.scrollIntoView({ block: "center" });
-          target?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 500 });
-        });
-      return true;
-    } catch (error) {
-      if (seq !== openSeq.current) return;
-      if (isNotFoundError(error)) {
-        setSelected(null);
-
-        reloadList();
-        return;
-      }
-      setErrorMessage(formatAppError(error, "无法打开对话"));
-    } finally {
-      if (seq === openSeq.current) setBusy(false);
-    }
+    });
   }
   async function handleResolveApproval(
     callId: string,
@@ -138,6 +139,7 @@ export function useConversation(
     capabilities?: string[],
   ) {
     if (!activeRunId) return;
+    const view = selection.watch();
     setResolvingCallId(callId);
     setErrorMessage(null);
     try {
@@ -148,17 +150,10 @@ export function useConversation(
         capabilities,
       });
     } catch (error) {
-      setErrorMessage(formatAppError(error, "提交工具审批失败"));
+      view.report(formatAppError(error, "提交工具审批失败"));
     } finally {
-      setResolvingCallId(null);
+      if (view.current()) setResolvingCallId((prev) => (prev === callId ? null : prev));
     }
-  }
-
-  // A request ID can already belong to a different intent or attempt mode.
-  // A receipt may reconcile a lost reply, but cannot override a conflict.
-  async function reconcileReceipt(id: string, requestId: string, cause: unknown) {
-    if (String(cause).includes("REQUEST_CONFLICT")) throw cause;
-    if (!(await gateway.acceptedRun?.(id, requestId))) throw cause;
   }
 
   async function submit(
@@ -168,8 +163,7 @@ export function useConversation(
     override?: { providerId: string; modelId: string },
     options?: Pick<StartRunInput, "work" | "tokenLimit">,
   ) {
-    if (lock.current || busy || !selected || activeRunId || !(override?.modelId ?? modelId))
-      return false;
+    if (busy || !selected || activeRunId || !(override?.modelId ?? modelId)) return false;
     const id = selected.id;
     const input = {
       intent,
@@ -183,70 +177,17 @@ export function useConversation(
       tokenLimit: intent === "send" && !options?.work ? nextBudget : undefined,
       ...options,
     };
-    const previous = pending.current.get(id);
+    const previous = submissions.previous(id);
     if (previous && !sameIntent(previous, input)) {
       if (!window.confirm("上一请求尚未确认，可能已经执行。确定以新的内容或模型发起另一次请求？"))
         return false;
     }
     const request = prepareIntent(previous, input);
-    pending.current.set(id, request);
-    lock.current = true;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      await drafts.flush();
-      try {
-        await gateway.startRun(request);
-      } catch (error) {
-        await reconcileReceipt(id, request.clientRequestId, error);
-      }
-      pending.current.delete(id);
-      if (intent === "send" && content) drafts.accepted(id, content);
+    return submissions.submit(gateway, selection, drafts, request, () => {
       if (intent === "send" && !options?.work) setNextBudget(undefined);
       setWebScope("");
       setEditing(null);
-      setSelected(await gateway.getConversation(id));
-      return true;
-    } catch (cause) {
-      try {
-        const snap = await gateway.getConversation(id);
-        setSelected(snap);
-      } catch {
-        /* Leave the draft intact when the bridge is offline. */
-      }
-      const detail = String(cause);
-      if (detail.includes("bot.") && detail.includes("TOOL_DENIED")) {
-        pending.current.delete(id);
-        setErrorMessage(formatAppError(cause, "请检查接收方和引用会话。"));
-        return false;
-      }
-      if (
-        /STALE_SELECTION|RUN_BUSY|REQUEST_CONFLICT|UNSUPPORTED_CAPABILITY|PROVIDER_UNAVAILABLE|INVALID_CREDENTIALS|CONTEXT_OVERFLOW/.test(
-          detail,
-        )
-      ) {
-        pending.current.delete(id);
-        setErrorMessage(
-          /REQUEST_CONFLICT/.test(detail)
-            ? "请求内容与已有记录冲突，请核对对话后重试。"
-            : /STALE_SELECTION/.test(detail)
-              ? "会话版本已更新，请检查后重新发送。"
-              : /RUN_BUSY/.test(detail)
-                ? "本对话正在生成，请等待完成。"
-                : "未能发送，请检查模型配置和上下文限制。",
-        );
-        return false;
-      }
-      setErrorMessage(
-        pending.current.has(id)
-          ? "请求未确认，保留了输入。重试相同操作会复用请求编号。"
-          : "已接收，暂时无法读取回答，请重新打开对话。",
-      );
-      return !pending.current.has(id);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    });
   }
   function handleSend() {
     if (currentDraft.trim()) return submit("send", undefined, currentDraft.trim());
@@ -256,47 +197,30 @@ export function useConversation(
   }
   async function handleCancel() {
     if (!activeRunId || !selected) return;
-    setBusy(true);
-    try {
+    await selection.run("停止失败", async (view) => {
       await gateway.cancelRun(activeRunId);
-      const snap = await gateway.getConversation(selected.id);
-      setSelected(snap);
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "停止失败"));
-    } finally {
-      setBusy(false);
-    }
+      if (view.current()) view.apply(await gateway.getConversation(selected.id), activeRunId);
+    });
   }
 
   // An accepted attempt outlives the review dialog. Follow its receipt even
   // after dismissal, but never apply its snapshot to a later selection.
   async function handleTaskAttempt(mode: TaskAttemptMode, input: ResumeTaskInput) {
     const id = input.source.conversationId;
-    const follow = selected?.id === id;
-    const seq = openSeq.current;
-    try {
-      await taskClient.submitAttempt(mode, input);
-    } catch (error) {
-      if (seq !== openSeq.current) return;
-      await reconcileReceipt(id, input.clientRequestId, error);
-    }
-    if (seq !== openSeq.current) return;
-    if (!follow) {
-      void reloadList();
+    const view = selection.watch();
+    await submitWithReceipt(gateway, id, input.clientRequestId, view.current, () =>
+      taskClient.submitAttempt(mode, input),
+    );
+    if (!view.current()) return;
+    if (selected?.id !== id) {
+      reloadList();
       return;
     }
     try {
-      const snap = await gateway.getConversation(id);
-      if (seq !== openSeq.current) return;
-      setSelected((current) =>
-        current?.id === snap.id && current.selectionRevision <= snap.selectionRevision
-          ? snap
-          : current,
-      );
-      void reloadList();
+      view.apply(await gateway.getConversation(id));
+      if (view.current()) reloadList();
     } catch (error) {
-      if (seq === openSeq.current)
-        setErrorMessage(formatAppError(error, "任务已受理，请重新打开对话查看进度。"));
+      view.report(formatAppError(error, "任务已受理，请重新打开对话查看进度。"));
     }
   }
   async function handleSwitchSibling(
@@ -304,88 +228,71 @@ export function useConversation(
     mode: "exact_endpoint" | "restore_subtree" = "restore_subtree",
   ) {
     if (!selected) return;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
+    await selection.run("切换版本失败", async (view) => {
       const snap = await gateway.selectBranch({
         conversationId: selected.id,
         targetMessageId,
         mode,
         expectedRevision: selected.selectionRevision,
       });
-      setEditing(null);
-      setSelected(snap);
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "切换版本失败"));
-    } finally {
-      setBusy(false);
-    }
+      if (view.current()) setEditing(null);
+      view.apply(snap);
+    });
+  }
+  async function saveAnswerEdit(messageId: string, content: string | null) {
+    if (!selected) return;
+    await selection.run(content === null ? "恢复原文失败" : "保存修改失败", async (view) => {
+      const snap = await gateway.saveLocalAnswerEdit({
+        conversationId: selected.id,
+        messageId,
+        content,
+      });
+      if (view.current() && content !== null) setEditing(null);
+      view.apply(snap);
+    });
   }
   async function handleSaveEdit() {
     if (!selected || !editing) return;
     const trimmed = editing.text.trim();
     if (!trimmed) return;
-
     if (editing.mode === "question") return submit("edit_send", editing.messageId, trimmed);
-    setBusy(true);
-    try {
-      setSelected(
-        await gateway.saveLocalAnswerEdit({
-          conversationId: selected.id,
-          messageId: editing.messageId,
-          content: trimmed,
-        }),
-      );
-      setEditing(null);
-    } catch {
-      setErrorMessage("保存修改失败");
-    } finally {
-      setBusy(false);
-    }
+    return saveAnswerEdit(editing.messageId, trimmed);
   }
-  async function handleClearLocalEdit(messageId: string) {
-    if (!selected) return;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const snap = await gateway.saveLocalAnswerEdit({
-        conversationId: selected.id,
-        messageId,
-        content: null,
-      });
-      setSelected(snap);
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "恢复原文失败"));
-    } finally {
-      setBusy(false);
-    }
+  function handleClearLocalEdit(messageId: string) {
+    return saveAnswerEdit(messageId, null);
   }
 
   async function handleCopy(messageId: string, text: string) {
+    const view = selection.watch();
     setErrorMessage(null);
     try {
       await navigator.clipboard.writeText(text);
+      if (!view.current()) return;
       setCopiedId(messageId);
       window.setTimeout(() => {
-        setCopiedId((prev) => (prev === messageId ? null : prev));
+        if (view.current()) setCopiedId((prev) => (prev === messageId ? null : prev));
       }, 1500);
     } catch {
-      setErrorMessage("无法写入剪贴板");
+      view.report("无法写入剪贴板");
     }
   }
 
   async function deleteIdle(ids: string[]) {
-    await drafts.flush();
+    await Promise.all(ids.map(drafts.flush));
+    if (!selection.live()) return null;
     const result = await gateway.bulkDeleteConversations({ conversationIds: ids });
+    if (!selection.live()) return null;
     const deleted = new Set(result.deletedIds);
     for (const id of deleted) {
       drafts.remove(id);
       for (const key of positions.current.keys()) {
         if (key.startsWith(id + ".")) positions.current.delete(key);
       }
-      pending.current.delete(id);
+      submissions.forget(id);
     }
-    if (selected && deleted.has(selected.id)) leave();
+    // A delete may finish while the user is opening another conversation.
+    const visible = selection.selectedId();
+    if (visible && deleted.has(visible)) select(null, true);
     if (deleted.size) {
       forget(deleted);
       cleanup.setCount(result.pendingFiles ?? null);
@@ -394,61 +301,45 @@ export function useConversation(
   }
 
   async function handleDelete(id: string) {
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const item = items.find((item) => item.id === id);
-      if (
-        !item ||
-        !window.confirm(
-          "删除「" +
-            item.title +
-            "」的全部分支、草稿和不再使用的附件？关联的定时任务、执行记录和结果也会删除。导入的原始文件会保留。",
-        )
+    const item = items.find((item) => item.id === id);
+    if (
+      !item ||
+      !window.confirm(
+        "删除「" +
+          item.title +
+          "」的全部分支、草稿和不再使用的附件？关联的定时任务、执行记录和结果也会删除。导入的原始文件会保留。",
       )
-        return;
+    )
+      return;
+    await selection.run("删除对话失败", async (view) => {
       const result = await deleteIdle([id]);
-      if (result.skippedActiveIds.includes(id))
-        setErrorMessage("对话正在执行，请先停止运行再删除。");
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "删除对话失败"));
-    } finally {
-      setBusy(false);
-    }
+      if (result?.skippedActiveIds.includes(id)) view.report("对话正在执行，请先停止运行再删除。");
+    });
   }
 
   async function handleRename(id: string, title: string): Promise<boolean> {
     const trimmed = title.trim();
     if (!trimmed) return false;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const updated = await gateway.updateConversation({ conversationId: id, title: trimmed });
-      setSelected((prev) => (prev && prev.id === id ? { ...prev, title: updated.title } : prev));
-      await reloadList();
-      return true;
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "重命名对话失败"));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    return (
+      (await selection.run("重命名对话失败", async (view) => {
+        const updated = await gateway.updateConversation({ conversationId: id, title: trimmed });
+        if (!view.current()) return false;
+        setSelected((prev) => (prev && prev.id === id ? { ...prev, title: updated.title } : prev));
+        reloadList();
+        return true;
+      })) ?? false
+    );
   }
 
   async function handleTogglePin(id: string, pinned: boolean): Promise<void> {
-    setBusy(true);
-    setErrorMessage(null);
-    try {
+    await selection.run(pinned ? "置顶对话失败" : "取消置顶失败", async (view) => {
       const updated = await gateway.updateConversation({ conversationId: id, pinned });
+      if (!view.current()) return;
       setSelected((prev) =>
         prev && prev.id === id ? { ...prev, pinnedAt: updated.pinnedAt ?? null } : prev,
       );
-      await reloadList();
-    } catch (error) {
-      setErrorMessage(formatAppError(error, pinned ? "置顶对话失败" : "取消置顶失败"));
-    } finally {
-      setBusy(false);
-    }
+      reloadList();
+    });
   }
 
   async function handleBulkDelete(
@@ -462,21 +353,12 @@ export function useConversation(
     ) {
       return null;
     }
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      return await deleteIdle(ids);
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "批量删除对话失败"));
-      return null;
-    } finally {
-      setBusy(false);
-    }
+    return (await selection.run("批量删除对话失败", () => deleteIdle(ids))) ?? null;
   }
 
   return {
     state,
-    errorMessage,
+    errorMessage: errorMessage ?? runError ?? listError,
     items,
     selected,
     busy,
@@ -517,7 +399,11 @@ export function useConversation(
     handleSaveEdit,
     handleClearLocalEdit,
     handleCopy,
-    reloadList,
+    retryRead: () => {
+      if (!selected || listError) reloadList();
+      if (selected && (errorMessage || runError)) void handleOpen(selected.id);
+      else setErrorMessage(null);
+    },
     changeDraft: (text: string) => {
       if (selectedId) {
         drafts.change(selectedId, text);

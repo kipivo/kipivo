@@ -86,7 +86,7 @@ export function WorkspaceHeader({
             {exported ? <Check size={14} /> : <Download size={14} />}
             <span className="hidden min-[940px]:inline">{exported ? "已导出" : "导出"}</span>
           </button>
-          <button type="button" className="whitespace-nowrap" disabled={busy} onClick={onLeave}>
+          <button type="button" className="whitespace-nowrap" onClick={onLeave}>
             返回列表
           </button>
           <span aria-hidden="true" className="mx-1 hidden h-4 w-px bg-line sm:inline-block" />

@@ -1,57 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConversationClient } from "../chat/bridge";
 import type { ConversationSummary, RunStatus } from "../chat/types";
+import { PAGE_SIZE, watchConversationList } from "./conversation-list";
 
-const BACKGROUND_REFRESH_MS = 3000;
-const PAGE_SIZE = 50;
 export function useConversationList(
   gateway: ConversationClient,
   selected: string | undefined,
   status: RunStatus | undefined,
-  report: (message: string | null) => void,
   setPendingFiles: (count: number | null) => void,
 ) {
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const version = useRef(0);
+  const reader = useRef<ReturnType<typeof watchConversationList> | null>(null);
   const [retry, setRetry] = useState(0);
   // Opening an idle thread does not change the sidebar. A running thread has
   // its own subscription and must rejoin the background refresh when we leave.
   const foreground = status ? selected : undefined;
   useEffect(() => {
-    let alive = true;
-    let timer: number | undefined;
-    async function refresh(background = false) {
-      const request = ++version.current;
-      try {
-        const { items, pendingFiles } = await gateway.listConversations({ limit: PAGE_SIZE });
-        if (!alive || request !== version.current) return;
+    const subscription = watchConversationList(
+      gateway,
+      foreground,
+      ({ items, pendingFiles }) => {
         setItems(items);
         setPendingFiles(pendingFiles ?? null);
         setState("ready");
-        if (items.some((item) => item.id !== foreground && item.activeStatus)) {
-          timer = window.setTimeout(() => void refresh(true), BACKGROUND_REFRESH_MS);
-        }
-      } catch {
-        if (!alive || request !== version.current) return;
-        if (!background) {
-          setState("error");
-          report("无法读取本地对话，请刷新。");
-        } else {
-          timer = window.setTimeout(() => void refresh(true), BACKGROUND_REFRESH_MS);
-        }
-      }
-    }
-    queueMicrotask(() => {
-      if (alive) void refresh();
-    });
+      },
+      () => setState("error"),
+    );
+    reader.current = subscription;
     return () => {
-      alive = false;
-      window.clearTimeout(timer);
+      subscription.stop();
+      reader.current = null;
     };
-  }, [gateway, report, foreground, status, retry, setPendingFiles]);
+  }, [gateway, foreground, status, retry, setPendingFiles]);
   function include(created: ConversationSummary) {
-    version.current++;
+    reader.current?.invalidate();
     setItems((prev) => {
       const items = prev.filter((item) => item.id !== created.id);
       const at = items.findIndex((item) => !item.pinnedAt);
@@ -62,13 +45,19 @@ export function useConversationList(
     if (state !== "ready" || items.some((item) => item.activeStatus)) reloadList();
   }
   function forget(ids: Set<string>) {
-    version.current++;
+    reader.current?.invalidate();
     setItems((prev) => prev.filter((item) => !ids.has(item.id)));
     if (items.length >= PAGE_SIZE || items.some((item) => item.activeStatus)) reloadList();
   }
   function reloadList() {
-    report(null);
     setRetry((n) => n + 1);
   }
-  return { items, state, reloadList, include, forget };
+  return {
+    items,
+    state,
+    reloadList,
+    include,
+    forget,
+    error: state === "error" ? "无法读取本地对话，请刷新。" : null,
+  };
 }

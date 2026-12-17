@@ -42,8 +42,10 @@ export interface ConversationClient {
   acceptedRun?(conversationId: string, requestId: string): Promise<string>;
   createConversation(input?: CreateInput): Promise<OpenedConversation>;
   openConversation(id: string): Promise<OpenedConversation>;
+  subscribeConversationChanges(onChange: () => void): () => void;
   listConversations(
     input?: ListInput,
+    signal?: AbortSignal,
   ): Promise<{ items: ConversationSummary[]; nextCursor?: string; pendingFiles?: number }>;
   getConversation(conversationId: string): Promise<ConversationSnapshot>;
   selectBranch(input: {
@@ -132,11 +134,24 @@ export function isNotFoundError(error: unknown): boolean {
   return text.includes("chat.conversation_not_found");
 }
 
+// Empty run IDs are workspace resets. Ordinary text and usage deltas are
+// consumed by the run reader without reloading the conversation list.
+const listChanges = new Set<GenRunEvent["kind"]>([
+  "run.started",
+  "approval.required",
+  "tool.finished",
+  "run.completed",
+  "run.failed",
+  "run.cancelled",
+  "run.interrupted",
+]);
+
 export function createMyGoConversationClient(
   bindings: MyGoChatBindings = Chat,
 ): ConversationClient {
   const invoke = bridgeOperation(bindings.invoke);
   const query = bridgeOperation(bindings.query);
+  const subscribe = bindings.onRunEvent ?? ((fn) => events.chatRunEvent.on(fn));
   return {
     async createConversation(input = {}) {
       return opened(await invoke("conversation.create", input));
@@ -144,8 +159,13 @@ export function createMyGoConversationClient(
     async openConversation(id) {
       return opened(await query("conversation.get", { conversationId: id, withComposer: true }));
     },
-    async listConversations(input = {}) {
-      const result = await query("conversation.list", input);
+    subscribeConversationChanges(onChange) {
+      return subscribe(({ runId, kind }) => {
+        if (!runId || listChanges.has(kind)) onChange();
+      });
+    },
+    async listConversations(input = {}, signal) {
+      const result = await query("conversation.list", input, signal);
       return {
         items: result.items ?? [],
         nextCursor: result.nextCursor,
@@ -179,7 +199,6 @@ export function createMyGoConversationClient(
       return bindings.startRun(input);
     },
     subscribeRunEvents(runId, onEvent) {
-      const subscribe = bindings.onRunEvent ?? ((fn) => events.chatRunEvent.on(fn));
       return subscribe((ev) => {
         if (ev.runId && ev.runId !== runId) return;
         onEvent({
