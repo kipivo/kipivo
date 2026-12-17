@@ -1,0 +1,72 @@
+apps/desktop/schedule_operations_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 65
+  s_9a443f81e961f2::t_abc4804cd849ed 6,17-43
+  s_9a443f81e961f2::t_3cdc4cc34f1be6 44
+apps/desktop/workspace_host_test.go
+  s_9a443f81e961f2::t_55dbae57fd7d41 12,32-79
+  s_9a443f81e961f2::t_5b3e570a7932ed 94,98,135,175
+  s_9a443f81e961f2::t_52ab7d793bfbbd 80-81
+apps/desktop/workspace_events.go
+  s_9a443f81e961f2::t_8bd72e0c42d528 14-15,33,47,53-61,63
+  s_9a443f81e961f2::t_2c0d59421e6f63 1-13,16-32,34-46,48-52,62,64
+apps/desktop/schedules_bridge.go
+  s_9a443f81e961f2::t_da09c59e1517c9 38,167-169
+  s_9a443f81e961f2::t_2c0d59421e6f63 176-180,182
+  s_9a443f81e961f2::t_f104841b70d040 36-37,39-44
+apps/desktop/daemon_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 60
+apps/desktop/search_bridge_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 11,38,56,62,74,81,105-112
+apps/desktop/detached_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 121
+  s_9a443f81e961f2::t_b008cdbfef2b1b 89,149
+apps/desktop/search_bridge.go
+  s_9a443f81e961f2::t_b80c4c8447cda5 7,10-11,17,21,24
+apps/desktop/daemon.go
+  s_9a443f81e961f2::t_2c0d59421e6f63 89
+  s_9a443f81e961f2::t_8bd72e0c42d528 51-53,55-58,105
+apps/desktop/desktop_config_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 225
+apps/desktop/account_bridge_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 227
+apps/desktop/main_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 21,222,352
+apps/desktop/catalog_bridge_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 193
+apps/desktop/bridge_operations_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 121,233,333
+apps/desktop/model_settings_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 124,135
+apps/desktop/provider_bridge.go
+  s_9a443f81e961f2::t_b80c4c8447cda5 17,43
+apps/desktop/workspace_events_test.go
+  s_9a443f81e961f2::t_43ad3b3a50aa3d 9,76-86
+  s_9a443f81e961f2::t_8bd72e0c42d528 1-8,10-75,87-94
+apps/desktop/account_bridge.go
+  s_9a443f81e961f2::t_2c0d59421e6f63 398-399
+apps/desktop/window_session_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 71
+apps/desktop/wake_stream.go
+  s_9a443f81e961f2::t_2c0d59421e6f63 112-117
+apps/desktop/workspace.go
+  s_9a443f81e961f2::t_8bd72e0c42d528 92,124,253-254,262-266,269,273
+  s_9a443f81e961f2::t_5b3e570a7932ed 33-42,139-140,158-161,163
+  s_9a443f81e961f2::t_2c0d59421e6f63 16,27-32,82,89-90,105,109,112-114,116,119,126-131,133-138,141-143,146-154,156-157,164-167,169-172,174,180,183-184,186,188-195,197
+  s_9a443f81e961f2::t_14e4775a142e59 155,162,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "af93641d913e89e5cfab08ce0db6c75ee4d779a4",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
