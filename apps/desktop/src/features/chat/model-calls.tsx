@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { ChevronDown } from "@kipivo/ui/icons";
-import {
-  Chat,
-  type CallHeader,
-  type CallPage,
-  type ModelCall,
-  type TaskPlan,
-} from "../../mygo.gen";
+import { type CallHeader, type CallPage, type ModelCall, type TaskPlan } from "../../mygo.gen";
+import { chatClient } from "./bridge";
+import { planVersion } from "../tasks/bridge";
 import { BudgetSummary } from "./context-preview";
 
 const kinds: Record<string, string> = {
@@ -58,24 +55,20 @@ export function ModelCalls({ id }: { id: string }) {
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    void Chat.modelCalls(id, before)
-      .then((result) => {
-        if (!active) return;
+    return readOnMount(
+      () => chatClient.query("model.calls", { conversationId: id, before }),
+      (result) => {
         setPage((prev) =>
           before && prev ? { items: [...prev.items, ...result.items], next: result.next } : result,
         );
         setError(false);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+        setLoading(false);
+      },
+      () => {
+        setError(true);
+        setLoading(false);
+      },
+    );
   }, [id, before, retry]);
 
   return (
@@ -172,17 +165,11 @@ export function CallDetail({ id, callId }: { id: string; callId: string }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    void Chat.modelCallDetail(id, callId)
-      .then((value) => {
-        if (active) setDetail(value);
-      })
-      .catch(() => {
-        if (active) setFailed(true);
-      });
-    return () => {
-      active = false;
-    };
+    return readOnMount(
+      () => chatClient.query("model.call", { conversationId: id, callId }),
+      setDetail,
+      () => setFailed(true),
+    );
   }, [id, callId]);
 
   if (!detail) {
@@ -265,7 +252,7 @@ function SavedPlan({ id, anchor, revision }: { id: string; anchor: string; revis
         type="button"
         className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover"
         onClick={() =>
-          void Chat.planVersion(id, anchor, revision)
+          void planVersion(id, anchor, revision)
             .then(setPlan)
             .catch(() => setMissing(true))
         }

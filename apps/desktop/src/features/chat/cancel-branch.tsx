@@ -1,5 +1,5 @@
+import { chatClient } from "./bridge";
 import { useState } from "react";
-import { Chat } from "../../mygo.gen";
 import type { ToolTimelineItem } from "./tool-timeline";
 
 export function CancelBranch({ item }: { item: ToolTimelineItem }) {
@@ -11,7 +11,9 @@ export function CancelBranch({ item }: { item: ToolTimelineItem }) {
       disabled={state === "stopping"}
       onClick={() => {
         setState("stopping");
-        void Chat.cancelBranch(item.runId, item.callId).catch(() => setState("failed"));
+        void chatClient
+          .invoke("branch.cancel", { runId: item.runId, callId: item.callId })
+          .catch(() => setState("failed"));
       }}
     >
       {state === "failed" ? "重试停止" : state === "stopping" ? "正在停止" : "停止此任务"}

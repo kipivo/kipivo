@@ -3,8 +3,10 @@
 package localrpc
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -46,6 +48,35 @@ func TestPrivateSingleOwner(t *testing.T) {
 	}
 	if s, err := Inspect(ctx, root); err != nil || s.Version != "test" {
 		t.Fatal("handshake failed", err)
+	}
+	// A pre-split desktop must be rejected before it can dispatch an obsolete method.
+	for _, request := range []string{
+		`{"Protocol":2,"Method":"Chat.CreateConversation"}`,
+		`{"Protocol":3,"Method":"Chat.SubmitTaskAttempt"}`,
+	} {
+		conn, err := net.DialTimeout("unix", filepath.Join(dir, "daemon.sock"), time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://localhost/rpc", strings.NewReader(request))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if err := req.Write(conn); err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.ReadResponse(bufio.NewReader(conn), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		conn.Close()
+		if res.StatusCode != http.StatusBadRequest {
+			t.Fatal("obsolete desktop request accepted")
+		}
 	}
 	if _, err := Call(ctx, root, "", "invalid"); err == nil || strings.Contains(err.Error(), "sensitive") {
 		t.Fatal("error disclosure")

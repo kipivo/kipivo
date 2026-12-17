@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, SettingsCard, uiButton } from "@kipivo/ui";
 import { formatAppError } from "../../lib/app-error";
-import type { ResumeTaskInput, TaskResumePreview, TaskResumeSource } from "../../mygo.gen";
+import { readOnMount } from "../../lib/read-on-mount";
+import type {
+  ResumeTaskInput,
+  TaskAttemptMode,
+  TaskResumePreview,
+  TaskResumeSource,
+} from "../../mygo.gen";
 import { SettingsDialog } from "../settings/settings-dialog";
-import { taskClient } from "./bridge";
+import { taskClient, type SubmitTaskAttempt } from "../tasks/bridge";
 
 function resumeRequest(
   source: TaskResumeSource,
@@ -37,16 +43,16 @@ export function TaskBudget({ tokenLimit, spent }: { tokenLimit: number; spent: n
   );
 }
 
+export type AttemptReview = { source: TaskResumeSource; mode: TaskAttemptMode };
+
 export function TaskResumeDialog({
-  source,
-  mode = "resume",
+  review: { source, mode },
   close,
-  resume,
+  submitAttempt,
 }: {
-  source: TaskResumeSource;
-  mode?: "resume" | "replay";
+  review: AttemptReview;
   close: () => void;
-  resume: (input: ResumeTaskInput) => Promise<void>;
+  submitAttempt: SubmitTaskAttempt;
 }) {
   const isReplay = mode === "replay";
   const [preview, setPreview] = useState<TaskResumePreview>();
@@ -58,32 +64,25 @@ export function TaskResumeDialog({
   const live = useRef(false);
 
   useEffect(() => {
-    let current = true;
     live.current = true;
-    const request = isReplay
-      ? taskClient.previewTaskReplay(source)
-      : taskClient.previewTaskResume(source);
-    void request
-      .then((value) => {
-        if (current) setPreview(value);
-      })
-      .catch((e) => {
-        if (current) {
-          setError(
-            formatAppError(
-              e,
-              isReplay
-                ? "无法按新版计划重放，请确认目标未变更且模型设置有效。"
-                : "无法续跑，请检查原计划和模型设置。",
-            ),
-          );
-        }
-      });
+    const cancel = readOnMount(
+      () => taskClient.previewAttempt(mode, source),
+      setPreview,
+      (error) =>
+        setError(
+          formatAppError(
+            error,
+            mode === "replay"
+              ? "无法按新版计划重放，请确认目标未变更且模型设置有效。"
+              : "无法续跑，请检查原计划和模型设置。",
+          ),
+        ),
+    );
     return () => {
-      current = false;
+      cancel();
       live.current = false;
     };
-  }, [source, isReplay]);
+  }, [source, mode]);
 
   const input = preview && resumeRequest(source, preview, checked, requestId);
 
@@ -93,7 +92,8 @@ export function TaskResumeDialog({
     setSending(true);
     setError("");
     try {
-      await resume(input);
+      await submitAttempt(mode, input);
+      close();
     } catch (e) {
       if (live.current) setError(formatAppError(e, "未能确认执行状态。再次提交会复用同一请求。"));
     } finally {

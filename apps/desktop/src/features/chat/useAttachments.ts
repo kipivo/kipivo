@@ -1,12 +1,13 @@
+import { chatClient } from "./bridge";
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { formatAppError } from "../../lib/app-error";
-import { Chat, type Attachment } from "../../mygo.gen";
+import type { Attachment } from "../../mygo.gen";
 
 export function useAttachments(
   selectedId: string | null,
   setBusy: (busy: boolean) => void,
   setErrorMessage: (message: string | null) => void,
-  refreshCleanup: () => Promise<void>,
+  setPendingFiles: (count: number | null) => void,
 ) {
   const [state, setState] = useState<{ id: string | null; files: Attachment[] }>({
     id: null,
@@ -16,23 +17,11 @@ export function useAttachments(
   const attachments = state.id === selectedId ? state.files : [];
   useEffect(() => {
     selectedIdRef.current = selectedId;
-    if (!selectedId) return;
-    let active = true;
-    Chat.listAttachments(selectedId).then(
-      (list) => {
-        if (!active) return;
-        setState({ id: selectedId, files: list ?? [] });
-      },
-      () => {
-        if (!active) return;
-        setState({ id: selectedId, files: [] });
-        setErrorMessage("无法读取当前对话的附件。");
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [selectedId, setErrorMessage]);
+  }, [selectedId]);
+  function restoreAttachments(id: string, files: Attachment[]) {
+    selectedIdRef.current = id;
+    setState({ id, files: files ?? [] });
+  }
 
   async function handleAttachFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -47,7 +36,7 @@ export function useAttachments(
     setErrorMessage(null);
     try {
       const content = await file.text();
-      const added = await Chat.addTextAttachment({
+      const added = await chatClient.invoke("attachment.add", {
         conversationId: targetId,
         name: file.name,
         mimeType: file.type || "text/plain",
@@ -81,8 +70,11 @@ export function useAttachments(
     setBusy(true);
     setErrorMessage(null);
     try {
-      await Chat.deleteAttachment(targetId, attachmentId);
-      await refreshCleanup();
+      const result = await chatClient.invoke("attachment.remove", {
+        conversationId: targetId,
+        attachmentId,
+      });
+      setPendingFiles(result.pendingFiles ?? null);
       if (selectedIdRef.current === targetId) {
         setState((prev) =>
           prev.id === targetId
@@ -99,5 +91,5 @@ export function useAttachments(
     }
   }
 
-  return { attachments, handleAttachFile, handleDeleteAttachment };
+  return { attachments, restoreAttachments, handleAttachFile, handleDeleteAttachment };
 }

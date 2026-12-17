@@ -1,14 +1,27 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { events } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 
 // Subscribe before the first read. One trailing read covers a burst of hints,
 // including any that arrive while a request is in flight.
-export function useTaskRead<T>(key: string, read: () => Promise<T>, watch = true) {
+// A numeric signal reuses the parent conversation's cursor. A null key means
+// the caller already has the requested page in the parent snapshot.
+export function useTaskRead<T>(
+  key: string | null,
+  read: () => Promise<T>,
+  signal: boolean | number = true,
+) {
+  const watch = signal === true;
+  const notify = useRef<() => void>(undefined);
   const [result, setResult] = useState<{ key: string; value?: T; error?: string }>();
   const [retry, setRetry] = useState(0);
   const request = useEffectEvent(read);
   useEffect(() => {
+    if (typeof signal === "number") notify.current?.();
+  }, [signal]);
+  useEffect(() => {
+    if (key == null) return;
+    const requestKey = key;
     let live = true,
       busy = false,
       dirty = false;
@@ -34,9 +47,10 @@ export function useTaskRead<T>(key: string, read: () => Promise<T>, watch = true
       busy = true;
       try {
         const value = await request();
-        if (live) setResult({ key, value });
+        if (live) setResult({ key: requestKey, value });
       } catch (e) {
-        if (live) setResult({ key, error: formatAppError(e, "无法读取任务，请刷新后重试。") });
+        if (live)
+          setResult({ key: requestKey, error: formatAppError(e, "无法读取任务，请刷新后重试。") });
       } finally {
         busy = false;
         if (dirty) {
@@ -51,8 +65,10 @@ export function useTaskRead<T>(key: string, read: () => Promise<T>, watch = true
       window.addEventListener("focus", schedule);
       window.addEventListener("online", schedule);
     }
-    void load();
+    notify.current = schedule;
+    queueMicrotask(() => void load());
     return () => {
+      notify.current = undefined;
       live = false;
       off?.();
       window.clearTimeout(timeout);

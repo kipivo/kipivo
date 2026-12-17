@@ -129,6 +129,24 @@ type Bot struct {
 	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
+// BotView combines a Bot profile with its independent interactive and scheduled web grants.
+type BotView struct {
+	Specialty             string    `json:"specialty"`
+	PartnerIDs            []string  `json:"partnerIds"`
+	ID                    string    `json:"id"`
+	Revision              int64     `json:"revision"`
+	Name                  string    `json:"name"`
+	Instructions          string    `json:"instructions"`
+	DefaultModelRef       string    `json:"defaultModelRef"`
+	IsDefault             bool      `json:"isDefault"`
+	WebSearch             bool      `json:"webSearch"`
+	FetchContent          bool      `json:"fetchContent"`
+	ScheduledWebSearch    bool      `json:"scheduledWebSearch"`
+	ScheduledFetchContent bool      `json:"scheduledFetchContent"`
+	CreatedAt             time.Time `json:"createdAt"`
+	UpdatedAt             time.Time `json:"updatedAt"`
+}
+
 // Conversation holds metadata, selected leaf endpoint, and optimistic revision.
 type Conversation struct {
 	ID                  string     `json:"id"`
@@ -263,7 +281,7 @@ type Attachment struct {
 	SizeBytes      int64     `json:"sizeBytes"`
 	SHA256         string    `json:"sha256"`
 	StoragePath    string    `json:"-"`
-	Excerpt        string    `json:"excerpt"`
+	Excerpt        string    `json:"-"`
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
@@ -315,6 +333,19 @@ type Schedule struct {
 	LastRunAt      *time.Time      `json:"lastRunAt,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	UpdatedAt      time.Time       `json:"updatedAt"`
+}
+
+// ScheduleSummary omits prompts and only includes history for visible rows.
+type ScheduleSummary struct {
+	ID           string               `json:"id"`
+	Name         string               `json:"name"`
+	CronExpr     string               `json:"cronExpr"`
+	Timezone     string               `json:"timezone"`
+	Enabled      bool                 `json:"enabled"`
+	NextRunAt    time.Time            `json:"nextRunAt"`
+	LatestStatus OccurrenceStatus     `json:"latestStatus,omitempty"`
+	Focused      bool                 `json:"focused,omitempty"`
+	History      []ScheduleOccurrence `json:"history,omitempty"`
 }
 
 // ScheduleOccurrence records one deduplicated scheduled execution attempt.

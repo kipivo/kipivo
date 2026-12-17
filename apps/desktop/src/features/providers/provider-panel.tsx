@@ -96,8 +96,7 @@ export function ProviderPanel({
     setErrorMessage(null);
     try {
       await Providers.deleteProvider(id);
-      const list = await Providers.listProviders();
-      setProviders(list);
+      setProviders((prev) => prev.filter((provider) => provider.id !== id));
       if (selectedProviderId === id) setResolvedModel(null);
       toast.success("模型服务已移除", { id: "provider" });
     } catch (error) {

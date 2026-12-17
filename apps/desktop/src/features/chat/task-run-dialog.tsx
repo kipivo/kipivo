@@ -8,8 +8,9 @@ import type {
   TaskRunView,
   TaskStepView,
   TaskTraceEvent,
+  TaskTracePage,
 } from "../../mygo.gen";
-import { taskClient } from "./bridge";
+import { taskClient } from "../tasks/bridge";
 import {
   ArtifactReader,
   ghostButton,
@@ -37,21 +38,35 @@ function EventList({
   id,
   task,
   view,
+  first,
   reconcile,
 }: {
   id: string;
   task: string;
   view: TaskRunView;
+  first: TaskTracePage;
   reconcile: () => void;
 }) {
   const [cursor, setCursor] = useState<{ after: number; through: number; missing: boolean }>();
   const after = cursor?.after ?? 0;
-  const through = cursor?.through ?? view.lastSeq;
-  const { value, error, refresh } = useTaskRead(
-    JSON.stringify([id, task, view.runId, after, through]),
-    () => taskClient.taskTrace(id, task, view.runId, after, through),
+  const through = cursor?.through ?? first.through;
+  const {
+    value: page,
+    error,
+    refresh,
+  } = useTaskRead(
+    cursor ? JSON.stringify([id, task, view.runId, after, through]) : null,
+    () =>
+      taskClient.query("trace", {
+        conversationId: id,
+        taskId: task,
+        runId: view.runId,
+        after,
+        through,
+      }),
     false,
   );
+  const value = cursor ? page : first;
   const last = value?.events.at(-1)?.seq ?? after;
   function describe(e: TaskTraceEvent) {
     const s = view.steps.find((step) => step.checkpoint.position === e.step);
@@ -83,7 +98,7 @@ function EventList({
             className={ghostButton}
             onClick={() => {
               reconcile();
-              refresh();
+              if (cursor) refresh();
             }}
           >
             重新核对
@@ -310,10 +325,13 @@ export function TaskRunDialog({
   const [restore, setRestore] = useState<TaskRestoreSource>();
   const task = header.taskId;
   const {
-    value: view,
+    value: inspection,
     error,
     refresh,
-  } = useTaskRead(JSON.stringify([id, task, run]), () => taskClient.inspectTask(id, task, run));
+  } = useTaskRead(JSON.stringify([id, task, run]), () =>
+    taskClient.query("inspect", { conversationId: id, taskId: task, runId: run }),
+  );
+  const view = inspection?.view;
   const last =
     header.attemptNo - (["queued", "running", "waiting_approval"].includes(header.status) ? 1 : 0);
   function inspect(next: string) {
@@ -416,7 +434,14 @@ export function TaskRunDialog({
               />
             </section>
           ))}
-          <EventList key={run} id={id} task={task} view={view} reconcile={refresh} />
+          <EventList
+            key={run}
+            id={id}
+            task={task}
+            view={view}
+            first={inspection.trace}
+            reconcile={refresh}
+          />
         </>
       )}
       {view && artifact && (

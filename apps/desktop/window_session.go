@@ -71,7 +71,7 @@ func (a *Account) checkBackgroundSession(ctx context.Context) {
 		}
 		return
 	}
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		a.deactivate()
 		return
@@ -117,7 +117,7 @@ func (a *Account) activateAtLogin(ctx context.Context) {
 func (a *Account) verifyLoginLocked(ctx context.Context) {
 	delay := a.loginRetry.delay
 	a.loginRetry = loginRetry{}
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		return
 	}

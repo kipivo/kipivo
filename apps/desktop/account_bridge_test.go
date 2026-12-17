@@ -243,3 +243,20 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestStartupChecksOnlyConfiguredOrigin(t *testing.T) {
+	const origin = "https://example.invalid"
+	client := account.NewProfileClient(provider.NewMemoryCredentialStore(), t.TempDir())
+	a := &Account{baseURL: origin + "/", client: client}
+	got, err := a.Startup()
+	if err != nil || got.BaseURL != origin || got.CleanupPending {
+		t.Fatalf("startup: %+v %v", got, err)
+	}
+	if _, err := a.Session("https://other.invalid"); err == nil {
+		t.Fatal("accepted another origin")
+	}
+	a.baseURL = "http://insecure.example"
+	if _, err := a.Startup(); err == nil {
+		t.Fatal("accepted insecure origin")
+	}
+}

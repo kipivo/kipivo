@@ -296,6 +296,12 @@ func (r *attachmentRepo) Delete(ctx context.Context, conversationID string, atta
 	return a, nil
 }
 
+func (r *attachmentRepo) PendingCleanupCount(ctx context.Context) (int, error) {
+	var count int
+	err := r.q.QueryRowContext(ctx, "SELECT count(*) FROM pending_file_cleanups").Scan(&count)
+	return count, err
+}
+
 func (r *attachmentRepo) ListPendingCleanups(ctx context.Context) ([]storage.PendingFileCleanup, error) {
 	rows, err := r.q.QueryContext(ctx, `
 		SELECT id, storage_path, attempts, last_error, created_at, updated_at

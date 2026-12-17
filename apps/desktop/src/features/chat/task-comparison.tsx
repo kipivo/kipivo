@@ -9,7 +9,7 @@ import type {
   TaskRestoreSource,
 } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
-import { taskClient } from "./bridge";
+import { taskClient } from "../tasks/bridge";
 import { useTaskRead } from "./useTaskRead";
 import { ArtifactText, labels, ghostButton, TaskDialog } from "./task-presentation";
 
@@ -49,14 +49,6 @@ export function AttemptSummary({ run }: { run: TaskRunView }) {
   );
 }
 
-function usePinnedInstructions(id: string, run: TaskRunView) {
-  return useTaskRead(
-    JSON.stringify([id, run.runId, run.planAnchor, run.planRevision]),
-    () => taskClient.planVersion(id, run.planAnchor, run.planRevision),
-    false,
-  );
-}
-
 function Instruction({ step, position }: { step: PlanStep; position: number }) {
   return (
     <>
@@ -72,16 +64,20 @@ function Instruction({ step, position }: { step: PlanStep; position: number }) {
 // Keep the same row order as the evidence below, even when a step was
 // inserted, deleted or moved. Never infer missing text from the current plan.
 function Instructions({ id, comparison }: { id: string; comparison: TaskComparison }) {
-  const before = usePinnedInstructions(id, comparison.before);
-  const after = usePinnedInstructions(id, comparison.after);
+  const runs = [comparison.before, comparison.after];
+  const versions = runs.map((run) => ({ anchor: run.planAnchor, revision: run.planRevision }));
+  const { value, error } = useTaskRead(
+    JSON.stringify([id, versions]),
+    () => taskClient.query("plans", { conversationId: id, versions }),
+    false,
+  );
   return (
     <ol aria-label="历史计划指令" className="divide-y divide-line rounded-xl border border-line">
       {comparison.differences.map(({ stepId }) => (
         <li key={stepId} className="grid grid-cols-2 gap-3 p-3 leading-relaxed wrap-anywhere">
-          {[before, after].map(({ value, error }, i) => {
-            const run = i === 0 ? comparison.before : comparison.after;
+          {runs.map((run, i) => {
             const step = run.steps.find((s) => s.checkpoint.stepId === stepId);
-            const saved = value?.steps.find((s) => s.id === stepId);
+            const saved = value?.[i]?.steps.find((s) => s.id === stepId);
             return (
               <div key={run.runId} className="min-w-0">
                 {!step ? (
@@ -136,7 +132,7 @@ export function RestoreDialog({
 }) {
   const { value, error } = useTaskRead(
     JSON.stringify(source),
-    () => taskClient.previewTaskRestore(source),
+    () => taskClient.previewRestore(source),
     false,
   );
   const [saving, setSaving] = useState(false);
@@ -145,7 +141,7 @@ export function RestoreDialog({
     if (!value || saving) return;
     setSaving(true);
     try {
-      restored(await taskClient.restoreTaskPlan(source, value.previewHash));
+      restored(await taskClient.restorePlan(source, value.previewHash));
     } catch (e) {
       setFailure(formatAppError(e, "当前计划已改变，请重新预览。"));
       setSaving(false);
@@ -256,7 +252,13 @@ export function TaskComparisonPanel({
   const [open, setOpen] = useState("");
   const { value, error, refresh } = useTaskRead(
     JSON.stringify([id, task, ...pair]),
-    () => taskClient.compareTaskAttempts(id, task, pair[0], pair[1]),
+    () =>
+      taskClient.query("compare", {
+        conversationId: id,
+        taskId: task,
+        before: pair[0],
+        after: pair[1],
+      }),
     false,
   );
   const runs = value ? [value.before, value.after] : [];

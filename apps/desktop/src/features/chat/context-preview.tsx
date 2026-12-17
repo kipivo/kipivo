@@ -1,5 +1,6 @@
+import { chatClient } from "./bridge";
 import { useState } from "react";
-import { Chat, type ContextPreview as Preview } from "../../mygo.gen";
+import type { ContextPreview as Preview } from "../../mygo.gen";
 
 const planViews: Record<string, string> = {
   full: "完整计划",
@@ -70,7 +71,12 @@ export function ContextPreview({
         providerId,
         modelId,
         draft,
-        value: await Chat.previewContext(id, providerId, modelId, draft),
+        value: await chatClient.query("context.preview", {
+          conversationId: id,
+          providerId,
+          modelId,
+          draft,
+        }),
       });
     } catch {
       setError(true);

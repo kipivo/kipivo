@@ -16,7 +16,7 @@ type ConversationIntentInput struct {
 	Task       string `json:"task"`
 }
 
-func (c *Chat) SuggestConversationIntent(in ConversationIntentInput) (string, error) {
+func (c *Chat) suggestConversationIntent(in ConversationIntentInput) (string, error) {
 	runs, store, err := c.readyRuns()
 	if err != nil {
 		return "ask", err
@@ -33,7 +33,7 @@ func (c *Chat) SuggestConversationIntent(in ConversationIntentInput) (string, er
 	if active, err := store.Runs().FindActiveByConversation(ctx, in.CurrentID); err != nil || active != nil {
 		return "ask", unavailable
 	}
-	target, err := c.PreviewConversation(in.TargetID)
+	target, err := c.previewConversation(in.TargetID)
 	if err != nil || target.ID != in.TargetID || target.Busy || target.Excerpt == "" {
 		return "ask", unavailable
 	}

@@ -155,43 +155,24 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 	return items, nextCursor, nil
 }
 
-func (r *conversationRepo) Rename(ctx context.Context, id string, title string) (storage.Conversation, error) {
-	res, err := r.q.ExecContext(ctx, `
-		UPDATE conversations SET title = ? WHERE id = ?
-	`, title, id)
-	if err != nil {
-		return storage.Conversation{}, wrapStorageErr("storage.conversation_rename_failed", err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return storage.Conversation{}, err
-	}
-	if affected == 0 {
-		return storage.Conversation{}, sql.ErrNoRows
-	}
-	return r.Get(ctx, id)
-}
-
-func (r *conversationRepo) SetPinned(ctx context.Context, id string, pinned bool) (storage.Conversation, error) {
+// UpdateMetadata applies only the supplied fields. In particular, an omitted
+// pin leaves the existing pin timestamp and sidebar order intact.
+func (r *conversationRepo) UpdateMetadata(ctx context.Context, id string, title *string, pinned *bool) (storage.Conversation, error) {
 	var pinnedAt *time.Time
-	if pinned {
+	if pinned != nil && *pinned {
 		now := time.Now().UTC()
 		pinnedAt = &now
 	}
-	res, err := r.q.ExecContext(ctx, `
-		UPDATE conversations SET pinned_at = ? WHERE id = ?
-	`, formatNullTime(pinnedAt), id)
-	if err != nil {
-		return storage.Conversation{}, wrapStorageErr("storage.conversation_pin_failed", err)
+	row := r.q.QueryRowContext(ctx, `
+ UPDATE conversations SET title=coalesce(?,title),
+  pinned_at=CASE WHEN ? THEN ? ELSE pinned_at END
+ WHERE id=? RETURNING id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+ `, title, pinned != nil, formatNullTime(pinnedAt), id)
+	conv, err := scanConversation(row.Scan)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return storage.Conversation{}, wrapStorageErr("storage.conversation_update_failed", err)
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return storage.Conversation{}, err
-	}
-	if affected == 0 {
-		return storage.Conversation{}, sql.ErrNoRows
-	}
-	return r.Get(ctx, id)
+	return conv, err
 }
 
 func (r *conversationRepo) UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (int64, error) {

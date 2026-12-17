@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { Providers, type ProviderView, type ModelSpec } from "../../mygo.gen";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
@@ -48,21 +49,17 @@ export function useModels(botRef: string, workspaceId: string) {
     localStorage.setItem(defaultKey, next);
     setAppRef(next);
   }
-  useEffect(() => {
-    let active = true;
-    Providers.listProviders().then(
-      (list) => {
-        if (!active || !list || list.length === 0) return;
-        setProviders(list);
-      },
-      () => {
-        // Keep built-in fixture fallback if providers cannot be loaded yet.
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Keep the built-in fixture when saved credentials are temporarily unavailable.
+  useEffect(
+    () =>
+      readOnMount(
+        () => Providers.listProviders(),
+        (list) => {
+          if (list?.length) setProviders(list);
+        },
+      ),
+    [],
+  );
 
   useEffect(() => {
     let active = true;

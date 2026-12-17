@@ -1,7 +1,9 @@
+import { chatClient } from "./bridge";
 import { useEffect, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { ChevronDown } from "@kipivo/ui/icons";
 import { uiButton, uiField } from "@kipivo/ui";
-import { Chat, type Limits } from "../../mygo.gen";
+import type { Limits } from "../../mygo.gen";
 
 export function ParallelLimitsRow() {
   const [limits, setLimits] = useState<Limits>();
@@ -9,16 +11,7 @@ export function ParallelLimitsRow() {
   const [note, setNote] = useState("");
 
   useEffect(() => {
-    let active = true;
-    Chat.modelLimits().then(
-      (v) => {
-        if (active) setLimits(v);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
+    return readOnMount(() => chatClient.query("model.limits", {}), setLimits);
   }, []);
 
   if (!limits) return null;
@@ -76,7 +69,7 @@ export function ParallelLimitsRow() {
               disabled={!valid}
               className={uiButton.secondary}
               onClick={() =>
-                void Chat.setModelLimits(limits).then(
+                void chatClient.invoke("model.configure", limits).then(
                   () => setNote("已应用至当前工作区，重新打开后恢复默认值"),
                   () => setNote("无法调整上限"),
                 )

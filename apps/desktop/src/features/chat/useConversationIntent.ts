@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import { Chat, type ConversationIntentInput } from "../../mygo.gen";
+import type { ConversationIntentInput } from "../../mygo.gen";
+import { chatClient } from "./bridge";
 import type { ConversationMode } from "./conversation-address";
 
 type Result = {
@@ -29,7 +30,7 @@ export function useConversationIntent(
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const label = await Chat.suggestConversationIntent(request);
+        const label = await chatClient.invoke("conversation.intent", request);
         const mode = label === "send" ? "@" : label === "quote" ? "#" : null;
         if (active) setResult({ request, mode });
       } catch {

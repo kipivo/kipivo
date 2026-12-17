@@ -129,3 +129,37 @@ func TestDaemonRunExposesReceiptBeforeSubmission(t *testing.T) {
 		}
 	}
 }
+
+func TestDaemonTasksPreservesArrayOutput(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	root := t.TempDir()
+	ready, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- localrpc.Serve(ctx, root, func(_ context.Context, r localrpc.Request) (any, error) {
+			if r.Method == "status" {
+				return localrpc.Status{Owner: "profile"}, nil
+			}
+			if r.Method != "Automations.InboxPage" || r.Owner != "profile" || len(r.Args) != 3 || string(r.Args[0]) != `""` || string(r.Args[1]) != `""` || string(r.Args[2]) != "0" {
+				return nil, localrpc.ErrUnavailable
+			}
+			return map[string]any{"items": []map[string]string{{"id": "sample"}}, "unread": 3, "hasMore": true}, nil
+		}, func() { close(ready) })
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	var output, stderr bytes.Buffer
+	code := daemonCommand(ctx, []string{"tasks", "-data-dir", root}, strings.NewReader(""), &output, &stderr)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || output.String() != `[{"id":"sample"}]`+"\n" {
+		t.Fatalf("tasks: code=%d stderr=%s", code, stderr.String())
+	}
+}

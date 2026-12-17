@@ -1,17 +1,21 @@
 import { useEffect, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { Activity, RotateCcw, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
 import {
   Bots,
-  Chat,
   type BotMemory,
   type MemoryCandidate,
-  type ResumeTaskInput,
   type TaskPlan,
   type TaskState,
 } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 import { removeStep } from "./plan-dependencies";
 import { ParallelDialog, type WorkProps } from "./parallel-dialog";
+import {
+  taskClient,
+  planVersion as readPlanVersion,
+  type SubmitTaskAttempt,
+} from "../tasks/bridge";
 import { TaskHistory } from "./task-history";
 import { ModelCalls } from "./model-calls";
 import { SettingsDialog } from "../settings/settings-dialog";
@@ -34,41 +38,57 @@ export function TaskPanel(
   props: Props & {
     cursor: number;
     jump: (id: string) => void;
-    resume: (input: ResumeTaskInput, mode?: "resume" | "replay") => Promise<void>;
+    submitAttempt: SubmitTaskAttempt;
   },
 ) {
   const [history, setHistory] = useState(false);
+  const { id, revision, active, planVersion } = props;
+  const [loaded, setLoaded] = useState<{
+    revision: number;
+    planVersion: number;
+    state?: TaskState;
+  }>();
+  const state = !active && loaded?.revision === revision ? loaded.state : undefined;
+  const error = !active && loaded?.revision === revision && !loaded.state;
+  useEffect(() => {
+    if (active) return;
+    return readOnMount(
+      () => taskClient.query("state", { conversationId: id, revision }),
+      (value) => setLoaded({ revision, planVersion, state: value?.plan ? value : undefined }),
+      () => setLoaded({ revision, planVersion }),
+    );
+  }, [id, revision, active, planVersion]);
   return (
     <>
       <TaskControls
         {...props}
         key={JSON.stringify([props.revision, props.active, props.model])}
         history={() => setHistory(true)}
+        state={state}
+        error={error}
+        update={(value) => setLoaded({ revision, planVersion, state: value })}
       />
-      {history && <TaskHistory {...props} close={() => setHistory(false)} />}
+      {history && (
+        <TaskHistory
+          {...props}
+          currentPlan={loaded?.planVersion === planVersion ? state?.plan : undefined}
+          close={() => setHistory(false)}
+        />
+      )}
     </>
   );
 }
 
-function TaskControls(props: Props & { history: () => void }) {
-  const { id, revision, active, planVersion } = props;
-  const [state, setState] = useState<TaskState | null>(null);
+function TaskControls(
+  props: Props & {
+    history: () => void;
+    state?: TaskState;
+    error: boolean;
+    update: (value: TaskState) => void;
+  },
+) {
+  const { id, active, state, error } = props;
   const [panel, setPanel] = useState<"task" | "calls" | "work" | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    if (active) return;
-    let current = true;
-    void Chat.taskState(id, revision)
-      .then((value) => {
-        if (current && value?.plan) setState(value);
-      })
-      .catch(() => {
-        if (current) setError(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [id, revision, active, planVersion]);
   const plan = state?.plan;
   const total = plan?.steps.length ?? 0;
   const done = plan?.steps.filter((s) => s.done).length ?? 0;
@@ -128,7 +148,7 @@ function TaskControls(props: Props & { history: () => void }) {
       {panel === "task" && (
         <SettingsDialog title="目标与计划" close={close}>
           {state ? (
-            <TaskEditor {...props} state={state} update={setState} />
+            <TaskEditor {...props} state={state} update={props.update} />
           ) : (
             <p className="text-sm">{error ? "无法读取任务，请重新打开会话。" : "正在读取任务…"}</p>
           )}
@@ -162,20 +182,14 @@ function TaskEditor({
   const [memoryError, setMemoryError] = useState(false);
   useEffect(() => {
     if (!state.candidates.length) return;
-    let active = true;
-    void Bots.listMemories(botId)
-      .then((rows) => {
-        if (active) {
-          setMemories(rows ?? []);
-          setMemoryError(false);
-        }
-      })
-      .catch(() => {
-        if (active) setMemoryError(true);
-      });
-    return () => {
-      active = false;
-    };
+    return readOnMount(
+      () => Bots.listMemories(botId),
+      (rows) => {
+        setMemories(rows ?? []);
+        setMemoryError(false);
+      },
+      () => setMemoryError(true),
+    );
   }, [botId, state.candidates]);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -196,7 +210,12 @@ function TaskEditor({
   }
   async function suggest() {
     if (!model) return;
-    const result = await Chat.suggestTask(id, revision, model.providerId, model.modelId);
+    const result = await taskClient.invoke("plan.suggest", {
+      conversationId: id,
+      revision,
+      providerId: model.providerId,
+      modelId: model.modelId,
+    });
     const candidates = new Map(state.candidates.map((c) => [c.messageId, c]));
     for (const c of result.candidates)
       if (!candidates.has(c.messageId)) candidates.set(c.messageId, c);
@@ -205,7 +224,11 @@ function TaskEditor({
     setNotice("已生成草稿。核对后保存，长期记忆需单独确认。");
   }
   async function save() {
-    const plan = await Chat.saveTaskPlan(id, revision, draft);
+    const plan = await taskClient.invoke("plan.save", {
+      conversationId: id,
+      revision,
+      plan: draft,
+    });
     setPrevious(null);
     setDraft(plan);
     update({ ...state, plan });
@@ -214,7 +237,12 @@ function TaskEditor({
   }
   async function review(note: MemoryCandidate, accept: boolean) {
     const replacesId = accept ? replacements[note.messageId] : undefined;
-    await Chat.reviewMemory(id, revision, { ...note, replacesId }, accept);
+    await taskClient.invoke("memory.review", {
+      conversationId: id,
+      revision,
+      candidate: { ...note, replacesId },
+      accept,
+    });
     setReplacements({});
     update({
       ...state,
@@ -232,7 +260,7 @@ function TaskEditor({
   const shown = previous ?? state.plan;
   async function loadPrevious() {
     if (!shown.parentRevision) return;
-    setPrevious(await Chat.planVersion(id, shown.parentAnchor ?? "", shown.parentRevision));
+    setPrevious(await readPlanVersion(id, shown.parentAnchor ?? "", shown.parentRevision));
   }
   function restore(plan: TaskPlan) {
     const ids = new Set(state.plan.steps.map((step) => step.id));

@@ -1,4 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
+import type {
+  ArtifactQuery,
+  AttemptRef,
+  CatalogCommand,
+  ComparisonQuery,
+  ContextQuery,
+  DraftSave,
+  MemoryReview,
+  PlanLookup,
+  PlanSave,
+  PlanSelection,
+  ConversationLookup,
+  RunReceiptQuery,
+  ResumeTaskInput,
+  Server,
+  TaskHistoryQuery,
+  TraceQuery,
+} from "../apps/desktop/src/mygo.gen";
 
 // Exercise the generated TypeScript bindings at the WebView boundary. Go tests
 // separately exercise the real bridges with disposable SQLite and HTTP fixtures.
@@ -25,6 +43,8 @@ async function installBridge(page: Page) {
     };
     let pluginSource = "";
     let pluginEnabled = false;
+    let servers: Server[] = [];
+    const plugins = () => (pluginSource ? [{ ...plugin, enabled: pluginEnabled }] : []);
     const translate = {
       name: "translate",
       version: "abc",
@@ -35,7 +55,8 @@ async function installBridge(page: Page) {
       hint: "[目标语言] [文本]",
       description: "翻译",
     };
-    let installed = false,
+    let automatic = false,
+      installed = false,
       enabled = false,
       unread = true,
       ran = false;
@@ -45,7 +66,9 @@ async function installBridge(page: Page) {
       version: "12345678",
       triggers: ["周报"],
     };
+    const skills = () => (installed ? [translate, { ...demo, enabled, automatic }] : [translate]);
     let cancelled = false;
+    let notifications = false;
     let botLoaded = false;
     let searchSettings = {
       primary: "duckduckgo",
@@ -193,6 +216,18 @@ async function installBridge(page: Page) {
         return () => window.removeEventListener(name, receive);
       },
       async callWith(method: string, args: unknown[]) {
+        if (/^(Chat|Tasks)\.(Query|Invoke)$/.test(method)) {
+          const entries = Object.entries(args[0] as Record<string, unknown>);
+          if (args.length !== 1 || entries.length !== 1 || !entries[0])
+            throw Error("expected one operation");
+          const [key, payload] = entries[0];
+          return { [key]: await fixture.reply(method + "." + key, [payload]) };
+        }
+        return fixture.reply(method, args);
+      },
+    };
+    const fixture = {
+      async reply(method: string, args: unknown[]) {
         if (!/^(Desktop|Account)\./.test(method)) workspaceCalls.push(method);
         const first = args[0];
         if (method === "Desktop.OpenAtLogin") return localStorage.getItem("fixture-login") === "on";
@@ -242,8 +277,11 @@ async function installBridge(page: Page) {
             calls.push(action.action);
             return;
           }
-          case "Account.CleanupPending":
-            return localStorage.getItem("blocked") === "1";
+          case "Account.Startup":
+            return {
+              baseUrl: "http://127.0.0.1:3001",
+              cleanupPending: localStorage.getItem("blocked") === "1",
+            };
           case "Account.RetryCredentialCleanup":
             localStorage.removeItem("blocked");
             return;
@@ -258,37 +296,100 @@ async function installBridge(page: Page) {
                     expiresAt: "2026-02-01",
                   },
                 ];
+          case "Automations.Invoke": {
+            const command = args[1] as CatalogCommand;
+            if (first !== "bot" || Object.keys(command).length !== 1) throw Error("wrong scope");
+            if (command["plugins.install"]) {
+              const input = command["plugins.install"];
+              if (
+                input.name !== plugin.name ||
+                input.reviewed !== plugin.version ||
+                input.previous !== ""
+              )
+                throw Error("plugin.conflict");
+              pluginSource = input.source;
+              pluginEnabled = false;
+              return { plugins: plugins() };
+            }
+            if (command["plugins.bind"]) {
+              const input = command["plugins.bind"];
+              if (
+                input.name !== plugin.name ||
+                input.version !== plugin.version ||
+                input.enabled == null
+              )
+                throw Error("plugin.conflict");
+              pluginEnabled = input.enabled;
+              return { plugins: plugins() };
+            }
+            if (command["plugins.remove"]) {
+              const input = command["plugins.remove"];
+              if (input.name !== plugin.name || input.version !== plugin.version)
+                throw Error("plugin.conflict");
+              pluginSource = "";
+              return { plugins: plugins() };
+            }
+            if (command["skills.install"]) {
+              const input = command["skills.install"];
+              if (
+                !input.package.files.length ||
+                input.reviewed !== demo.version ||
+                input.previous !== ""
+              )
+                throw Error("skill.conflict");
+              installed = true;
+              return { skills: skills() };
+            }
+            if (command["skills.bind"]) {
+              const input = command["skills.bind"];
+              if (input.name !== demo.name || input.version !== demo.version)
+                throw Error("wrong binding");
+              enabled = input.mode !== "disabled";
+              automatic = input.mode === "automatic";
+              return { skills: skills() };
+            }
+            if (command["skills.remove"]) {
+              const input = command["skills.remove"];
+              if (input.name !== demo.name || input.version !== demo.version)
+                throw Error("skill.conflict");
+              installed = enabled = automatic = false;
+              return { skills: skills() };
+            }
+            if (command["servers.discover"]) {
+              servers = [
+                { ...command["servers.discover"], id: "local", methods: ["echo"], enabled: false },
+              ];
+              return { servers };
+            }
+            if (command["servers.enable"]) {
+              const input = command["servers.enable"];
+              if (!servers[0] || servers[0].id !== input.id || input.enabled == null)
+                throw Error("unknown server");
+              servers[0].enabled = input.enabled;
+              return localStorage.getItem("fail-catalog-refresh")
+                ? { refreshFailed: true }
+                : { servers };
+            }
+            if (command["servers.remove"]?.id === "local") {
+              servers = [];
+              return { servers };
+            }
+            throw Error("unknown catalog command");
+          }
           case "Automations.ListPlugins":
-            return pluginSource ? [{ ...plugin, enabled: pluginEnabled }] : [];
+            return plugins();
           case "Automations.InspectPlugin":
             if (first !== plugin.name || !String(args[1]).includes("pi.registerTool"))
               throw Error("plugin.runtime_failed");
             return plugin;
-          case "Automations.InstallPlugin":
-            if (first !== plugin.name || args[2] !== plugin.version || args[3] !== "")
-              throw Error("plugin.conflict");
-            pluginSource = String(args[1]);
-            return;
-          case "Automations.BindPlugin":
-            if (first !== "bot" || args[1] !== plugin.name || args[2] !== plugin.version)
-              throw Error("plugin.conflict");
-            pluginEnabled = Boolean(args[3]);
-            return;
           case "Automations.PluginSource":
             return pluginSource;
-          case "Automations.RemovePlugin":
-            if (first !== plugin.name || args[1] !== plugin.version) throw Error("plugin.conflict");
-            pluginSource = "";
-            return;
           case "Automations.ListSkills":
-            return installed ? [translate, { ...demo, enabled }] : [translate];
+            return skills();
           case "Automations.DiscoverPiResources":
             return [
               { id: "fixture", origin: "~/.pi/agent/skills/weekly-review/SKILL.md", info: demo },
             ];
-          case "Automations.PreviewPiResource":
-            if (first !== "fixture") throw Error("invalid resource");
-            return { files: [{ path: "SKILL.md", content: "Review this local fixture" }] };
           case "Automations.MatchSkill":
             if (String(args[1]).startsWith("/translate "))
               return { name: "translate", template: true };
@@ -298,31 +399,44 @@ async function installBridge(page: Page) {
                   ? "weekly-review"
                   : "",
             };
-          case "Automations.InspectSkill":
-            return demo;
-          case "Automations.InstallSkill":
-            installed = true;
-            return demo;
-          case "Automations.BindSkill":
-            if (first !== "bot" || args[1] !== demo.name || args[2] !== demo.version)
-              throw Error("wrong binding");
-            enabled = Boolean(args[3]);
-            return;
-          case "Automations.Inbox":
-            return !ran
-              ? []
-              : [
-                  {
-                    id: "finished",
-                    name: "Test result",
-                    status: "completed",
-                    unread,
-                    time: new Date().toISOString(),
-                    conversationId: "Alpha",
-                  },
-                ];
-          case "Automations.Unread":
-            return ran && unread ? 1 : 0;
+          case "Automations.InspectSkill": {
+            const src = first as {
+              package?: unknown;
+              resourceId?: string;
+              installed?: { name: string; version: string };
+            };
+            if (src.package) return { info: demo };
+            if (
+              src.resourceId !== "fixture" &&
+              !(
+                installed &&
+                src.installed?.name === demo.name &&
+                src.installed.version === demo.version
+              )
+            )
+              throw Error("invalid resource");
+            return {
+              info: demo,
+              package: { files: [{ path: "SKILL.md", content: "Review this local fixture" }] },
+            };
+          }
+          case "Automations.InboxPage":
+            return {
+              items: !ran
+                ? []
+                : [
+                    {
+                      id: "finished",
+                      name: "Test result",
+                      status: "completed",
+                      unread,
+                      time: new Date().toISOString(),
+                      conversationId: "Alpha",
+                    },
+                  ],
+              unread: ran && unread ? 1 : 0,
+              hasMore: false,
+            };
           case "Automations.MarkRead":
             unread = false;
             return;
@@ -330,27 +444,25 @@ async function installBridge(page: Page) {
             ran = true;
             return;
           case "Automations.ListServers":
-            return [];
-          case "Schedules.NotificationsEnabled":
-            return false;
+            if (localStorage.getItem("fail-catalog-refresh") === "twice")
+              throw Error("unavailable");
+            return servers;
           case "Schedules.TakeFocus":
             return "";
-          case "Chat.PendingFileCount":
-            return Number(localStorage.getItem("pending") ?? "0");
-          case "Chat.RetryPendingFileCleanups":
+          case "Chat.Invoke.cleanup.retry":
             localStorage.removeItem("pending");
             return 0;
-          case "Chat.LoadDraft":
-            return localStorage.getItem("draft:" + String(first)) ?? "";
-          case "Chat.SaveDraft":
-            localStorage.setItem("draft:" + String(first), String(args[1]));
-            return;
-          case "Chat.ModelLimits":
+          case "Chat.Invoke.draft.save": {
+            const draft = first as DraftSave;
+            localStorage.setItem("draft:" + draft.conversationId, String(draft.content));
+            return true;
+          }
+          case "Chat.Query.model.limits":
             return { global: 8, provider: 4, model: 4 };
-          case "Chat.SetModelLimits":
+          case "Chat.Invoke.model.configure":
             localStorage.setItem("parallel-limit", JSON.stringify(first));
-            return;
-          case "Chat.ListWorkspaceTasks": {
+            return true;
+          case "Tasks.Query.workspace": {
             const query = first as { botId: string; state: string; conversationId: string };
             const activeTask = localStorage.getItem("center-live");
             const state = activeTask ? "active" : "finished";
@@ -361,6 +473,7 @@ async function installBridge(page: Page) {
               title: "Alpha",
               state,
               selectionRevision: 17,
+              reportMessageId: activeTask ? "" : "one",
               spent: 1134,
               tokenLimit: 20000,
               kind: "replay",
@@ -385,39 +498,68 @@ async function installBridge(page: Page) {
               (!query.conversationId || query.conversationId === "Alpha");
             return { items: match ? [row] : [], next: "" };
           }
-          case "Chat.CancelWorkspaceTask":
+          case "Tasks.Invoke.cancel": {
+            const ref = first as AttemptRef;
             if (
-              first !== "Alpha" ||
-              args[1] !== "plan-one" ||
-              args[2] !== localStorage.getItem("center-live")
+              ref.conversationId !== "Alpha" ||
+              ref.taskId !== "plan-one" ||
+              ref.runId !== localStorage.getItem("center-live")
             )
               throw Error("stale");
-            localStorage.setItem("center-stop", String(args[2]));
+            localStorage.setItem("center-stop", ref.runId);
             localStorage.removeItem("center-live");
-            return;
-          case "Chat.InspectTask":
-            return inspection(args[2] === "initial" ? 1 : 2);
-          case "Chat.TaskTrace": {
+            return true;
+          }
+          case "Tasks.Query.inspect": {
+            const ref = first as AttemptRef;
+            if (ref.runId === "revised" && localStorage.getItem("delay-inspection")) {
+              localStorage.removeItem("delay-inspection");
+              await new Promise<void>((resolve) => {
+                window.addEventListener("release-inspection", () => resolve(), { once: true });
+                localStorage.setItem("awaiting-inspection", "yes");
+              });
+              localStorage.removeItem("awaiting-inspection");
+            }
+            const view = inspection(ref.runId === "initial" ? 1 : 2);
             const gap = !!localStorage.getItem("trace-gap");
+            const long = !!localStorage.getItem("long-trace");
+            if (long) view.lastSeq = 66;
+            const events = Array.from({ length: long ? 64 : 3 }, (_, i) => i + 1)
+              .filter((i) => i !== 2 || !gap)
+              .map((seq) => ({
+                seq,
+                kind: ["", "run.started", "tool.finished", "run.completed"][seq] ?? "run.started",
+                step: seq === 2 ? 2 : 0,
+                branchId: "branch-1",
+                createdAt: "2026-12-16T10:00:00Z",
+              }));
+            return { view, trace: { gap, through: view.lastSeq, lastSeq: view.lastSeq, events } };
+          }
+          case "Tasks.Query.trace": {
+            const cursor = first as TraceQuery;
+            if (
+              cursor.after !== 64 ||
+              cursor.through !== 66 ||
+              cursor.runId !== "revised" ||
+              cursor.taskId !== "plan-one" ||
+              cursor.conversationId !== "Alpha"
+            )
+              throw Error("unpinned event page");
             return {
-              gap,
-              through: 3,
-              lastSeq: 3,
-              events: [1, 2, 3]
-                .filter((i) => i !== 2 || !gap)
-                .map((seq) => ({
-                  seq,
-                  kind: ["", "run.started", "tool.finished", "run.completed"][seq],
-                  step: seq === 2 ? 2 : 0,
-                  branchId: "branch-1",
-                  createdAt: "2026-12-16T10:00:00Z",
-                })),
+              gap: false,
+              through: 66,
+              lastSeq: 70,
+              events: [65, 66].map((seq) => ({
+                seq,
+                kind: "run.completed",
+                createdAt: "2026-12-16T10:00:00Z",
+              })),
             };
           }
-          case "Chat.CompareTaskAttempts":
+          case "Tasks.Query.compare":
             return {
-              before: inspection(Number(args[2])),
-              after: inspection(Number(args[3])),
+              before: inspection((first as ComparisonQuery).before),
+              after: inspection((first as ComparisonQuery).after),
               spent: 1134,
               tokenLimit: 20000,
               differences: [
@@ -425,36 +567,35 @@ async function installBridge(page: Page) {
                 { stepId: "second", changes: ["edited", "called"] },
               ],
             };
-          case "Chat.PreviewTaskRestore":
+          case "Tasks.PreviewRestore":
             return {
               current: pinnedPlan(2),
               historical: pinnedPlan(1),
               previewHash: "restore-hash",
             };
-          case "Chat.RestoreTaskPlan":
+          case "Tasks.RestorePlan":
             if (args[1] !== "restore-hash") throw Error("stale preview");
             localStorage.setItem("restored-source", JSON.stringify(first));
             return { ...pinnedPlan(1), revision: 3 };
-          case "Chat.ListTasks":
-            return {
-              items:
-                first === "Alpha"
-                  ? [
-                      {
-                        taskId: "plan-one",
-                        goal: "本地校验",
-                        inputMessageId: "one",
-                        runId: "initial",
-                        planRevision: 1,
-                        saved: 1,
-                        total: 2,
-                        uncertain: 1,
-                      },
-                    ]
-                  : [],
+          case "Tasks.Query.history": {
+            const query = first as TaskHistoryQuery;
+            if (query.runId && localStorage.getItem("moved-attempt")) {
+              localStorage.setItem("stale-attempt", JSON.stringify([query.taskId, query.runId]));
+              throw Error("STALE_SELECTION: task.preview_changed");
+            }
+            if (query.conversationId !== "Alpha")
+              return { page: { items: [], next: "" }, selectedId: "" };
+            const row = {
+              taskId: "plan-one",
+              goal: "本地校验",
+              inputMessageId: "one",
+              runId: "initial",
+              planRevision: 1,
+              saved: 1,
+              total: 2,
+              uncertain: 1,
             };
-          case "Chat.GetTask":
-            return {
+            const detail = {
               runId: "initial",
               attemptNo: 1,
               kind: "start",
@@ -466,24 +607,47 @@ async function installBridge(page: Page) {
               tokenLimit: 20000,
               spent: 6000,
             };
-          case "Chat.ReadTaskArtifact":
-            if (args[2] !== "a") throw Error("wrong artifact");
-            return args[3] === 0 ? { text: "校", next: 3 } : { text: "验完成", next: 0 };
-          case "Chat.PreviewTaskResume":
+            const selection = localStorage.getItem("moved-attempt")
+              ? { ...detail, previous: "previous", attemptNo: 2, kind: "resume" }
+              : detail;
+            return { page: { items: [row], next: "" }, selectedId: row.taskId, detail: selection };
+          }
+          case "Tasks.Query.artifact": {
+            const query = first as ArtifactQuery;
+            if (query.artifactId !== "a") throw Error("wrong artifact");
+            return query.offset === 0 ? { text: "校", next: 3 } : { text: "验完成", next: 0 };
+          }
+          case "Tasks.PreviewAttempt": {
+            if (first !== "resume" && first !== "replay") throw Error("unknown attempt mode");
+            const replay = first === "replay";
             return {
-              previewHash: "preview",
+              previewHash: replay ? "replay-preview" : "preview",
               newCalls: 1,
-              steps: taskSteps,
-              unknownCalls: ["u"],
-              cancelledSteps: ["second"],
-              stopped: true,
+              steps: replay
+                ? taskSteps.map((step) => ({ ...step, uncertainCallId: "" }))
+                : taskSteps,
+              unknownCalls: replay ? [] : ["u"],
+              cancelledSteps: replay ? [] : ["second"],
+              stopped: !replay,
               spent: 6000,
               tokenLimit: 20000,
             };
-          case "Chat.ResumeTask": {
+          }
+          case "Tasks.SubmitAttempt": {
+            const input = args[1] as ResumeTaskInput;
+            if (first === "replay" && input.previewHash === "replay-preview") {
+              localStorage.setItem("task-replay-submission", JSON.stringify(input));
+              return { taskId: "plan-one", runId: "replayed", attemptNo: 2 };
+            }
+            if (first !== "resume" || input.previewHash !== "preview")
+              throw Error("REQUEST_CONFLICT: task.preview_changed");
+            if (localStorage.getItem("conflicting-receipt")) {
+              accepted = input.clientRequestId;
+              throw Error("REQUEST_CONFLICT: chat.request_conflict");
+            }
             const delay = localStorage.getItem("delayed-resume");
             if (delay) {
-              accepted = (first as { clientRequestId: string }).clientRequestId;
+              accepted = input.clientRequestId;
               await new Promise<void>((resolve) => {
                 window.addEventListener("release-resume", () => resolve(), { once: true });
               });
@@ -493,54 +657,47 @@ async function installBridge(page: Page) {
             }
             const prev = localStorage.getItem("task-submission");
             if (!prev) {
-              localStorage.setItem("task-submission", JSON.stringify(first));
+              localStorage.setItem("task-submission", JSON.stringify(input));
               throw Error("lost acknowledgement");
             }
-            if (prev !== JSON.stringify(first)) throw Error("changed id");
+            if (prev !== JSON.stringify(input)) throw Error("changed id");
             localStorage.setItem("task-acknowledged", "yes");
             return { taskId: "plan-one", runId: "resumed", attemptNo: 2 };
           }
-          case "Chat.PreviewTaskReplay":
-            return {
-              previewHash: "replay-preview",
-              newCalls: 1,
-              steps: taskSteps.map((step) => ({ ...step, uncertainCallId: "" })),
-              unknownCalls: [],
-              cancelledSteps: [],
-              stopped: false,
-              spent: 6000,
-              tokenLimit: 20000,
-            };
-          case "Chat.ReplayTask":
-            localStorage.setItem("task-replay-submission", JSON.stringify(first));
-            return { taskId: "plan-one", runId: "replayed", attemptNo: 2 };
-          case "Chat.TaskState":
+          case "Tasks.Query.state":
             return {
               plan: JSON.parse(
-                localStorage.getItem("task-plan:" + String(first)) ??
+                localStorage.getItem("task-plan:" + (first as PlanSelection).conversationId) ??
                   '{"anchor":"","revision":0,"goal":"","steps":[]}',
               ),
               candidates: localStorage.getItem("memory-suggestion")
                 ? [{ messageId: "one", content: "文档默认使用中文" }]
                 : [],
             };
-          case "Chat.SaveTaskPlan": {
+          case "Tasks.Invoke.plan.save": {
             const previous = JSON.parse(
-              localStorage.getItem("task-plan:" + String(first)) ?? '{"revision":0}',
+              localStorage.getItem("task-plan:" + (first as PlanSave).conversationId) ??
+                '{"revision":0}',
             );
             localStorage.setItem("previous-plan", JSON.stringify(previous));
             const plan = {
-              ...(args[2] as object),
+              ...(first as PlanSave).plan,
               revision: previous.revision + 1,
               parentRevision: previous.revision,
             };
-            localStorage.setItem("task-plan:" + String(first), JSON.stringify(plan));
+            localStorage.setItem(
+              "task-plan:" + (first as PlanSave).conversationId,
+              JSON.stringify(plan),
+            );
             return plan;
           }
-          case "Chat.PlanVersion":
-            if (args[1] === "one") return pinnedPlan(Number(args[2]));
-            return JSON.parse(localStorage.getItem("previous-plan") ?? "null");
-          case "Chat.SuggestTask":
+          case "Tasks.Query.plans":
+            return (first as PlanLookup).versions.map(({ anchor, revision }) =>
+              anchor === "one"
+                ? pinnedPlan(revision)
+                : JSON.parse(localStorage.getItem("previous-plan") ?? "null"),
+            );
+          case "Tasks.Invoke.plan.suggest":
             return {
               plan: {
                 anchor: "",
@@ -550,20 +707,19 @@ async function installBridge(page: Page) {
               },
               candidates: [],
             };
-          case "Chat.ReviewMemory":
+          case "Tasks.Invoke.memory.review": {
+            const review = first as MemoryReview;
             localStorage.removeItem("memory-suggestion");
-            localStorage.setItem("memory-choice", String(args[3]));
-            localStorage.setItem(
-              "memory-replaced",
-              String((args[2] as { replacesId?: string }).replacesId ?? ""),
-            );
-            return;
-          case "Chat.ModelCalls":
+            localStorage.setItem("memory-choice", String(review.accept));
+            localStorage.setItem("memory-replaced", review.candidate.replacesId ?? "");
+            return true;
+          }
+          case "Chat.Query.model.calls":
             return {
               items: [
                 {
-                  id: args[1] ? "older-call" : "local-call",
-                  modelId: args[1] ? "earlier-model" : "test-model",
+                  id: (first as { before?: string }).before ? "older-call" : "local-call",
+                  modelId: (first as { before?: string }).before ? "earlier-model" : "test-model",
                   kind: "chat",
                   status: "completed",
                   createdAt: new Date().toISOString(),
@@ -572,10 +728,10 @@ async function installBridge(page: Page) {
                   outputTokens: 6,
                 },
               ],
-              next: args[1] ? "" : "local-call",
+              next: (first as { before?: string }).before ? "" : "local-call",
             };
-          case "Chat.ModelCallDetail":
-            localStorage.setItem("expanded-call", String(args[1]));
+          case "Chat.Query.model.call":
+            localStorage.setItem("expanded-call", (first as { callId: string }).callId);
             return {
               id: "local-call",
               modelId: "test-model",
@@ -598,14 +754,14 @@ async function installBridge(page: Page) {
                 toolResults: 0,
               },
             };
-          case "Chat.PreviewContext":
+          case "Chat.Query.context.preview":
             return {
               instructions: "Synthetic context",
-              expandedPrompt: String(args[3]).startsWith("/translate ")
+              expandedPrompt: (first as ContextQuery).draft.startsWith("/translate ")
                 ? "Translate to English · Hello"
                 : undefined,
-              summarized: args[2] === "other" ? 18 : 0,
-              summaryPending: args[2] === "other",
+              summarized: (first as ContextQuery).modelId === "other" ? 18 : 0,
+              summaryPending: (first as ContextQuery).modelId === "other",
               estimatedTokens: 25,
               window: 4096,
               retained: 1,
@@ -619,13 +775,21 @@ async function installBridge(page: Page) {
             return { version: "test", arch: "arm64", platform: "darwin" };
           case "Desktop.SetTheme":
             return first;
-          case "Chat.CreateConversation":
+          case "Chat.Invoke.conversation.create":
             localStorage.removeItem("fresh");
-            return threads[0];
-          case "Chat.ListConversations":
-            if (localStorage.getItem("fresh")) return { items: [] };
+            return {
+              conversation: threads[0],
+              selectedPath: [],
+              siblings: [],
+              cursorSeq: 0,
+              composer: { draft: "", attachments: [] },
+            };
+          case "Chat.Query.conversation.list": {
+            const pendingFiles = Number(localStorage.getItem("pending") ?? "0");
+            if (localStorage.getItem("fresh")) return { items: [], pendingFiles };
             if (delivery())
               return {
+                pendingFiles,
                 items: [
                   ...threads,
                   { ...threads[1], id: "conv_target", title: "项目进度", botId: "peer" },
@@ -633,6 +797,7 @@ async function installBridge(page: Page) {
                 ],
               };
             return {
+              pendingFiles,
               items: [...threads]
                 .sort((a, b) => {
                   if (a.pinnedAt && !b.pinnedAt) return -1;
@@ -644,7 +809,8 @@ async function installBridge(page: Page) {
                   active && t.id === "Alpha" ? { ...t, activeStatus: "waiting_approval" } : t,
                 ),
             };
-          case "Chat.SearchMessages": {
+          }
+          case "Chat.Query.messages.search": {
             const input = first as { query: string; botId?: string };
             calls.push("search:" + (input.botId ?? "") + ":" + input.query);
             return threads
@@ -659,18 +825,13 @@ async function installBridge(page: Page) {
                 createdAt: t.lastActivityAt,
               }));
           }
-          case "Chat.RenameConversation": {
-            const input = first as { conversationId: string; title: string };
+          case "Chat.Invoke.conversation.update": {
+            const input = first as { conversationId: string; title?: string; pinned?: boolean };
             const target = threads.find((t) => t.id === input.conversationId);
             if (!target) throw Error("chat.conversation_not_found");
-            target.title = input.title.trim();
-            return { ...target };
-          }
-          case "Chat.SetConversationPinned": {
-            const input = first as { conversationId: string; pinned: boolean };
-            const target = threads.find((t) => t.id === input.conversationId);
-            if (!target) throw Error("chat.conversation_not_found");
-            target.pinnedAt = input.pinned ? new Date().toISOString() : undefined;
+            if (input.title !== undefined) target.title = input.title.trim();
+            if (input.pinned !== undefined)
+              target.pinnedAt = input.pinned ? new Date().toISOString() : undefined;
             return { ...target };
           }
           case "Chat.BulkDeleteConversations": {
@@ -688,9 +849,9 @@ async function installBridge(page: Page) {
                 deletedIds.push(id);
               }
             }
-            return { deletedIds, skippedActiveIds };
+            return { deletedIds, skippedActiveIds, pendingFiles: 0 };
           }
-          case "Chat.SuggestConversationIntent": {
+          case "Chat.Invoke.conversation.intent": {
             const input = first as {
               currentId: string;
               targetId: string;
@@ -718,8 +879,8 @@ async function installBridge(page: Page) {
             if (input.task === "替我问问那边") return "send";
             return "ask";
           }
-          case "Chat.PreviewConversation": {
-            const id = String(first);
+          case "Chat.Query.conversation.preview": {
+            const id = (first as { conversationId: string }).conversationId;
             if (id.endsWith("0009"))
               throw Error("STORAGE_UNAVAILABLE: chat.conversation_not_found");
             if (id.endsWith("0003")) {
@@ -736,10 +897,18 @@ async function installBridge(page: Page) {
               busy: id.endsWith("0004"),
             };
           }
-          case "Chat.GetConversation":
-            if (first === "Alpha" && localStorage.getItem("delta-seq")) {
+          case "Chat.Query.conversation.get": {
+            const { conversationId, withComposer } = first as ConversationLookup;
+            const composer = withComposer
+              ? {
+                  draft: localStorage.getItem("draft:" + String(conversationId)) ?? "",
+                  attachments: [...attachments],
+                }
+              : undefined;
+            if (conversationId === "Alpha" && localStorage.getItem("delta-seq")) {
               const seq = Number(localStorage.getItem("delta-seq"));
               return {
+                composer,
                 conversation: {
                   ...threads[0],
                   activeLeafMessageId: "stream",
@@ -758,8 +927,9 @@ async function installBridge(page: Page) {
                 activeRun: seq >= 7 ? undefined : { id: "live", status: "running", lastSeq: seq },
               };
             }
-            if (team() && first === "Beta")
+            if (team() && conversationId === "Beta")
               return {
+                composer,
                 conversation: { ...threads[1], botId: "peer" },
                 cursorSeq: 0,
                 delegatedFrom: "Alpha",
@@ -773,10 +943,11 @@ async function installBridge(page: Page) {
                 ],
               };
             return {
-              conversation: threads.find((t) => t.id === first),
-              cursorSeq: active && first === "Alpha" ? (delivery() ? 1 : 2) : 0,
+              composer,
+              conversation: threads.find((t) => t.id === conversationId),
+              cursorSeq: active && conversationId === "Alpha" ? (delivery() ? 1 : 2) : 0,
               selectedPath:
-                team() && approved && first === "Alpha"
+                team() && approved && conversationId === "Alpha"
                   ? [
                       {
                         id: "summary",
@@ -810,11 +981,12 @@ async function installBridge(page: Page) {
                       ]
                     : [],
               activeRun:
-                active && first === "Alpha"
+                active && conversationId === "Alpha"
                   ? { id: "live", status: "waiting_approval" }
                   : undefined,
-              toolEvents: first === "Alpha" && (active || approved) ? events() : [],
+              toolEvents: conversationId === "Alpha" && (active || approved) ? events() : [],
             };
+          }
           case "Chat.StartRun": {
             if (localStorage.getItem("parallel-test")) {
               const { work, tokenLimit, webScope } = first as {
@@ -851,6 +1023,11 @@ async function installBridge(page: Page) {
                   : cmd.content !== "line 1\nline 2")
             )
               throw Error("wrong intent");
+            if (localStorage.getItem("conflicting-receipt")) {
+              // The ID exists, but it belongs to a different intent.
+              accepted = cmd.clientRequestId;
+              throw Error("REQUEST_CONFLICT: chat.request_conflict");
+            }
             calls.push(cmd.webScope ?? "send");
             if (calls.at(-1) === "") calls[calls.length - 1] = "send";
             active = true;
@@ -859,8 +1036,8 @@ async function installBridge(page: Page) {
             if (localStorage.getItem("drop")) throw Error("lost acknowledgment");
             return "live";
           }
-          case "Chat.AcceptedRun":
-            return args[1] === accepted ? "live" : "";
+          case "Chat.Query.run.receipt":
+            return (first as RunReceiptQuery).clientRequestId === accepted ? "live" : "";
           case "Chat.ReadRunPage": {
             if (first === "live" && localStorage.getItem("delta-seq")) {
               const lastSeq = Number(localStorage.getItem("delta-seq"));
@@ -894,8 +1071,6 @@ async function installBridge(page: Page) {
               reset: false,
             };
           }
-          case "Chat.ListRunEvents":
-            return events();
           case "Chat.ResolveToolApproval": {
             const cmd = first as {
               runId: string;
@@ -924,19 +1099,21 @@ async function installBridge(page: Page) {
             active = false;
             return;
           }
-          case "Chat.AddTextAttachment": {
+          case "Chat.Invoke.attachment.add": {
             const cmd = first as { conversationId: string; name: string };
             if (cmd.conversationId !== "Alpha") throw Error("wrong thread");
             const item = { id: "file", name: cmd.name };
             attachments.push(item);
             return item;
           }
-          case "Chat.DeleteAttachment":
-            if (first !== "Alpha" || args[1] !== "file") throw Error("wrong file");
+          case "Chat.Invoke.attachment.remove":
+            if (
+              (first as { conversationId: string }).conversationId !== "Alpha" ||
+              (first as { attachmentId: string }).attachmentId !== "file"
+            )
+              throw Error("wrong file");
             attachments.length = 0;
-            return;
-          case "Chat.ListAttachments":
-            return [...attachments];
+            return { pendingFiles: 0 };
           case "Bots.ListBots":
             if (!botLoaded) {
               bot.webSearch = bot.fetchContent = !!localStorage.getItem("autoWeb");
@@ -970,8 +1147,6 @@ async function installBridge(page: Page) {
             else bot.scheduledWebSearch = cmd.enabled;
             return { ...bot };
           }
-          case "Permissions.GetDefaultBotWebPermissions":
-            return { botId: "bot", webSearch: false, fetchContent: false };
           case "Providers.GetSearchSettings":
             return { ...searchSettings };
           case "Providers.SaveSearchSettings": {
@@ -1058,26 +1233,59 @@ async function installBridge(page: Page) {
               throw Error("wrong model");
             return { ...m, capabilities: m, capabilityRevision: "configured" };
           }
-          case "Schedules.ListSchedules":
-            return [
-              { id: "s1", name: "Daily", enabled: true, cronExpr: "* * * * *", timezone: "UTC" },
-            ];
-          case "Schedules.ListOccurrences":
-            return [
-              {
-                id: "once",
-                scheduleId: "s1",
-                runId: "run",
-                status: cancelled ? "cancelled" : "running",
-                scheduledFor: new Date().toISOString(),
-              },
-            ];
+          case "Schedules.SetNotifications":
+            notifications = Boolean(first);
+            return notifications;
+          case "Schedules.Overview": {
+            const status = cancelled ? "cancelled" : "running";
+            const expanded = first as string[];
+            const previous = notifications;
+            if (localStorage.getItem("hold-overview")) {
+              localStorage.removeItem("hold-overview");
+              await new Promise<void>((resolve) =>
+                Object.assign(window, { releaseOverview: resolve }),
+              );
+            }
+            return {
+              notifications: previous,
+              items: [
+                {
+                  id: "s1",
+                  name: "Daily",
+                  enabled: true,
+                  cronExpr: "* * * * *",
+                  timezone: "UTC",
+                  latestStatus: status,
+                  history: expanded.includes("s1")
+                    ? [
+                        {
+                          id: "once",
+                          scheduleId: "s1",
+                          runId: "run",
+                          status,
+                          scheduledFor: new Date().toISOString(),
+                        },
+                      ]
+                    : [],
+                },
+                ...Array.from(
+                  { length: localStorage.getItem("many-schedules") ? 49 : 0 },
+                  (_, index) => ({
+                    id: "extra-" + index,
+                    name: "Fixture " + index,
+                    enabled: false,
+                    cronExpr: "0 9 * * *",
+                    timezone: "UTC",
+                    latestStatus: "completed",
+                  }),
+                ),
+              ],
+            };
+          }
           case "Schedules.CancelOccurrenceRun":
             if (first !== "once" || args[1] !== "run") throw Error("wrong occurrence");
             cancelled = true;
             return;
-          case "Account.ServiceURL":
-            return "http://127.0.0.1:3001";
           case "Account.SignIn":
           case "Account.SignUp":
             if (localStorage.getItem("deny-credential"))
@@ -1102,6 +1310,11 @@ async function installBridge(page: Page) {
               ? null
               : { ...account, workspaceId: localStorage.getItem("owner") ?? "one" };
           case "Account.SignOut":
+            if (localStorage.getItem("hold-sign-out")) {
+              await new Promise<void>((resolve) =>
+                Object.assign(window, { releaseSignOut: resolve }),
+              );
+            }
             localStorage.setItem("signed-out", "1");
             if (localStorage.getItem("fail-out")) {
               localStorage.setItem("blocked", "1");
@@ -1285,6 +1498,12 @@ test("E08 navigate without mixing drafts", async ({ page }) => {
   await page.getByText("返回列表").click();
   await page.getByText("Alpha", { exact: true }).click();
   await expect(box).toHaveValue("first");
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((name) => name === "Chat.Query.conversation.get")).toHaveLength(3);
+  expect(calls.filter((name) => name === "Chat.Query.conversation.list")).toHaveLength(1);
+  expect(calls.filter((name) => name === "Schedules.TakeFocus")).toHaveLength(1);
+  expect(calls).not.toContain("Chat.LoadDraft");
+  expect(calls).not.toContain("Chat.ListAttachments");
 });
 
 test("E09 review model metadata and persist the exact selection", async ({ page }) => {
@@ -1365,19 +1584,72 @@ test("E17 remove an imported text attachment", async ({ page }) => {
   await expect(remove).toHaveCount(0);
 });
 
-test("E19 sign out hides account-specific preferences", async ({ page }) => {
+test("E19 sign out hides account data immediately and waits for cleanup before login", async ({
+  page,
+}) => {
   await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("hold-sign-out", "1"));
   await page.goto("/");
   await page.getByText("账号设置").click();
   await page.getByText("退出登录").click();
+  await page.waitForFunction(() => typeof Reflect.get(window, "releaseSignOut") === "function");
   await expect(page.getByLabel("云端偏好同步")).toHaveCount(0);
   await expect(page.getByText("one@example.invalid")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toBeVisible();
+  await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  await expect(page.getByText("正在检查登录状态…")).toBeVisible();
+  const password = page.locator('input[type="password"]');
+  await expect(password).toHaveCount(0);
+  await page.evaluate(() => Reflect.get(window, "releaseSignOut")());
+  await expect(password).toBeVisible();
+  await expect(password).toBeEnabled();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByLabel("本地对话")).toHaveCount(0);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+});
+
+test("E18 one overview and one inbox read for 50 schedules", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("many-schedules", "1"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await expect(page.getByRole("button", { name: /最近记录 ·/ })).toHaveCount(50);
+  const reads = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls")))
+      .filter(
+        (name) =>
+          (name.startsWith("Schedules.") && name !== "Schedules.TakeFocus") ||
+          name.startsWith("Automations.Inbox") ||
+          name === "Automations.Unread",
+      )
+      .sort();
+  expect(await reads()).toEqual(["Automations.InboxPage", "Schedules.Overview"]);
+  await expect(page.getByText("取消本次执行")).toHaveCount(0);
+  await page.getByText("最近记录 · 执行中").click();
+  await expect(page.getByText("取消本次执行")).toBeVisible();
+  expect(await reads()).toEqual([
+    "Automations.InboxPage",
+    "Schedules.Overview",
+    "Schedules.Overview",
+  ]);
+});
+
+test("E18 a delayed overview cannot undo notification settings", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await expect(page.getByText("最近记录 · 执行中")).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("hold-overview", "1"));
+  await page.getByText("最近记录 · 执行中").click();
+  await page.waitForFunction(() => typeof Reflect.get(window, "releaseOverview") === "function");
+  const toggle = page.getByLabel("任务结束时发送系统通知");
+  await toggle.check();
+  await page.evaluate(() => Reflect.get(window, "releaseOverview")());
+  await expect(page.getByText("取消本次执行")).toBeVisible();
+  await expect(toggle).toBeChecked();
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((name) => name === "Schedules.Overview")).toHaveLength(3);
 });
 
 test("E18 cancel the running occurrence without pausing its schedule", async ({ page }) => {
@@ -1547,6 +1819,15 @@ test("E17 retry pending cleanup without deleting again", async ({ page }) => {
   await expect(page.getByText("重试清理")).toHaveCount(0);
 });
 
+test("E19 the prerendered login directory stays behind the session gate", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("signed-out", "1"));
+  await page.goto("/login/");
+  await expect(page.getByLabel("邮箱")).toBeVisible();
+  await expect(page.getByLabel("本地对话")).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
+});
+
 test("E19 remote revocation and local recovery survive reload", async ({ page }) => {
   await installBridge(page);
   await page.addInitScript(() => localStorage.setItem("fail-out", "1"));
@@ -1561,6 +1842,24 @@ test("E19 remote revocation and local recovery survive reload", async ({ page })
   await page.getByText("重试清除本机凭据").click();
   await expect(page.getByText("重试清除本机凭据")).toHaveCount(0);
   await expect(page.getByLabel("云端偏好同步")).toHaveCount(0);
+});
+
+test("E10 a conflicting send keeps its draft even if the request ID has a receipt", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("conflicting-receipt", "yes"));
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  const box = page.getByLabel("消息输入框");
+  await box.fill("line 1\nline 2");
+  await box.press("Enter");
+  await expect(page.getByText("请求内容与已有记录冲突，请核对对话后重试。").first()).toBeVisible();
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((m) => m === "Chat.StartRun")).toHaveLength(1);
+  expect(calls).not.toContain("Chat.Query.run.receipt");
+  await expect(box).toHaveValue("line 1\nline 2");
+  expect(await page.evaluate(() => localStorage.getItem("draft:Alpha"))).toBe("line 1\nline 2");
 });
 
 test("E10/E13 lost acknowledgment resolves once with the selected web scope", async ({ page }) => {
@@ -1633,6 +1932,10 @@ test("E09 first launch configures a model without sending a prompt and keeps def
   await expect(page.getByLabel("消息输入框")).toBeEnabled();
   await expect(page.getByRole("button", { name: "other", exact: true })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+  const reads = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(reads.filter((name) => name === "Chat.Invoke.conversation.create")).toHaveLength(1);
+  expect(reads.filter((name) => name === "Chat.Query.conversation.list")).toHaveLength(1);
+  expect(reads).not.toContain("Chat.Query.conversation.get");
   await page.reload();
   await expect(page.getByText("Test · other")).toBeVisible();
   await page.evaluate(() => localStorage.setItem("owner", "two"));
@@ -2122,6 +2425,56 @@ test("login preference follows the tray and refreshes on focus", async ({ page }
   await expect(control).toBeChecked();
 });
 
+async function catalogCalls(page: Page) {
+  return (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
+    (method) => method.startsWith("Automations."),
+  );
+}
+
+test("MCP catalog commands return the updated list and retry only a failed read", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByRole("button", { name: "MCP 服务", exact: true }).click();
+  await page.getByLabel("服务名称").fill("Demo");
+  await page.getByLabel("MCP 地址").fill("http://127.0.0.1:8000/mcp");
+  const before = (await catalogCalls(page)).length;
+  await page.getByRole("button", { name: "发现工具", exact: true }).click();
+  const toggle = page.getByRole("checkbox", { name: "启用 Demo" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+  expect((await catalogCalls(page)).slice(before)).toEqual([
+    "Automations.Invoke",
+    "Automations.Invoke",
+  ]);
+  await page.evaluate(() => localStorage.setItem("fail-catalog-refresh", "once"));
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
+  expect((await catalogCalls(page)).slice(before + 2)).toEqual([
+    "Automations.Invoke",
+    "Automations.ListServers",
+  ]);
+  await page.evaluate(() => localStorage.setItem("fail-catalog-refresh", "twice"));
+  await toggle.click();
+  await expect(toggle).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("修改已保存");
+  expect((await catalogCalls(page)).slice(before + 4)).toEqual([
+    "Automations.Invoke",
+    "Automations.ListServers",
+  ]);
+  await page.evaluate(() => localStorage.removeItem("fail-catalog-refresh"));
+  await page.getByRole("button", { name: "技能", exact: true }).click();
+  await page.getByRole("button", { name: "MCP 服务", exact: true }).click();
+  await expect(toggle).toBeChecked();
+  await page.getByRole("button", { name: "移除", exact: true }).click();
+  await expect(toggle).toHaveCount(0);
+  expect((await catalogCalls(page)).at(-1)).toBe("Automations.Invoke");
+});
+
 test("Pi skills require review and Bot enablement before slash selection", async ({ page }) => {
   await installBridge(page);
   await page.goto("/");
@@ -2130,11 +2483,20 @@ test("Pi skills require review and Bot enablement before slash selection", async
   await page.getByRole("button", { name: "技能", exact: true }).click();
   await page.getByText("试用周报示例").click();
   await expect(page.getByText("SKILL.md", { exact: true })).toBeVisible();
+  const before = (await catalogCalls(page)).length;
   await page.getByText("确认安装").click();
   const toggle = page.getByRole("checkbox", { name: "启用 /weekly-review", exact: true });
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   await expect(toggle).toBeChecked();
+  const automatic = page.getByRole("checkbox", { name: "自动匹配", exact: true });
+  await automatic.check();
+  await expect(automatic).toBeChecked();
+  expect((await catalogCalls(page)).slice(before)).toEqual([
+    "Automations.Invoke",
+    "Automations.Invoke",
+    "Automations.Invoke",
+  ]);
   await page.getByRole("button", { name: "关闭设置" }).click();
   const box = page.getByLabel("消息输入框");
   await box.fill("/week");
@@ -2174,6 +2536,7 @@ test("Pi plugins require review and explicit Bot activation", async ({ page }) =
   await page.getByText("检查插件").click();
   await expect(page.getByText("text_stats", { exact: true })).toBeVisible();
   await expect(page.getByLabel("插件源码")).not.toBeEditable();
+  const before = (await catalogCalls(page)).length;
   await page.getByText("确认安装").click();
   const toggle = page.getByRole("checkbox", { name: "启用 text-stats" });
   await expect(toggle).not.toBeChecked();
@@ -2188,6 +2551,13 @@ test("Pi plugins require review and explicit Bot activation", async ({ page }) =
   await page.getByText("卸载", { exact: true }).click();
   await expect(toggle).toHaveCount(0);
   await expect(page.getByText(/尚未安装插件/)).toBeVisible();
+  expect((await catalogCalls(page)).slice(before)).toEqual([
+    "Automations.Invoke",
+    "Automations.Invoke",
+    "Automations.PluginSource",
+    "Automations.Invoke",
+    "Automations.Invoke",
+  ]);
 });
 
 test("Pi defaults, local discovery, command completion and prompt preview", async ({ page }) => {
@@ -2197,9 +2567,14 @@ test("Pi defaults, local discovery, command completion and prompt preview", asyn
   await page.getByRole("button", { name: "定时", exact: true }).click();
   await page.getByRole("button", { name: "技能", exact: true }).click();
   await expect(page.getByText("内置 · 提示词模板")).toBeVisible();
+  const before = (await catalogCalls(page)).length;
   await page.getByText("发现本机 Pi 资源").click();
   await page.getByRole("button", { name: /weekly-review.*审阅/ }).click();
   await expect(page.getByText("Review this local fixture")).toBeVisible();
+  expect((await catalogCalls(page)).slice(before)).toEqual([
+    "Automations.DiscoverPiResources",
+    "Automations.InspectSkill",
+  ]);
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await page.getByRole("button", { name: "关闭设置" }).click();
   const box = page.getByLabel("消息输入框");
@@ -2405,7 +2780,7 @@ for (const mode of ["session", "reference"] as const) {
     await expect(box).toHaveValue(command);
     await expect(box).toBeFocused();
     const calls: string[] = await page.evaluate(() => Reflect.get(window, "workspaceCalls"));
-    expect(calls.filter((method) => method === "Chat.PreviewConversation")).toHaveLength(1);
+    expect(calls.filter((method) => method === "Chat.Query.conversation.preview")).toHaveLength(1);
     expect(calls).not.toContain("Chat.StartRun");
     await box.press("Enter");
     await expect(
@@ -2463,7 +2838,7 @@ async function openIntentComposer(page: Page) {
   await expect(card).toContainText("迭代记录");
   const requests = async () =>
     (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
-      (x) => x === "Chat.SuggestConversationIntent" || x === "Chat.StartRun",
+      (x) => x === "Chat.Invoke.conversation.intent" || x === "Chat.StartRun",
     );
   return {
     box,
@@ -2508,7 +2883,7 @@ test("Intent fallback debounces edits, keeps Enter blocked and lets the user ove
   await send.click();
   await expect(box).toHaveValue("@" + previewID + " 提炼重点");
   await expect(send).toHaveAttribute("aria-pressed", "true");
-  expect(await requests()).toEqual(["Chat.SuggestConversationIntent"]);
+  expect(await requests()).toEqual(["Chat.Invoke.conversation.intent"]);
 });
 
 test("Intent fallback ignores late answers and fails back to manual selection", async ({
@@ -2533,7 +2908,7 @@ test("Intent fallback ignores late answers and fails back to manual selection", 
   await expect(card).toContainText("请手动选择");
   await quote.click();
   await expect(box).toHaveValue("#" + previewID + " 暂时断网");
-  expect(await requests()).toEqual(Array(4).fill("Chat.SuggestConversationIntent"));
+  expect(await requests()).toEqual(Array(4).fill("Chat.Invoke.conversation.intent"));
 });
 
 test("Task plan, memory review and model call snapshot", async ({ page }) => {
@@ -2684,6 +3059,11 @@ test("Plan history pages results, gates each risk and retries a lost acknowledge
   await history.getByRole("button", { name: "预览续跑" }).click();
   const review = page.getByRole("dialog", { name: "确认续跑" });
   await expect(review.getByText(/最多新增 1 次/)).toBeVisible();
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((name) => name === "Tasks.Query.history")).toHaveLength(1);
+  expect(calls.filter((name) => name === "Tasks.PreviewAttempt")).toHaveLength(1);
+  expect(calls.filter((name) => name === "Tasks.Query.artifact")).toHaveLength(2);
+  expect(calls).not.toContain("Tasks.SubmitAttempt");
   await page.keyboard.press("Escape");
   await expect(review).toHaveCount(0);
   await expect(history).toBeVisible();
@@ -2719,6 +3099,43 @@ test("Plan history pages results, gates each risk and retries a lost acknowledge
   await expect(history.getByText(/暂无记录/)).toBeVisible();
 });
 
+test("Plan history clears a stale pinned attempt only on retry", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("moved-attempt", "yes"));
+  await page.goto("/");
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "计划执行记录" });
+  await history.getByRole("button", { name: "上一次" }).click();
+  await expect(history.getByRole("alert")).toBeVisible();
+  await expect(history.getByText(/第 2 次执行/)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("stale-attempt"))).toBe(
+    JSON.stringify(["plan-one", "previous"]),
+  );
+  await history.getByRole("button", { name: "重试" }).click();
+  await expect(history.getByText(/第 2 次执行/)).toBeVisible();
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((m) => m === "Tasks.Query.history")).toHaveLength(3);
+  expect(calls).not.toContain("Tasks.SubmitAttempt");
+});
+
+test("Plan history keeps an explicit conflict separate from a lost receipt", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("conflicting-receipt", "yes"));
+  await page.getByText("Alpha", { exact: true }).click();
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  await page.getByRole("button", { name: "预览续跑" }).click();
+  const review = page.getByRole("dialog", { name: "确认续跑" });
+  const checks = review.getByRole("checkbox");
+  for (let i = 0; i < 3; i++) await checks.nth(i).check();
+  await review.getByRole("button", { name: "确认续跑" }).click();
+  await expect(review.getByRole("alert")).toContainText("请求状态冲突");
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((name) => name === "Tasks.SubmitAttempt")).toHaveLength(1);
+  expect(calls).not.toContain("Chat.Query.run.receipt");
+});
+
 for (const receipt of ["accepted", "lost"]) {
   test(`Plan history follows a delayed ${receipt} receipt after dismissal`, async ({ page }) => {
     await installBridge(page);
@@ -2739,7 +3156,7 @@ for (const receipt of ["accepted", "lost"]) {
     await page.evaluate(() => window.dispatchEvent(new Event("release-resume")));
     await expect(page.getByText("续跑已完成", { exact: true })).toBeVisible();
     const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
-    expect(calls.filter((method) => method === "Chat.ResumeTask")).toHaveLength(1);
+    expect(calls.filter((method) => method === "Tasks.SubmitAttempt")).toHaveLength(1);
   });
 }
 
@@ -2766,6 +3183,11 @@ test("Plan history previews and submits replay after plan revision", async ({ pa
   await history.getByRole("button", { name: "按新版计划重放" }).click();
   const review = page.getByRole("dialog", { name: "确认重放计划" });
   await expect(review.getByText(/复用 1 步，最多新增 1 次模型调用/)).toBeVisible();
+  const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(calls.filter((name) => name === "Tasks.Query.state")).toHaveLength(1);
+  expect(calls.filter((name) => name === "Tasks.Query.history")).toHaveLength(1);
+  expect(calls.filter((name) => name === "Tasks.PreviewAttempt")).toHaveLength(1);
+  expect(calls).not.toContain("Tasks.SubmitAttempt");
   await review.getByRole("button", { name: "确认重放" }).click();
   await expect(review).toHaveCount(0);
   await expect
@@ -2796,6 +3218,9 @@ test("Task Center follows producers, compares saved versions and restores withou
   const trace = page.getByRole("dialog", { name: "执行轨迹" });
   await expect(trace.getByText("第 2 波")).toBeVisible();
   await expect(trace.getByText("缺少 #2 至 #2")).toBeVisible();
+  const loaded = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(loaded.filter((m) => m === "Tasks.Query.inspect")).toHaveLength(1);
+  expect(loaded).not.toContain("Tasks.Query.trace");
   await page.evaluate(() => localStorage.removeItem("trace-gap"));
   await trace.getByRole("button", { name: "重新核对" }).click();
   await expect(trace.getByText("步骤结束")).toBeVisible();
@@ -2805,7 +3230,7 @@ test("Task Center follows producers, compares saved versions and restores withou
   const compare = page.getByRole("dialog", { name: "对比执行" });
   await expect(compare.getByText("指令改变 · 新调用")).toBeVisible();
   const before = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
-  expect(before.filter((m) => ["Chat.PlanVersion", "Chat.ReadTaskArtifact"].includes(m))).toEqual(
+  expect(before.filter((m) => ["Tasks.Query.plans", "Tasks.Query.artifact"].includes(m))).toEqual(
     [],
   );
   await compare.getByRole("button", { name: "对比计划指令" }).click();
@@ -2816,6 +3241,8 @@ test("Task Center follows producers, compares saved versions and restores withou
     .getByRole("listitem")
     .filter({ hasText: "核对原文" });
   await expect(row).toContainText("核对新版");
+  const expanded = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+  expect(expanded.filter((m) => m === "Tasks.Query.plans")).toHaveLength(1);
   await compare.getByRole("button", { name: "对比报告" }).click();
   await compare.getByRole("button", { name: "继续读取" }).click();
   await expect(compare.getByText("校验完成")).toBeVisible();
@@ -2845,9 +3272,59 @@ test("Task Center follows producers, compares saved versions and restores withou
   const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
   expect(
     calls.filter((m) =>
-      ["Chat.StartRun", "Chat.ResumeTask", "Chat.ReplayTask", "Chat.SelectBranch"].includes(m),
+      ["Chat.StartRun", "Tasks.SubmitAttempt", "Chat.Invoke.branch.select"].includes(m),
     ),
   ).toEqual([]);
+});
+
+test("Task Center ignores a late snapshot after switching attempts", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "任务中心" }).click();
+  await page.getByRole("button", { name: "查看轨迹" }).click();
+  const trace = page.getByRole("dialog", { name: "执行轨迹" });
+  await expect(trace.getByText(/计划 v2 · 执行 revised/)).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("delay-inspection", "yes"));
+  await trace.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("awaiting-inspection")))
+    .toBe("yes");
+  await trace.getByRole("button", { name: "上一次" }).click();
+  await expect(trace.getByText(/计划 v1 · 执行 initial/)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-inspection")));
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("awaiting-inspection")))
+    .toBeNull();
+  await expect(trace.getByText(/计划 v1 · 执行 initial/)).toBeVisible();
+  await expect(trace.getByRole("button", { name: "下一次" })).toBeEnabled();
+  await expect(trace.getByText(/计划 v2 · 执行 revised/)).toHaveCount(0);
+});
+
+test("Task Center pins later trace pages and reuses the first page", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => localStorage.setItem("long-trace", "1"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "任务中心" }).click();
+  await page.getByRole("button", { name: "查看轨迹" }).click();
+  const trace = page.getByRole("dialog", { name: "执行轨迹" });
+  const list = trace.getByRole("region", { name: "事件序列" });
+  await expect(list.getByRole("listitem")).toHaveCount(64);
+  const pages = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
+      (m) => m === "Tasks.Query.trace",
+    );
+  expect(await pages()).toHaveLength(0);
+  await list.getByRole("button", { name: "后续事件" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByText("#66", { exact: true })).toBeVisible();
+  await expect(list.getByRole("button", { name: "查看新事件" })).toBeVisible();
+  await list.getByRole("button", { name: "回到开头" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(64);
+  expect(await pages()).toHaveLength(1);
+  await trace.getByRole("button", { name: "上一次" }).click();
+  await expect(trace.getByText(/第 1 次 · 首次执行/)).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(64);
+  expect(await pages()).toHaveLength(1);
 });
 
 test("Task Center clears comparison and saved results when a session is revoked", async ({
@@ -2911,7 +3388,7 @@ test("Active chat drains duplicate hints in pages and recovers a reset and a mis
   await expect(page.getByText("strea", { exact: true })).toBeVisible();
   const snapshots = async () =>
     (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
-      (m) => m === "Chat.GetConversation",
+      (m) => m === "Chat.Query.conversation.get",
     ).length;
   const count = await snapshots();
   await page.evaluate(() => {

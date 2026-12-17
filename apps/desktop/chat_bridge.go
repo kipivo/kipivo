@@ -80,17 +80,21 @@ func (c *Chat) readyRuns() (agent.RunManager, storage.Store, error) {
 	return c.runs, c.store, nil
 }
 
-// CreateConversation creates a new local conversation under the default or specified Bot.
-func (c *Chat) CreateConversation(in chat.CreateInput) (storage.Conversation, error) {
+// createConversation returns the initial snapshot without a second read after commit.
+func (c *Chat) createConversation(in chat.CreateInput) (chat.Snapshot, error) {
 	svc, err := c.ready()
 	if err != nil {
-		return storage.Conversation{}, err
+		return chat.Snapshot{}, err
 	}
-	return svc.CreateConversation(context.Background(), in)
+	conv, err := svc.CreateConversation(context.Background(), in)
+	if err != nil {
+		return chat.Snapshot{}, err
+	}
+	return chat.Snapshot{Conversation: conv, SelectedPath: []storage.Message{}, Siblings: []chat.SiblingInfo{}, Composer: &chat.ComposerState{Attachments: []storage.Attachment{}}}, nil
 }
 
-// ListConversations returns a page of local conversation summaries ordered by recent activity.
-func (c *Chat) ListConversations(in chat.ListInput) (chat.ListResult, error) {
+// listConversations returns a page of local conversation summaries ordered by recent activity.
+func (c *Chat) listConversations(in chat.ListInput) (chat.ListResult, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.ListResult{}, err
@@ -98,17 +102,20 @@ func (c *Chat) ListConversations(in chat.ListInput) (chat.ListResult, error) {
 	return svc.ListConversations(context.Background(), in)
 }
 
-// GetConversation loads the selected branch snapshot and siblings for one conversation.
-func (c *Chat) GetConversation(conversationID string) (chat.Snapshot, error) {
+// getConversation loads the selected branch snapshot and siblings for one conversation.
+func (c *Chat) getConversation(conversationID string, withComposer bool) (chat.Snapshot, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
+	if withComposer {
+		return svc.OpenConversation(context.Background(), conversationID)
+	}
 	return svc.GetConversation(context.Background(), conversationID)
 }
 
-// SelectBranch switches the selected branch with optimistic revision checks.
-func (c *Chat) SelectBranch(in chat.SelectBranchInput) (chat.Snapshot, error) {
+// selectBranch switches the selected branch with optimistic revision checks.
+func (c *Chat) selectBranch(in chat.SelectBranchInput) (chat.Snapshot, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.Snapshot{}, err
@@ -116,8 +123,8 @@ func (c *Chat) SelectBranch(in chat.SelectBranchInput) (chat.Snapshot, error) {
 	return svc.SelectBranch(context.Background(), in)
 }
 
-// SaveLocalAnswerEdit sets or clears a local display overlay on an assistant message.
-func (c *Chat) SaveLocalAnswerEdit(in chat.SaveLocalAnswerEditInput) (chat.Snapshot, error) {
+// saveLocalAnswerEdit sets or clears a local display overlay on an assistant message.
+func (c *Chat) saveLocalAnswerEdit(in chat.SaveLocalAnswerEditInput) (chat.Snapshot, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.Snapshot{}, err
@@ -125,42 +132,13 @@ func (c *Chat) SaveLocalAnswerEdit(in chat.SaveLocalAnswerEditInput) (chat.Snaps
 	return svc.SaveLocalAnswerEdit(context.Background(), in)
 }
 
-// RenameConversation updates the title of one local conversation.
-func (c *Chat) RenameConversation(in chat.RenameConversationInput) (storage.Conversation, error) {
+// updateConversation patches sidebar metadata without changing the message selection.
+func (c *Chat) updateConversation(in chat.UpdateConversationInput) (storage.Conversation, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return storage.Conversation{}, err
 	}
-	return svc.RenameConversation(context.Background(), in)
-}
-
-// SetConversationPinned pins or unpins one local conversation.
-func (c *Chat) SetConversationPinned(in chat.SetConversationPinnedInput) (storage.Conversation, error) {
-	svc, err := c.ready()
-	if err != nil {
-		return storage.Conversation{}, err
-	}
-	return svc.SetConversationPinned(context.Background(), in)
-}
-
-// DeleteConversation removes a conversation and its branches when no run is active,
-// then sweeps any unreferenced managed attachment copies recorded by the delete trigger.
-func (c *Chat) DeleteConversation(conversationID string) error {
-	svc, err := c.ready()
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	if err := svc.DeleteConversation(ctx, conversationID); err != nil {
-		return err
-	}
-	if c.changed != nil {
-		c.changed()
-	}
-	if c.store != nil && c.dataDir != "" {
-		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
-	}
-	return nil
+	return svc.UpdateConversation(context.Background(), in)
 }
 
 // BulkDeleteConversations removes multiple idle conversations, skipping any with active runs,
@@ -178,8 +156,8 @@ func (c *Chat) BulkDeleteConversations(in chat.BulkDeleteConversationsInput) (ch
 	if len(res.DeletedIDs) > 0 && c.changed != nil {
 		c.changed()
 	}
-	if len(res.DeletedIDs) > 0 && c.store != nil && c.dataDir != "" {
-		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
+	if len(res.DeletedIDs) > 0 {
+		res.PendingFiles = c.sweepFiles(ctx)
 	}
 	return res, nil
 }
@@ -210,20 +188,8 @@ func (c *Chat) ReadRunPage(runID string, after int64) (storage.RunEventPage, err
 	return page, err
 }
 
-// ListRunEvents keeps the original binding for clients that drain by sequence.
-func (c *Chat) ListRunEvents(runID string, afterSeq int64) ([]storage.RunEvent, error) {
-	page, err := c.ReadRunPage(runID, afterSeq)
-	if err != nil {
-		return nil, err
-	}
-	if page.Reset {
-		return nil, apperr.New(apperr.CodeStaleSelection, "run.snapshot_required")
-	}
-	return page.Events, nil
-}
-
-// CancelRun requests cancellation of an active run and returns its status.
-func (c *Chat) CancelRun(runID string) (storage.RunStatus, error) {
+// cancelRun requests cancellation of an active run and returns its status.
+func (c *Chat) cancelRun(runID string) (storage.RunStatus, error) {
 	runs, _, err := c.readyRuns()
 	if err != nil {
 		return "", err
@@ -253,26 +219,8 @@ func (c *Chat) ResolveToolApproval(in ResolveToolApprovalInput) error {
 	)
 }
 
-// SearchMessages performs local offline full-text search across stored messages.
-func (c *Chat) SearchMessages(in SearchMessagesInput) ([]storage.SearchHit, error) {
-	_, store, err := c.readyRuns()
-	if err != nil {
-		return nil, err
-	}
-	return store.Messages().Search(context.Background(), in.Query, in.BotID, in.Limit)
-}
-
-// ListAttachments returns managed attachments belonging to conversationID.
-func (c *Chat) ListAttachments(conversationID string) ([]storage.Attachment, error) {
-	_, store, err := c.readyRuns()
-	if err != nil {
-		return nil, err
-	}
-	return store.Attachments().ListByConversation(context.Background(), strings.TrimSpace(conversationID))
-}
-
-// AddTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot.
-func (c *Chat) AddTextAttachment(in AddTextAttachmentInput) (storage.Attachment, error) {
+// addTextAttachment stores a bounded managed copy of a text file scoped to the conversation's Bot.
+func (c *Chat) addTextAttachment(in AddTextAttachmentInput) (storage.Attachment, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return storage.Attachment{}, err
@@ -335,41 +283,49 @@ func (c *Chat) AddTextAttachment(in AddTextAttachmentInput) (storage.Attachment,
 	return att, nil
 }
 
-// DeleteAttachment removes a managed attachment record and sweeps its unreferenced copy on disk.
-func (c *Chat) DeleteAttachment(conversationID string, attachmentID string) error {
+type FileCleanupState struct {
+	PendingFiles *int `json:"pendingFiles,omitempty"`
+}
+
+// deleteAttachment reports cleanup separately from the committed logical deletion.
+func (c *Chat) deleteAttachment(conversationID string, attachmentID string) (FileCleanupState, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
-		return err
+		return FileCleanupState{}, err
 	}
 	ctx := context.Background()
 	_, err = store.Attachments().Delete(ctx, strings.TrimSpace(conversationID), strings.TrimSpace(attachmentID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return FileCleanupState{}, apperr.New(apperr.CodeStorageUnavailable, "attachment.not_found")
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return apperr.New(apperr.CodeStorageUnavailable, "attachment.not_found")
-		}
-		return err
+		return FileCleanupState{}, err
 	}
-	if c.dataDir != "" {
-		_, _, _ = sqlite.SweepPendingCleanups(ctx, store, c.dataDir, os.Remove)
-	}
-	return nil
+	return FileCleanupState{PendingFiles: c.sweepFiles(ctx)}, nil
 }
 
-// PendingFileCount exposes only profile-level cleanup state.
-func (c *Chat) PendingFileCount() (int, error) {
-	_, store, err := c.readyRuns()
-	if err != nil {
-		return 0, err
+func (c *Chat) sweepFiles(ctx context.Context) *int {
+	if c.store != nil && c.dataDir != "" {
+		_, _, _ = sqlite.SweepPendingCleanups(ctx, c.store, c.dataDir, os.Remove)
 	}
-	items, err := store.Attachments().ListPendingCleanups(context.Background())
-	if err != nil {
-		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
-	}
-	return len(items), nil
+	return c.pendingFiles(ctx)
 }
 
-// RetryPendingFileCleanups retries unlinking any pending or previously failed managed copies.
-func (c *Chat) RetryPendingFileCleanups() (int, error) {
+// Missing counts mean that cleanup status is unavailable. Never report a failed
+// deletion after the database already committed it.
+func (c *Chat) pendingFiles(ctx context.Context) *int {
+	if c.store == nil {
+		return nil
+	}
+	count, err := c.store.Attachments().PendingCleanupCount(ctx)
+	if err != nil {
+		return nil
+	}
+	return &count
+}
+
+// retryPendingFileCleanups retries unlinking any pending or previously failed managed copies.
+func (c *Chat) retryPendingFileCleanups() (int, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return 0, err
@@ -380,17 +336,14 @@ func (c *Chat) RetryPendingFileCleanups() (int, error) {
 	if _, _, err := sqlite.SweepPendingCleanups(context.Background(), store, c.dataDir, os.Remove); err != nil {
 		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
 	}
-	return c.PendingFileCount()
+	count := c.pendingFiles(context.Background())
+	if count == nil {
+		return 0, apperr.New(apperr.CodeStorageUnavailable, "attachment.cleanup_unavailable")
+	}
+	return *count, nil
 }
 
-func (c *Chat) LoadDraft(id string) (string, error) {
-	_, store, err := c.readyRuns()
-	if err != nil {
-		return "", err
-	}
-	return store.Conversations().Draft(context.Background(), strings.TrimSpace(id))
-}
-func (c *Chat) SaveDraft(id, content string) error {
+func (c *Chat) saveDraft(id, content string) error {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return err
@@ -401,7 +354,7 @@ func (c *Chat) SaveDraft(id, content string) error {
 	return store.Conversations().SaveDraft(context.Background(), strings.TrimSpace(id), content)
 }
 
-func (c *Chat) PreviewContext(id, providerID, modelID, draft string) (agent.ContextPreview, error) {
+func (c *Chat) previewContext(id, providerID, modelID, draft string) (agent.ContextPreview, error) {
 	m, ok := c.runs.(*agent.Manager)
 	if !ok || len(draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
@@ -413,8 +366,8 @@ func (c *Chat) PreviewContext(id, providerID, modelID, draft string) (agent.Cont
 	return preview, err
 }
 
-// AcceptedRun checks a lost acknowledgment without starting work or contacting the provider.
-func (c *Chat) AcceptedRun(conversationID, clientRequestID string) (string, error) {
+// acceptedRun checks a lost acknowledgment without starting work or contacting the provider.
+func (c *Chat) acceptedRun(conversationID, clientRequestID string) (string, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return "", err

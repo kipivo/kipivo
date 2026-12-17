@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { Dialog, uiButton, type BadgeTone } from "@kipivo/ui";
 import type { ReactNode } from "react";
 import { SettingsDialog } from "../settings/settings-dialog";
-import { taskClient } from "./bridge";
+import { taskClient } from "../tasks/bridge";
 
 export function TaskDialog({
   title,
@@ -77,23 +78,25 @@ export function ArtifactText({ id, task, artifact }: ArtifactProps) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    let current = true;
-    void taskClient
-      .readTaskArtifact(id, task, artifact, offset, 32768)
-      .then((value) => {
-        if (!current) return;
+    return readOnMount(
+      () =>
+        taskClient.query("artifact", {
+          conversationId: id,
+          taskId: task,
+          artifactId: artifact,
+          offset,
+          limit: 32768,
+        }),
+      (value) => {
         setPage((prev) => ({ text: (prev?.text ?? "") + value.text, next: value.next }));
         setError(false);
-      })
-      .catch(() => {
-        if (current) setError(true);
-      })
-      .finally(() => {
-        if (current) setLoading(false);
-      });
-    return () => {
-      current = false;
-    };
+        setLoading(false);
+      },
+      () => {
+        setError(true);
+        setLoading(false);
+      },
+    );
   }, [id, task, artifact, offset]);
 
   return (

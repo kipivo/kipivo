@@ -1,6 +1,7 @@
+import { chatClient } from "../chat/bridge";
 import { useState, useRef } from "react";
 import { Check, CheckSquare, Pencil, Pin, PinOff, Trash2, X } from "@kipivo/ui/icons";
-import { Chat, type SearchHit } from "../../mygo.gen";
+import type { SearchHit } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";
 
@@ -52,7 +53,11 @@ export function ConversationSidebar({
     }
     setErrorMessage(null);
     try {
-      const hits = await Chat.searchMessages({ query: q, botId, limit: SEARCH_LIMIT });
+      const hits = await chatClient.query("messages.search", {
+        query: q,
+        botId,
+        limit: SEARCH_LIMIT,
+      });
       if (searchVersion.current === key) setSearchHits(hits ?? []);
     } catch (error) {
       setErrorMessage(formatAppError(error, "本地搜索失败"));

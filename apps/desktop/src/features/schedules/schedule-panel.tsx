@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { isMyGo } from "mygo-runtime";
+import { readOnMount } from "../../lib/read-on-mount";
+import { useScheduleRead } from "./useScheduleRead";
 import {
   Badge,
   SettingsCard,
@@ -13,13 +14,11 @@ import { formatAppError } from "../../lib/app-error";
 import { TaskInbox } from "./task-inbox";
 import {
   Automations,
-  events,
   type Info,
   Schedules,
-  type Schedule,
+  type ScheduleSummary,
   type ScheduleOccurrence,
 } from "../../mygo.gen";
-const HISTORY_LIMIT = 5;
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
 const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
@@ -59,19 +58,14 @@ export function SchedulePanel({
   const skills = catalog?.bot === selectedBotId ? catalog.items : [];
   const [choice, setChoice] = useState<{ bot: string; name: string }>();
   const skill = skills.find((s) => choice?.bot === selectedBotId && s.name === choice?.name);
-  useEffect(() => {
-    let live = true;
-
-    void Automations.listSkills(selectedBotId).then(
-      (rows) => {
-        if (live) setCatalog({ bot: selectedBotId, items: (rows ?? []).filter((s) => s.enabled) });
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [selectedBotId]);
+  useEffect(
+    () =>
+      readOnMount(
+        () => Automations.listSkills(selectedBotId),
+        (rows) => setCatalog({ bot: selectedBotId, items: (rows ?? []).filter((s) => s.enabled) }),
+      ),
+    [selectedBotId],
+  );
   async function runNow(id: string) {
     setBusy(true);
     setErrorMessage(null);
@@ -86,75 +80,27 @@ export function SchedulePanel({
   }
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [refreshKey, setRefreshKey] = useState(0);
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [occurrencesBySched, setOccurrencesBySched] = useState<
-    Record<string, ScheduleOccurrence[]>
-  >({});
+  const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
   const [schedName, setSchedName] = useState("");
   const [schedCron, setSchedCron] = useState("0 9 * * *");
   const [schedPrompt, setSchedPrompt] = useState("");
   const [schedMissedPolicy, setSchedMissedPolicy] = useState<"skip" | "run_once">("skip");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    let active = true;
-    let inFlight = false;
-    let queued = false;
-    async function refresh() {
-      if (inFlight) {
-        queued = true;
-        return;
-      }
-      inFlight = true;
-      try {
-        const list = (await Schedules.listSchedules()) ?? [];
-        const history = await Promise.all(
-          list.map(
-            async (s) =>
-              [
-                s.id,
-                (await Schedules.listOccurrences(s.id, focusId ? 100 : HISTORY_LIMIT)) ?? [],
-              ] as const,
-          ),
-        );
-        if (!active) return;
-        setSchedules(list);
-        setOccurrencesBySched(Object.fromEntries(history));
-        setErrorMessage(null);
-      } catch {
-        if (active) setErrorMessage("无法刷新定时任务，请稍后重试");
-      } finally {
-        inFlight = false;
-        if (active && queued) {
-          queued = false;
-          void refresh();
-        }
-      }
-    }
-    void refresh();
-    const offSchedule = isMyGo() ? events.scheduleChanged.on(() => void refresh()) : undefined;
-    const offRun = isMyGo()
-      ? events.chatRunEvent.on((ev) => {
-          if (
-            ev.kind === "run.completed" ||
-            ev.kind === "run.failed" ||
-            ev.kind === "run.cancelled"
-          ) {
-            void refresh();
-          }
-        })
-      : undefined;
-    const onFocus = () => void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      active = false;
-      offSchedule?.();
-      offRun?.();
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [refreshKey, focusId]);
+  const expandedIds = Object.keys(expanded).filter((id) => expanded[id]);
+  const { loading, invalidatePending } = useScheduleRead(
+    JSON.stringify([refreshKey, focusId, expandedIds]),
+    () => Schedules.overview(expandedIds, focusId),
+    (overview) => {
+      setSchedules(overview.items ?? []);
+      setEnabled(overview.notifications);
+      setReadError(null);
+    },
+    () => setReadError("无法刷新定时任务，请稍后重试"),
+  );
 
   async function handleCancelOccurrence(occ: ScheduleOccurrence) {
     if (!occ.runId || occ.status !== "running") return;
@@ -162,8 +108,7 @@ export function SchedulePanel({
     setErrorMessage(null);
     try {
       await Schedules.cancelOccurrenceRun(occ.id, occ.runId);
-      const rows = await Schedules.listOccurrences(occ.scheduleId, HISTORY_LIMIT);
-      setOccurrencesBySched((prev) => ({ ...prev, [occ.scheduleId]: rows ?? [] }));
+      setRefreshKey((n) => n + 1);
     } catch {
       setErrorMessage("无法取消，任务可能已结束，请检查最近记录。");
     } finally {
@@ -187,7 +132,8 @@ export function SchedulePanel({
         modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
         missedPolicy: schedMissedPolicy,
       });
-      setSchedules((prev) => [created, ...prev]);
+      invalidatePending();
+      setSchedules((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setChoice(undefined);
       setSchedName("");
       setSchedPrompt("");
@@ -203,7 +149,14 @@ export function SchedulePanel({
     setErrorMessage(null);
     try {
       const updated = await Schedules.setScheduleEnabled(id, enabled);
-      setSchedules((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      invalidatePending();
+      setSchedules((prev) =>
+        prev.map((s) =>
+          s.id === updated.id
+            ? { ...s, enabled: updated.enabled, nextRunAt: updated.nextRunAt }
+            : s,
+        ),
+      );
     } catch (error) {
       setErrorMessage(formatAppError(error, "更新定时任务失败"));
     } finally {
@@ -217,7 +170,7 @@ export function SchedulePanel({
     setErrorMessage(null);
     try {
       await Schedules.deleteSchedule(id);
-      setSchedules((prev) => prev.filter((s) => s.id !== id));
+      setRefreshKey((n) => n + 1);
     } catch (error) {
       setErrorMessage(formatAppError(error, "删除定时任务失败"));
     } finally {
@@ -238,17 +191,19 @@ export function SchedulePanel({
     }
   }
   async function toggle(value: boolean) {
+    setBusy(true);
+    setErrorMessage(null);
     try {
       const ok = await Schedules.setNotifications(value);
+      invalidatePending();
       setEnabled(ok);
       if (value && !ok) setErrorMessage("系统通知不可用，请在此查看执行记录。");
     } catch {
       setErrorMessage("系统通知设置失败");
+    } finally {
+      setBusy(false);
     }
   }
-  useEffect(() => {
-    void Schedules.notificationsEnabled().then(setEnabled, () => {});
-  }, []);
   return (
     <div className="space-y-5 text-xs">
       <TaskInbox
@@ -258,9 +213,9 @@ export function SchedulePanel({
         refreshKey={refreshKey}
         openResult={openResult}
       />
-      {errorMessage && (
+      {(errorMessage || readError) && (
         <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
-          {errorMessage}
+          {errorMessage || readError}
         </p>
       )}
 
@@ -272,6 +227,7 @@ export function SchedulePanel({
               type="checkbox"
               className="accent-accent"
               checked={enabled}
+              disabled={busy}
               onChange={(e) => void toggle(e.target.checked)}
             />
           </label>
@@ -365,8 +321,8 @@ export function SchedulePanel({
           <SettingsCard>
             <ul className="divide-y divide-line">
               {schedules.map((s) => {
-                const occs = occurrencesBySched[s.id] ?? [];
-                const isOpen = expanded[s.id] ?? occs.some((o) => o.id === focusId);
+                const occs = s.history ?? [];
+                const isOpen = expanded[s.id] ?? s.focused ?? false;
                 return (
                   <li key={s.id} className="space-y-2 px-4 py-3">
                     <div className="flex items-start justify-between gap-2">
@@ -412,7 +368,7 @@ export function SchedulePanel({
                         </button>
                       </div>
                     </div>
-                    {occs.length > 0 && (
+                    {s.latestStatus && (
                       <div>
                         <button
                           type="button"
@@ -424,9 +380,12 @@ export function SchedulePanel({
                             size={13}
                             className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
                           />
-                          <span>最近记录 · {occurrenceLabels[occs[0]!.status]}</span>
+                          <span>最近记录 · {occurrenceLabels[s.latestStatus]}</span>
                         </button>
-                        {isOpen && (
+                        {isOpen && loading && !occs.length && (
+                          <p className="text-[11px] text-secondary">正在读取执行记录…</p>
+                        )}
+                        {isOpen && occs.length > 0 && (
                           <ul className="mt-1.5 divide-y divide-line rounded-lg border border-line bg-canvas px-3">
                             {occs.map((occ) => (
                               <li

@@ -56,7 +56,7 @@ func TestDetachedAdmission(t *testing.T) {
 	}
 	count := func(want int) {
 		t.Helper()
-		page, err := h.chat.ListConversations(chat.ListInput{})
+		page, err := h.chat.listConversations(chat.ListInput{})
 		if err != nil || len(page.Items) != want {
 			t.Fatalf("conversations %d want %d err %v", len(page.Items), want, err)
 		}
@@ -117,9 +117,9 @@ func TestDetachedAdmission(t *testing.T) {
 				t.Fatal("lost receipt", tc.method)
 			}
 		}
-		calls, e := h.chat.ModelCalls(first.ConversationID, "")
+		result, e := h.chat.Query(ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: first.ConversationID}}})
 		run, err := h.store.Runs().Get(ctx, first.RunID)
-		if e != nil || err != nil || len(calls.Items) != 1 || run.Trigger != storage.TriggerScheduled || run.Status != storage.RunStatusCompleted {
+		if e != nil || err != nil || result.Calls == nil || len(result.Calls.Items) != 1 || run.Trigger != storage.TriggerScheduled || run.Status != storage.RunStatusCompleted {
 			t.Fatal("expected one completed scheduled-scope dispatch", e, err, run.Status)
 		}
 	}
@@ -148,7 +148,7 @@ func TestDetachedAdmission(t *testing.T) {
 	call("run", next)
 	h.chat.runs.(*agent.Manager).Wait()
 	count(2)
-	call("Chat.DeleteConversation", first.ConversationID)
+	call("Chat.BulkDeleteConversations", map[string][]string{"conversationIds": {first.ConversationID}})
 	reject("receipt", req.RequestID)
 	reject("retry", req)
 	count(1)

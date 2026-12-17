@@ -26,7 +26,7 @@ func (a *Automations) DiscoverPiResources() ([]skills.Candidate, error) {
 	return skills.Discover(home, ""), nil
 }
 
-func (a *Automations) PreviewPiResource(id string) (skills.Package, error) {
+func (a *Automations) piResource(id string) (skills.Package, error) {
 	entries, err := a.DiscoverPiResources()
 	if err != nil {
 		return skills.Package{}, err
@@ -39,56 +39,74 @@ func (a *Automations) PreviewPiResource(id string) (skills.Package, error) {
 	return skills.Package{}, apperr.New(apperr.CodeUnsupportedCapability, "skill.conflict")
 }
 
-func (a *Automations) InspectSkill(pkg skills.Package) (skills.Info, error) {
-	meta, _, err := skills.Parse(pkg)
-	return meta, err
+type PackageVersion struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
-func (a *Automations) InstallSkill(pkg skills.Package, previous string) (skills.Info, error) {
-	return a.store.Skills().Install(context.Background(), pkg, previous)
+
+// InspectSkillInput identifies exactly one source. A discovery ID is opaque and
+// must still resolve under one of the allowed roots at inspection time.
+type InspectSkillInput struct {
+	Package    *skills.Package `json:"package,omitempty"`
+	ResourceID string          `json:"resourceId,omitempty"`
+	Installed  *PackageVersion `json:"installed,omitempty"`
 }
-func (a *Automations) ExportSkill(name, version string) (skills.Package, error) {
-	return a.store.Skills().Export(context.Background(), name, version)
+
+type SkillInspection struct {
+	Info    skills.Info     `json:"info"`
+	Package *skills.Package `json:"package,omitempty"`
 }
-func (a *Automations) RemoveSkill(name, version string) error {
-	return a.store.Skills().Remove(context.Background(), name, version)
+
+// InspectSkill never installs or enables a package. Only send the reviewed
+// files back when the page did not already supply them.
+func (a *Automations) InspectSkill(in InspectSkillInput) (SkillInspection, error) {
+	var pkg skills.Package
+	var err error
+	switch {
+	case in.Package != nil && in.Installed == nil && in.ResourceID == "":
+		pkg = *in.Package
+	case in.Package == nil && in.Installed == nil && in.ResourceID != "":
+		pkg, err = a.piResource(in.ResourceID)
+	case in.Package == nil && in.Installed != nil && in.ResourceID == "" && in.Installed.Name != "" && in.Installed.Version != "":
+		pkg, err = a.store.Skills().Export(context.Background(), in.Installed.Name, in.Installed.Version)
+	default:
+		return SkillInspection{}, apperr.New(apperr.CodeUnsupportedCapability, "skill.invalid_package")
+	}
+	if err != nil {
+		return SkillInspection{}, err
+	}
+	info, _, err := skills.Parse(pkg)
+	if err != nil {
+		return SkillInspection{}, err
+	}
+	if in.Installed != nil && (info.Name != in.Installed.Name || info.Version != in.Installed.Version) {
+		return SkillInspection{}, apperr.New(apperr.CodeUnsupportedCapability, "skill.conflict")
+	}
+	result := SkillInspection{Info: info}
+	if in.Package == nil {
+		result.Package = &pkg
+	}
+	return result, nil
 }
-func (a *Automations) BindSkill(bot, name, version string, enabled, automatic bool) error {
-	return a.store.Skills().Bind(context.Background(), bot, name, version, enabled, automatic)
-}
+
 func (a *Automations) MatchSkill(bot, text string) (skills.Selection, error) {
 	return a.store.Skills().Resolve(context.Background(), bot, text, false)
 }
 func (a *Automations) ListServers(bot string) ([]mcp.Server, error) {
 	return a.store.MCP().List(context.Background(), bot)
 }
-func (a *Automations) AddServer(bot, label, endpoint string) error {
-	return a.store.MCP().Discover(context.Background(), bot, label, endpoint)
-}
-func (a *Automations) ConfigureServer(bot, id string, enabled, remove bool) error {
-	return a.store.MCP().Configure(context.Background(), bot, id, enabled, remove)
-}
 
-func (a *Automations) Inbox(focus, filter string, offset int) ([]sqlite.TaskResult, error) {
-	return a.store.Inbox(context.Background(), focus, filter, offset)
+func (a *Automations) InboxPage(focus, filter string, offset int) (sqlite.InboxPage, error) {
+	return a.store.InboxPage(context.Background(), focus, filter, offset)
 }
 func (a *Automations) MarkRead(id string) error { return a.store.MarkRead(context.Background(), id) }
-func (a *Automations) Unread() (int, error)     { return a.store.Unread(context.Background()) }
 
 func (a *Automations) InspectPlugin(name, source string) (extensions.PluginInfo, error) {
 	return extensions.InspectPlugin(context.Background(), name, source)
-}
-func (a *Automations) InstallPlugin(name, source, reviewed, previous string) error {
-	return a.store.Plugins().Install(context.Background(), name, source, reviewed, previous)
 }
 func (a *Automations) ListPlugins(bot string) ([]extensions.PluginInfo, error) {
 	return a.store.Plugins().List(context.Background(), bot)
 }
 func (a *Automations) PluginSource(name, version string) (string, error) {
 	return a.store.Plugins().Source(context.Background(), name, version)
-}
-func (a *Automations) BindPlugin(bot, name, version string, enabled bool) error {
-	return a.store.Plugins().Bind(context.Background(), bot, name, version, enabled)
-}
-func (a *Automations) RemovePlugin(name, version string) error {
-	return a.store.Plugins().Remove(context.Background(), name, version)
 }

@@ -51,6 +51,7 @@ type BotRepository interface {
 	EnsureDefault(ctx context.Context) (Bot, error)
 	Get(ctx context.Context, id string) (Bot, error)
 	List(ctx context.Context) ([]Bot, error)
+	ListViews(ctx context.Context, botID string) ([]BotView, error)
 	Create(ctx context.Context, bot Bot) error
 	Update(ctx context.Context, bot Bot) (Bot, error)
 	Delete(ctx context.Context, id string) error
@@ -67,8 +68,7 @@ type ConversationRepository interface {
 	Create(ctx context.Context, conv Conversation) error
 	Get(ctx context.Context, id string) (Conversation, error)
 	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
-	Rename(ctx context.Context, id string, title string) (Conversation, error)
-	SetPinned(ctx context.Context, id string, pinned bool) (Conversation, error)
+	UpdateMetadata(ctx context.Context, id string, title *string, pinned *bool) (Conversation, error)
 	UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (newRevision int64, err error)
 	Delete(ctx context.Context, id string) error
 }
@@ -97,6 +97,7 @@ type AttachmentRepository interface {
 	ListByConversation(ctx context.Context, conversationID string) ([]Attachment, error)
 	Create(ctx context.Context, att Attachment) error
 	Delete(ctx context.Context, conversationID string, attachmentID string) (Attachment, error)
+	PendingCleanupCount(ctx context.Context) (int, error)
 	ListPendingCleanups(ctx context.Context) ([]PendingFileCleanup, error)
 	CountByStoragePath(ctx context.Context, storagePath string) (int, error)
 	MarkCleanupDone(ctx context.Context, id string) error
@@ -109,6 +110,7 @@ type ScheduleRepository interface {
 	Create(ctx context.Context, s Schedule) error
 	Get(ctx context.Context, id string) (Schedule, error)
 	List(ctx context.Context) ([]Schedule, error)
+	ListSummaries(ctx context.Context, expanded []string, focus string) ([]ScheduleSummary, error)
 	ListDue(ctx context.Context, now time.Time) ([]Schedule, error)
 	SetEnabled(ctx context.Context, id string, enabled bool, nextRunAt time.Time) (Schedule, error)
 	UpdateRunTimes(ctx context.Context, id string, nextRunAt time.Time, lastRunAt *time.Time, convID *string) error

@@ -24,11 +24,12 @@ func workspaceFixture(t *testing.T, dir string) (*Chat, *agent.Manager, *sqlite.
 func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 	dir := t.TempDir()
 	bridge, _, db := workspaceFixture(t, dir)
-	c, err := bridge.CreateConversation(chat.CreateInput{})
+	initialC, err := bridge.createConversation(chat.CreateInput{})
+	c := initialC.Conversation
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bridge.SaveDraft(c.ID, " local draft "); err != nil {
+	if err := bridge.saveDraft(c.ID, " local draft "); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -36,14 +37,14 @@ func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 	}
 	bridge, mgr, db := workspaceFixture(t, dir)
 	defer db.Close()
-	if got, err := bridge.LoadDraft(c.ID); err != nil || got != " local draft " {
+	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != " local draft " {
 		t.Fatal("missing draft")
 	}
 	in := agent.StartRunInput{ConversationID: c.ID, ClientRequestID: "original", ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Content: "local draft", Intent: agent.IntentSend}
 	if _, err := bridge.StartRun(in); err == nil {
 		t.Fatal("stale request accepted")
 	}
-	if got, _ := bridge.LoadDraft(c.ID); got == "" {
+	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft == "" {
 		t.Fatal("failed send lost draft")
 	}
 	in.ExpectedRevision = c.SelectionRevision
@@ -52,22 +53,22 @@ func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr.Wait()
-	if got, _ := bridge.LoadDraft(c.ID); got != "" {
+	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "" {
 		t.Fatal("draft survived acceptance")
 	}
-	if err := bridge.SaveDraft(c.ID, "next"); err != nil {
+	if err := bridge.saveDraft(c.ID, "next"); err != nil {
 		t.Fatal(err)
 	}
 	if id, err := bridge.StartRun(in); err != nil || id != run {
 		t.Fatal("retry did not return original run")
 	}
-	if got, _ := bridge.LoadDraft(c.ID); got != "next" {
+	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "next" {
 		t.Fatal("acknowledgment erased newer draft")
 	}
-	if err := bridge.DeleteConversation(c.ID); err != nil {
+	if _, err := bridge.BulkDeleteConversations(chat.BulkDeleteConversationsInput{ConversationIDs: []string{c.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := bridge.LoadDraft(c.ID); got != "" {
+	if draft, err := db.Conversations().Draft(t.Context(), c.ID); err != nil || draft != "" {
 		t.Fatal("deleted draft restored")
 	}
 }
@@ -76,15 +77,16 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 	for _, whole := range []bool{false, true} {
 		dir := t.TempDir()
 		bridge, _, db := workspaceFixture(t, dir)
-		c, err := bridge.CreateConversation(chat.CreateInput{})
+		initialC, err := bridge.createConversation(chat.CreateInput{})
+		c := initialC.Conversation
 		if err != nil {
 			t.Fatal(err)
 		}
-		att, err := bridge.AddTextAttachment(AddTextAttachmentInput{ConversationID: c.ID, Name: "sample.txt", Content: "workspace marker"})
+		att, err := bridge.addTextAttachment(AddTextAttachmentInput{ConversationID: c.ID, Name: "sample.txt", Content: "workspace marker"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		preview, err := bridge.PreviewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
+		preview, err := bridge.previewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
 		if err != nil || !strings.Contains(preview.Instructions, "workspace marker") || preview.EstimatedTokens == 0 {
 			t.Fatal("preview missing marker", err)
 		}
@@ -98,33 +100,42 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 		if err := os.WriteFile(att.StoragePath+"/hold", []byte("locked"), 0600); err != nil {
 			t.Fatal(err)
 		}
+		var pending *int
 		if whole {
-			err = bridge.DeleteConversation(c.ID)
+			result, err := bridge.BulkDeleteConversations(chat.BulkDeleteConversationsInput{ConversationIDs: []string{c.ID}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending = result.PendingFiles
 		} else {
-			err = bridge.DeleteAttachment(c.ID, att.ID)
+			result, err := bridge.deleteAttachment(c.ID, att.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending = result.PendingFiles
 		}
-		if err != nil {
-			t.Fatal(err)
+		if pending == nil || *pending != 1 {
+			t.Fatal("committed deletion did not report pending cleanup")
 		}
-		if count, err := bridge.PendingFileCount(); err != nil || count != 1 {
+		if page, err := bridge.listConversations(chat.ListInput{}); err != nil || page.PendingFiles == nil || *page.PendingFiles != 1 {
 			t.Fatal("cleanup invisible", err)
 		}
 		if !whole {
-			p, err := bridge.PreviewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
+			p, err := bridge.previewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
 			if err != nil || strings.Contains(p.Instructions, "workspace marker") {
 				t.Fatal("deleted attachment still in context")
 			}
 		}
 		db.Close()
 		bridge, _, db = workspaceFixture(t, dir)
-		if count, err := bridge.RetryPendingFileCleanups(); err != nil || count != 1 {
+		if count, err := bridge.retryPendingFileCleanups(); err != nil || count != 1 {
 			t.Fatal("failed cleanup lost", err)
 		}
 		if err := os.Remove(att.StoragePath + "/hold"); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 2; i++ {
-			if count, err := bridge.RetryPendingFileCleanups(); err != nil || count != 0 {
+			if count, err := bridge.retryPendingFileCleanups(); err != nil || count != 0 {
 				t.Fatal("cleanup not idempotent", err)
 			}
 		}
@@ -134,7 +145,8 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 func TestInvalidConsentScopeRejected(t *testing.T) {
 	bridge, mgr, db := workspaceFixture(t, t.TempDir())
 	defer db.Close()
-	c, _ := bridge.CreateConversation(chat.CreateInput{})
+	initialC, _ := bridge.createConversation(chat.CreateInput{})
+	c := initialC.Conversation
 	in := agent.StartRunInput{ConversationID: c.ID, ClientRequestID: "scope", ExpectedRevision: c.SelectionRevision, ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Content: "test", WebScope: "everything"}
 	if _, err := bridge.StartRun(in); err == nil {
 		t.Fatal("invalid scope accepted")

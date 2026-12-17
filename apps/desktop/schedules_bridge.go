@@ -51,13 +51,27 @@ func (s *Schedules) ready() (storage.Store, *scheduler.Service, error) {
 	return s.store, s.service, nil
 }
 
-// ListSchedules returns all configured local recurring tasks.
-func (s *Schedules) ListSchedules() ([]storage.Schedule, error) {
+type ScheduleOverview struct {
+	Items         []storage.ScheduleSummary `json:"items"`
+	Notifications bool                      `json:"notifications"`
+}
+
+// Overview reads the schedule panel in one call, regardless of the number of schedules.
+func (s *Schedules) Overview(expanded []string, focus string) (ScheduleOverview, error) {
 	store, _, err := s.ready()
 	if err != nil {
-		return nil, err
+		return ScheduleOverview{}, err
 	}
-	return store.Schedules().List(context.Background())
+	var overview ScheduleOverview
+	err = store.WithinTx(context.Background(), func(ctx context.Context, tx storage.Tx) error {
+		items, err := tx.Schedules().ListSummaries(ctx, expanded, strings.TrimSpace(focus))
+		if err != nil {
+			return err
+		}
+		overview = ScheduleOverview{Items: items, Notifications: s.notifications.Load()}
+		return nil
+	})
+	return overview, err
 }
 
 // CreateSchedule validates a 5-field cron expression + timezone and creates a local schedule.
@@ -184,15 +198,6 @@ func (s *Schedules) DeleteSchedule(scheduleID string) error {
 	return err
 }
 
-// ListOccurrences returns recent execution history for one schedule.
-func (s *Schedules) ListOccurrences(scheduleID string, limit int) ([]storage.ScheduleOccurrence, error) {
-	store, _, err := s.ready()
-	if err != nil {
-		return nil, err
-	}
-	return store.Schedules().ListOccurrences(context.Background(), strings.TrimSpace(scheduleID), limit)
-}
-
 // CancelOccurrenceRun cancels an active scheduled run and updates its occurrence status.
 func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error {
 	_, svc, err := s.ready()
@@ -270,5 +275,3 @@ func (s *Schedules) TakeFocus() string {
 	s.focusID = ""
 	return id
 }
-
-func (s *Schedules) NotificationsEnabled() bool { return s.notifications.Load() }

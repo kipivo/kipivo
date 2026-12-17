@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Navigate, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   type ReactNode,
   createContext,
@@ -53,7 +53,8 @@ function useSessionController() {
     let active = true;
     async function restore() {
       try {
-        const url = native ? await Account.serviceURL() : window.location.origin;
+        const startup = native ? await Account.startup() : null;
+        const url = startup ? startup.baseUrl : window.location.origin;
         if (!active) return;
         setApiUrl(url);
         if (!native && attempt === 0) {
@@ -63,8 +64,7 @@ function useSessionController() {
             void navigate({ to: "/login", replace: true, search: {} });
           }
         }
-        if (native && (await Account.cleanupPending(url))) {
-          if (!active) return;
+        if (startup?.cleanupPending) {
           setCleanup(true);
           setNotice("上次退出未完成，本机凭据待清除，已暂停登录和同步。");
           return;
@@ -81,7 +81,9 @@ function useSessionController() {
         if (active) setChecking(false);
       }
     }
-    void restore();
+    queueMicrotask(() => {
+      if (active) void restore();
+    });
     return () => {
       active = false;
     };
@@ -219,10 +221,11 @@ function useSessionController() {
   }
 
   async function signOut() {
-    if (submitting) return;
+    if (checking || submitting) return;
     generation.current++;
     toast.dismiss();
-    setSubmitting(true);
+    // Hide the workspace immediately, but do not show login with the old session still active.
+    setChecking(true);
     setErrorMessage("");
     setUser(null);
     try {
@@ -251,7 +254,7 @@ function useSessionController() {
     } catch {
       setErrorMessage("未能确认退出，重新打开时可能仍会登录。");
     } finally {
-      setSubmitting(false);
+      setChecking(false);
     }
   }
 
@@ -285,7 +288,11 @@ export function useSession() {
 
 export function SessionGate({ login }: { login: ReactNode }) {
   const session = useSessionController();
-  const loginPage = useLocation({ select: (location) => location.pathname === "/login" });
+  const loginPage = useMatch({
+    from: "/(app)/_layout/login",
+    shouldThrow: false,
+    select: () => true,
+  });
   if (session.checking || (session.submitting && session.user)) return <SessionLoading />;
   if (!session.user && !loginPage)
     return (

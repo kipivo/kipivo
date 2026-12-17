@@ -1,8 +1,9 @@
 import { useState, useRef, useMemo } from "react";
 import { formatAppError } from "../../lib/app-error";
 import { useAttachments } from "./useAttachments";
-import type { ResumeTaskInput } from "../../mygo.gen";
-import { isNotFoundError, taskClient, type ConversationClient } from "./bridge";
+import type { ComposerState, ResumeTaskInput, TaskAttemptMode } from "../../mygo.gen";
+import { isNotFoundError, type ConversationClient } from "./bridge";
+import { taskClient } from "../tasks/bridge";
 import { useCleanup } from "./useCleanup";
 import { useDrafts } from "./useDrafts";
 import { prepareIntent, sameIntent } from "./intent";
@@ -31,22 +32,19 @@ export function useConversation(
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
 
+  const cleanup = useCleanup();
   const { state, items, reloadList, include, forget } = useConversationList(
     gateway,
     selected?.id,
     selected?.activeRun?.status,
     setErrorMessage,
+    cleanup.setCount,
   );
-  const cleanup = useCleanup();
   const drafts = useDrafts(setErrorMessage);
   const activeRunId = selected?.activeRun?.id ?? null;
   const selectedId = selected?.id ?? null;
-  const { attachments, handleAttachFile, handleDeleteAttachment } = useAttachments(
-    selectedId,
-    setBusy,
-    setErrorMessage,
-    cleanup.refresh,
-  );
+  const { attachments, restoreAttachments, handleAttachFile, handleDeleteAttachment } =
+    useAttachments(selectedId, setBusy, setErrorMessage, cleanup.setCount);
   const currentDraft = selectedId ? (drafts.drafts[selectedId] ?? "") : "";
   const [draftVersion, increment] = useState(0);
   const [webScope, setWebScope] = useState<"" | "search" | "web">("");
@@ -67,13 +65,14 @@ export function useConversation(
     setEditing(null);
     setWebScope("");
   }
-  function openSnapshot(snap: ConversationSnapshot) {
+  function openSnapshot(snap: ConversationSnapshot, composer: ComposerState) {
     selectBot(snap.botId);
     setNextBudget(undefined);
     setEditing(null);
     setWebScope("");
     setSelected(snap);
-    void drafts.restore(snap.id);
+    drafts.restore(snap.id, composer.draft);
+    restoreAttachments(snap.id, composer.attachments);
   }
   async function handleCreate() {
     const seq = ++openSeq.current;
@@ -84,9 +83,8 @@ export function useConversation(
         botId: selectedBotId || undefined,
         title: "新对话",
       });
-      const snap = await gateway.getConversation(created.id);
-      include(created);
-      if (seq === openSeq.current) openSnapshot(snap);
+      include(created.summary);
+      if (seq === openSeq.current) openSnapshot(created.snapshot, created.composer);
     } catch (error) {
       if (seq === openSeq.current) setErrorMessage(formatAppError(error, "创建对话失败"));
     } finally {
@@ -99,7 +97,8 @@ export function useConversation(
     setBusy(true);
     setErrorMessage(null);
     try {
-      let snap = await gateway.getConversation(id);
+      const opened = await gateway.openConversation(id);
+      let snap = opened.snapshot;
       if (seq !== openSeq.current) return false;
       if (messageId && !snap.selectedPath.some((m) => m.id === messageId)) {
         snap = await gateway.selectBranch({
@@ -110,7 +109,7 @@ export function useConversation(
         });
       }
       if (seq !== openSeq.current) return false;
-      openSnapshot(snap);
+      openSnapshot(snap, opened.composer);
       if (messageId)
         requestAnimationFrame(() => {
           const target = document.querySelector<HTMLElement>(
@@ -155,6 +154,13 @@ export function useConversation(
     }
   }
 
+  // A request ID can already belong to a different intent or attempt mode.
+  // A receipt may reconcile a lost reply, but cannot override a conflict.
+  async function reconcileReceipt(id: string, requestId: string, cause: unknown) {
+    if (String(cause).includes("REQUEST_CONFLICT")) throw cause;
+    if (!(await gateway.acceptedRun?.(id, requestId))) throw cause;
+  }
+
   async function submit(
     intent: StartRunInput["intent"],
     targetMessageId?: string,
@@ -192,8 +198,7 @@ export function useConversation(
       try {
         await gateway.startRun(request);
       } catch (error) {
-        const accepted = await gateway.acceptedRun?.(id, request.clientRequestId);
-        if (!accepted) throw error;
+        await reconcileReceipt(id, request.clientRequestId, error);
       }
       pending.current.delete(id);
       if (intent === "send" && content) drafts.accepted(id, content);
@@ -222,11 +227,13 @@ export function useConversation(
       ) {
         pending.current.delete(id);
         setErrorMessage(
-          /STALE_SELECTION/.test(detail)
-            ? "会话版本已更新，请检查后重新发送。"
-            : /RUN_BUSY/.test(detail)
-              ? "本对话正在生成，请等待完成。"
-              : "未能发送，请检查模型配置和上下文限制。",
+          /REQUEST_CONFLICT/.test(detail)
+            ? "请求内容与已有记录冲突，请核对对话后重试。"
+            : /STALE_SELECTION/.test(detail)
+              ? "会话版本已更新，请检查后重新发送。"
+              : /RUN_BUSY/.test(detail)
+                ? "本对话正在生成，请等待完成。"
+                : "未能发送，请检查模型配置和上下文限制。",
         );
         return false;
       }
@@ -263,19 +270,15 @@ export function useConversation(
 
   // An accepted attempt outlives the review dialog. Follow its receipt even
   // after dismissal, but never apply its snapshot to a later selection.
-  async function handleTaskResume(input: ResumeTaskInput, mode: "resume" | "replay" = "resume") {
+  async function handleTaskAttempt(mode: TaskAttemptMode, input: ResumeTaskInput) {
     const id = input.source.conversationId;
     const follow = selected?.id === id;
     const seq = openSeq.current;
     try {
-      if (mode === "replay") {
-        await taskClient.replayTask(input);
-      } else {
-        await taskClient.resumeTask(input);
-      }
+      await taskClient.submitAttempt(mode, input);
     } catch (error) {
       if (seq !== openSeq.current) return;
-      if (!(await taskClient.acceptedRun(id, input.clientRequestId))) throw error;
+      await reconcileReceipt(id, input.clientRequestId, error);
     }
     if (seq !== openSeq.current) return;
     if (!follow) {
@@ -371,6 +374,25 @@ export function useConversation(
     }
   }
 
+  async function deleteIdle(ids: string[]) {
+    await drafts.flush();
+    const result = await gateway.bulkDeleteConversations({ conversationIds: ids });
+    const deleted = new Set(result.deletedIds);
+    for (const id of deleted) {
+      drafts.remove(id);
+      for (const key of positions.current.keys()) {
+        if (key.startsWith(id + ".")) positions.current.delete(key);
+      }
+      pending.current.delete(id);
+    }
+    if (selected && deleted.has(selected.id)) leave();
+    if (deleted.size) {
+      forget(deleted);
+      cleanup.setCount(result.pendingFiles ?? null);
+    }
+    return result;
+  }
+
   async function handleDelete(id: string) {
     setBusy(true);
     setErrorMessage(null);
@@ -383,16 +405,9 @@ export function useConversation(
         )
       )
         return;
-      await drafts.flush();
-      await gateway.deleteConversation(id);
-      drafts.remove(id);
-      for (const key of positions.current.keys()) {
-        if (key.startsWith(id + ".")) positions.current.delete(key);
-      }
-      pending.current.delete(id);
-      await cleanup.refresh();
-      forget(id);
-      if (selected?.id === id) leave();
+      const result = await deleteIdle([id]);
+      if (result.skippedActiveIds.includes(id))
+        setErrorMessage("对话正在执行，请先停止运行再删除。");
     } catch (error) {
       setErrorMessage(formatAppError(error, "删除对话失败"));
     } finally {
@@ -402,11 +417,11 @@ export function useConversation(
 
   async function handleRename(id: string, title: string): Promise<boolean> {
     const trimmed = title.trim();
-    if (!trimmed || !gateway.renameConversation) return false;
+    if (!trimmed) return false;
     setBusy(true);
     setErrorMessage(null);
     try {
-      const updated = await gateway.renameConversation({ conversationId: id, title: trimmed });
+      const updated = await gateway.updateConversation({ conversationId: id, title: trimmed });
       setSelected((prev) => (prev && prev.id === id ? { ...prev, title: updated.title } : prev));
       await reloadList();
       return true;
@@ -419,11 +434,10 @@ export function useConversation(
   }
 
   async function handleTogglePin(id: string, pinned: boolean): Promise<void> {
-    if (!gateway.setConversationPinned) return;
     setBusy(true);
     setErrorMessage(null);
     try {
-      const updated = await gateway.setConversationPinned({ conversationId: id, pinned });
+      const updated = await gateway.updateConversation({ conversationId: id, pinned });
       setSelected((prev) =>
         prev && prev.id === id ? { ...prev, pinnedAt: updated.pinnedAt ?? null } : prev,
       );
@@ -438,7 +452,7 @@ export function useConversation(
   async function handleBulkDelete(
     ids: string[],
   ): Promise<{ deletedIds: string[]; skippedActiveIds: string[] } | null> {
-    if (ids.length === 0 || !gateway.bulkDeleteConversations) return null;
+    if (ids.length === 0) return null;
     if (
       !window.confirm(
         `批量删除选中的 ${ids.length} 条对话及其分支、草稿和不再使用的附件？导入的原始文件会保留，运行中的对话将自动跳过。`,
@@ -449,26 +463,7 @@ export function useConversation(
     setBusy(true);
     setErrorMessage(null);
     try {
-      await drafts.flush();
-      const result = await gateway.bulkDeleteConversations({ conversationIds: ids });
-      const deletedSet = new Set(result.deletedIds ?? []);
-      for (const id of deletedSet) {
-        drafts.remove(id);
-        for (const key of positions.current.keys()) {
-          if (key.startsWith(id + ".")) positions.current.delete(key);
-        }
-        pending.current.delete(id);
-        forget(id);
-      }
-      if (selected && deletedSet.has(selected.id)) {
-        leave();
-      }
-      await cleanup.refresh();
-      await reloadList();
-      return {
-        deletedIds: result.deletedIds ?? [],
-        skippedActiveIds: result.skippedActiveIds ?? [],
-      };
+      return await deleteIdle(ids);
     } catch (error) {
       setErrorMessage(formatAppError(error, "批量删除对话失败"));
       return null;
@@ -513,7 +508,7 @@ export function useConversation(
       submit("send", undefined, prompt, undefined, options),
     handleRegenerate,
     handleCancel,
-    handleTaskResume,
+    handleTaskAttempt,
     handleSwitchSibling,
     handleSaveEdit,
     handleClearLocalEdit,

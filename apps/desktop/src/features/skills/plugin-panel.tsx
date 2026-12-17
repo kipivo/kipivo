@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { ChevronDown } from "@kipivo/ui/icons";
 import { Automations, type PluginInfo } from "../../mygo.gen";
-import { formatAppError } from "../../lib/app-error";
+import { useCatalog } from "./useCatalog";
 
 const example = `import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -60,48 +60,17 @@ interface Draft {
 }
 
 export function PluginPanel({ bot }: { bot: string }) {
-  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    void Automations.listPlugins(bot)
-      .then(
-        (rows) => {
-          if (live) setPlugins(rows ?? []);
-        },
-        () => {
-          if (live) setError("读取插件失败，请重新打开设置。");
-        },
-      )
-      .finally(() => {
-        if (live) setBusy(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [bot]);
-  async function act(action: () => Promise<void>, refresh = false) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-      if (refresh) setPlugins((await Automations.listPlugins(bot)) ?? []);
-    } catch (e) {
-      setError(formatAppError(e, "无法处理插件，请重新打开设置。"));
-      if (refresh) {
-        setDraft((current) => current && { ...current, review: undefined });
-        try {
-          setPlugins((await Automations.listPlugins(bot)) ?? []);
-        } catch {
-          setPlugins([]);
-        }
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+  const {
+    items: plugins,
+    busy,
+    error,
+    setError,
+    act,
+    invoke,
+  } = useCatalog("plugins", bot, () =>
+    setDraft((current) => current && { ...current, review: undefined }),
+  );
   async function choose(file: File) {
     if (!/\.(js|ts)$/i.test(file.name) || file.size > 128 * 1024)
       throw Error("plugin.invalid_input");
@@ -206,15 +175,16 @@ export function PluginPanel({ bot }: { bot: string }) {
                       className={uiButton.primary}
                       disabled={review.previous === review.info.version}
                       onClick={() =>
-                        void act(async () => {
-                          await Automations.installPlugin(
-                            draft.name,
-                            draft.source,
-                            review.info.version,
-                            review.previous,
-                          );
-                          setDraft(null);
-                        }, true)
+                        void invoke(
+                          "plugins.install",
+                          {
+                            name: draft.name,
+                            source: draft.source,
+                            reviewed: review.info.version,
+                            previous: review.previous,
+                          },
+                          () => setDraft(null),
+                        )
                       }
                     >
                       {review.previous === review.info.version
@@ -279,10 +249,11 @@ export function PluginPanel({ bot }: { bot: string }) {
                       aria-label={"启用 " + p.name}
                       checked={p.enabled}
                       onChange={() =>
-                        void act(
-                          () => Automations.bindPlugin(bot, p.name, p.version, !p.enabled),
-                          true,
-                        )
+                        void invoke("plugins.bind", {
+                          name: p.name,
+                          version: p.version,
+                          enabled: !p.enabled,
+                        })
                       }
                     />
                     启用
@@ -309,7 +280,7 @@ export function PluginPanel({ bot }: { bot: string }) {
                     className={uiButton.danger}
                     onClick={() => {
                       if (window.confirm("从所有 Bot 移除插件 " + p.name + "？"))
-                        void act(() => Automations.removePlugin(p.name, p.version), true);
+                        void invoke("plugins.remove", { name: p.name, version: p.version });
                     }}
                   >
                     卸载

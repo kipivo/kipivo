@@ -174,30 +174,47 @@ func TestRenamePinAndBulkDeleteConversations(t *testing.T) {
 	}
 
 	// Rename trims title and keeps selection revision intact.
-	renamed, err := svc.RenameConversation(ctx, chat.RenameConversationInput{
+	renamed, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{
 		ConversationID: c1.ID,
-		Title:          "  Renamed First  ",
+		Title:          new("  Renamed First  "),
 	})
 	if err != nil {
-		t.Fatalf("RenameConversation failed: %v", err)
+		t.Fatalf("UpdateConversation failed: %v", err)
 	}
 	if renamed.Title != "Renamed First" || renamed.SelectionRevision != c1.SelectionRevision {
 		t.Fatalf("unexpected renamed conversation: %+v", renamed)
 	}
-	if _, err := svc.RenameConversation(ctx, chat.RenameConversationInput{
+	if _, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{
 		ConversationID: c1.ID,
-		Title:          "   ",
+		Title:          new("   "),
 	}); err == nil {
 		t.Fatal("expected empty title to fail")
 	}
 
 	// Pinning c1 floats it to the top ahead of newer c3 and c2.
-	pinned, err := svc.SetConversationPinned(ctx, chat.SetConversationPinnedInput{
+	pinned, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{
 		ConversationID: c1.ID,
-		Pinned:         true,
+		Pinned:         new(true),
 	})
 	if err != nil || pinned.PinnedAt == nil {
-		t.Fatalf("SetConversationPinned(true) failed: %v, %+v", err, pinned)
+		t.Fatalf("UpdateConversation(true) failed: %v, %+v", err, pinned)
+	}
+	if pinned.Title != renamed.Title {
+		t.Fatal("pinning overwrote the title")
+	}
+	for _, patch := range []chat.UpdateConversationInput{
+		{ConversationID: c1.ID},
+		{ConversationID: c1.ID, Title: new("  "), Pinned: new(false)},
+	} {
+		if _, err := svc.UpdateConversation(ctx, patch); err == nil {
+			t.Fatal("invalid metadata patch succeeded")
+		}
+	}
+	again, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{
+		ConversationID: c1.ID, Title: new(" Updated "),
+	})
+	if err != nil || again.PinnedAt == nil || !again.PinnedAt.Equal(*pinned.PinnedAt) || again.Title != "Updated" {
+		t.Fatalf("rename lost the original pin: %+v, %v", again, err)
 	}
 
 	page1, err := svc.ListConversations(ctx, chat.ListInput{Limit: 2})
@@ -214,14 +231,18 @@ func TestRenamePinAndBulkDeleteConversations(t *testing.T) {
 	if len(page2.Items) != 1 || page2.Items[0].ID != c2.ID || page2.NextCursor != "" {
 		t.Fatalf("unexpected page2 order: %+v", page2)
 	}
+	if page1.PendingFiles == nil || *page1.PendingFiles != 0 || page2.PendingFiles != nil {
+		t.Fatal("only the first page should include the cleanup count")
+	}
 
 	// Unpinning c1 restores reverse chronological order.
-	unpinned, err := svc.SetConversationPinned(ctx, chat.SetConversationPinnedInput{
+	unpinned, err := svc.UpdateConversation(ctx, chat.UpdateConversationInput{
 		ConversationID: c1.ID,
-		Pinned:         false,
+		Title:          new(" First "),
+		Pinned:         new(false),
 	})
-	if err != nil || unpinned.PinnedAt != nil {
-		t.Fatalf("SetConversationPinned(false) failed: %v, %+v", err, unpinned)
+	if err != nil || unpinned.PinnedAt != nil || unpinned.Title != "First" || unpinned.SelectionRevision != c1.SelectionRevision {
+		t.Fatalf("UpdateConversation(false) failed: %v, %+v", err, unpinned)
 	}
 	allAfterUnpin, err := svc.ListConversations(ctx, chat.ListInput{Limit: 10})
 	if err != nil {
@@ -274,5 +295,42 @@ func TestRenamePinAndBulkDeleteConversations(t *testing.T) {
 	}
 	if len(remaining.Items) != 1 || remaining.Items[0].ID != c2.ID {
 		t.Fatalf("expected only c2 remaining, got %+v", remaining.Items)
+	}
+}
+
+type rollbackStore struct{ storage.Store }
+
+func (s rollbackStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	return s.Store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		if err := fn(ctx, tx); err != nil {
+			return err
+		}
+		return errors.New("injected transaction failure")
+	})
+}
+
+func TestBulkDeleteReportsOnlyCommittedDeletions(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	svc := chat.NewService(store)
+	var in chat.BulkDeleteConversationsInput
+	for range 2 {
+		conv, err := svc.CreateConversation(ctx, chat.CreateInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.ConversationIDs = append(in.ConversationIDs, conv.ID)
+	}
+	result, err := chat.NewService(rollbackStore{store}).BulkDeleteConversations(ctx, in)
+	if err == nil || len(result.DeletedIDs) != 0 {
+		t.Fatalf("reported uncommitted deletions: %+v, %v", result, err)
+	}
+	page, err := svc.ListConversations(ctx, chat.ListInput{})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("delete was not atomic: %d rows, %v", len(page.Items), err)
 	}
 }

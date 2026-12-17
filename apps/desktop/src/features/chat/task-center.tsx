@@ -1,26 +1,19 @@
 import { useState } from "react";
 import { Badge, SettingsCard, uiButton, uiField } from "@kipivo/ui";
 import { Activity, RotateCcw } from "@kipivo/ui/icons";
-import type {
-  BotView,
-  ResumeTaskInput,
-  TaskResumeSource,
-  WorkspaceTask,
-  WorkspaceTaskQuery,
-} from "../../mygo.gen";
+import type { BotView, TaskAttemptMode, WorkspaceTask, WorkspaceTaskQuery } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
-import { taskClient } from "./bridge";
+import { taskClient, type SubmitTaskAttempt } from "../tasks/bridge";
 import { useTaskRead } from "./useTaskRead";
-import { TaskResumeDialog } from "./task-resume-dialog";
+import { TaskResumeDialog, type AttemptReview } from "./task-resume-dialog";
 import { TaskRunDialog } from "./task-run-dialog";
 import { TaskDialog, ArtifactReader, labels, ghostButton } from "./task-presentation";
 
-type Mode = "resume" | "replay";
 type Props = {
   bots: BotView[];
   selectedId?: string;
   close: () => void;
-  resume: (input: ResumeTaskInput, mode: Mode) => Promise<void>;
+  submitAttempt: SubmitTaskAttempt;
   openSource: (id: string, message: string) => Promise<boolean>;
   changed: () => void;
 };
@@ -47,12 +40,12 @@ function boundary(value: string, end = false) {
   return Number.isNaN(day.getTime()) ? "" : day.toISOString();
 }
 
-export function TaskCenter({ bots, selectedId, close, openSource, resume, changed }: Props) {
+export function TaskCenter({ bots, selectedId, close, openSource, submitAttempt, changed }: Props) {
   const [filter, setFilter] = useState(initial);
   const [pages, setPages] = useState<string[]>([""]);
   const [conversation, setConversation] = useState("");
   const [dialog, setDialog] = useState<{ id: string; view: "report" | "trace" }>();
-  const [review, setReview] = useState<{ source: TaskResumeSource; mode: Mode }>();
+  const [review, setReview] = useState<AttemptReview>();
   const [stop, setStop] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -67,7 +60,7 @@ export function TaskCenter({ bots, selectedId, close, openSource, resume, change
     value: page,
     refresh,
     error,
-  } = useTaskRead(JSON.stringify(query), () => taskClient.listWorkspaceTasks(query));
+  } = useTaskRead(JSON.stringify(query), () => taskClient.query("workspace", query));
   const selected = page?.items.find((v) => v.task.taskId === dialog?.id);
   function apply(patch: Partial<WorkspaceTaskQuery>) {
     setFilter({ ...filter, ...patch });
@@ -77,7 +70,7 @@ export function TaskCenter({ bots, selectedId, close, openSource, resume, change
     setNotice("");
     setStop("");
   }
-  function preview(row: WorkspaceTask, mode: Mode) {
+  function preview(row: WorkspaceTask, mode: TaskAttemptMode) {
     setReview({
       source: {
         conversationId: row.conversationId,
@@ -96,12 +89,15 @@ export function TaskCenter({ bots, selectedId, close, openSource, resume, change
     try {
       const { task, conversationId: id } = row;
       if (action === "stop") {
-        await taskClient.cancelWorkspaceTask(id, task.taskId, task.runId);
+        await taskClient.invoke("cancel", {
+          conversationId: id,
+          taskId: task.taskId,
+          runId: task.runId,
+        });
         setStop("");
         setNotice("已请求停止第 " + task.attemptNo + " 次执行。");
       } else {
-        const detail = await taskClient.getTask(id, task.taskId, task.runId);
-        if (!(await openSource(id, detail.reportMessageId || task.inputMessageId)))
+        if (!(await openSource(id, row.reportMessageId || task.inputMessageId)))
           setFailure("无法打开来源对话。");
       }
     } catch (e) {
@@ -420,15 +416,10 @@ export function TaskCenter({ bots, selectedId, close, openSource, resume, change
       )}
       {review && (
         <TaskResumeDialog
-          mode={review.mode}
-          source={review.source}
+          review={review}
+          submitAttempt={submitAttempt}
           close={() => {
-            setReview(undefined);
-            refresh();
-          }}
-          resume={async (input) => {
-            await resume(input, review.mode);
-            setReview((current) => (current === review ? undefined : current));
+            setReview((currentReview) => (currentReview === review ? undefined : currentReview));
             refresh();
           }}
         />

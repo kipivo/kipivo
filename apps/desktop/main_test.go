@@ -90,7 +90,7 @@ func TestDesktopNativeThemePersistence(t *testing.T) {
 func TestChatBridgeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	unready := &Chat{initErr: apperr.New(apperr.CodeStorageUnavailable, "storage.writer_locked")}
-	if _, err := unready.ListConversations(chat.ListInput{}); err == nil {
+	if _, err := unready.Query(ChatQuery{List: &chat.ListInput{}}); err == nil {
 		t.Fatal("expected init error from unready bridge")
 	}
 
@@ -100,23 +100,31 @@ func TestChatBridgeLifecycle(t *testing.T) {
 	}
 	defer store.Close()
 
-	bridge := &Chat{service: chat.NewService(store)}
-	created, err := bridge.CreateConversation(chat.CreateInput{Title: "Bridge chat"})
-	if err != nil {
-		t.Fatalf("CreateConversation failed: %v", err)
+	bridge := &Chat{service: chat.NewService(store), store: store, runs: agent.NewManager(store)}
+	result, err := bridge.Invoke(ChatCommand{Create: &chat.CreateInput{Title: "Bridge chat"}})
+	if err != nil || result.Create == nil || result.Create.Composer == nil {
+		t.Fatal("missing new conversation", err)
 	}
-	listed, err := bridge.ListConversations(chat.ListInput{Limit: 10})
-	if err != nil || len(listed.Items) != 1 || listed.Items[0].ID != created.ID {
-		t.Fatalf("unexpected list result: %+v (err=%v)", listed, err)
+	created := result.Create.Conversation
+	listed, err := bridge.Query(ChatQuery{List: &chat.ListInput{Limit: 10}})
+	if err != nil || listed.List == nil || len(listed.List.Items) != 1 || listed.List.Items[0].ID != created.ID {
+		t.Fatal("unexpected list", err)
 	}
-	snap, err := bridge.GetConversation(created.ID)
-	if err != nil || snap.Conversation.ID != created.ID {
-		t.Fatalf("unexpected snapshot: %+v (err=%v)", snap, err)
+	ref := ConversationRef{ConversationID: created.ID}
+	get := ChatQuery{Get: &ConversationLookup{ConversationRef: ref}}
+	snap, err := bridge.Query(get)
+	if err != nil || snap.Get == nil || snap.Get.Conversation.ID != created.ID || snap.Get.Composer != nil {
+		t.Fatal("unexpected snapshot", err)
 	}
-	if err := bridge.DeleteConversation(created.ID); err != nil {
-		t.Fatalf("DeleteConversation failed: %v", err)
+	receipt, err := bridge.Query(ChatQuery{Receipt: &RunReceiptQuery{ConversationRef: ref, ClientRequestID: "unsubmitted"}})
+	if err != nil || receipt.Receipt == nil || *receipt.Receipt != "" {
+		t.Fatal("missing request should return an explicit empty receipt", err)
 	}
-	_, err = bridge.GetConversation(created.ID)
+	deleted, err := bridge.BulkDeleteConversations(chat.BulkDeleteConversationsInput{ConversationIDs: []string{created.ID}})
+	if err != nil || len(deleted.DeletedIDs) != 1 || deleted.DeletedIDs[0] != created.ID || len(deleted.SkippedActiveIDs) != 0 {
+		t.Fatalf("unexpected BulkDeleteConversations result: %+v (err=%v)", deleted, err)
+	}
+	_, err = bridge.Query(get)
 	var appErr *apperr.Error
 	if !errors.As(err, &appErr) || appErr.Code != apperr.CodeStorageUnavailable {
 		t.Fatalf("expected STORAGE_UNAVAILABLE after delete, got %v", err)
@@ -179,7 +187,7 @@ func TestPackagedAccountOrigin(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		a := &Account{baseURL: accountServiceURL()}
-		if got, err := a.ServiceURL(); err != nil || got != want {
+		if got, err := a.serviceURL(); err != nil || got != want {
 			t.Fatal("unexpected account service", err)
 		}
 	}
@@ -190,7 +198,7 @@ func TestPackagedAccountOrigin(t *testing.T) {
 	t.Setenv("KIPIVO_ACCOUNT_URL", "https://override.example.invalid/")
 	check("https://override.example.invalid")
 	t.Setenv("KIPIVO_ACCOUNT_URL", "http://public.example.invalid")
-	if _, err := (&Account{baseURL: accountServiceURL()}).ServiceURL(); err == nil {
+	if _, err := (&Account{baseURL: accountServiceURL()}).serviceURL(); err == nil {
 		t.Fatal("insecure override accepted")
 	}
 }

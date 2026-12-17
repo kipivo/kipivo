@@ -1,23 +1,17 @@
+import { bridgeOperation } from "../../lib/bridge-operation";
 import {
   Chat,
   events,
-  type BulkDeleteConversationsInput,
-  type BulkDeleteConversationsResult,
-  type Conversation,
+  type ComposerState,
   type CreateInput,
   type ListInput,
-  type ListResult,
-  type RenameConversationInput,
+  type UpdateConversationInput,
   type ResolveToolApprovalInput,
   type Run,
   type RunEvent as GenRunEvent,
   type RunEventPage,
   type RunStatus,
-  type SaveLocalAnswerEditInput,
-  type SelectBranchInput,
-  type SetConversationPinnedInput,
   type Snapshot,
-  type StartRunInput as GenStartRunInput,
 } from "../../mygo.gen";
 import type {
   BranchSelectionMode,
@@ -28,13 +22,29 @@ import type {
   StartRunInput,
 } from "./types";
 
+interface OpenedConversation {
+  snapshot: ConversationSnapshot;
+  composer: ComposerState;
+  summary: ConversationSummary;
+}
+
+// Clients need only the generated call signatures, not MyGo's cancellation helpers.
+type Calls = {
+  [K in keyof typeof Chat]: (...args: Parameters<(typeof Chat)[K]>) => ReturnType<(typeof Chat)[K]>;
+};
+
+export const chatClient = {
+  query: bridgeOperation(Chat.query),
+  invoke: bridgeOperation(Chat.invoke),
+};
+
 export interface ConversationClient {
   acceptedRun?(conversationId: string, requestId: string): Promise<string>;
-  createConversation(input?: { botId?: string; title?: string }): Promise<ConversationSummary>;
-  listConversations(input?: {
-    cursor?: string;
-    limit?: number;
-  }): Promise<{ items: ConversationSummary[]; nextCursor?: string }>;
+  createConversation(input?: CreateInput): Promise<OpenedConversation>;
+  openConversation(id: string): Promise<OpenedConversation>;
+  listConversations(
+    input?: ListInput,
+  ): Promise<{ items: ConversationSummary[]; nextCursor?: string; pendingFiles?: number }>;
   getConversation(conversationId: string): Promise<ConversationSnapshot>;
   selectBranch(input: {
     conversationId: string;
@@ -47,45 +57,31 @@ export interface ConversationClient {
     messageId: string;
     content: string | null;
   }): Promise<ConversationSnapshot>;
-  deleteConversation(conversationId: string): Promise<void>;
-  renameConversation?(input: {
-    conversationId: string;
-    title: string;
-  }): Promise<ConversationSummary>;
-  setConversationPinned?(input: {
-    conversationId: string;
-    pinned: boolean;
-  }): Promise<ConversationSummary>;
-  bulkDeleteConversations?(input: {
-    conversationIds: string[];
-  }): Promise<BulkDeleteConversationsResult>;
+  updateConversation(input: UpdateConversationInput): Promise<ConversationSummary>;
+  bulkDeleteConversations: Calls["bulkDeleteConversations"];
   startRun(input: StartRunInput): Promise<string>;
-  listRunEvents(runId: string, afterSeq: number): Promise<RunEvent[]>;
-  readRunPage?(runId: string, afterSeq: number): Promise<RunEventPage>;
+  readRunPage(runId: string, afterSeq: number): Promise<RunEventPage>;
   subscribeRunEvents(runId: string, onEvent: (event: RunEvent) => void): () => void;
   cancelRun(runId: string): Promise<RunStatus>;
   resolveToolApproval(input: ResolveToolApprovalInput): Promise<void>;
 }
 
-export interface MyGoChatBindings {
-  acceptedRun?(conversationId: string, requestId: string): Promise<string>;
-  createConversation(input: CreateInput): Promise<Conversation>;
-  listConversations(input: ListInput): Promise<ListResult>;
-  getConversation(conversationId: string): Promise<Snapshot>;
-  selectBranch(input: SelectBranchInput): Promise<Snapshot>;
-  saveLocalAnswerEdit(input: SaveLocalAnswerEditInput): Promise<Snapshot>;
-  deleteConversation(conversationId: string): Promise<void>;
-  renameConversation?: (input: RenameConversationInput) => Promise<Conversation>;
-  setConversationPinned?: (input: SetConversationPinnedInput) => Promise<Conversation>;
-  bulkDeleteConversations?: (
-    input: BulkDeleteConversationsInput,
-  ) => Promise<BulkDeleteConversationsResult>;
-  startRun(input: GenStartRunInput): Promise<string>;
-  listRunEvents(runId: string, afterSeq: number): Promise<GenRunEvent[]>;
-  readRunPage?(runId: string, afterSeq: number): Promise<RunEventPage>;
-  cancelRun(runId: string): Promise<RunStatus>;
-  resolveToolApproval?: (input: ResolveToolApprovalInput) => Promise<void>;
-  onRunEvent?: (listener: (event: GenRunEvent) => void) => () => void;
+export type MyGoChatBindings = Pick<
+  Calls,
+  "query" | "invoke" | "bulkDeleteConversations" | "startRun" | "readRunPage"
+> &
+  Partial<Pick<Calls, "resolveToolApproval">> & {
+    onRunEvent?: (listener: (event: GenRunEvent) => void) => () => void;
+  };
+
+function opened(value: Snapshot): OpenedConversation {
+  if (!value.composer) throw new Error("Missing conversation composer state");
+  const { id, botId, title, pinnedAt, lastActivityAt } = value.conversation;
+  return {
+    snapshot: normalizeSnapshot(value),
+    composer: value.composer,
+    summary: { id, botId, title, pinnedAt, lastActivityAt },
+  };
 }
 
 function toRunSummary(run: Run): RunSummary {
@@ -137,87 +133,48 @@ export function isNotFoundError(error: unknown): boolean {
 export function createMyGoConversationClient(
   bindings: MyGoChatBindings = Chat,
 ): ConversationClient {
+  const invoke = bridgeOperation(bindings.invoke);
+  const query = bridgeOperation(bindings.query);
   return {
     async createConversation(input = {}) {
-      const created = await bindings.createConversation({
-        botId: input.botId,
-        title: input.title,
-      });
-      return {
-        id: created.id,
-        botId: created.botId,
-        title: created.title,
-        lastActivityAt: created.lastActivityAt,
-      };
+      return opened(await invoke("conversation.create", input));
+    },
+    async openConversation(id) {
+      return opened(await query("conversation.get", { conversationId: id, withComposer: true }));
     },
     async listConversations(input = {}) {
-      const result = await bindings.listConversations({
-        cursor: input.cursor,
-        limit: input.limit,
-      });
+      const result = await query("conversation.list", input);
       return {
         items: result.items ?? [],
         nextCursor: result.nextCursor,
+        pendingFiles: result.pendingFiles,
       };
     },
     async getConversation(conversationId) {
-      return normalizeSnapshot(await bindings.getConversation(conversationId));
+      return normalizeSnapshot(
+        await query("conversation.get", { conversationId, withComposer: false }),
+      );
     },
     async selectBranch(input) {
-      return normalizeSnapshot(await bindings.selectBranch(input));
+      return normalizeSnapshot(await invoke("branch.select", input));
     },
     async saveLocalAnswerEdit(input) {
-      return normalizeSnapshot(await bindings.saveLocalAnswerEdit(input));
+      return normalizeSnapshot(await invoke("answer.edit", input));
     },
-    deleteConversation(conversationId) {
-      return bindings.deleteConversation(conversationId);
+    async updateConversation(input) {
+      const { id, botId, title, pinnedAt, lastActivityAt } = await invoke(
+        "conversation.update",
+        input,
+      );
+      return { id, botId, title, pinnedAt: pinnedAt ?? null, lastActivityAt };
     },
-    async renameConversation(input) {
-      if (!bindings.renameConversation) {
-        throw new Error("renameConversation is unavailable");
-      }
-      const updated = await bindings.renameConversation(input);
-      return {
-        id: updated.id,
-        botId: updated.botId,
-        title: updated.title,
-        pinnedAt: updated.pinnedAt ?? null,
-        lastActivityAt: updated.lastActivityAt,
-      };
+    bulkDeleteConversations: bindings.bulkDeleteConversations,
+    acceptedRun(conversationId, clientRequestId) {
+      return query("run.receipt", { conversationId, clientRequestId });
     },
-    async setConversationPinned(input) {
-      if (!bindings.setConversationPinned) {
-        throw new Error("setConversationPinned is unavailable");
-      }
-      const updated = await bindings.setConversationPinned(input);
-      return {
-        id: updated.id,
-        botId: updated.botId,
-        title: updated.title,
-        pinnedAt: updated.pinnedAt ?? null,
-        lastActivityAt: updated.lastActivityAt,
-      };
-    },
-    async bulkDeleteConversations(input) {
-      if (!bindings.bulkDeleteConversations) {
-        throw new Error("bulkDeleteConversations is unavailable");
-      }
-      return bindings.bulkDeleteConversations(input);
-    },
-    acceptedRun: bindings.acceptedRun,
     readRunPage: bindings.readRunPage,
     startRun(input) {
       return bindings.startRun(input);
-    },
-    async listRunEvents(runId, afterSeq) {
-      const evs = await bindings.listRunEvents(runId, afterSeq);
-      return (evs ?? []).map((ev) => ({
-        runId: ev.runId,
-        seq: ev.seq,
-        kind: ev.kind,
-        payload: ev.payload,
-        createdAt: ev.createdAt,
-      }));
     },
     subscribeRunEvents(runId, onEvent) {
       const subscribe = bindings.onRunEvent ?? ((fn) => events.chatRunEvent.on(fn));
@@ -233,7 +190,7 @@ export function createMyGoConversationClient(
       });
     },
     cancelRun(runId) {
-      return bindings.cancelRun(runId);
+      return invoke("run.cancel", { runId });
     },
     resolveToolApproval(input) {
       if (!bindings.resolveToolApproval) {
@@ -243,25 +200,3 @@ export function createMyGoConversationClient(
     },
   };
 }
-
-// Task methods always resolve the current workspace through Chat's session gate.
-export type TaskClient = Pick<
-  typeof Chat,
-  | "acceptedRun"
-  | "listWorkspaceTasks"
-  | "cancelWorkspaceTask"
-  | "inspectTask"
-  | "taskTrace"
-  | "compareTaskAttempts"
-  | "previewTaskRestore"
-  | "restoreTaskPlan"
-  | "planVersion"
-  | "listTasks"
-  | "getTask"
-  | "readTaskArtifact"
-  | "previewTaskResume"
-  | "resumeTask"
-  | "previewTaskReplay"
-  | "replayTask"
->;
-export const taskClient: TaskClient = Chat;

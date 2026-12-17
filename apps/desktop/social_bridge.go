@@ -12,7 +12,7 @@ type socialAttempt struct{ cancel context.CancelFunc }
 
 // AuthCapabilities reads the configured service only, never a page-supplied URL.
 func (a *Account) AuthCapabilities() (account.AuthCapabilities, error) {
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		return account.AuthCapabilities{}, err
 	}
@@ -20,7 +20,7 @@ func (a *Account) AuthCapabilities() (account.AuthCapabilities, error) {
 }
 
 func (a *Account) loginMethodOriginLocked(owner string) (string, error) {
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +66,7 @@ func (a *Account) CancelSocialLogin() {
 // SocialLogin uses an empty owner for sign-in. Linking requires the active
 // account and uses its existing session without changing the workspace.
 func (a *Account) SocialLogin(provider, owner string) (account.User, error) {
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		return account.User{}, err
 	}

@@ -32,8 +32,8 @@ type workspaceHost struct {
 	credentials      func(string) provider.CredentialStore
 	owner            string
 	chat             Chat
+	tasks            Tasks
 	providers        Providers
-	permissions      Permissions
 	bots             Bots
 	automations      Automations
 	schedules        Schedules
@@ -143,10 +143,11 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	chatSvc := chat.NewService(store)
 	sched := scheduler.NewService(store, chatSvc, runs)
 	h.store = store
-	h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir, changed: func() { feed.publish(wake{Owner: owner, Refresh: true}) }}
+	changed := func() { feed.publish(wake{Owner: owner, Refresh: true}) }
+	h.chat = Chat{service: chatSvc, runs: runs, store: store, dataDir: dir, changed: changed}
+	h.tasks = Tasks{runs: runs, store: store, changed: changed}
 	h.providers = Providers{search: search, store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
-	h.permissions = Permissions{store: store, grants: grants, evaluator: policy}
-	h.bots = Bots{runs: runs, store: store, grants: grants, evaluator: policy}
+	h.bots = Bots{runs: runs, store: store, evaluator: policy}
 	h.automations = Automations{store: store}
 	h.schedules.headless = h.headless
 	h.schedules.store = store
@@ -227,8 +228,8 @@ func (a *Account) closeLocked() {
 	h.schedules.store = nil
 	h.schedules.service = nil
 	h.chat = Chat{}
+	h.tasks = Tasks{}
 	h.providers = Providers{}
-	h.permissions = Permissions{}
 	h.bots = Bots{}
 	h.automations = Automations{}
 	h.store = nil

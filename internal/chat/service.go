@@ -42,8 +42,9 @@ type Summary struct {
 
 // ListResult returns a bounded page of conversation summaries.
 type ListResult struct {
-	Items      []Summary `json:"items"`
-	NextCursor string    `json:"nextCursor,omitempty"`
+	PendingFiles *int      `json:"pendingFiles,omitempty"`
+	Items        []Summary `json:"items"`
+	NextCursor   string    `json:"nextCursor,omitempty"`
 }
 
 // SiblingInfo describes sibling versions sharing the same parent node.
@@ -53,8 +54,15 @@ type SiblingInfo struct {
 	Index      int      `json:"index"`
 }
 
+// ComposerState is restored once on open. Run refreshes omit drafts and attachments.
+type ComposerState struct {
+	Draft       string               `json:"draft"`
+	Attachments []storage.Attachment `json:"attachments"`
+}
+
 // Snapshot is the atomic view of a conversation's selected path and active state.
 type Snapshot struct {
+	Composer               *ComposerState       `json:"composer,omitempty"`
 	DelegatedFrom          string               `json:"delegatedFrom,omitempty"`
 	Conversation           storage.Conversation `json:"conversation"`
 	SelectedPath           []storage.Message    `json:"selectedPath"`
@@ -81,16 +89,11 @@ type SaveLocalAnswerEditInput struct {
 	Content        *string `json:"content"`
 }
 
-// RenameConversationInput updates the user-visible title of one conversation.
-type RenameConversationInput struct {
-	ConversationID string `json:"conversationId"`
-	Title          string `json:"title"`
-}
-
-// SetConversationPinnedInput pins or unpins one conversation in the sidebar list.
-type SetConversationPinnedInput struct {
-	ConversationID string `json:"conversationId"`
-	Pinned         bool   `json:"pinned"`
+// UpdateConversationInput changes the specified sidebar metadata together.
+type UpdateConversationInput struct {
+	ConversationID string  `json:"conversationId"`
+	Title          *string `json:"title,omitempty"`
+	Pinned         *bool   `json:"pinned,omitempty"`
 }
 
 // BulkDeleteConversationsInput deletes a set of idle conversations, skipping active ones.
@@ -100,6 +103,7 @@ type BulkDeleteConversationsInput struct {
 
 // BulkDeleteConversationsResult summarizes which conversations were deleted vs skipped.
 type BulkDeleteConversationsResult struct {
+	PendingFiles     *int     `json:"pendingFiles,omitempty"`
 	DeletedIDs       []string `json:"deletedIds"`
 	SkippedActiveIDs []string `json:"skippedActiveIds"`
 }
@@ -110,8 +114,8 @@ type Service interface {
 	CreateConversation(ctx context.Context, in CreateInput) (storage.Conversation, error)
 	ListConversations(ctx context.Context, in ListInput) (ListResult, error)
 	GetConversation(ctx context.Context, conversationID string) (Snapshot, error)
-	RenameConversation(ctx context.Context, in RenameConversationInput) (storage.Conversation, error)
-	SetConversationPinned(ctx context.Context, in SetConversationPinnedInput) (storage.Conversation, error)
+	OpenConversation(ctx context.Context, conversationID string) (Snapshot, error)
+	UpdateConversation(ctx context.Context, in UpdateConversationInput) (storage.Conversation, error)
 	SelectBranch(ctx context.Context, in SelectBranchInput) (Snapshot, error)
 	SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEditInput) (Snapshot, error)
 	DeleteConversation(ctx context.Context, conversationID string) error

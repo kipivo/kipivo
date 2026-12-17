@@ -7,6 +7,7 @@ import (
 
 	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/permissions"
+	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
@@ -21,8 +22,8 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 	grants := store.GrantStore()
 	eval := permissions.NewEvaluator(grants)
 	bridge := &Bots{
-		store:     store,
-		grants:    grants,
+		store: store,
+
 		evaluator: eval,
 	}
 
@@ -45,8 +46,17 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 		t.Fatalf("expected default bot web_search=true, fetch_content=false; got %+v err=%v", defaultUpdated, err)
 	}
 
+	for _, id := range []string{"", "   ", "bot_missing"} {
+		if _, err := bridge.SaveBot(SaveBotInput{ID: &id, Name: "Missing"}); err == nil {
+			t.Fatal("unknown bot update succeeded")
+		}
+	}
+	if list, err := bridge.ListBots(); err != nil || len(list) != 1 {
+		t.Fatal("a failed update created a new bot")
+	}
+
 	// Create a named Bot; its default permissions are independent.
-	researchBot, err := bridge.CreateBot(CreateBotInput{
+	researchBot, err := bridge.SaveBot(SaveBotInput{
 		Name:            "Researcher",
 		Instructions:    "Cite sources concisely.",
 		DefaultModelRef: "fixture/fixture-text",
@@ -59,8 +69,8 @@ func TestBotsBridgeCRUDRevisionsDeleteGuardsAndIsolatedGrants(t *testing.T) {
 	}
 
 	// Update named Bot -> revision must increment to 2.
-	edited, err := bridge.UpdateBot(UpdateBotInput{
-		ID:              researchBot.ID,
+	edited, err := bridge.SaveBot(SaveBotInput{
+		ID:              &researchBot.ID,
 		Name:            "Deep Researcher",
 		Instructions:    "Always verify dates.",
 		DefaultModelRef: "openai/gpt-4o-mini",
@@ -109,10 +119,10 @@ func TestBotPartnershipsStayInProfile(t *testing.T) {
 		return &a.host.bots
 	}
 	b := activate("one")
-	if _, err := b.CreateBot(CreateBotInput{Name: "invalid", Specialty: "multi\nline"}); err == nil {
+	if _, err := b.SaveBot(SaveBotInput{Name: "invalid", Specialty: "multi\nline"}); err == nil {
 		t.Fatal("invalid specialty accepted")
 	}
-	peer, err := b.CreateBot(CreateBotInput{Name: "Peer", Specialty: " research "})
+	peer, err := b.SaveBot(SaveBotInput{Name: "Peer", Specialty: " research "})
 	if err != nil || peer.Specialty != "research" || len(peer.PartnerIDs) != 0 {
 		t.Fatal("unexpected new bot", err)
 	}
@@ -121,7 +131,7 @@ func TestBotPartnershipsStayInProfile(t *testing.T) {
 			t.Fatal("invalid partner accepted")
 		}
 	}
-	check := func(list []BotView, err error) {
+	check := func(list []storage.BotView, err error) {
 		t.Helper()
 		if err != nil || len(list) != 2 {
 			t.Fatal("missing pair", err)
@@ -141,12 +151,92 @@ func TestBotPartnershipsStayInProfile(t *testing.T) {
 	a.deactivate()
 	b = activate("one")
 	check(b.ListBots())
-	updated, err := b.UpdateBot(UpdateBotInput{ID: peer.ID, Name: "Peer", Specialty: "review"})
+	updated, err := b.SaveBot(SaveBotInput{ID: &peer.ID, Name: "Peer", Specialty: "review"})
 	if err != nil || updated.Specialty != "review" || len(updated.PartnerIDs) != 1 {
 		t.Fatal("lost partner on update", err)
 	}
 	list, err := b.SetPartnership(peer.ID, sqlite.DefaultBotID, false)
 	if err != nil || len(list) != 2 || len(list[0].PartnerIDs)+len(list[1].PartnerIDs) != 0 {
 		t.Fatal("removal failed", err)
+	}
+}
+
+func TestBotsBridgeIndependentWebTogglesPersistAcrossReopen(t *testing.T) {
+	ctx := context.Background()
+	dbDir := filepath.Join(t.TempDir(), "perm-bridge")
+
+	openBridge := func() (*sqlite.Store, *Bots) {
+		store, err := sqlite.Open(ctx, dbDir)
+		if err != nil {
+			t.Fatalf("open sqlite: %v", err)
+		}
+		grants := store.GrantStore()
+		return store, &Bots{
+			store: store,
+
+			evaluator: permissions.NewEvaluator(grants),
+		}
+	}
+
+	store1, bridge1 := openBridge()
+	bots, err := bridge1.ListBots()
+	if err != nil || len(bots) != 1 || !bots[0].IsDefault {
+		t.Fatalf("initial get: %v", err)
+	}
+	initial := bots[0]
+	if !initial.WebSearch || !initial.FetchContent {
+		t.Fatalf("expected both permissions on initially, got %+v", initial)
+	}
+
+	// Revoke page reads without changing search.
+	afterSearch, err := bridge1.SetBotWebPermission(SetBotScopedWebPermissionInput{BotID: initial.ID,
+		Capability: "fetch_content",
+		Enabled:    false,
+	})
+	if err != nil {
+		t.Fatalf("revoke fetch_content: %v", err)
+	}
+	if !afterSearch.WebSearch || afterSearch.FetchContent {
+		t.Fatalf("expected web_search=true, fetch_content=false, got %+v", afterSearch)
+	}
+
+	// Reject unknown capability.
+	if _, err := bridge1.SetBotWebPermission(SetBotScopedWebPermissionInput{BotID: initial.ID,
+		Capability: "shell_exec",
+		Enabled:    true,
+	}); err == nil {
+		t.Fatalf("expected error on unsupported capability")
+	}
+
+	scheduled, err := bridge1.SetBotScheduledWebPermission(SetBotScopedWebPermissionInput{BotID: initial.ID, Capability: "fetch_content", Enabled: true})
+	if err != nil || scheduled.FetchContent || !scheduled.ScheduledFetchContent {
+		t.Fatal("scheduled grant leaked into interactive permissions", err)
+	}
+	if err := store1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen and verify persistence, then revoke.
+	store2, bridge2 := openBridge()
+	defer func() { _ = store2.Close() }()
+
+	bots, err = bridge2.ListBots()
+	if err != nil || len(bots) != 1 || bots[0].ID != initial.ID {
+		t.Fatalf("reloaded get: %v", err)
+	}
+	reloaded := bots[0]
+	if !reloaded.WebSearch || reloaded.FetchContent {
+		t.Fatalf("expected persisted web_search=true, fetch_content=false, got %+v", reloaded)
+	}
+
+	revoked, err := bridge2.SetBotWebPermission(SetBotScopedWebPermissionInput{BotID: initial.ID,
+		Capability: "web_search",
+		Enabled:    false,
+	})
+	if err != nil {
+		t.Fatalf("revoke web_search: %v", err)
+	}
+	if revoked.WebSearch || revoked.FetchContent || !revoked.ScheduledFetchContent {
+		t.Fatalf("expected both false after revoke, got %+v", revoked)
 	}
 }

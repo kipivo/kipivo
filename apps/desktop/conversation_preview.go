@@ -21,9 +21,9 @@ type ConversationPreview struct {
 	Busy    bool   `json:"busy"`
 }
 
-// PreviewConversation looks up a pasted ID in the active profile, independently
+// previewConversation looks up a pasted ID in the active profile, independently
 // of sidebar pagination. The preview never grants permission to send or quote.
-func (c *Chat) PreviewConversation(id string) (ConversationPreview, error) {
+func (c *Chat) previewConversation(id string) (ConversationPreview, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return ConversationPreview{}, err

@@ -1,7 +1,8 @@
+import { chatClient } from "../chat/bridge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@kipivo/ui";
 import { Search, X } from "@kipivo/ui/icons";
-import { Chat, type BotView, type SearchHit } from "../../mygo.gen";
+import type { BotView, SearchHit } from "../../mygo.gen";
 import { useModalDialog } from "../../layouts/modal-layer";
 import { formatAppError } from "../../lib/app-error";
 import type { ConversationSummary } from "../chat/types";
@@ -89,24 +90,26 @@ export function SearchDialog({
     setErrorMessage(null);
     const run = () => {
       state.timer = null;
-      void Chat.searchMessages({
-        query: q,
-        botId: nextScope === "bot" ? currentBotId : "",
-        limit: SEARCH_LIMIT,
-      }).then(
-        (result) => {
-          if (state.unmounted || state.seq !== seq) return;
-          setHits(result ?? []);
-          setLoading(false);
-          setActiveIndex(0);
-        },
-        (error) => {
-          if (state.unmounted || state.seq !== seq) return;
-          setHits([]);
-          setLoading(false);
-          setErrorMessage(formatAppError(error, "本地搜索失败"));
-        },
-      );
+      void chatClient
+        .query("messages.search", {
+          query: q,
+          botId: nextScope === "bot" ? currentBotId : "",
+          limit: SEARCH_LIMIT,
+        })
+        .then(
+          (result) => {
+            if (state.unmounted || state.seq !== seq) return;
+            setHits(result ?? []);
+            setLoading(false);
+            setActiveIndex(0);
+          },
+          (error) => {
+            if (state.unmounted || state.seq !== seq) return;
+            setHits([]);
+            setLoading(false);
+            setErrorMessage(formatAppError(error, "本地搜索失败"));
+          },
+        );
     };
     if (immediate) {
       run();

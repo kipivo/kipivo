@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { AuthView } from "../auth/auth-view";
 import { ChevronDown } from "@kipivo/ui/icons";
 import { KipivoIcon } from "@kipivo/ui";
@@ -67,12 +68,6 @@ export function LocalConversationsPanel({
     !!(selectedProvider?.builtIn || selectedProvider?.hasCredential) && !!model.effectiveModel;
   useEffect(() => {
     let active = true;
-    void Bots.listBots().then(
-      (list) => {
-        if (active) setBots(list ?? []);
-      },
-      () => {},
-    );
     const focus = () =>
       void Schedules.takeFocus().then(
         (id) => {
@@ -84,9 +79,17 @@ export function LocalConversationsPanel({
         () => {},
       );
     const off = events.scheduleFocus.on(focus);
-    focus();
+    // TakeFocus consumes a notification. Never claim it for a discarded mount.
+    queueMicrotask(() => {
+      if (active) focus();
+    });
+    const cancelBots = readOnMount(
+      () => Bots.listBots(),
+      (list) => setBots(list ?? []),
+    );
     return () => {
       active = false;
+      cancelBots();
       off();
     };
   }, []);
@@ -262,7 +265,7 @@ export function LocalConversationsPanel({
               key={selected.id}
               planVersion={contextVersion}
               cursor={selected.cursorSeq}
-              resume={chat.handleTaskResume}
+              submitAttempt={chat.handleTaskAttempt}
               jump={(messageId) => void chat.handleSwitchSibling(messageId, "exact_endpoint")}
               id={selected.id}
               botId={selected.botId}
@@ -392,7 +395,7 @@ export function LocalConversationsPanel({
           bots={bots}
           selectedId={selected?.id}
           close={close}
-          resume={chat.handleTaskResume}
+          submitAttempt={chat.handleTaskAttempt}
           changed={() => setContextVersion((v) => v + 1)}
           openSource={async (id, message) => {
             if (await chat.handleOpen(id, message)) {

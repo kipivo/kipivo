@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"os"
 	"os/signal"
@@ -111,7 +112,7 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 				a.deactivate()
 				return true, nil
 			}
-			origin, err := a.ServiceURL()
+			origin, err := a.serviceURL()
 			if err != nil {
 				return nil, denied
 			}
@@ -141,7 +142,7 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 		defer a.gate.RUnlock()
 		switch r.Method {
 		case "run", "retry", "receipt":
-			m, err := h.chat.taskManager()
+			m, err := h.tasks.ready()
 			if err != nil || len(r.Args) != 1 {
 				return nil, localrpc.ErrUnavailable
 			}
@@ -164,7 +165,10 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 
 func (h *workspaceHost) invoke(r localrpc.Request) (any, error) {
 	service, method, ok := strings.Cut(r.Method, ".")
-	receivers := map[string]any{"Chat": &h.chat, "Bots": &h.bots, "Permissions": &h.permissions, "Providers": &h.providers, "Schedules": &h.schedules, "Automations": &h.automations}
+	receivers := map[string]any{
+		"Chat": &h.chat, "Tasks": &h.tasks, "Bots": &h.bots,
+		"Providers": &h.providers, "Schedules": &h.schedules, "Automations": &h.automations,
+	}
 	receiver := receivers[service]
 	if !ok || receiver == nil || r.Method == "Schedules.TakeFocus" {
 		return nil, localrpc.ErrUnavailable
@@ -178,8 +182,17 @@ func (h *workspaceHost) invoke(r localrpc.Request) (any, error) {
 	args := make([]reflect.Value, len(r.Args))
 	for i, data := range r.Args {
 		arg := reflect.New(fn.Type().In(i))
-		if json.Unmarshal(data, arg.Interface()) != nil {
-			return nil, localrpc.ErrUnavailable
+		switch arg.Interface().(type) {
+		case *ChatCommand, *ChatQuery, *TaskCommand, *TaskQuery:
+			// Decode closed operation keys exactly as MyGo does. The v1
+			// decoder merges case variants and accepts duplicate keys.
+			if jsonv2.Unmarshal(data, arg.Interface()) != nil {
+				return nil, localrpc.ErrUnavailable
+			}
+		default:
+			if json.Unmarshal(data, arg.Interface()) != nil {
+				return nil, localrpc.ErrUnavailable
+			}
 		}
 		args[i] = arg.Elem()
 	}

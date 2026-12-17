@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"kipivo.local/kipivo/internal/apperr"
@@ -240,19 +241,87 @@ func (r *scheduleRepo) IsRunningOccurrence(ctx context.Context, occurrenceID, ru
 	return active, nil
 }
 
+// ListSummaries reads the latest status through idx_schedule_occurrences_history.
+// Read both queries inside one transaction so the summary matches expanded rows.
+func (r *scheduleRepo) ListSummaries(ctx context.Context, expanded []string, focus string) ([]storage.ScheduleSummary, error) {
+	rows, err := r.q.QueryContext(ctx, `
+ SELECT s.id, s.name, s.cron_expr, s.timezone, s.enabled, s.next_run_at,
+   coalesce((SELECT status FROM schedule_occurrences WHERE schedule_id=s.id
+             ORDER BY scheduled_for DESC, id DESC LIMIT 1), ''),
+   s.id IS (SELECT schedule_id FROM schedule_occurrences WHERE id=? AND id<>'')
+ FROM schedules s ORDER BY s.created_at DESC, s.id DESC`, focus)
+	if err != nil {
+		return nil, wrapStorageErr("storage.schedule_list_failed", err)
+	}
+	defer rows.Close()
+	items := []storage.ScheduleSummary{}
+	visible := make(map[string]int, len(expanded)+1)
+	for _, id := range expanded {
+		visible[id] = -1
+	}
+	ids := make([]string, 0, len(expanded)+1)
+	for rows.Next() {
+		var item storage.ScheduleSummary
+		var next string
+		if err := rows.Scan(&item.ID, &item.Name, &item.CronExpr, &item.Timezone, &item.Enabled, &next, &item.LatestStatus, &item.Focused); err != nil {
+			return nil, wrapStorageErr("storage.schedule_scan_failed", err)
+		}
+		if item.NextRunAt, err = parseTime(next); err != nil {
+			return nil, err
+		}
+		if _, ok := visible[item.ID]; ok || item.Focused {
+			visible[item.ID] = len(items)
+			ids = append(ids, item.ID)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return items, nil
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	// Bound each index seek to five rows. A notification may target an older
+	// occurrence, which should still appear once without loading the whole log.
+	history, err := r.occurrences(ctx, `WITH recent AS (
+ SELECT o.id FROM json_each(?) wanted CROSS JOIN schedule_occurrences o
+ WHERE o.id IN (SELECT id FROM schedule_occurrences WHERE schedule_id=wanted.value
+                ORDER BY scheduled_for DESC, id DESC LIMIT 5)
+ UNION SELECT id FROM schedule_occurrences WHERE id=? AND id<>''
+ ) `+occurrenceSelect+`
+ WHERE o.id IN (SELECT id FROM recent)
+ ORDER BY scheduled_for DESC, id DESC`, string(raw), focus)
+	if err != nil {
+		return nil, err
+	}
+	for _, occ := range history {
+		if i, ok := visible[occ.ScheduleID]; ok && i >= 0 {
+			items[i].History = append(items[i].History, occ)
+		}
+	}
+	return items, nil
+}
+
+const occurrenceSelect = `SELECT id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at,
+ COALESCE((SELECT original_id FROM schedule_retries WHERE attempt_id=o.id),''),
+ EXISTS(SELECT 1 FROM schedule_retries WHERE original_id=o.id)
+ FROM schedule_occurrences o
+`
+
 func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, limit int) ([]storage.ScheduleOccurrence, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at,
- COALESCE((SELECT original_id FROM schedule_retries WHERE attempt_id=o.id),''),
- EXISTS(SELECT 1 FROM schedule_retries WHERE original_id=o.id)
- FROM schedule_occurrences o
- WHERE schedule_id = ?
-		ORDER BY scheduled_for DESC, id DESC
-		LIMIT ?
-	`, scheduleID, limit)
+	return r.occurrences(ctx, occurrenceSelect+`
+ WHERE schedule_id = ? ORDER BY scheduled_for DESC, id DESC LIMIT ?`, scheduleID, limit)
+}
+
+func (r *scheduleRepo) occurrences(ctx context.Context, query string, args ...any) ([]storage.ScheduleOccurrence, error) {
+	rows, err := r.q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrapStorageErr("storage.occurrence_list_failed", err)
 	}

@@ -143,7 +143,8 @@ data: [DONE]
 		}
 	}
 	bridge := &Chat{service: chat.NewService(store), store: store, runs: mgr, dataDir: dir}
-	conv, err := bridge.CreateConversation(chat.CreateInput{Title: "Research"})
+	initialConv, err := bridge.createConversation(chat.CreateInput{Title: "Research"})
+	conv := initialConv.Conversation
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ data: [DONE]
 	for ev := range sub.Events() {
 		switch ev.Kind {
 		case storage.EventApprovalRequired:
-			list, err := bridge.ListConversations(chat.ListInput{})
+			list, err := bridge.listConversations(chat.ListInput{})
 			if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != storage.RunStatusWaitingApproval {
 				t.Fatal("the conversation list did not reflect the pending decision")
 			}
@@ -189,7 +190,7 @@ data: [DONE]
 	if !done || approvals != wantApprovals {
 		t.Fatal("unexpected number of approvals or incomplete run")
 	}
-	list, err := bridge.ListConversations(chat.ListInput{})
+	list, err := bridge.listConversations(chat.ListInput{})
 	if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != "" {
 		t.Fatal("the conversation list still reports work after completion")
 	}

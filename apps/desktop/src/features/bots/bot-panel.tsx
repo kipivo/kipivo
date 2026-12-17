@@ -104,7 +104,7 @@ export function BotPanel({
     setBusy(true);
     setErrorMessage(null);
     try {
-      const updated = await Bots.updateBot({
+      const updated = await Bots.saveBot({
         id: currentBot.id,
         name: editBotName.trim(),
         instructions: editBotInstructions,
@@ -124,7 +124,7 @@ export function BotPanel({
     setBusy(true);
     setErrorMessage(null);
     try {
-      const created = await Bots.createBot({
+      const created = await Bots.saveBot({
         name: newBotName.trim(),
         instructions: newBotInstructions,
         specialty: newSpecialty,

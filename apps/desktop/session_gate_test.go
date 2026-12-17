@@ -55,13 +55,18 @@ func TestWorkspaceSessionGate(t *testing.T) {
 	for _, method := range []string{"Desktop.Info", "Desktop.SetTheme", "Account.Session", "Account.SignIn", "mygo:window.Minimize"} {
 		check(method, true)
 	}
-	for _, method := range []string{"Chat.GetConversation", "Providers.ListProviders", "Bots.ListBots", "Schedules.ListOccurrences", "Permissions.GetDefaultBotWebPermissions", "Other.Unknown"} {
+	for _, method := range []string{
+		"Chat.StartRun", "Chat.ReadRunPage", "Chat.Query", "Chat.Invoke", "Chat.ResolveToolApproval", "Chat.BulkDeleteConversations",
+		"Tasks.Query", "Tasks.Invoke", "Tasks.PreviewAttempt", "Tasks.SubmitAttempt", "Tasks.PreviewRestore", "Tasks.RestorePlan",
+		"Providers.ListProviders", "Bots.ListBots", "Schedules.Overview", "Automations.InboxPage", "Automations.Invoke",
+		"Bots.SetBotWebPermission", "Other.Unknown",
+	} {
 		check(method, false)
 	}
 	if _, err := a.SignUp(account.SignUpInput{BaseURL: srv.URL, Email: "test@example.invalid", Name: "Tester", Password: "test-password"}); err == nil {
 		t.Fatal("registration without a session unlocked the app")
 	}
-	check("Chat.ListConversations", false)
+	check("Chat.Query", false)
 	input := account.SignInInput{BaseURL: "https://other.invalid", Email: "test@example.invalid", Password: "test-password"}
 	if _, err := a.SignIn(input); err == nil {
 		t.Fatal("accepted an untrusted origin")
@@ -71,18 +76,22 @@ func TestWorkspaceSessionGate(t *testing.T) {
 	if _, err := a.SignIn(input); err != nil {
 		t.Fatal(err)
 	}
-	check("Chat.ListConversations", true)
+	check("Chat.Query", true)
+	check("Automations.Invoke", true)
+	check("Tasks.Query", true)
+	check("Tasks.Invoke", true)
 	offline.Store(true)
 	if _, err := a.Session(srv.URL); err == nil {
 		t.Fatal("expected transient failure")
 	}
-	check("Chat.ListConversations", true)
+	check("Chat.Query", true)
 	offline.Store(false)
 	revoked.Store(true)
 	if user, err := a.Session(srv.URL); err != nil || user != nil {
 		t.Fatal("restored revoked session")
 	}
-	check("Chat.ListConversations", false)
+	check("Chat.Query", false)
+	check("Automations.Invoke", false)
 	revoked.Store(false)
 	if _, err := a.SignIn(input); err != nil {
 		t.Fatal(err)
@@ -90,7 +99,7 @@ func TestWorkspaceSessionGate(t *testing.T) {
 	if _, err := a.SignOut(srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	check("Chat.ListConversations", false)
+	check("Chat.Query", false)
 }
 
 func TestEmailActionsAreBoundToHostAndNeverUnlock(t *testing.T) {

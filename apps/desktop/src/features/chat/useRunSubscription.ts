@@ -97,33 +97,26 @@ export function useRunSubscription(
           )
             base = visible;
           const cursor = base.cursorSeq;
-          const page = await gateway.readRunPage?.(id, cursor);
-          const events = page?.events ?? (await gateway.listRunEvents(id, cursor));
+          const page = await gateway.readRunPage(id, cursor);
+          const events = page.events ?? [];
           if (!alive) return;
           const next = contiguousCursor(cursor, events, id);
           const changed =
-            page &&
-            (page.reset ||
-              page.selectionRevision !== base.selectionRevision ||
-              page.status !== base.activeRun?.status);
-          if (
-            !changed &&
-            next === cursor &&
-            wakeSeq <= cursor &&
-            (!page || page.lastSeq === cursor)
-          )
-            continue;
+            page.reset ||
+            page.selectionRevision !== base.selectionRevision ||
+            page.status !== base.activeRun?.status;
+          if (!changed && next === cursor && wakeSeq <= cursor && page.lastSeq === cursor) continue;
           const updated =
-            page && !changed && next !== null && next > cursor ? appendRunText(base, events) : null;
+            !changed && next !== null && next > cursor ? appendRunText(base, events) : null;
           if (updated) {
             base = updated;
             accept(updated);
-            if (page && next !== null && next < page.lastSeq) again = true;
+            if (next !== null && next < page.lastSeq) again = true;
             continue;
           }
           const latest = await gateway.getConversation(conversation);
           if (!alive) return;
-          if (latest.activeRun?.id === id && latest.cursorSeq < (next ?? cursor) && !page?.reset)
+          if (latest.activeRun?.id === id && latest.cursorSeq < (next ?? cursor) && !page.reset)
             throw Error("gap");
           base = latest;
           accept(latest);

@@ -41,14 +41,14 @@ func preferenceOwner(baseURL, userID string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(origin+"\x00"+userID)))
 }
 
-// ServiceURL is set by the desktop host. The page cannot nominate a different
+// serviceURL is set by the desktop host. The page cannot nominate a different
 // authentication service to grant itself workspace access.
-func (a *Account) ServiceURL() (string, error) {
+func (a *Account) serviceURL() (string, error) {
 	return account.ValidateBaseURL(a.baseURL)
 }
 
 func (a *Account) checkOrigin(raw string) error {
-	want, err := a.ServiceURL()
+	want, err := a.serviceURL()
 	if err != nil {
 		return err
 	}
@@ -164,13 +164,25 @@ func (a *Account) SignOut(baseURL string) (account.SignOutResult, error) {
 	return a.client.SignOut(context.Background(), baseURL)
 }
 
-func (a *Account) CleanupPending(baseURL string) (bool, error) {
+type AccountStartup struct {
+	BaseURL        string `json:"baseUrl"`
+	CleanupPending bool   `json:"cleanupPending"`
+}
+
+// Startup checks the host-selected origin and its sign-out marker together.
+// Keep network verification separate so offline recovery still has the origin.
+func (a *Account) Startup() (AccountStartup, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.checkOrigin(baseURL); err != nil {
-		return false, err
+	origin, err := a.serviceURL()
+	if err != nil {
+		return AccountStartup{}, err
 	}
-	return a.client.CleanupPending(baseURL)
+	pending, err := a.client.CleanupPending(origin)
+	if err != nil {
+		return AccountStartup{}, err
+	}
+	return AccountStartup{BaseURL: origin, CleanupPending: pending}, nil
 }
 
 func (a *Account) RetryCredentialCleanup(baseURL string) error {
@@ -322,7 +334,7 @@ func (a *Account) LoginSessions(baseURL, owner, revokeID string) ([]account.Logi
 }
 
 func (a *Account) EmailCode(in account.EmailCodeInput) error {
-	origin, err := a.ServiceURL()
+	origin, err := a.serviceURL()
 	if err != nil {
 		return err
 	}

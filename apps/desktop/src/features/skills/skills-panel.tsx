@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useCatalog } from "./useCatalog";
 import {
   Automations,
   type Candidate,
   type BotView,
   type Info,
+  type InspectSkillInput,
   type Package,
-  type Server,
 } from "../../mygo.gen";
 import { PluginPanel } from "./plugin-panel";
-import { formatAppError } from "../../lib/app-error";
 
 const sample: Package = {
   files: [
@@ -88,50 +88,35 @@ async function readPackage(files: File[]): Promise<Package> {
     ),
   };
 }
+async function readSkill(input: InspectSkillInput) {
+  const result = await Automations.inspectSkill(input);
+  const pkg = input.package ?? result.package;
+  if (!pkg) throw Error("skill.invalid_package");
+  return { info: result.info, pkg };
+}
+
 function Skills({ bot }: { bot: string }) {
-  const [list, setList] = useState<Info[]>([]);
   const [found, setFound] = useState<Candidate[] | null>(null);
   const [review, setReview] = useState<{ info: Info; pkg: Package; previous: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    void Automations.listSkills(bot).then(
-      (rows) => {
-        if (live) setList(rows ?? []);
-      },
-      () => {
-        if (live) setError("读取技能失败");
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [bot]);
-  async function act(action: () => Promise<unknown>) {
-    setError("");
-    setBusy(true);
-    try {
-      await action();
-      setList((await Automations.listSkills(bot)) ?? []);
-    } catch (e) {
-      setError(formatAppError(e, "无法处理技能，请检查文件格式或重新打开设置。"));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function inspect(pkg: Package) {
+  const {
+    items: list,
+    busy,
+    error,
+    act,
+    invoke,
+  } = useCatalog("skills", bot, () => setReview(null));
+  async function inspect(input: InspectSkillInput) {
     setFound(null);
-    const info = await Automations.inspectSkill(pkg);
+    const { info, pkg } = await readSkill(input);
     setReview({ info, pkg, previous: list.find((s) => s.name === info.name)?.version ?? "" });
   }
   function choose(input: HTMLInputElement) {
     const files = Array.from(input.files ?? []);
     input.value = "";
-    if (files.length) void act(async () => inspect(await readPackage(files)));
+    if (files.length) void act(async () => inspect({ package: await readPackage(files) }));
   }
   async function share(s: Info) {
-    const data = await Automations.exportSkill(s.name, s.version);
+    const { pkg: data } = await readSkill({ installed: { name: s.name, version: s.version } });
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     );
@@ -184,7 +169,9 @@ function Skills({ bot }: { bot: string }) {
                   const content = new TextDecoder("utf-8", { fatal: true }).decode(
                     await file.arrayBuffer(),
                   );
-                  await inspect({ files: [{ path: "prompts/" + file.name, content }] });
+                  await inspect({
+                    package: { files: [{ path: "prompts/" + file.name, content }] },
+                  });
                 });
             }}
           />
@@ -200,7 +187,7 @@ function Skills({ bot }: { bot: string }) {
         >
           发现本机 Pi 资源
         </button>
-        <button className={button} onClick={() => void act(() => inspect(sample))}>
+        <button className={button} onClick={() => void act(() => inspect({ package: sample }))}>
           试用周报示例
         </button>
       </div>
@@ -225,9 +212,7 @@ function Skills({ bot }: { bot: string }) {
               <button
                 className="flex w-full items-center justify-between gap-3 rounded-lg p-2 text-left hover:bg-hover"
                 key={r.id}
-                onClick={() =>
-                  void act(async () => inspect(await Automations.previewPiResource(r.id)))
-                }
+                onClick={() => void act(() => inspect({ resourceId: r.id }))}
               >
                 <span className="min-w-0">
                   <strong>/{r.info.name}</strong> · {r.info.template ? "模板" : "技能"}
@@ -263,10 +248,15 @@ function Skills({ bot }: { bot: string }) {
               className={primary}
               disabled={review.previous === review.info.version}
               onClick={() =>
-                void act(async () => {
-                  await Automations.installSkill(review.pkg, review.previous);
-                  setReview(null);
-                })
+                void invoke(
+                  "skills.install",
+                  {
+                    package: review.pkg,
+                    reviewed: review.info.version,
+                    previous: review.previous,
+                  },
+                  () => setReview(null),
+                )
               }
             >
               {review.previous === review.info.version
@@ -302,9 +292,11 @@ function Skills({ bot }: { bot: string }) {
                 aria-label={"启用 /" + s.name}
                 checked={s.enabled}
                 onChange={(e) =>
-                  void act(() =>
-                    Automations.bindSkill(bot, s.name, s.version, e.target.checked, false),
-                  )
+                  void invoke("skills.bind", {
+                    name: s.name,
+                    version: s.version,
+                    mode: e.target.checked ? "manual" : "disabled",
+                  })
                 }
               />{" "}
               启用
@@ -316,9 +308,11 @@ function Skills({ bot }: { bot: string }) {
                   checked={s.automatic}
                   disabled={!s.enabled}
                   onChange={(e) =>
-                    void act(() =>
-                      Automations.bindSkill(bot, s.name, s.version, true, e.target.checked),
-                    )
+                    void invoke("skills.bind", {
+                      name: s.name,
+                      version: s.version,
+                      mode: e.target.checked ? "automatic" : "manual",
+                    })
                   }
                 />{" "}
                 自动匹配
@@ -327,7 +321,7 @@ function Skills({ bot }: { bot: string }) {
             <button
               className="ml-auto"
               onClick={() =>
-                void act(async () => inspect(await Automations.exportSkill(s.name, s.version)))
+                void act(() => inspect({ installed: { name: s.name, version: s.version } }))
               }
             >
               查看
@@ -336,7 +330,7 @@ function Skills({ bot }: { bot: string }) {
             <button
               onClick={() => {
                 if (window.confirm("为所有 Bot 移除 /" + s.name + "？"))
-                  void act(() => Automations.removeSkill(s.name, s.version));
+                  void invoke("skills.remove", { name: s.name, version: s.version });
               }}
             >
               移除
@@ -354,37 +348,9 @@ function Skills({ bot }: { bot: string }) {
   );
 }
 function Servers({ bot }: { bot: string }) {
-  const [servers, setServers] = useState<Server[]>([]);
+  const { items: servers, busy, error, invoke } = useCatalog("servers", bot);
   const [endpoint, setEndpoint] = useState("");
   const [label, setLabel] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    void Automations.listServers(bot).then(
-      (rows) => {
-        if (live) setServers(rows ?? []);
-      },
-      () => {
-        if (live) setError("读取 MCP 服务失败");
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [bot]);
-  async function act(action: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-      setServers((await Automations.listServers(bot)) ?? []);
-    } catch {
-      setError("无法连接或更新服务，请检查本机 HTTP 地址及工具列表。");
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <fieldset disabled={busy} className="space-y-3">
       <p className="leading-5 text-secondary">
@@ -410,11 +376,14 @@ function Servers({ bot }: { bot: string }) {
           className={primary}
           disabled={!label.trim() || !endpoint.trim()}
           onClick={() =>
-            void act(async () => {
-              await Automations.addServer(bot, label.trim(), endpoint.trim());
-              setEndpoint("");
-              setLabel("");
-            })
+            void invoke(
+              "servers.discover",
+              { label: label.trim(), endpoint: endpoint.trim() },
+              () => {
+                setEndpoint("");
+                setLabel("");
+              },
+            )
           }
         >
           发现工具
@@ -431,16 +400,12 @@ function Servers({ bot }: { bot: string }) {
                 aria-label={"启用 " + s.label}
                 checked={s.enabled}
                 onChange={(e) =>
-                  void act(() => Automations.configureServer(bot, s.id, e.target.checked, false))
+                  void invoke("servers.enable", { id: s.id, enabled: e.target.checked })
                 }
               />{" "}
               启用
             </label>
-            <button
-              onClick={() => void act(() => Automations.configureServer(bot, s.id, false, true))}
-            >
-              移除
-            </button>
+            <button onClick={() => void invoke("servers.remove", { id: s.id })}>移除</button>
           </div>
           <p className="text-secondary">{s.endpoint}</p>
           <p>{s.methods.join(" · ")}</p>

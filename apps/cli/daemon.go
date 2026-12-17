@@ -79,7 +79,7 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 	case "bots":
 		method = "Bots.ListBots"
 	case "tasks":
-		method = "Automations.Inbox"
+		method = "Automations.InboxPage"
 		params = []any{"", "", 0}
 	case "plugins":
 		method = "Automations.ListPlugins"
@@ -138,6 +138,17 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 			}
 		}
 		return 1
+	}
+	if args[0] == "tasks" {
+		// Keep the CLI's array output independent of the desktop pagination metadata.
+		var page struct {
+			Items json.RawMessage `json:"items"`
+		}
+		if json.Unmarshal(result, &page) != nil || len(page.Items) == 0 || page.Items[0] != '[' {
+			fmt.Fprintln(stderr, "Invalid task list from daemon.")
+			return 1
+		}
+		result = page.Items
 	}
 	fmt.Fprintln(out, string(result))
 	return 0

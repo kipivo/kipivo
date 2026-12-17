@@ -56,15 +56,28 @@ func (s *service) CreateConversation(ctx context.Context, in CreateInput) (stora
 }
 
 func (s *service) ListConversations(ctx context.Context, in ListInput) (ListResult, error) {
+	var page ListResult
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		var err error
+		page, err = listConversations(ctx, tx, in)
+		return err
+	})
+	if err != nil {
+		return ListResult{}, err
+	}
+	return page, nil
+}
+
+func listConversations(ctx context.Context, tx storage.Tx, in ListInput) (ListResult, error) {
 	limit := in.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	items, nextCursor, err := s.store.Conversations().List(ctx, in.Cursor, limit)
+	items, nextCursor, err := tx.Conversations().List(ctx, in.Cursor, limit)
 	if err != nil {
 		return ListResult{}, err
 	}
-	active, err := s.store.Runs().ListActive(ctx)
+	active, err := tx.Runs().ListActive(ctx)
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -83,10 +96,25 @@ func (s *service) ListConversations(ctx context.Context, in ListInput) (ListResu
 			LastActivityAt: c.LastActivityAt,
 		}
 	}
-	return ListResult{Items: summaries, NextCursor: nextCursor}, nil
+	page := ListResult{Items: summaries, NextCursor: nextCursor}
+	// Cleanup is advisory. An unavailable count must not hide the sidebar.
+	if in.Cursor == "" {
+		if count, err := tx.Attachments().PendingCleanupCount(ctx); err == nil {
+			page.PendingFiles = &count
+		}
+	}
+	return page, nil
 }
 
 func (s *service) GetConversation(ctx context.Context, conversationID string) (Snapshot, error) {
+	return s.loadConversation(ctx, conversationID, false)
+}
+
+func (s *service) OpenConversation(ctx context.Context, conversationID string) (Snapshot, error) {
+	return s.loadConversation(ctx, conversationID, true)
+}
+
+func (s *service) loadConversation(ctx context.Context, conversationID string, withComposer bool) (Snapshot, error) {
 	id := strings.TrimSpace(conversationID)
 	if id == "" {
 		return Snapshot{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
@@ -97,7 +125,19 @@ func (s *service) GetConversation(ctx context.Context, conversationID string) (S
 	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		var err error
 		snapshot, err = readSnapshot(ctx, tx, id)
-		return err
+		if err != nil || !withComposer {
+			return err
+		}
+		draft, err := tx.Conversations().Draft(ctx, id)
+		if err != nil {
+			return err
+		}
+		files, err := tx.Attachments().ListByConversation(ctx, id)
+		if err != nil {
+			return err
+		}
+		snapshot.Composer = &ComposerState{Draft: draft, Attachments: files}
+		return nil
 	})
 	return snapshot, err
 }
@@ -314,39 +354,27 @@ func (s *service) SaveLocalAnswerEdit(ctx context.Context, in SaveLocalAnswerEdi
 	return s.GetConversation(ctx, convID)
 }
 
-func (s *service) RenameConversation(ctx context.Context, in RenameConversationInput) (storage.Conversation, error) {
+func (s *service) UpdateConversation(ctx context.Context, in UpdateConversationInput) (storage.Conversation, error) {
 	id := strings.TrimSpace(in.ConversationID)
 	if id == "" {
 		return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
 	}
-	title := strings.TrimSpace(in.Title)
-	if title == "" {
-		return storage.Conversation{}, apperr.New(apperr.CodeRequestConflict, "chat.title_required")
+	if in.Title == nil && in.Pinned == nil {
+		return storage.Conversation{}, apperr.New(apperr.CodeRequestConflict, "chat.empty_update")
 	}
-	title, _, _ = storage.TruncateUTF8(title, 240)
-	conv, err := s.store.Conversations().Rename(ctx, id, title)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
+	if in.Title != nil {
+		title := strings.TrimSpace(*in.Title)
+		if title == "" {
+			return storage.Conversation{}, apperr.New(apperr.CodeRequestConflict, "chat.title_required")
 		}
-		return storage.Conversation{}, err
+		title, _, _ = storage.TruncateUTF8(title, 240)
+		in.Title = &title
 	}
-	return conv, nil
-}
-
-func (s *service) SetConversationPinned(ctx context.Context, in SetConversationPinnedInput) (storage.Conversation, error) {
-	id := strings.TrimSpace(in.ConversationID)
-	if id == "" {
+	conv, err := s.store.Conversations().UpdateMetadata(ctx, id, in.Title, in.Pinned)
+	if errors.Is(err, sql.ErrNoRows) {
 		return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
 	}
-	conv, err := s.store.Conversations().SetPinned(ctx, id, in.Pinned)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return storage.Conversation{}, apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")
-		}
-		return storage.Conversation{}, err
-	}
-	return conv, nil
+	return conv, err
 }
 
 func (s *service) DeleteConversation(ctx context.Context, conversationID string) error {
@@ -358,6 +386,19 @@ func (s *service) DeleteConversation(ctx context.Context, conversationID string)
 }
 
 func (s *service) BulkDeleteConversations(ctx context.Context, in BulkDeleteConversationsInput) (BulkDeleteConversationsResult, error) {
+	var result BulkDeleteConversationsResult
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		var err error
+		result, err = deleteIdleConversations(ctx, tx.Conversations(), in)
+		return err
+	})
+	if err != nil {
+		return BulkDeleteConversationsResult{}, err
+	}
+	return result, nil
+}
+
+func deleteIdleConversations(ctx context.Context, conversations storage.ConversationRepository, in BulkDeleteConversationsInput) (BulkDeleteConversationsResult, error) {
 	res := BulkDeleteConversationsResult{
 		DeletedIDs:       make([]string, 0, len(in.ConversationIDs)),
 		SkippedActiveIDs: make([]string, 0),
@@ -372,7 +413,7 @@ func (s *service) BulkDeleteConversations(ctx context.Context, in BulkDeleteConv
 			continue
 		}
 		seen[id] = struct{}{}
-		err := s.store.Conversations().Delete(ctx, id)
+		err := conversations.Delete(ctx, id)
 		if err != nil {
 			var appErr *apperr.Error
 			if errors.As(err, &appErr) && appErr.Code == apperr.CodeRunBusy {

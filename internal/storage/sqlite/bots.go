@@ -3,10 +3,13 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/permissions"
 	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/tools"
 )
 
 type botRepo struct{ q querier }
@@ -30,58 +33,39 @@ func (r *botRepo) EnsureDefault(ctx context.Context) (storage.Bot, error) {
 	return r.Get(ctx, DefaultBotID)
 }
 
-func (r *botRepo) Get(ctx context.Context, id string) (storage.Bot, error) {
-	var (
-		b          storage.Bot
-		isDefault  int
-		createdRaw string
-		updatedRaw string
-	)
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at, specialty
-		FROM bots WHERE id = ?
-	`, id).Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw, &b.Specialty)
-	if err != nil {
+const botColumns = "id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at, specialty"
+
+func scanBot(scan func(...any) error) (storage.Bot, error) {
+	var b storage.Bot
+	var created, updated string
+	if err := scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &b.IsDefault, &created, &updated, &b.Specialty); err != nil {
 		return storage.Bot{}, err
 	}
-	b.IsDefault = isDefault == 1
-	if b.CreatedAt, err = parseTime(createdRaw); err != nil {
+	var err error
+	if b.CreatedAt, err = parseTime(created); err != nil {
 		return storage.Bot{}, err
 	}
-	if b.UpdatedAt, err = parseTime(updatedRaw); err != nil {
+	if b.UpdatedAt, err = parseTime(updated); err != nil {
 		return storage.Bot{}, err
 	}
 	return b, nil
 }
 
+func (r *botRepo) Get(ctx context.Context, id string) (storage.Bot, error) {
+	return scanBot(r.q.QueryRowContext(ctx, "SELECT "+botColumns+" FROM bots WHERE id=?", id).Scan)
+}
+
 func (r *botRepo) List(ctx context.Context) ([]storage.Bot, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, revision, name, instructions, default_model_ref, is_default, created_at, updated_at, specialty
-		FROM bots
-		ORDER BY is_default DESC, created_at ASC, id ASC
-	`)
+	rows, err := r.q.QueryContext(ctx, "SELECT "+botColumns+" FROM bots ORDER BY is_default DESC, created_at, id")
 	if err != nil {
 		return nil, wrapStorageErr("storage.bot_list_failed", err)
 	}
 	defer rows.Close()
-
 	var out []storage.Bot
 	for rows.Next() {
-		var (
-			b          storage.Bot
-			isDefault  int
-			createdRaw string
-			updatedRaw string
-		)
-		if err := rows.Scan(&b.ID, &b.Revision, &b.Name, &b.Instructions, &b.DefaultModelRef, &isDefault, &createdRaw, &updatedRaw, &b.Specialty); err != nil {
+		b, err := scanBot(rows.Scan)
+		if err != nil {
 			return nil, wrapStorageErr("storage.bot_scan_failed", err)
-		}
-		b.IsDefault = isDefault == 1
-		if b.CreatedAt, err = parseTime(createdRaw); err != nil {
-			return nil, err
-		}
-		if b.UpdatedAt, err = parseTime(updatedRaw); err != nil {
-			return nil, err
 		}
 		out = append(out, b)
 	}
@@ -89,6 +73,59 @@ func (r *botRepo) List(ctx context.Context) ([]storage.Bot, error) {
 		return nil, wrapStorageErr("storage.bot_list_failed", err)
 	}
 	return out, nil
+}
+
+// ListViews reads one Bot or the entire directory with its settings. The peer
+// subquery avoids multiplying partner rows by the number of active grants.
+func (r *botRepo) ListViews(ctx context.Context, botID string) ([]storage.BotView, error) {
+	query := `SELECT b.id,b.revision,b.name,b.instructions,b.default_model_ref,b.is_default,
+ b.created_at,b.updated_at,b.specialty,
+ count(*) FILTER (WHERE g.trigger=? AND g.capability=?)>0,
+ count(*) FILTER (WHERE g.trigger=? AND g.capability=?)>0,
+ count(*) FILTER (WHERE g.trigger=? AND g.capability=?)>0,
+ count(*) FILTER (WHERE g.trigger=? AND g.capability=?)>0,
+ (SELECT json_group_array(peer.id ORDER BY peer.name,peer.id)
+  FROM bot_partners p JOIN bots peer ON peer.id=CASE WHEN p.first_id=b.id THEN p.second_id ELSE p.first_id END
+  WHERE p.first_id=b.id OR p.second_id=b.id)
+ FROM bots b LEFT JOIN grants g ON g.bot_id=b.id AND g.scope=? AND g.scope_id=b.id
+  AND g.policy_version=? AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR julianday(g.expires_at)>julianday('now'))`
+	args := []any{
+		storage.TriggerInteractive, tools.CapWebSearch, storage.TriggerInteractive, tools.CapFetchContent,
+		storage.TriggerScheduled, tools.CapWebSearch, storage.TriggerScheduled, tools.CapFetchContent,
+		permissions.ScopeBot, permissions.CurrentPolicyVersion,
+	}
+	if botID != "" {
+		query += " WHERE b.id=?"
+		args = append(args, botID)
+	}
+	rows, err := r.q.QueryContext(ctx, query+" GROUP BY b.id ORDER BY b.is_default DESC,b.created_at,b.id", args...)
+	if err != nil {
+		return nil, wrapStorageErr("storage.bot_list_failed", err)
+	}
+	defer rows.Close()
+	views := []storage.BotView{}
+	for rows.Next() {
+		var v storage.BotView
+		var created, updated string
+		var peers []byte
+		if err := rows.Scan(&v.ID, &v.Revision, &v.Name, &v.Instructions, &v.DefaultModelRef, &v.IsDefault,
+			&created, &updated, &v.Specialty, &v.WebSearch, &v.FetchContent,
+			&v.ScheduledWebSearch, &v.ScheduledFetchContent, &peers); err != nil {
+			return nil, wrapStorageErr("storage.bot_scan_failed", err)
+		}
+		if err := json.Unmarshal(peers, &v.PartnerIDs); err != nil {
+			return nil, wrapStorageErr("storage.bot_scan_failed", err)
+		}
+		if v.CreatedAt, err = parseTime(created); err != nil {
+			return nil, err
+		}
+		if v.UpdatedAt, err = parseTime(updated); err != nil {
+			return nil, err
+		}
+		views = append(views, v)
+	}
+	return views, rows.Err()
 }
 
 func (r *botRepo) Create(ctx context.Context, bot storage.Bot) error {
@@ -117,20 +154,16 @@ func (r *botRepo) Create(ctx context.Context, bot storage.Bot) error {
 }
 
 func (r *botRepo) Update(ctx context.Context, bot storage.Bot) (storage.Bot, error) {
-	now := time.Now().UTC()
-	res, err := r.q.ExecContext(ctx, `
+	row := r.q.QueryRowContext(ctx, `
 		UPDATE bots
-		SET name = ?, instructions = ?, default_model_ref = ?,specialty=?, revision = revision + 1, updated_at = ?
-		WHERE id = ?
-	`, bot.Name, bot.Instructions, bot.DefaultModelRef, bot.Specialty, formatTime(now), bot.ID)
-	if err != nil {
+		SET name=?, instructions=?, default_model_ref=?, specialty=?, revision=revision+1, updated_at=?
+		WHERE id=? RETURNING `+botColumns,
+		bot.Name, bot.Instructions, bot.DefaultModelRef, bot.Specialty, formatTime(time.Now()), bot.ID)
+	updated, err := scanBot(row.Scan)
+	if err != nil && err != sql.ErrNoRows {
 		return storage.Bot{}, wrapStorageErr("storage.bot_update_failed", err)
 	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return storage.Bot{}, sql.ErrNoRows
-	}
-	return r.Get(ctx, bot.ID)
+	return updated, err
 }
 
 func (r *botRepo) Delete(ctx context.Context, id string) error {

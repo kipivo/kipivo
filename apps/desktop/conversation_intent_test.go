@@ -19,14 +19,15 @@ func TestSuggestConversationIntentIsReadOnlyAndProfileLocal(t *testing.T) {
 	mgr.RegisterAdapter(adapter)
 	create := func() storage.Conversation {
 		t.Helper()
-		conv, err := bridge.CreateConversation(chat.CreateInput{Title: "private-title"})
+		initialConv, err := bridge.createConversation(chat.CreateInput{Title: "private-title"})
+		conv := initialConv.Conversation
 		if err != nil {
 			t.Fatal(err)
 		}
 		return conv
 	}
 	current, target, empty := create(), create(), create()
-	if err := bridge.SaveDraft(current.ID, "private-draft"); err != nil {
+	if err := bridge.saveDraft(current.ID, "private-draft"); err != nil {
 		t.Fatal(err)
 	}
 	msg := storage.Message{ID: "msg", ConversationID: target.ID, Role: storage.RoleUser, CompletionState: storage.CompletionComplete, Position: 1, CreatedAt: time.Now().UTC(), Parts: []storage.MessagePart{{Kind: storage.PartKindText, Content: "private-excerpt"}}}
@@ -47,12 +48,12 @@ func TestSuggestConversationIntentIsReadOnlyAndProfileLocal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := input
 			in.CurrentID, in.TargetID = tc.from, tc.to
-			if mode, err := bridge.SuggestConversationIntent(in); err == nil || mode != "ask" || adapter.CallCount() != 0 {
+			if mode, err := bridge.suggestConversationIntent(in); err == nil || mode != "ask" || adapter.CallCount() != 0 {
 				t.Fatal("invalid conversation allowed classification")
 			}
 		})
 	}
-	if mode, err := bridge.SuggestConversationIntent(input); err != nil || mode != "quote" || adapter.CallCount() != 1 {
+	if mode, err := bridge.suggestConversationIntent(input); err != nil || mode != "quote" || adapter.CallCount() != 1 {
 		t.Fatal("missing model suggestion")
 	}
 	req := adapter.LastRequest()
@@ -69,7 +70,7 @@ func TestSuggestConversationIntentIsReadOnlyAndProfileLocal(t *testing.T) {
 			t.Fatal("workspace data leaked to model")
 		}
 	}
-	if draft, err := bridge.LoadDraft(current.ID); err != nil || draft != "private-draft" {
+	if view, err := bridge.getConversation(current.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "private-draft" {
 		t.Fatal("draft changed")
 	}
 	if msgs, err := db.Messages().ListByConversation(ctx, current.ID); err != nil || len(msgs) != 0 {

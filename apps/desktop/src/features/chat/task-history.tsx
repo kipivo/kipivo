@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge, SettingsCard, uiButton, uiField } from "@kipivo/ui";
-import { Chat, type ResumeTaskInput, type TaskPlan, type TaskResumeSource } from "../../mygo.gen";
+import type { TaskPlan } from "../../mygo.gen";
+import type { SubmitTaskAttempt } from "../tasks/bridge";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { CallDetail } from "./model-calls";
-import { TaskBudget, TaskResumeDialog } from "./task-resume-dialog";
+import { TaskBudget, TaskResumeDialog, type AttemptReview } from "./task-resume-dialog";
 import { useTaskDetail } from "./useTaskDetail";
 import { ArtifactReader, labels, ghostButton, stepBadgeTone } from "./task-presentation";
 import { TaskRunDialog } from "./task-run-dialog";
@@ -11,26 +12,33 @@ import { TaskRunDialog } from "./task-run-dialog";
 type Props = {
   id: string;
   revision: number;
+  currentPlan?: TaskPlan;
   active: boolean;
   cursor: number;
   close: () => void;
   jump: (id: string) => void;
   changed: () => void;
-  resume: (input: ResumeTaskInput, mode?: "resume" | "replay") => Promise<void>;
+  submitAttempt: SubmitTaskAttempt;
 };
 
-export function TaskHistory({ id, revision, active, cursor, close, jump, resume, changed }: Props) {
+export function TaskHistory({
+  id,
+  revision,
+  active,
+  cursor,
+  close,
+  jump,
+  submitAttempt,
+  changed,
+  currentPlan,
+}: Props) {
   const { page, current, detail, select, turn, hasPrevious, refresh, error } = useTaskDetail(
     id,
     revision,
     active,
     cursor,
   );
-  const [review, setReview] = useState<{
-    source: TaskResumeSource;
-    mode: "resume" | "replay";
-  }>();
-  const [currentPlan, setCurrentPlan] = useState<TaskPlan>();
+  const [review, setReview] = useState<AttemptReview>();
   const [artifact, setArtifact] = useState<{ task: string; id: string }>();
   const [trace, setTrace] = useState("");
   const [call, setCall] = useState("");
@@ -38,19 +46,6 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume,
   const complete =
     detail?.status === "completed" && !!detail.reportId && saved === detail.steps.length;
   const working = detail && ["queued", "running", "waiting_approval"].includes(detail.status);
-
-  useEffect(() => {
-    if (active) return;
-    let alive = true;
-    void Chat.taskState(id, revision)
-      .then((value) => {
-        if (alive && value?.plan) setCurrentPlan(value.plan);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id, revision, active, cursor]);
 
   const canReplay =
     !!detail &&
@@ -325,8 +320,7 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume,
           revision={revision}
           active={active}
           close={() => setTrace("")}
-          restored={(plan) => {
-            setCurrentPlan(plan);
+          restored={() => {
             setTrace("");
             select(current.taskId);
             changed();
@@ -335,14 +329,9 @@ export function TaskHistory({ id, revision, active, cursor, close, jump, resume,
       )}
       {review && (
         <TaskResumeDialog
-          source={review.source}
-          mode={review.mode}
+          review={review}
+          submitAttempt={submitAttempt}
           close={() => {
-            setReview(undefined);
-            refresh();
-          }}
-          resume={async (input) => {
-            await resume(input, review.mode);
             setReview((currentReview) => (currentReview === review ? undefined : currentReview));
             refresh();
           }}

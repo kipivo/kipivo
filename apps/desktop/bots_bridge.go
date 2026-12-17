@@ -16,39 +16,13 @@ import (
 	"kipivo.local/kipivo/internal/tools"
 )
 
-// BotView combines a Bot profile with its independent interactive and scheduled web grants.
-type BotView struct {
-	Specialty             string    `json:"specialty"`
-	PartnerIDs            []string  `json:"partnerIds"`
-	ID                    string    `json:"id"`
-	Revision              int64     `json:"revision"`
-	Name                  string    `json:"name"`
-	Instructions          string    `json:"instructions"`
-	DefaultModelRef       string    `json:"defaultModelRef"`
-	IsDefault             bool      `json:"isDefault"`
-	WebSearch             bool      `json:"webSearch"`
-	FetchContent          bool      `json:"fetchContent"`
-	ScheduledWebSearch    bool      `json:"scheduledWebSearch"`
-	ScheduledFetchContent bool      `json:"scheduledFetchContent"`
-	CreatedAt             time.Time `json:"createdAt"`
-	UpdatedAt             time.Time `json:"updatedAt"`
-}
-
-// CreateBotInput defines parameters for creating a named Bot workspace.
-type CreateBotInput struct {
-	Specialty       string `json:"specialty"`
-	Name            string `json:"name"`
-	Instructions    string `json:"instructions"`
-	DefaultModelRef string `json:"defaultModelRef"`
-}
-
-// UpdateBotInput defines parameters for editing a Bot's versioned instructions or defaults.
-type UpdateBotInput struct {
-	Specialty       string `json:"specialty"`
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Instructions    string `json:"instructions"`
-	DefaultModelRef string `json:"defaultModelRef"`
+// SaveBotInput creates a named Bot when ID is omitted. A supplied ID must exist.
+type SaveBotInput struct {
+	ID              *string `json:"id,omitempty"`
+	Specialty       string  `json:"specialty"`
+	Name            string  `json:"name"`
+	Instructions    string  `json:"instructions"`
+	DefaultModelRef string  `json:"defaultModelRef"`
 }
 
 // SetBotScopedWebPermissionInput toggles one interactive web capability for a specific Bot.
@@ -69,87 +43,41 @@ type AddMemoryInput struct {
 type Bots struct {
 	runs      *agent.Manager
 	store     storage.Store
-	grants    permissions.GrantStore
 	evaluator *permissions.Evaluator
 	initErr   error
 }
 
-func (b *Bots) ready() (storage.Store, permissions.GrantStore, *permissions.Evaluator, error) {
-	if b == nil || b.store == nil || b.grants == nil || b.evaluator == nil {
+func (b *Bots) ready() (storage.Store, *permissions.Evaluator, error) {
+	if b == nil || b.store == nil || b.evaluator == nil {
 		if b != nil && b.initErr != nil {
-			return nil, nil, nil, b.initErr
+			return nil, nil, b.initErr
 		}
-		return nil, nil, nil, apperr.New(apperr.CodeStorageUnavailable, "storage.not_initialized")
+		return nil, nil, apperr.New(apperr.CodeStorageUnavailable, "storage.not_initialized")
 	}
-	return b.store, b.grants, b.evaluator, nil
+	return b.store, b.evaluator, nil
 }
 
-func (b *Bots) toView(ctx context.Context, grants permissions.GrantStore, bot storage.Bot) (BotView, error) {
-	webSearch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerInteractive, tools.CapWebSearch)
+func botView(ctx context.Context, bots storage.BotRepository, id string) (storage.BotView, error) {
+	if id == "" {
+		return storage.BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	}
+	views, err := bots.ListViews(ctx, id)
 	if err != nil {
-		return BotView{}, err
+		return storage.BotView{}, err
 	}
-	fetchContent, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerInteractive, tools.CapFetchContent)
-	if err != nil {
-		return BotView{}, err
+	if len(views) != 1 {
+		return storage.BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
 	}
-	schedSearch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerScheduled, tools.CapWebSearch)
-	if err != nil {
-		return BotView{}, err
-	}
-	schedFetch, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, storage.TriggerScheduled, tools.CapFetchContent)
-	if err != nil {
-		return BotView{}, err
-	}
-	peers, err := b.store.Bots().Partners(ctx, bot.ID)
-	if err != nil {
-		return BotView{}, err
-	}
-	ids := make([]string, 0, len(peers))
-	for _, peer := range peers {
-		ids = append(ids, peer.ID)
-	}
-	return BotView{
-		Specialty:             bot.Specialty,
-		PartnerIDs:            ids,
-		ID:                    bot.ID,
-		Revision:              bot.Revision,
-		Name:                  bot.Name,
-		Instructions:          bot.Instructions,
-		DefaultModelRef:       bot.DefaultModelRef,
-		IsDefault:             bot.IsDefault,
-		WebSearch:             webSearch,
-		FetchContent:          fetchContent,
-		ScheduledWebSearch:    schedSearch,
-		ScheduledFetchContent: schedFetch,
-		CreatedAt:             bot.CreatedAt,
-		UpdatedAt:             bot.UpdatedAt,
-	}, nil
+	return views[0], nil
 }
 
-// ListBots returns the default Bot and all named Bots along with their isolated web grant states.
-func (b *Bots) ListBots() ([]BotView, error) {
-	store, grants, _, err := b.ready()
+// ListBots returns profiles, partner IDs and independent web grants from one snapshot.
+func (b *Bots) ListBots() ([]storage.BotView, error) {
+	store, _, err := b.ready()
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
-	if _, err := store.Bots().EnsureDefault(ctx); err != nil {
-		return nil, err
-	}
-	list, err := store.Bots().List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	views := make([]BotView, 0, len(list))
-	for _, bot := range list {
-		v, err := b.toView(ctx, grants, bot)
-		if err != nil {
-			return nil, err
-		}
-		views = append(views, v)
-	}
-	return views, nil
+	return store.Bots().ListViews(context.Background(), "")
 }
 
 func botSpecialty(text string) (string, error) {
@@ -160,74 +88,63 @@ func botSpecialty(text string) (string, error) {
 	return text, nil
 }
 
-// CreateBot creates a new named Bot with its own defaults and no collaboration partners.
-func (b *Bots) CreateBot(in CreateBotInput) (BotView, error) {
-	store, grants, _, err := b.ready()
+// SaveBot shares profile validation. Only the store can advance an existing Bot's revision.
+func (b *Bots) SaveBot(in SaveBotInput) (storage.BotView, error) {
+	store, _, err := b.ready()
 	if err != nil {
-		return BotView{}, err
+		return storage.BotView{}, err
 	}
 	name := strings.TrimSpace(in.Name)
 	specialty, err := botSpecialty(in.Specialty)
 	if err != nil {
-		return BotView{}, err
+		return storage.BotView{}, err
 	}
 	if name == "" || len(name) > 80 {
-		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
+		return storage.BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
 	}
-	now := time.Now().UTC()
 	bot := storage.Bot{
-		ID:              "bot_" + uuid.NewString(),
-		Revision:        1,
 		Name:            name,
 		Specialty:       specialty,
 		Instructions:    strings.TrimSpace(in.Instructions),
 		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
-		IsDefault:       false,
-		CreatedAt:       now,
-		UpdatedAt:       now,
 	}
-	ctx := context.Background()
-	if err := store.Bots().Create(ctx, bot); err != nil {
-		return BotView{}, err
-	}
-	return b.toView(ctx, grants, bot)
-}
-
-// UpdateBot updates a Bot's name, instructions, or default model ref and increments its revision.
-func (b *Bots) UpdateBot(in UpdateBotInput) (BotView, error) {
-	store, grants, _, err := b.ready()
-	if err != nil {
-		return BotView{}, err
-	}
-	id := strings.TrimSpace(in.ID)
-	name := strings.TrimSpace(in.Name)
-	specialty, err := botSpecialty(in.Specialty)
-	if err != nil {
-		return BotView{}, err
-	}
-	if id == "" || name == "" || len(name) > 80 {
-		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "bot.invalid_name")
-	}
-	ctx := context.Background()
-	updated, err := store.Bots().Update(ctx, storage.Bot{
-		ID:              id,
-		Name:            name,
-		Specialty:       specialty,
-		Instructions:    strings.TrimSpace(in.Instructions),
-		DefaultModelRef: strings.TrimSpace(in.DefaultModelRef),
-	})
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	if in.ID == nil {
+		bot.ID = "bot_" + uuid.NewString()
+	} else {
+		bot.ID = strings.TrimSpace(*in.ID)
+		if bot.ID == "" {
+			return storage.BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
 		}
-		return BotView{}, err
 	}
-	return b.toView(ctx, grants, updated)
+
+	// Return exactly the committed revision, including grants added by the insert trigger.
+	var view storage.BotView
+	err = store.WithinTx(context.Background(), func(ctx context.Context, tx storage.Tx) error {
+		bots := tx.Bots()
+		var err error
+		if in.ID == nil {
+			err = bots.Create(ctx, bot)
+		} else {
+			_, err = bots.Update(ctx, bot)
+		}
+		if err != nil {
+			return err
+		}
+		view, err = botView(ctx, bots, bot.ID)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+	}
+	if err != nil {
+		return storage.BotView{}, err
+	}
+	return view, nil
 }
 
 // DeleteBot removes a named Bot when it is not default and owns no conversations.
 func (b *Bots) DeleteBot(botID string) error {
-	store, _, _, err := b.ready()
+	store, _, err := b.ready()
 	if err != nil {
 		return err
 	}
@@ -243,23 +160,23 @@ func (b *Bots) DeleteBot(botID string) error {
 }
 
 // SetBotWebPermission toggles one interactive web capability strictly for the specified Bot.
-func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (BotView, error) {
+func (b *Bots) SetBotWebPermission(in SetBotScopedWebPermissionInput) (storage.BotView, error) {
 	return b.setBotWebPermissionForTrigger(in, storage.TriggerInteractive)
 }
 
 // SetBotScheduledWebPermission toggles one scheduled web capability independently of interactive chat.
-func (b *Bots) SetBotScheduledWebPermission(in SetBotScopedWebPermissionInput) (BotView, error) {
+func (b *Bots) SetBotScheduledWebPermission(in SetBotScopedWebPermissionInput) (storage.BotView, error) {
 	return b.setBotWebPermissionForTrigger(in, storage.TriggerScheduled)
 }
 
-func (b *Bots) setBotWebPermissionForTrigger(in SetBotScopedWebPermissionInput, trigger storage.RunTrigger) (BotView, error) {
-	store, grants, eval, err := b.ready()
+func (b *Bots) setBotWebPermissionForTrigger(in SetBotScopedWebPermissionInput, trigger storage.RunTrigger) (storage.BotView, error) {
+	store, eval, err := b.ready()
 	if err != nil {
-		return BotView{}, err
+		return storage.BotView{}, err
 	}
 	botID := strings.TrimSpace(in.BotID)
 	if botID == "" {
-		return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
+		return storage.BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
 	}
 	var cap tools.Capability
 	switch strings.TrimSpace(in.Capability) {
@@ -268,44 +185,37 @@ func (b *Bots) setBotWebPermissionForTrigger(in SetBotScopedWebPermissionInput, 
 	case string(tools.CapFetchContent):
 		cap = tools.CapFetchContent
 	default:
-		return BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "permissions.unsupported_capability")
+		return storage.BotView{}, apperr.New(apperr.CodeUnsupportedCapability, "permissions.unsupported_capability")
 	}
 
 	ctx := context.Background()
-	bot, err := store.Bots().Get(ctx, botID)
+	bot, err := botView(ctx, store.Bots(), botID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return BotView{}, apperr.New(apperr.CodeStorageUnavailable, "bot.not_found")
-		}
-		return BotView{}, err
+		return storage.BotView{}, err
 	}
-
 	if in.Enabled {
-		active, err := hasActiveBotGrantForTrigger(ctx, grants, bot.ID, trigger, cap)
-		if err != nil {
-			return BotView{}, err
+		search, fetch := bot.WebSearch, bot.FetchContent
+		if trigger == storage.TriggerScheduled {
+			search, fetch = bot.ScheduledWebSearch, bot.ScheduledFetchContent
 		}
-		if !active {
-			if err := eval.ResolveApproval(ctx, permissions.ResolveInput{
-				BotID:        bot.ID,
-				Trigger:      trigger,
-				Capabilities: []tools.Capability{cap},
-				Choice:       permissions.ChoiceAllowBot,
-			}); err != nil {
-				return BotView{}, err
-			}
+		if (cap == tools.CapWebSearch && search) || (cap == tools.CapFetchContent && fetch) {
+			return bot, nil
 		}
+		err = eval.ResolveApproval(ctx, permissions.ResolveInput{
+			BotID: bot.ID, Trigger: trigger, Capabilities: []tools.Capability{cap}, Choice: permissions.ChoiceAllowBot,
+		})
 	} else {
-		if err := eval.RevokeBotCapability(ctx, bot.ID, trigger, cap); err != nil {
-			return BotView{}, err
-		}
+		err = eval.RevokeBotCapability(ctx, bot.ID, trigger, cap)
 	}
-	return b.toView(ctx, grants, bot)
+	if err != nil {
+		return storage.BotView{}, err
+	}
+	return botView(ctx, store.Bots(), bot.ID)
 }
 
 // ListMemories returns explicit remembered notes strictly scoped to botID.
 func (b *Bots) ListMemories(botID string) ([]storage.BotMemory, error) {
-	store, _, _, err := b.ready()
+	store, _, err := b.ready()
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +228,7 @@ func (b *Bots) ListMemories(botID string) ([]storage.BotMemory, error) {
 
 // AddMemory saves one explicit memory note strictly for botID.
 func (b *Bots) AddMemory(in AddMemoryInput) (storage.BotMemory, error) {
-	store, _, _, err := b.ready()
+	store, _, err := b.ready()
 	if err != nil {
 		return storage.BotMemory{}, err
 	}
@@ -353,7 +263,7 @@ func (b *Bots) AddMemory(in AddMemoryInput) (storage.BotMemory, error) {
 
 // DeleteMemory deletes one remembered note belonging to botID.
 func (b *Bots) DeleteMemory(botID string, memoryID string) error {
-	store, _, _, err := b.ready()
+	store, _, err := b.ready()
 	if err != nil {
 		return err
 	}
@@ -365,8 +275,8 @@ func (b *Bots) DeleteMemory(botID string, memoryID string) error {
 }
 
 // SetPartnership enables discovery in both directions. It never grants a dispatch.
-func (b *Bots) SetPartnership(bot, partner string, enabled bool) ([]BotView, error) {
-	store, _, _, err := b.ready()
+func (b *Bots) SetPartnership(bot, partner string, enabled bool) ([]storage.BotView, error) {
+	store, _, err := b.ready()
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +295,7 @@ type DelegationView struct {
 // GetDelegation returns the proposed text only during approval. After dispatch
 // the receiving conversation owns the task, transcript and any further approvals.
 func (b *Bots) GetDelegation(run, call string) (DelegationView, error) {
-	store, _, _, err := b.ready()
+	store, _, err := b.ready()
 	if err != nil {
 		return DelegationView{}, err
 	}

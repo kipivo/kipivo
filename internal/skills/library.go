@@ -110,9 +110,23 @@ type DB interface {
 type Library struct{ DB DB }
 
 func (l Library) Install(ctx context.Context, pkg Package, previous string) (Info, error) {
+	return l.install(ctx, pkg, previous, nil)
+}
+
+// InstallReviewed binds a desktop confirmation to the exact inspected package.
+// The previous version independently guards against a concurrent replacement.
+func (l Library) InstallReviewed(ctx context.Context, pkg Package, reviewed, previous string) error {
+	_, err := l.install(ctx, pkg, previous, &reviewed)
+	return err
+}
+
+func (l Library) install(ctx context.Context, pkg Package, previous string, reviewed *string) (Info, error) {
 	meta, _, err := Parse(pkg)
 	if err != nil {
 		return Info{}, err
+	}
+	if reviewed != nil && meta.Version != *reviewed {
+		return Info{}, fail("conflict")
 	}
 	header, _ := json.Marshal(meta)
 	data, _ := json.Marshal(pkg)

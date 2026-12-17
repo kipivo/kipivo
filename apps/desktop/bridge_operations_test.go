@@ -1,0 +1,237 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"fmt"
+	"reflect"
+	"slices"
+	"testing"
+
+	"kipivo.local/kipivo/internal/agent"
+	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/localrpc"
+	"kipivo.local/kipivo/internal/storage"
+)
+
+// Both MyGo and the daemon expose exported receiver methods. A helper made
+// public accidentally must not become an alternative to a reviewed command.
+func TestBoundChatAndTasks(t *testing.T) {
+	for typ, want := range map[reflect.Type][]string{
+		reflect.TypeFor[*Chat]():  {"BulkDeleteConversations", "Invoke", "Query", "ReadRunPage", "ResolveToolApproval", "StartRun"},
+		reflect.TypeFor[*Tasks](): {"Invoke", "PreviewAttempt", "PreviewRestore", "Query", "RestorePlan", "SubmitAttempt"},
+	} {
+		var got []string
+		for i := range typ.NumMethod() {
+			got = append(got, typ.Method(i).Name)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("unexpected %s bindings %v", typ, got)
+		}
+	}
+}
+
+func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
+	c, m, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	snap, err := c.createConversation(chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := snap.Conversation.ID
+	save := func(content string) ChatCommand {
+		return ChatCommand{Draft: &DraftSave{ConversationRef: ConversationRef{ConversationID: id}, Content: &content}}
+	}
+	if result, err := c.Invoke(save("preserve")); err != nil || !result.Draft {
+		t.Fatal(err)
+	}
+	mixed := save("")
+	mixed.Configure = &agent.Limits{Global: 1, Provider: 1, Model: 1}
+	limits := m.Limits()
+	for _, cmd := range []ChatCommand{
+		{}, mixed,
+		{Draft: &DraftSave{ConversationRef: ConversationRef{ConversationID: id}}},
+		{Configure: &agent.Limits{}},
+		{CancelBranch: &BranchCancellation{RunID: "run"}},
+		{Create: &chat.CreateInput{}, Cleanup: &NoArguments{}},
+	} {
+		if _, err := c.Invoke(cmd); err == nil {
+			t.Fatal("invalid operation accepted")
+		}
+	}
+	if got, err := db.Conversations().Draft(t.Context(), id); err != nil || got != "preserve" || m.Limits() != limits {
+		t.Fatal("rejected command changed state", err)
+	}
+	if page, err := c.Query(ChatQuery{List: &chat.ListInput{}}); err != nil || page.List == nil || len(page.List.Items) != 1 {
+		t.Fatal("rejected command created a conversation", err)
+	}
+	if result, err := c.Invoke(save("")); err != nil || !result.Draft {
+		t.Fatal(err)
+	}
+	if got, err := db.Conversations().Draft(t.Context(), id); err != nil || got != "" {
+		t.Fatal("explicit empty draft ignored", err)
+	}
+	if _, err := c.Query(ChatQuery{Limits: &NoArguments{}, Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: id}}}); err == nil {
+		t.Fatal("ambiguous query accepted")
+	}
+	if _, err := c.Invoke(ChatCommand{Configure: mixed.Configure}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Query(ChatQuery{Limits: &NoArguments{}})
+	if err != nil || got.Limits == nil || *got.Limits != *mixed.Configure {
+		t.Fatal("limits did not round trip", err)
+	}
+}
+
+type cancellationProbe struct {
+	agent.RunManager
+	calls []string
+}
+
+func (r *cancellationProbe) CancelRun(_ context.Context, id string) (storage.RunStatus, error) {
+	r.calls = append(r.calls, id)
+	return storage.RunStatusCancelled, nil
+}
+
+func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
+	c, _, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	probe := &cancellationProbe{RunManager: c.runs}
+	c.runs = probe
+	host := workspaceHost{chat: *c}
+	for _, raw := range []string{
+		`{"Tasks.SubmitAttempt":{}}`,
+		`{"run.cancel":{"runId":"one"},"other":{}}`,
+		`{"run.cancel":{"runId":"one"},"branch.cancel":{"runId":"one","callId":"b"}}`,
+		`{"run.cancel":{"runId":"one"},"run.cancel":{"runId":"two"}}`,
+		`{"run.cancel":{"runId":"one","callId":"b"}}`,
+		`{"run.cancel":{"runId":"one","RUNID":"two"}}`,
+		`{"run.cancel":{"runId":"one"},"RUN.CANCEL":{"runId":"two"}}`,
+		`{"branch.cancel":{"runId":"one"}}`,
+		`{"branch.cancel":null}`,
+	} {
+		if _, err := host.invoke(localrpc.Request{Method: "Chat.Invoke", Args: []json.RawMessage{json.RawMessage(raw)}}); err == nil {
+			t.Errorf("malformed RPC command accepted: %s", raw)
+		}
+		var command ChatCommand
+		if jsonv2.Unmarshal([]byte(raw), &command) == nil {
+			if _, err := c.Invoke(command); err == nil {
+				t.Errorf("malformed command accepted: %s", raw)
+			}
+		}
+	}
+	var cmd ChatCommand
+	if err := jsonv2.Unmarshal([]byte(`{"run.cancel":{"runId":"right"}}`), &cmd); err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Invoke(cmd)
+	if err != nil || out.CancelRun != storage.RunStatusCancelled || !slices.Equal(probe.calls, []string{"right"}) {
+		t.Fatal("wrong cancellation scope", err)
+	}
+}
+
+func TestConversationListDefaultPageAcrossCodecs(t *testing.T) {
+	c, _, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	for i := range 51 {
+		if _, err := c.Invoke(ChatCommand{Create: &chat.CreateInput{Title: fmt.Sprintf("row %d", i)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var q ChatQuery
+	if err := jsonv2.Unmarshal([]byte(`{"conversation.list":{}}`), &q); err != nil || q.List == nil {
+		t.Fatal("missing default list input", err)
+	}
+	first, err := c.Query(q)
+	if err != nil || first.List == nil || len(first.List.Items) != 50 || first.List.NextCursor == "" {
+		t.Fatal("missing default conversation page", err)
+	}
+	host := workspaceHost{chat: *c}
+	// An omitted limit and an explicit zero both mean the default page size.
+	for _, encode := range []func(any) ([]byte, error){json.Marshal, func(v any) ([]byte, error) { return jsonv2.Marshal(v) }} {
+		raw, err := encode(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := host.invoke(localrpc.Request{Method: "Chat.Query", Args: []json.RawMessage{raw}})
+		if err != nil || !reflect.DeepEqual(got, first) {
+			t.Fatal("default list page changed in transit", err)
+		}
+	}
+	next, err := c.Query(ChatQuery{List: &chat.ListInput{Cursor: first.List.NextCursor}})
+	if err != nil || next.List == nil || len(next.List.Items) != 1 || next.List.NextCursor != "" {
+		t.Fatal("missing final conversation page", err)
+	}
+}
+
+func TestBridgeZeroValuesRoundTrip(t *testing.T) {
+	for _, test := range []struct {
+		reply any
+		want  string
+	}{
+		{ChatCommand{Create: &chat.CreateInput{}}, `{"conversation.create":{}}`},
+		{ChatQuery{Limits: &NoArguments{}}, `{"model.limits":{}}`},
+		{ChatQueryResult{Receipt: new("")}, `{"run.receipt":""}`},
+		{ChatCommandResult{Cleanup: new(0)}, `{"cleanup.retry":0}`},
+		{ChatCommandResult{Remove: &FileCleanupState{}}, `{"attachment.remove":{}}`},
+		{ChatQueryResult{Search: []storage.SearchHit{}}, `{"messages.search":[]}`},
+		{TaskQueryResult{Plans: []*storage.TaskPlan{nil}}, `{"plans":[null]}`},
+		{TaskCommandResult{Review: true}, `{"memory.review":true}`},
+	} {
+		for _, encode := range []func(any) ([]byte, error){json.Marshal, func(v any) ([]byte, error) { return jsonv2.Marshal(v) }} {
+			raw, err := encode(test.reply)
+			if err != nil || string(raw) != test.want {
+				t.Fatalf("operation envelope %s, want %s, error %v", raw, test.want, err)
+			}
+		}
+	}
+}
+
+func TestTaskOperationsRequireOneCommandAndExplicitDecisions(t *testing.T) {
+	c, m, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	tasks := &Tasks{runs: m, store: db}
+	snap, err := c.createConversation(chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := PlanSelection{ConversationID: snap.Conversation.ID, Revision: snap.Conversation.SelectionRevision}
+	save := &PlanSave{PlanSelection: selected, Plan: &storage.TaskPlan{Goal: "plan", Steps: []storage.PlanStep{{Text: "first"}}}}
+	for _, cmd := range []TaskCommand{
+		{}, {Save: &PlanSave{PlanSelection: selected}}, {Save: save, Cancel: &AttemptRef{}},
+		{Review: &MemoryReview{PlanSelection: selected}},
+	} {
+		if _, err := tasks.Invoke(cmd); err == nil {
+			t.Fatal("invalid task operation")
+		}
+	}
+	var unknown TaskCommand
+	if err := jsonv2.Unmarshal(fmt.Appendf(nil, `{"plan.save":{"conversationId":%q,"revision":%d,"plan":{"goal":"unreviewed"}},"submit":{}}`, selected.ConversationID, selected.Revision), &unknown); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tasks.Invoke(unknown); err == nil {
+		t.Fatal("mixed command with unknown operation")
+	}
+	state, err := tasks.Query(TaskQuery{State: &selected})
+	if err != nil || state.State == nil || state.State.Plan.Revision != 0 {
+		t.Fatal("mutated plan before validation", err)
+	}
+	for _, q := range []TaskQuery{
+		{}, {State: &selected, Workspace: &storage.WorkspaceTaskQuery{}},
+		{Plans: &PlanLookup{ConversationID: selected.ConversationID}},
+		{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 1}, {Revision: 2}, {Revision: 3}}}},
+		{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 0}}}},
+	} {
+		if _, err := tasks.Query(q); err == nil {
+			t.Fatal("invalid task query")
+		}
+	}
+	if _, err := tasks.Invoke(TaskCommand{Save: save}); err != nil {
+		t.Fatal(err)
+	}
+	plans, err := tasks.Query(TaskQuery{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 1}, {Revision: 1}}}})
+	if err != nil || len(plans.Plans) != 2 || plans.Plans[0] == nil || plans.Plans[0].Goal != "plan" || plans.Plans[0] != plans.Plans[1] {
+		t.Fatal("shared plan lost", err)
+	}
+}

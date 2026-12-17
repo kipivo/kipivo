@@ -13,15 +13,16 @@ func TestPreviewConversationUsesSelectedBranchWithoutChangingIt(t *testing.T) {
 	ctx := t.Context()
 	bridge, _, db := workspaceFixture(t, t.TempDir())
 	defer db.Close()
-	conv, err := bridge.CreateConversation(chat.CreateInput{Title: "Weekly"})
+	initialConv, err := bridge.createConversation(chat.CreateInput{Title: "Weekly"})
+	conv := initialConv.Conversation
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty, err := bridge.PreviewConversation(conv.ID)
+	empty, err := bridge.previewConversation(conv.ID)
 	if err != nil || empty.Title != "Weekly" || empty.ID != conv.ID || empty.BotName == "" || empty.Excerpt != "" || empty.Busy {
 		t.Fatal("empty preview", err)
 	}
-	if err := bridge.SaveDraft(conv.ID, "unsent"); err != nil {
+	if err := bridge.saveDraft(conv.ID, "unsent"); err != nil {
 		t.Fatal(err)
 	}
 	overlay := "local edit"
@@ -43,7 +44,7 @@ func TestPreviewConversationUsesSelectedBranchWithoutChangingIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := bridge.PreviewConversation(conv.ID)
+	preview, err := bridge.previewConversation(conv.ID)
 	if err != nil || preview.Excerpt != "first reply" {
 		t.Fatal("preview did not use the latest completed original text", err)
 	}
@@ -51,7 +52,7 @@ func TestPreviewConversationUsesSelectedBranchWithoutChangingIt(t *testing.T) {
 	if err != nil || after.SelectionRevision != rev || after.ActiveLeafMessageID == nil || *after.ActiveLeafMessageID != interrupted {
 		t.Fatal("preview moved the selection", err)
 	}
-	if draft, err := bridge.LoadDraft(conv.ID); err != nil || draft != "unsent" {
+	if view, err := bridge.getConversation(conv.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "unsent" {
 		t.Fatal("draft changed", err)
 	}
 	if active, err := db.Runs().ListActive(ctx); err != nil || len(active) != 0 {
@@ -68,18 +69,19 @@ func TestPreviewConversationIsProfileLocal(t *testing.T) {
 		}
 	}
 	activate("one")
-	conv, err := a.host.chat.CreateConversation(chat.CreateInput{Title: "Local"})
+	initialConv, err := a.host.chat.createConversation(chat.CreateInput{Title: "Local"})
+	conv := initialConv.Conversation
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"", "conv_", "conv_unknown", "@" + conv.ID, conv.ID + " task"} {
-		if _, err := a.host.chat.PreviewConversation(id); err == nil {
+		if _, err := a.host.chat.previewConversation(id); err == nil {
 			t.Fatal("malformed ID accepted")
 		}
 	}
 	a.deactivate()
 	activate("two")
-	if p, err := a.host.chat.PreviewConversation(conv.ID); err == nil || p != (ConversationPreview{}) {
+	if p, err := a.host.chat.previewConversation(conv.ID); err == nil || p != (ConversationPreview{}) {
 		t.Fatal("cross-profile preview")
 	}
 }

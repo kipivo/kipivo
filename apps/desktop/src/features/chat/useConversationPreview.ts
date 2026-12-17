@@ -1,6 +1,7 @@
+import { chatClient } from "./bridge";
 import { useEffect, useMemo, useState } from "react";
 import { isMyGo } from "mygo-runtime";
-import { Chat, type ConversationPreview } from "../../mygo.gen";
+import type { ConversationPreview } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
 
 type Result = { key: object; preview?: ConversationPreview; error?: string };
@@ -20,7 +21,7 @@ export function useConversationPreview(current: string, id?: string) {
         return;
       }
       try {
-        const preview = await Chat.previewConversation(target);
+        const preview = await chatClient.query("conversation.preview", { conversationId: target });
         if (preview.id !== target) throw new Error("unexpected conversation");
         if (live) setResult({ key, preview });
       } catch (cause) {

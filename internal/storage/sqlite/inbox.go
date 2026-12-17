@@ -24,20 +24,58 @@ type TaskResult struct {
 const unreadSQL = "seen=0 AND status NOT IN ('pending','running')"
 
 func (s *Store) Unread(ctx context.Context) (int, error) {
+	return countUnread(ctx, s.db)
+}
+
+func countUnread(ctx context.Context, q querier) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM schedule_occurrences WHERE "+unreadSQL).Scan(&n)
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM schedule_occurrences WHERE "+unreadSQL).Scan(&n)
 	return n, err
 }
 
-func (s *Store) Inbox(ctx context.Context, focus, filter string, offset int) ([]TaskResult, error) {
+type InboxPage struct {
+	Items   []TaskResult `json:"items"`
+	Unread  int          `json:"unread"`
+	HasMore bool         `json:"hasMore"`
+}
+
+const inboxPageSize = 25
+
+// InboxPage returns the filtered rows and the global badge from one snapshot,
+// including when the filter or offset leaves an empty page.
+func (s *Store) InboxPage(ctx context.Context, focus, filter string, offset int) (InboxPage, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return InboxPage{}, err
+	}
+	defer tx.Rollback()
+	unread, err := countUnread(ctx, tx)
+	if err != nil {
+		return InboxPage{}, err
+	}
+	items, err := inboxItems(ctx, tx, focus, filter, offset)
+	if err != nil {
+		return InboxPage{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return InboxPage{}, err
+	}
+	page := InboxPage{Items: items, Unread: unread, HasMore: len(items) > inboxPageSize}
+	if page.HasMore {
+		page.Items = items[:inboxPageSize]
+	}
+	return page, nil
+}
+
+func inboxItems(ctx context.Context, q querier, focus, filter string, offset int) ([]TaskResult, error) {
 	query := `SELECT o.id,s.name,s.id,o.status,o.updated_at,o.seen=0 AND o.status NOT IN ('pending','running'),
  coalesce(nullif(o.error_code,''),o.reason),coalesce(r.conversation_id,''),coalesce(m.id,r.input_message_id,''),coalesce(o.run_id,'')
  FROM schedule_occurrences o JOIN schedules s ON s.id=o.schedule_id
  LEFT JOIN runs r ON r.id=o.run_id AND r.bot_id=s.bot_id
  LEFT JOIN messages m ON m.producing_run_id=r.id AND m.conversation_id=r.conversation_id AND m.role='assistant'
  WHERE ?='' OR (?='unread' AND o.seen=0 AND o.status NOT IN ('pending','running')) OR o.status=?
- ORDER BY (o.id=?) DESC,o.updated_at DESC,o.id DESC LIMIT 25 OFFSET ?`
-	rows, err := s.db.QueryContext(ctx, query, filter, filter, filter, focus, max(0, offset))
+ ORDER BY (o.id=?) DESC,o.updated_at DESC,o.id DESC LIMIT ? OFFSET ?`
+	rows, err := q.QueryContext(ctx, query, filter, filter, filter, focus, inboxPageSize+1, max(0, offset))
 	if err != nil {
 		return nil, err
 	}

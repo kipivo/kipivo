@@ -54,8 +54,9 @@ func TestImmediatePiSkillAndInbox(t *testing.T) {
 	if err != nil || !sched.NextRunAt.Equal(next) {
 		t.Fatal("manual run changed cron")
 	}
-	rows, err := db.Inbox(ctx, "", "unread", 0)
-	if err != nil || len(rows) != 1 {
+	page, err := db.InboxPage(ctx, "", "unread", 0)
+	rows := page.Items
+	if err != nil || len(rows) != 1 || page.Unread != 1 || page.HasMore {
 		t.Fatal("unread result", err, len(rows))
 	}
 	item := rows[0]

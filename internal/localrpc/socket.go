@@ -19,7 +19,9 @@ import (
 )
 
 // v2 requires a client ID for detached runs and supports read-only recovery.
-const Protocol = 2
+// v3 requires the unified desktop snapshots and paginated task inbox.
+// Protocol 4 splits Tasks from Chat and uses typed query and command envelopes.
+const Protocol = 4
 const maxSize = 16 << 20
 
 type Request struct {
@@ -145,7 +147,7 @@ func Call(ctx context.Context, root, owner, method string, args ...any) (json.Ra
 		return nil, ErrUnavailable
 	}
 	defer res.Body.Close()
-	// A v1 daemon rejects the v2 handshake before reaching its handler.
+	// A mismatched daemon rejects the handshake before reaching its handler.
 	// Do not mistake an existing, incompatible owner for an absent daemon.
 	if method == "status" && res.StatusCode == http.StatusBadRequest {
 		return nil, ErrIncompatible

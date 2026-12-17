@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"kipivo.local/kipivo/internal/chat"
 	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/skills"
 	"kipivo.local/kipivo/internal/storage"
 )
 
@@ -60,7 +62,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 		return gui
 	}
 	gui := connect()
-	for _, method := range []string{"Account.Session", "Desktop.Info", "Chat.SaveDraft", "Schedules.TakeFocus", "invalid"} {
+	for _, method := range []string{"Account.Session", "Account.Startup", "Desktop.Info", "Chat.SaveDraft", "Schedules.TakeFocus", "Permissions.GetDefaultBotWebPermissions", "Automations.Unread", "Schedules.ListSchedules", "invalid"} {
 		if _, err := localrpc.Call(ctx, h.root, owner, method); err == nil {
 			t.Errorf("accepted %s", method)
 		}
@@ -69,15 +71,15 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 		t.Fatal("cross profile access")
 	}
 	result, err := gui.requireSession(ctx, mygo.CallInfo{Method: "Bots.ListBots"}, func(context.Context) (any, error) { t.Fatal("local workspace call"); return nil, nil })
-	var bots []BotView
+	var bots []storage.BotView
 	if err != nil || json.Unmarshal(result.(json.RawMessage), &bots) != nil || len(bots) != 1 {
 		t.Fatal("remote call", err)
 	}
 	if !bots[0].WebSearch || !bots[0].FetchContent || bots[0].ScheduledWebSearch || bots[0].ScheduledFetchContent {
 		t.Fatal("daemon web permissions")
 	}
-	raw, err := localrpc.Call(ctx, h.root, owner, "Bots.CreateBot", CreateBotInput{Name: "Peer", Specialty: "review"})
-	var peer BotView
+	raw, err := localrpc.Call(ctx, h.root, owner, "Bots.SaveBot", SaveBotInput{Name: "Peer", Specialty: "review"})
+	var peer storage.BotView
 	if err != nil || json.Unmarshal(raw, &peer) != nil || peer.Specialty != "review" {
 		t.Fatal("remote bot", err)
 	}
@@ -87,19 +89,64 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if _, err := localrpc.Call(ctx, h.root, "wrong", "Bots.GetDelegation", "run", "call"); err == nil {
 		t.Fatal("cross-profile approval detail")
 	}
-	var team []BotView
+	var team []storage.BotView
 	if raw, err := localrpc.Call(ctx, h.root, owner, "Bots.SetPartnership", bots[0].ID, peer.ID, true); err != nil || json.Unmarshal(raw, &team) != nil || len(team) != 2 || len(team[0].PartnerIDs) != 1 || len(team[1].PartnerIDs) != 1 {
 		t.Fatal("remote partnership", err)
 	}
-	var target storage.Conversation
-	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.CreateConversation", chat.CreateInput{Title: "Read only", BotID: peer.ID}); err != nil || json.Unmarshal(raw, &target) != nil || target.ID == "" {
+	var created ChatCommandResult
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Create: &chat.CreateInput{Title: "Read only", BotID: peer.ID}}); err != nil || json.Unmarshal(raw, &created) != nil || created.Create == nil || created.Create.Conversation.ID == "" || created.Create.Composer == nil {
 		t.Fatal("remote conversation", err)
 	}
-	if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat.PreviewConversation", target.ID); err == nil {
+	target := created.Create.Conversation
+	ref := ConversationRef{ConversationID: target.ID}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Draft: &DraftSave{ConversationRef: ref, Content: new("unsent")}}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Add: &AddTextAttachmentInput{
+		ConversationID: target.ID, Name: "attached.txt", Content: "private-fixture-content",
+	}})
+	var attached ChatCommandResult
+	if err != nil || json.Unmarshal(file, &attached) != nil || attached.Add == nil || attached.Add.ID == "" ||
+		bytes.Contains(file, []byte("private-fixture-content")) || bytes.Contains(file, []byte("storagePath")) {
+		t.Fatalf("unexpected attachment metadata: %v", err)
+	}
+	for _, withComposer := range []bool{true, false} {
+		var snap ChatQueryResult
+		raw, err := localrpc.Call(ctx, h.root, owner, "Chat.Query", ChatQuery{Get: &ConversationLookup{ConversationRef: ref, WithComposer: withComposer}})
+		if err != nil || json.Unmarshal(raw, &snap) != nil || snap.Get == nil || snap.Get.Conversation.ID != target.ID ||
+			(snap.Get.Composer != nil) != withComposer || (withComposer && snap.Get.Composer.Draft != "unsent") {
+			t.Fatalf("wrong remote composer mode %t: %v", withComposer, err)
+		}
+		if bytes.Contains(raw, []byte("private-fixture-content")) || bytes.Contains(raw, []byte("storagePath")) ||
+			bytes.Contains(raw, []byte(attached.Add.ID)) != withComposer || bytes.Contains(raw, []byte("unsent")) != withComposer {
+			t.Fatalf("unexpected data in conversation snapshot with composer=%t", withComposer)
+		}
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Remove: &AttachmentRemoval{ConversationRef: ref, AttachmentID: attached.Add.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Draft: &DraftSave{ConversationRef: ref, Content: new("")}}); err != nil {
+		t.Fatal(err)
+	}
+	var overview ScheduleOverview
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Schedules.Overview", []string{}, ""); err != nil || json.Unmarshal(raw, &overview) != nil || overview.Items == nil {
+		t.Fatal("schedule overview", err)
+	}
+	var inbox struct {
+		Items  []json.RawMessage `json:"items"`
+		Unread int               `json:"unread"`
+	}
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Automations.InboxPage", "", "", 0); err != nil || json.Unmarshal(raw, &inbox) != nil || inbox.Items == nil || inbox.Unread != 0 {
+		t.Fatal("inbox page", err)
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Schedules.Overview", []string{}, ""); err == nil {
+		t.Fatal("cross-profile overview")
+	}
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat.Query", ChatQuery{Preview: &ref}); err == nil {
 		t.Fatal("cross-profile preview")
 	}
-	var preview ConversationPreview
-	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.PreviewConversation", target.ID); err != nil || json.Unmarshal(raw, &preview) != nil || preview.BotName != peer.Name || preview.Title != target.Title || preview.ID != target.ID {
+	var preview ChatQueryResult
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Chat.Query", ChatQuery{Preview: &ref}); err != nil || json.Unmarshal(raw, &preview) != nil || preview.Preview == nil || preview.Preview.BotName != peer.Name || preview.Preview.Title != target.Title || preview.Preview.ID != target.ID {
 		t.Fatal("remote preview", err)
 	}
 	testRemoteTask(t, ctx, h, owner, target)
@@ -116,6 +163,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if catalog, err := localrpc.Call(ctx, h.root, owner, "Automations.ListPlugins", bots[0].ID); err != nil || string(catalog) != "[]" {
 		t.Fatal("remote plugin catalog", err)
 	}
+	testRemoteCatalog(t, gui, bots[0].ID)
 	gui.shutdown()
 	if s, err := localrpc.Inspect(ctx, h.root); err != nil || s.Owner != owner {
 		t.Fatal("GUI quit stopped the daemon")
@@ -147,100 +195,159 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	}
 }
 
+func testRemoteCatalog(t *testing.T, gui *Account, bot string) {
+	t.Helper()
+	h := gui.host
+	ctx := t.Context()
+	pkg := skills.Package{Files: []skills.File{{Path: "prompts/remote-test.md", Content: "Review $@"}}}
+	preview, _, err := skills.Parse(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := CatalogCommand{InstallSkill: &SkillInstall{Package: pkg, Reviewed: preview.Version}}
+	const method = "Automations.Invoke"
+	if _, err := localrpc.Call(ctx, h.root, "other", method, bot, cmd); err == nil {
+		t.Fatal("cross-profile catalog command")
+	}
+	if _, err := localrpc.Call(ctx, h.root, h.owner, "Automations.InstallSkill", pkg, ""); err == nil {
+		t.Fatal("legacy installation bypassed review")
+	}
+	for _, in := range []any{"Chat.StartRun", map[string]any{"Account.Session": true}, CatalogCommand{
+		InstallSkill: cmd.InstallSkill, BindSkill: &SkillBinding{Mode: skillManual},
+	}} {
+		if _, err := localrpc.Call(ctx, h.root, h.owner, method, bot, in); err == nil {
+			t.Fatal("accepted unknown or ambiguous catalog command")
+		}
+	}
+	// Exercise the same typed payload that the WebView interceptor forwards.
+	raw, err := gui.requireSession(ctx, mygo.CallInfo{Method: method, Args: []any{bot, cmd}}, func(context.Context) (any, error) {
+		t.Fatal("catalog command ran on the client")
+		return nil, nil
+	})
+	var result CatalogUpdate
+	if err != nil || json.Unmarshal(raw.(json.RawMessage), &result) != nil || result.Plugins != nil || result.Servers != nil {
+		t.Fatal("remote command did not return the affected catalog", err)
+	}
+	for _, item := range result.Skills {
+		if item.Name == preview.Name && item.Version == preview.Version && !item.Enabled {
+			return
+		}
+	}
+	t.Fatal("remote installation did not return the reviewed, disabled skill")
+}
+
 func testRemoteTask(t *testing.T, ctx context.Context, h *workspaceHost, owner string, c storage.Conversation) {
 	t.Helper()
-	m := h.chat.runs.(*agent.Manager)
-	source, a := failedPlan(t, &h.chat, m, c)
+	m := h.tasks.runs
+	source, a := failedPlan(t, &h.chat, &h.tasks, c)
 	rpc := func(out any, method string, args ...any) {
 		t.Helper()
-		if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat."+method, args...); err == nil {
+		if _, err := localrpc.Call(ctx, h.root, "wrong", "Tasks."+method, args...); err == nil {
 			t.Fatal("cross-account " + method)
 		}
-		raw, err := localrpc.Call(ctx, h.root, owner, "Chat."+method, args...)
+		raw, err := localrpc.Call(ctx, h.root, owner, "Tasks."+method, args...)
 		if err != nil || json.Unmarshal(raw, out) != nil {
 			t.Fatal("task rpc", method, err)
 		}
 	}
-	var center agent.WorkspaceTaskPage
-	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{State: "review"})
+	query := func(in TaskQuery) TaskQueryResult {
+		t.Helper()
+		var out TaskQueryResult
+		rpc(&out, "Query", in)
+		return out
+	}
+	center := query(TaskQuery{Workspace: &storage.WorkspaceTaskQuery{State: "review"}}).Workspace
 	if len(center.Items) != 1 || center.Items[0].Task.ReportID != "" || center.Items[0].Task.Uncertain != 1 {
 		t.Fatal("missing interrupted remote task")
 	}
-	var page agent.TaskPage
-	rpc(&page, "ListTasks", c.ID, "", 20)
+	page := query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, Limit: 20}}).History.Page
 	if len(page.Items) != 1 || page.Items[0].TaskID != source.TaskID {
 		t.Fatal("missing remote task")
 	}
-	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.ListTasks", c.ID, "", 51); err == nil {
+	if _, err := localrpc.Call(ctx, h.root, owner, "Tasks.Query", TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, Limit: 51}}); err == nil {
 		t.Fatal("oversized remote page")
 	}
 	var p agent.TaskResumePreview
-	rpc(&p, "PreviewTaskResume", source)
+	rpc(&p, "PreviewAttempt", "resume", source)
 	req := agent.ResumeTaskInput{Source: source, PreviewHash: p.PreviewHash, ClientRequestID: "remote-retry", AcknowledgedCallIDs: p.UnknownCalls}
 	var first, second agent.TaskAccepted
-	rpc(&first, "ResumeTask", req)
-	rpc(&second, "ResumeTask", req)
+	for _, mode := range []string{"", "unknown", "replay"} {
+		if _, err := localrpc.Call(ctx, h.root, owner, "Tasks.SubmitAttempt", mode, req); err == nil {
+			t.Fatal("wrong attempt mode accepted over RPC")
+		}
+	}
+	rpc(&first, "SubmitAttempt", "resume", req)
+	rpc(&second, "SubmitAttempt", "resume", req)
 	m.Wait()
 	if first != second || a.CallCount() != 1 {
 		t.Fatal("remote duplicate")
 	}
-	var d agent.TaskDetail
-	rpc(&d, "GetTask", c.ID, source.TaskID, first.RunID)
+	d := query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, TaskID: source.TaskID, RunID: first.RunID}}).History.Detail
 	if len(d.Steps) != 1 || d.ReportID == "" {
 		t.Fatal("missing remote result")
 	}
-	var view agent.TaskRunView
-	rpc(&view, "InspectTask", c.ID, source.TaskID, first.RunID)
-	var trace agent.TaskTracePage
-	rpc(&trace, "TaskTrace", c.ID, source.TaskID, first.RunID, 0, view.LastSeq)
+	ref := AttemptRef{ConversationID: c.ID, TaskID: source.TaskID, RunID: first.RunID}
+	inspection := query(TaskQuery{Inspect: &ref}).Inspect
+	view := inspection.View
+	trace := query(TaskQuery{Trace: &TraceQuery{AttemptRef: ref, Through: view.LastSeq}}).Trace
+	if inspection.Trace.Through != view.LastSeq || len(inspection.Trace.Events) != len(trace.Events) {
+		t.Fatal("inspection lost the pinned first page")
+	}
 	if trace.Gap || int64(len(trace.Events)) != view.LastSeq || view.Usage.Calls != 1 {
 		t.Fatal("incomplete trace")
 	}
-	var compared agent.TaskComparison
-	rpc(&compared, "CompareTaskAttempts", c.ID, source.TaskID, 0, 0)
+	compared := query(TaskQuery{Compare: &ComparisonQuery{ConversationID: c.ID, TaskID: source.TaskID}}).Compare
 	if compared.Before.RunID != source.SourceRunID || compared.After.RunID != first.RunID || compared.Before.Steps[0].Checkpoint.State != "uncertain" {
 		t.Fatal("invalid remote comparison")
 	}
-	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.CancelWorkspaceTask", c.ID, source.TaskID, source.SourceRunID); err == nil {
+	if _, err := localrpc.Call(ctx, h.root, owner, "Tasks.Invoke", TaskCommand{Cancel: &AttemptRef{ConversationID: c.ID, TaskID: source.TaskID, RunID: source.SourceRunID}}); err == nil {
 		t.Fatal("accepted stale cancellation")
 	}
-	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{State: "finished"})
-	if len(center.Items) != 1 || center.Items[0].Task.RunID != first.RunID || center.Items[0].Task.Uncertain != 0 {
+	center = query(TaskQuery{Workspace: &storage.WorkspaceTaskQuery{State: "finished"}}).Workspace
+	if len(center.Items) != 1 || center.Items[0].Task.RunID != first.RunID || center.Items[0].ReportMessageID == "" || center.Items[0].ReportMessageID != d.ReportMessageID || center.Items[0].Task.Uncertain != 0 {
 		t.Fatal("bad classification after retry")
 	}
-	var body agent.ArtifactPage
-	rpc(&body, "ReadTaskArtifact", c.ID, source.TaskID, d.Steps[0].Checkpoint.ArtifactID, 0, 0)
+	body := query(TaskQuery{Artifact: &ArtifactQuery{ConversationID: c.ID, TaskID: source.TaskID, ArtifactID: d.Steps[0].Checkpoint.ArtifactID}}).Artifact
 	if body.Text != "字🙂text" {
 		t.Fatal("invalid remote body")
 	}
 	// Edit through the same narrow bindings, replay twice with one ID,
 	// then restore the old revision without admitting more work.
 	current := center.Items[0]
-	var plan storage.TaskPlan
-	rpc(&plan, "PlanVersion", c.ID, d.PlanAnchor, d.PlanRevision)
+	plans := query(TaskQuery{Plans: &PlanLookup{ConversationID: c.ID, Versions: []PlanReference{
+		{Anchor: d.PlanAnchor, Revision: d.PlanRevision}, {Anchor: d.PlanAnchor, Revision: d.PlanRevision + 1},
+	}}}).Plans
+	if len(plans) != 2 || plans[0] == nil || plans[1] != nil {
+		t.Fatal("missing plan version was substituted")
+	}
+	plan := *plans[0]
 	plan.Steps[0].Text = "revised step"
-	rpc(&plan, "SaveTaskPlan", c.ID, current.SelectionRevision, plan)
+	var saved TaskCommandResult
+	rpc(&saved, "Invoke", TaskCommand{Save: &PlanSave{PlanSelection: PlanSelection{ConversationID: c.ID, Revision: current.SelectionRevision}, Plan: &plan}})
+	if saved.Save == nil || saved.Save.Revision <= plan.Revision {
+		t.Fatal("revision not advanced")
+	}
 	latest := agent.TaskResumeSource{ConversationID: c.ID, TaskID: source.TaskID, SourceRunID: first.RunID, ExpectedRevision: current.SelectionRevision}
-	rpc(&p, "PreviewTaskReplay", latest)
+	rpc(&p, "PreviewAttempt", "replay", latest)
 	replayReq := agent.ResumeTaskInput{Source: latest, PreviewHash: p.PreviewHash, ClientRequestID: "remote-replay"}
 	var replay, again agent.TaskAccepted
-	rpc(&replay, "ReplayTask", replayReq)
-	rpc(&again, "ReplayTask", replayReq)
+	rpc(&replay, "SubmitAttempt", "replay", replayReq)
+	rpc(&again, "SubmitAttempt", "replay", replayReq)
 	m.Wait()
 	if replay != again || replay.AttemptNo != 3 || a.CallCount() != 2 {
 		t.Fatal("duplicate remote replay")
 	}
-	rpc(&center, "ListWorkspaceTasks", storage.WorkspaceTaskQuery{})
+	center = query(TaskQuery{Workspace: &storage.WorkspaceTaskQuery{}}).Workspace
 	latest.SourceRunID = replay.RunID
 	latest.ExpectedRevision = center.Items[0].SelectionRevision
 	restore := agent.TaskRestoreSource{Latest: latest, HistoricalRunID: first.RunID}
 	var preview agent.TaskRestorePreview
-	rpc(&preview, "PreviewTaskRestore", restore)
-	rpc(&plan, "RestoreTaskPlan", restore, preview.PreviewHash)
+	rpc(&preview, "PreviewRestore", restore)
+	rpc(&plan, "RestorePlan", restore, preview.PreviewHash)
 	if plan.Steps[0].Text != "step" || a.CallCount() != 2 {
 		t.Fatal("restore dispatched")
 	}
-	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.RestoreTaskPlan", restore, preview.PreviewHash); err == nil {
+	if _, err := localrpc.Call(ctx, h.root, owner, "Tasks.RestorePlan", restore, preview.PreviewHash); err == nil {
 		t.Fatal("stale restore")
 	}
 

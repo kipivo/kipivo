@@ -1,10 +1,10 @@
+import { chatClient } from "./bridge";
 import { useRef, useState } from "react";
 import {
   createConversationDraftStore,
   setConversationDraft,
   matchesAcceptedDraft,
 } from "./conversation-state";
-import { Chat } from "../../mygo.gen";
 
 // Serialize writes with submit. The local database clears the accepted draft in the run transaction.
 export function useDrafts(report: (message: string) => void) {
@@ -20,18 +20,12 @@ export function useDrafts(report: (message: string) => void) {
     writes.current = writes.current
       .then(async () => {
         if (edits.current.get(id) !== text) return;
-        await Chat.saveDraft(id, text);
+        await chatClient.invoke("draft.save", { conversationId: id, content: text });
       })
       .catch(() => report("草稿未保存到本机，请保留输入内容并重试。"));
   }
-  async function restore(id: string) {
-    if (edits.current.has(id)) return;
-    try {
-      const text = await Chat.loadDraft(id);
-      if (!edits.current.has(id)) put(id, text);
-    } catch {
-      report("无法读取本机草稿。");
-    }
+  function restore(id: string, text: string) {
+    if (!edits.current.has(id)) put(id, text);
   }
   function accepted(id: string, submitted: string) {
     if (matchesAcceptedDraft(edits.current.get(id), submitted)) put(id, "");
