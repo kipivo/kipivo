@@ -100,7 +100,7 @@ export function ConversationPreviewCard({
               : address.mode === "@"
                 ? "沿用目标会话的上下文"
                 : intent.pending
-                  ? "正用当前模型判断（仅发送任务文字）"
+                  ? "正在判断意图（仅发送任务文字）"
                   : intent.failed && !local
                     ? "模型暂不可用，请手动选择"
                     : "请选择发送或引用"}

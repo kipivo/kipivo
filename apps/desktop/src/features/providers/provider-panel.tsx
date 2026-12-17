@@ -1,12 +1,14 @@
 import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { useState, type Dispatch, type SetStateAction } from "react";
+import { IntentModelSettings } from "./intent-model-settings";
 import { ModelPicker } from "./model-picker";
 import { formatAppError } from "../../lib/app-error";
 import { devCredentialHint, sqliteDev } from "../../lib/dev-storage";
 import {
   Providers,
   type SaveProviderInput,
+  type IntentModel,
   type ModelSpec,
   type ProviderView,
 } from "../../mygo.gen";
@@ -24,6 +26,8 @@ export function ProviderPanel({
   currentModel,
   setResolvedModel,
   onDefault,
+  router,
+  saveRouter,
   onCatalogChange,
   onStart,
   showCapabilities,
@@ -38,6 +42,8 @@ export function ProviderPanel({
   currentModel: ModelSpec | null;
   setResolvedModel: Dispatch<SetStateAction<ModelSpec | null>>;
   onDefault: () => void;
+  router?: IntentModel;
+  saveRouter: (model?: IntentModel) => void;
   onCatalogChange: () => void;
   onStart?: () => void;
   showCapabilities?: boolean;
@@ -223,6 +229,15 @@ export function ProviderPanel({
             </div>
           </SettingsCard>
         </SettingsSection>
+      )}
+
+      {!onStart && (router || providers.some((p) => !p.builtIn && p.hasCredential)) && (
+        <IntentModelSettings
+          providers={providers}
+          router={router}
+          save={saveRouter}
+          onCatalogChange={onCatalogChange}
+        />
       )}
 
       {!onStart && providers.some((p) => !p.builtIn) ? (

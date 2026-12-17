@@ -579,6 +579,7 @@ async function installBridge(page: Page) {
           case "Schedules.Query.resolve": {
             const input = first as ScheduleResolve;
             const paid = method === "Schedules.Invoke.translate";
+            if (paid) Reflect.set(window, "lastRoutingModel", input.router ?? null);
             if (paid && localStorage.getItem("stale-schedule-source"))
               throw Error("STALE_SELECTION: schedule.changed");
             if (paid && localStorage.getItem("schedule-unclear"))
@@ -1078,7 +1079,7 @@ async function installBridge(page: Page) {
             if (
               input.currentId !== "Alpha" ||
               input.providerId !== "demo" ||
-              input.modelId !== "custom" ||
+              input.modelId !== (localStorage.getItem("expected-router") ?? "custom") ||
               input.targetId !== "conv_550e8400-e29b-41d4-a716-446655440000" ||
               input.task.includes("conv_")
             )
@@ -1975,6 +1976,40 @@ async function scheduleChat(page: Page, model = false) {
     );
   return { input, card, manual, actions };
 }
+
+test("Intent model is workspace-local, optional and separate from chat and scheduled execution", async ({
+  page,
+}) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  const settings = page.getByRole("button", { name: "模型", exact: true });
+  await settings.click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "单独设置" }).click();
+  await panel.getByLabel("意图识别 · 模型名称").fill("router:small");
+  await panel.getByRole("button", { name: "保存识别模型" }).click();
+  await expect(panel.getByText("Demo · router:small")).toBeVisible();
+  await expect(panel.getByLabel("模型名称", { exact: true })).toHaveValue("custom");
+  await panel.getByRole("button", { name: "关闭设置" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await input.press("Enter");
+  await expect(card.getByRole("alert")).toContainText("切换到支持工具调用的模型");
+  expect(await page.evaluate(() => Reflect.get(window, "lastRoutingModel"))).toEqual({
+    providerId: "demo",
+    modelId: "router:small",
+  });
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+  await settings.click();
+  await panel.getByRole("button", { name: "跟随当前模型" }).click();
+  await panel.getByRole("button", { name: "关闭设置" }).click();
+  await expect(card).toHaveCount(0);
+  await input.fill("两分钟后提醒我喝水");
+  await input.press("Enter");
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "lastRoutingModel"))).toBeNull();
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Schedules.Invoke.translate"]);
+});
 
 test("Web setup keeps the live question and grants, then sends exactly once", async ({ page }) => {
   const { input, card, actions } = await scheduleChat(page, true);
@@ -3904,6 +3939,17 @@ test("Intent keeps restored drafts and explicit addresses private", async ({ pag
     await page.clock.fastForward(1500);
   }
   expect(await requests()).toEqual([]);
+});
+
+test("Intent routes only a conversation task to the saved model", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("com.kipivo.desktop.intent-model.one", "demo:router:small");
+    localStorage.setItem("expected-router", "router:small");
+  });
+  const { box, requests, send } = await openIntentComposer(page);
+  await box.fill(previewID + " 把总结交给那边");
+  await expect(send).toContainText("模型建议");
+  expect(await requests()).toEqual(["Chat.Invoke.conversation.intent"]);
 });
 
 test("Intent gives the model priority over keywords and respects an explicit ask", async ({

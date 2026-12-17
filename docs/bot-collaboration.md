@@ -10,7 +10,7 @@ Paste a full conversation ID into the composer to see its title, Bot and a short
 
 The conversation preview stays local. For a newly edited task after a bare ID, the composer waits for a 900 ms pause. If the target is idle and has text to quote, the configured model gets the first chance to suggest an action, even for familiar words like “总结” or “追问”. Explicit addresses and restored drafts skip the model request.
 
-Only the task text reaches the selected model. The request excludes addresses, preview text, history, attachments and Bot context. It has no tools and creates no conversation or run. It may incur a charge. Tasks over 512 characters or containing another conversation ID stay local.
+Only the task text reaches the intent model. It follows the current model unless you choose a separate one under **模型 → 意图识别模型**. The request excludes addresses, preview text, history, attachments and Bot context. It has no tools and creates no conversation or run. It may incur a charge. Tasks over 512 characters or containing another conversation ID stay local.
 
 **模型建议** marks a model suggestion. An uncertain model response leaves both actions unselected. When no eligible model is available or the request fails, local rules may show **本地建议**. You choose the action. Selecting a mode updates the draft. Review the handoff after pressing **发送**. An empty conversation can receive a task but has nothing to quote.
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isMyGo } from "mygo-runtime";
 import { formatAppError } from "../../lib/app-error";
-import type { ScheduleForm } from "../../mygo.gen";
+import type { IntentModel, ScheduleForm } from "../../mygo.gen";
 import { isAddressed } from "../chat/conversation-address";
 import { pendingKey, resolveSchedule } from "./bridge";
 import { emptySchedule, localZone, type ScheduleModel } from "./schedule";
@@ -15,6 +15,7 @@ export interface ChatScheduleContext {
   editing: boolean;
   modelReady: boolean;
   webReady: boolean;
+  router?: IntentModel;
   isSendRetry: () => boolean;
   webScope: string;
   tokenLimit?: number;
@@ -57,6 +58,7 @@ export function useChatSchedule(
   const receipt = useScheduleReceipt(scope);
   const providerId = model?.providerId;
   const modelId = model?.modelId;
+  const router = model && context.router;
   const sourceKey = useMemo(
     () => ({
       scope,
@@ -82,8 +84,8 @@ export function useChatSchedule(
     ],
   );
   const key = useMemo(
-    () => ({ sourceKey, providerId, modelId, modelReady, webScope }),
-    [sourceKey, providerId, modelId, modelReady, webScope],
+    () => ({ sourceKey, providerId, modelId, modelReady, webScope, router }),
+    [sourceKey, providerId, modelId, modelReady, webScope, router],
   );
   const pending = useRef<AbortController | null>(null);
   const [decision, setDecision] = useState<Decision>();
@@ -143,7 +145,14 @@ export function useChatSchedule(
     });
     try {
       const proposal = await resolveSchedule(
-        { source: request.source, botId, timezone: request.form.timezone, providerId, modelId },
+        {
+          source: request.source,
+          botId,
+          timezone: request.form.timezone,
+          providerId,
+          modelId,
+          router,
+        },
         controller.signal,
       );
       if (controller.signal.aborted) return;

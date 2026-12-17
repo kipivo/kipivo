@@ -316,12 +316,13 @@ export function LocalConversationsPanel({
                   tokenLimit: chat.nextBudget,
                   editing: !!chat.editing,
                   modelReady,
+                  router: model.router,
                   webReady: !!model.currentModel?.capabilities.toolCalls,
                   settings: setPanel,
                   flush: chat.flushForSchedule,
                   accepted: chat.scheduled,
                 }}
-                intentModel={
+                chatModel={
                   modelReady && selectedProvider && !selectedProvider.builtIn
                     ? {
                         providerId: selectedProvider.id,

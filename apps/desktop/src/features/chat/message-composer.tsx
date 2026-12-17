@@ -13,13 +13,12 @@ import {
 import { ConversationPreviewCard } from "./conversation-preview";
 import { useConversationPreview } from "./useConversationPreview";
 import type { ConversationSummary } from "./types";
-import type { Attachment, BotView } from "../../mygo.gen";
+import type { Attachment, BotView, IntentModel } from "../../mygo.gen";
 import { SkillPicker, type CommandPicker } from "../skills/skill-picker";
-type IntentModel = { providerId: string; modelId: string };
 
 interface MessageComposerProps {
   schedule: ChatScheduleContext;
-  intentModel?: IntentModel;
+  chatModel?: IntentModel;
   bot: string;
   bots: BotView[];
   conversations: ConversationSummary[];
@@ -38,7 +37,7 @@ interface MessageComposerProps {
 
 export function MessageComposer({
   schedule,
-  intentModel,
+  chatModel,
   bot,
   bots,
   conversations,
@@ -54,6 +53,7 @@ export function MessageComposer({
   onAttachFile,
   onDeleteAttachment,
 }: MessageComposerProps) {
+  const intentModel = chatModel && (schedule.router ?? chatModel);
   const input = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<string | null>(null);
   const address = useRef<CommandPicker>(null);
@@ -72,7 +72,7 @@ export function MessageComposer({
     bot,
     current,
     draft,
-    intentModel,
+    chatModel,
     busy || !!activeRunId,
     attachments.map((a) => a.id).join(","),
     onSend,
@@ -149,10 +149,10 @@ export function MessageComposer({
       )}
       {timing.edit && (
         <ScheduleEditor
-          key={JSON.stringify([intentModel?.providerId, intentModel?.modelId])}
+          key={JSON.stringify([chatModel?.providerId, chatModel?.modelId])}
           initial={timing.edit}
           scope={timing.scope}
-          model={intentModel}
+          model={chatModel}
           settings={schedule.settings}
           switchModel={timing.switchModel}
           beforeConfirm={timing.beforeConfirm}
@@ -302,7 +302,7 @@ export function MessageComposer({
               disabled={!canSend}
               title={
                 timing.plain && intentModel
-                  ? "发送前由当前模型识别定时意图，仅使用消息文字、时间和时区，最多额外调用两次，可能产生费用。"
+                  ? "发送前仅用消息文字、时间和时区识别意图，最多额外调用一次模型，可能产生费用。"
                   : undefined
               }
               onClick={() => void timing.send()}

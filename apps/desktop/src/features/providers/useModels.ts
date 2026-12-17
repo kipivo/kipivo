@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { readOnMount } from "../../lib/read-on-mount";
-import { Providers, type ProviderView, type ModelSpec } from "../../mygo.gen";
+import { Providers, type ProviderView, type ModelSpec, type IntentModel } from "../../mygo.gen";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
 
@@ -11,6 +11,14 @@ function readDefault(defaultKey: string) {
     return "";
   }
 }
+
+function readRouter(key: string): IntentModel | undefined {
+  const ref = readDefault(key);
+  const colon = ref.indexOf(":");
+  if (colon <= 0 || colon === ref.length - 1) return;
+  return { providerId: ref.slice(0, colon), modelId: ref.slice(colon + 1) };
+}
+
 export function useModels(botRef: string, workspaceId: string) {
   const defaultKey = "com.kipivo.desktop.default-model." + workspaceId;
   const [providers, setProviders] = useState<ProviderView[]>([
@@ -23,6 +31,13 @@ export function useModels(botRef: string, workspaceId: string) {
     },
   ]);
 
+  const routerKey = "com.kipivo.desktop.intent-model." + workspaceId;
+  const [router, setRouter] = useState(() => readRouter(routerKey));
+  function saveRouter(model?: IntentModel) {
+    if (model) localStorage.setItem(routerKey, model.providerId + ":" + model.modelId);
+    else localStorage.removeItem(routerKey);
+    setRouter(model);
+  }
   const [appRef, setAppRef] = useState(() => readDefault(defaultKey));
   const [choice, setChoice] = useState<{ provider: string; model: string } | null>(null);
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -91,6 +106,8 @@ export function useModels(botRef: string, workspaceId: string) {
     setResolvedModel,
     onCatalogChange: () => setCatalogRevision((n) => n + 1),
     onDefault,
+    router,
+    saveRouter,
     effectiveModel,
     reset: () => setChoice(null),
   };

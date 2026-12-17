@@ -14,6 +14,7 @@ export function ModelPicker({
   modelId,
   setModelId,
   onCatalogChange,
+  labelPrefix = "",
   configuredOnly,
   hideModel,
   onSwitch,
@@ -24,6 +25,7 @@ export function ModelPicker({
   modelId: string;
   setModelId: (id: string) => void;
   onCatalogChange: () => void;
+  labelPrefix?: string;
   configuredOnly?: boolean;
   hideModel?: boolean;
   onSwitch?: () => void;
@@ -38,7 +40,7 @@ export function ModelPicker({
     <>
       <div className="flex flex-wrap items-center gap-2">
         <select
-          aria-label="选择模型服务"
+          aria-label={labelPrefix + "选择模型服务"}
           value={selectedProviderId}
           onChange={(event) => {
             const next = event.target.value;
@@ -81,7 +83,7 @@ export function ModelPicker({
             value={modelId}
             onChange={(event) => setModelId(event.target.value)}
             placeholder="模型名，如 gpt-4o-mini"
-            aria-label="模型名称"
+            aria-label={labelPrefix + "模型名称"}
             className={uiField + " min-w-0 flex-1 basis-40"}
           />
         ) : null}
@@ -90,6 +92,7 @@ export function ModelPicker({
       {!hideModel && chosen && (
         <Catalog
           key={selectedProviderId}
+          labelPrefix={labelPrefix}
           id={selectedProviderId}
           endpoint={chosen.endpoint}
           select={setModelId}
@@ -101,12 +104,14 @@ export function ModelPicker({
 }
 
 function Catalog({
+  labelPrefix,
   id,
   endpoint,
   select,
   onCatalogChange,
 }: {
   onCatalogChange: () => void;
+  labelPrefix: string;
   id: string;
   endpoint: string;
   select: (value: string) => void;
@@ -162,7 +167,7 @@ function Catalog({
       </div>
       {ids.length > 0 && (
         <select
-          aria-label="服务模型列表"
+          aria-label={labelPrefix + "服务模型列表"}
           className={uiField}
           value=""
           onChange={(e) => select(e.target.value)}
