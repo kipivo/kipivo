@@ -1,0 +1,71 @@
+apps/cli/daemon.go
+  s_516579f4a71ecc::t_b1c53d18507404 95-96
+apps/desktop/automations_bridge.go
+  s_516579f4a71ecc::t_edb26c41d4d6ab 16-19,105-113
+apps/desktop/daemon.go
+  s_516579f4a71ecc::t_2c02e7e3276596 194
+apps/desktop/daemon_test.go
+  s_516579f4a71ecc::t_7c6052abcf4bb8 66,132-133,143,172
+apps/desktop/schedule_operations.go
+  s_516579f4a71ecc::t_212b448eaba03f 1-153
+apps/desktop/schedule_operations_test.go
+  s_516579f4a71ecc::t_94c4cfe7625532 1-121
+apps/desktop/schedules_bridge.go
+  s_516579f4a71ecc::t_578104b35cdf5f 5,18,23-31,41,46,61-62,68,79-80,88,140,164,166-167,170
+apps/desktop/session_gate_test.go
+  s_516579f4a71ecc::t_969912096818da 61
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_516579f4a71ecc::t_434af4d8610855 463-465,467-470
+apps/desktop/src/features/schedules/__tests__/bridge.test.ts
+  s_516579f4a71ecc::t_9224ff6dc8825a 1-78
+apps/desktop/src/features/schedules/__tests__/schedule.test.ts
+  s_516579f4a71ecc::t_2a79626f196492 1-92
+apps/desktop/src/features/schedules/bridge.ts
+  s_516579f4a71ecc::t_3ae2a4a167ffb0 1-132
+apps/desktop/src/features/schedules/schedule-editor.tsx
+  s_516579f4a71ecc::t_9ea825da4f16b1 1-350
+apps/desktop/src/features/schedules/schedule-fields.tsx
+  s_516579f4a71ecc::t_24e096159c87f3 1-268
+apps/desktop/src/features/schedules/schedule-panel.tsx
+  s_516579f4a71ecc::t_a0185142d8b93e 1,4-5,7-14,22,27-29,37-39,57-65,70,81-87,96,100,103,109-116,120-129,131,133,137-138,142-162,164,174-175,187,194-236,260,264,322-324,340-354
+apps/desktop/src/features/schedules/schedule-result.tsx
+  s_516579f4a71ecc::t_2c0f589b24137e 1-70
+apps/desktop/src/features/schedules/schedule-row.tsx
+  s_516579f4a71ecc::t_5daab36e34a8d7 1-201
+apps/desktop/src/features/schedules/schedule.ts
+  s_516579f4a71ecc::t_60104fd0269046 1-245
+apps/desktop/src/features/schedules/task-inbox.tsx
+  s_516579f4a71ecc::t_fa3eb1414be222 5-7,65,75,93-98,113,121
+apps/desktop/src/features/schedules/useScheduleReceipt.ts
+  s_516579f4a71ecc::t_b21bcf0306990e 1-51
+apps/desktop/src/lib/app-error.ts
+  s_516579f4a71ecc::t_5c915546a7c87c 75-84
+apps/desktop/src/mygo.gen.ts
+  s_516579f4a71ecc::t_070233086fb9b7 280,394-399,408,419-424,860,862-869,887-951,954-960,979-1073,1076-1080,1092-1097,1431-1437,1443-1446,1722-1724
+apps/desktop/workspace.go
+  s_516579f4a71ecc::t_a281dbd5e965b6 151-155,173
+apps/desktop/workspace_host_test.go
+  s_516579f4a71ecc::t_8b026e8aba00b4 76,108-109,115,135
+e2e/desktop.spec.ts
+  s_516579f4a71ecc::t_d955a7e1b6883f 15-19,77-138,286,303,313-319,519,538,540,547-624,1466,1469,1471,1482,1486-1488,1510-1512,1522-1524,1527,1871-1886,1902,1908-1909,1928,1950
+internal/localrpc/socket.go
+  s_516579f4a71ecc::t_b7129e761b05ee 24-25
+internal/localrpc/socket_test.go
+  s_516579f4a71ecc::t_144c258c4116de 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "561480559f6b302e80f38629274c154e80d4de20",
+  "prompts": {},
+  "sessions": {
+    "s_516579f4a71ecc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1cfc4-eba6-79b2-b378-d0561ffce483",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
