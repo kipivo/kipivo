@@ -14,7 +14,7 @@ import (
 )
 
 func (m *Manager) buildRequest(bg context.Context, requestID, conversationID string, bot storage.Bot, modelSpec provider.ModelSpec, adapter provider.Adapter, branch []storage.Message, trigger storage.RunTrigger) (requestPlan, error) {
-	w, err := openPolicy(bg)
+	w, err := m.openAdvice(bg)
 	if err != nil {
 		return requestPlan{}, err
 	}
@@ -107,7 +107,7 @@ func (m *Manager) Preview(ctx context.Context, id, providerID, modelID, draft st
 	if err != nil {
 		return out, err
 	}
-	w, err := openPolicy(ctx)
+	w, err := m.openAdvice(ctx)
 	if err != nil {
 		return out, err
 	}

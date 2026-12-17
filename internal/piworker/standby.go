@@ -67,6 +67,17 @@ func (s *Session) ready() bool {
 }
 
 func (b *Standby) Open(ctx context.Context) (*Session, error) {
+	return b.open(ctx, false)
+}
+
+// OpenForAdvice can consume a prewarmed process. Replenish it while the
+// provider is responding so the subsequent chat has its own clean worker.
+// A cold, non-interactive workspace never starts a speculative process.
+func (b *Standby) OpenForAdvice(ctx context.Context) (*Session, error) {
+	return b.open(ctx, true)
+}
+
+func (b *Standby) open(ctx context.Context, replenish bool) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -95,6 +106,9 @@ func (b *Standby) Open(ctx context.Context) (*Session, error) {
 	ready := w.ready()
 	w.timeout = timeout
 	if ready && ctx.Err() == nil {
+		if replenish {
+			b.Warm()
+		}
 		return w, nil
 	}
 	w.Close()

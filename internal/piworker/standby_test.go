@@ -204,3 +204,29 @@ func BenchmarkWorkerStartup(b *testing.B) {
 		})
 	}
 }
+
+func TestAdviceHandsOffToAFreshChatProcess(t *testing.T) {
+	var b Standby
+	defer b.Close()
+	first := prime(t, &b)
+	advice, err := b.OpenForAdvice(t.Context())
+	if err != nil || advice != first {
+		t.Fatal("advice did not consume warm worker", err)
+	}
+	defer advice.Close()
+	b.wg.Wait()
+	b.mu.Lock()
+	replacement := b.idle
+	b.mu.Unlock()
+	if replacement == nil || replacement == advice || replacement.seq != 1 {
+		t.Fatal("advice did not leave a clean warm worker for chat")
+	}
+	chat, err := b.Open(t.Context())
+	if err != nil || chat != replacement {
+		t.Fatal("chat did not consume the replacement worker", err)
+	}
+	defer chat.Close()
+	if frame, err := chat.Next(testSetup(1)); err != nil || frame.Type != "model" || frame.Step != 1 {
+		t.Fatal("chat lost the first model turn", err)
+	}
+}

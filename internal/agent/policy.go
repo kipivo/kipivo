@@ -17,6 +17,16 @@ func openPolicy(ctx context.Context) (*piworker.Session, error) {
 	return w, nil
 }
 
+// Workspace-owned advisory work can claim an unused process. Even if
+// the next operation is for the same draft it gets another fresh session.
+func (m *Manager) openAdvice(ctx context.Context) (*piworker.Session, error) {
+	w, err := m.standby.OpenForAdvice(ctx)
+	if err != nil {
+		return nil, policyError(ctx, err)
+	}
+	return w, nil
+}
+
 func policyError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return apperr.New(apperr.CodeRunCancelled, "run.cancelled")

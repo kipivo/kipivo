@@ -55,7 +55,7 @@ func (m *Manager) SuggestTask(parent context.Context, id string, revision int64,
 		sources = append(sources, user)
 		replies = append(replies, assistant)
 	}
-	w, err := openPolicy(ctx)
+	w, err := m.openAdvice(ctx)
 	if err != nil {
 		return empty, err
 	}

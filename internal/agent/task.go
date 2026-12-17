@@ -256,7 +256,7 @@ func (m *Manager) TaskState(ctx context.Context, id string, rev int64) (TaskStat
 	if len(users) == 0 {
 		return out, nil
 	}
-	w, err := openPolicy(ctx)
+	w, err := m.openAdvice(ctx)
 	if err != nil {
 		return TaskState{}, err
 	}

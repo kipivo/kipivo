@@ -287,7 +287,7 @@ func (m *Manager) reviewReplay(ctx context.Context, s TaskResumeSource) (*resume
 		return nil, taskChanged()
 	}
 	p.task.adapters = live.adapters
-	policy, err := openPolicy(ctx)
+	policy, err := m.openAdvice(ctx)
 	if err != nil {
 		return nil, err
 	}
