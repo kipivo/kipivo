@@ -55,12 +55,16 @@ test("only an eligible main turn gets the same proposal schema as the isolated r
   const result = await decide({ ...frame, op: "guidance", args: { ...args, schedule } }, noMeasure);
   expect(result).toMatchObject({
     schedule: tool,
+    memory: { schema: { required: ["quote"], additionalProperties: false } },
     instructions: expect.stringContaining("propose_schedule"),
   });
+  expect(result).toMatchObject({ instructions: expect.stringContaining("propose_memory") });
   for (const input of [args, { ...args, child: true, schedule }]) {
     const other = await decide({ ...frame, op: "guidance", args: input }, noMeasure);
     expect(other).toMatchObject({ instructions: expect.not.stringContaining("propose_schedule") });
     expect(other).not.toHaveProperty("schedule", tool);
+    expect(other).toMatchObject({ instructions: expect.not.stringContaining("propose_memory") });
+    expect(other).toHaveProperty("memory", undefined);
   }
 });
 

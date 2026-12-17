@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { useChatTasks } from "./useChatTasks";
 import { useLatestRead } from "../../lib/useLatestRead";
 import { readOnMount } from "../../lib/read-on-mount";
 import { Activity, RotateCcw, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
@@ -25,7 +26,6 @@ type Props = WorkProps & {
   id: string;
   botId: string;
   revision: number;
-  planVersion: number;
   active: boolean;
   model?: { providerId: string; modelId: string };
   changed: () => void;
@@ -37,28 +37,14 @@ const primary = "rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-canvas d
 
 export function TaskPanel(
   props: Props & {
+    tasks: ReturnType<typeof useChatTasks>;
     cursor: number;
     jump: (id: string) => void;
     submitAttempt: SubmitTaskAttempt;
   },
 ) {
   const [history, setHistory] = useState(false);
-  const { id, revision, active, planVersion } = props;
-  const [loaded, setLoaded] = useState<{
-    revision: number;
-    planVersion: number;
-    state?: TaskState;
-  }>();
-  const state = !active && loaded?.revision === revision ? loaded.state : undefined;
-  const error = !active && loaded?.revision === revision && !loaded.state;
-  useEffect(() => {
-    if (active) return;
-    return readOnMount(
-      (signal) => taskClient.query("state", { conversationId: id, revision }, signal),
-      (value) => setLoaded({ revision, planVersion, state: value?.plan ? value : undefined }),
-      () => setLoaded({ revision, planVersion }),
-    );
-  }, [id, revision, active, planVersion]);
+  const { state, error, update, currentPlan } = props.tasks;
   return (
     <>
       <TaskControls
@@ -67,14 +53,10 @@ export function TaskPanel(
         history={() => setHistory(true)}
         state={state}
         error={error}
-        update={(value) => setLoaded({ revision, planVersion, state: value })}
+        update={update}
       />
       {history && (
-        <TaskHistory
-          {...props}
-          currentPlan={loaded?.planVersion === planVersion ? state?.plan : undefined}
-          close={() => setHistory(false)}
-        />
+        <TaskHistory {...props} currentPlan={currentPlan} close={() => setHistory(false)} />
       )}
     </>
   );

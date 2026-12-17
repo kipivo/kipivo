@@ -65,6 +65,8 @@ Run `bun run test:model:multi` to run just the multi-turn cases included in `bun
 
 Open **目标与计划** to set a goal, mark the current step and review previous versions on the selected branch. Loading an older version creates a draft. Save it to append a revision. **用模型整理** proposes an editable plan and memory suggestions using the current model. Confirm a new note or select the existing preference it replaces. You can also correct a saved note in Bot settings.
 
+In ordinary chat, a model with tool calling can suggest one lasting preference from your message. Review the quote below the answer. **记入长期记忆** saves it for that Bot across conversations. **忽略** dismisses it. Neither action sends a new message or clears your next draft. The [inline suggestion](docs/context.md#goals-plans-and-long-term-memory) expires after 15 minutes or a change of branch.
+
 **调用记录** loads 25 request headers per page. Expand one to see its [context snapshot](docs/context.md#model-calls-and-context-snapshots), output parts and saved plan. **模型能力** lets you choose an offline vocabulary for a custom model alias. Automatic detection falls back to an estimate for unknown models. Compare the estimated input with the provider's reported usage when available.
 
 When the original history exceeds the model window, Kipivo can [summarize earlier turns](docs/context.md#automatic-compaction) automatically. This may make one extra billable call to the current model. The **上下文** preview shows planned compression and cached coverage without sending a request. The original messages stay in the local profile.

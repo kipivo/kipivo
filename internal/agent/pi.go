@@ -30,6 +30,8 @@ type piRun struct {
 	seenCalls   map[string]string
 	exchanges   []toolExchange
 	text        strings.Builder
+	memoryStep  int
+	memoryQuote string
 }
 
 func (m *Manager) executePi(ctx context.Context, ar *activeRun, run storage.Run, adapter provider.Adapter, req provider.Request, state *runExecutionState, limit int) provider.Outcome {
@@ -88,11 +90,23 @@ func (p *piRun) loop(ctx context.Context) error {
 		}
 		switch frame.Type {
 		case "complete":
-			if frame.Step == p.step && p.outcome.StopReason == "tool_calls" && p.isScheduleTurn() {
+			if frame.Step != p.step {
+				return invalid
+			}
+			if p.outcome.StopReason == "tool_calls" && p.isScheduleTurn() {
 				return p.finishProposal(ctx)
 			}
-			if frame.Step != p.step || p.outcome.StopReason == "tool_calls" {
+			if p.outcome.StopReason == "tool_calls" {
+				if !p.hasMemoryAnswer() {
+					return invalid
+				}
+				p.outcome.StopReason = "stop"
+			}
+			if p.memoryStep != 0 && strings.TrimSpace(p.text.String()) == "" {
 				return invalid
+			}
+			if p.memoryQuote != "" && p.state.assistantRevision != 0 {
+				p.state.proposal = &turnDraft{draftSource: p.draftSource(), memoryQuote: p.memoryQuote}
 			}
 			return nil
 		case "limit":
@@ -111,7 +125,7 @@ func (p *piRun) loop(ctx context.Context) error {
 				return invalid
 			}
 			if p.step > 0 {
-				if len(p.exchanges) == 0 || p.isScheduleTurn() || p.outcome.StopReason != "tool_calls" {
+				if len(p.exchanges) == 0 || p.isScheduleTurn() || p.hasMemoryAnswer() || p.outcome.StopReason != "tool_calls" {
 					return invalid
 				}
 				if !p.advance(ctx) {
@@ -190,6 +204,12 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 				return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
 			}
 			prop.CallID = strings.TrimSpace(prop.CallID)
+			if prop.ToolName == memoryTool {
+				if p.memoryStep != 0 || p.state.clock.IsZero() || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes {
+					return apperr.New(apperr.CodeToolDenied, "tools.invalid_arguments")
+				}
+				p.memoryStep = p.step
+			}
 			if prop.CallID == "" {
 				prop.CallID = "call_" + uuid.NewString()
 			}
@@ -210,7 +230,7 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 		}
 		return nil
 	})
-	if p.isScheduleTurn() && p.outcome.Err == nil && p.outcome.StopReason != "tool_calls" {
+	if (p.isScheduleTurn() || p.memoryStep == p.step) && p.outcome.Err == nil && p.outcome.StopReason != "tool_calls" {
 		p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "provider.incomplete_stream")
 	}
 	if p.state.summaryAttempted || p.outcome.Usage != nil || p.step > 1 || p.outcome.StopReason == "tool_calls" {

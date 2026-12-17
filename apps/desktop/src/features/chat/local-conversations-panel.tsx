@@ -27,6 +27,8 @@ import { useConversation } from "./useConversation";
 import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ApprovalPicker } from "./approval-picker";
 import { TaskCenter } from "./task-center";
+import { useChatTasks } from "./useChatTasks";
+import { MemoryProposal } from "./memory-proposal";
 import { TaskPanel } from "./task-panel";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
@@ -64,6 +66,13 @@ export function LocalConversationsPanel({
     model.effectiveModel,
   );
   const { selected, cleanup, busy, activeRunId } = chat;
+  const tasks = useChatTasks(
+    selected?.id,
+    selected?.selectionRevision,
+    !!activeRunId,
+    contextVersion,
+  );
+  const note = tasks.proposal;
   const selectedProvider = model.providers.find((p) => p.id === model.selectedProviderId);
   const modelReady =
     !!(selectedProvider?.builtIn || selectedProvider?.hasCredential) && !!model.effectiveModel;
@@ -263,7 +272,7 @@ export function LocalConversationsPanel({
           <>
             <TaskPanel
               key={selected.id}
-              planVersion={contextVersion}
+              tasks={tasks}
               cursor={selected.cursorSeq}
               submitAttempt={chat.handleTaskAttempt}
               jump={(messageId) => void chat.handleSwitchSibling(messageId, "exact_endpoint")}
@@ -284,6 +293,24 @@ export function LocalConversationsPanel({
               changed={() => setContextVersion((v) => v + 1)}
             />
             <MessageHistory
+              memoryReview={
+                note &&
+                !chat.editing &&
+                selected.selectedPath.at(-2)?.id === note.messageId && (
+                  <MemoryProposal
+                    key={note.proposalId}
+                    conversationId={selected.id}
+                    revision={selected.selectionRevision}
+                    note={note}
+                    botName={currentBot?.name ?? "当前 Bot"}
+                    disabled={busy}
+                    reviewed={(accept) => {
+                      tasks.removeProposal();
+                      if (accept) setContextVersion((v) => v + 1);
+                    }}
+                  />
+                )
+              }
               botName={currentBot?.name}
               openSchedules={() => setPanel("定时")}
               openWeb={openWeb}

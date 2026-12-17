@@ -27,7 +27,7 @@ type Manager struct {
 	disableTaskResume bool
 	openRunWorker     func(context.Context) (*piworker.Session, error)
 	standby           piworker.Standby
-	drafts            scheduleDrafts
+	drafts            turnDrafts
 	pool              *callPool
 	extraTools        func(context.Context, string) ([]tools.ToolSpec, error)
 	store             storage.Store

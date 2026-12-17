@@ -928,9 +928,20 @@ async function installBridge(page: Page) {
                 localStorage.getItem("task-plan:" + (first as PlanSelection).conversationId) ??
                   '{"anchor":"","revision":0,"goal":"","steps":[]}',
               ),
-              candidates: localStorage.getItem("memory-suggestion")
-                ? [{ messageId: "one", content: "文档默认使用中文" }]
-                : [],
+              candidates:
+                localStorage.getItem("memory-proposal") &&
+                (first as PlanSelection).conversationId === "Alpha"
+                  ? [
+                      {
+                        messageId: "question",
+                        content: "文档默认使用中文",
+                        proposalId: "note",
+                        expiresAtMs: Number(localStorage.getItem("memory-proposal")),
+                      },
+                    ]
+                  : localStorage.getItem("memory-suggestion")
+                    ? [{ messageId: "one", content: "文档默认使用中文" }]
+                    : [],
             };
           case "Tasks.Invoke.plan.save": {
             const previous = JSON.parse(
@@ -967,6 +978,15 @@ async function installBridge(page: Page) {
             };
           case "Tasks.Invoke.memory.review": {
             const review = first as MemoryReview;
+            if (localStorage.getItem("memory-proposal")) {
+              if (
+                review.conversationId !== "Alpha" ||
+                review.candidate.proposalId !== "note" ||
+                review.candidate.messageId !== "question"
+              )
+                throw Error("wrong proposal");
+              localStorage.removeItem("memory-proposal");
+            }
             localStorage.removeItem("memory-suggestion");
             localStorage.setItem("memory-choice", String(review.accept));
             localStorage.setItem("memory-replaced", review.candidate.replacesId ?? "");
@@ -4153,6 +4173,52 @@ test("Intent ignores late answers and fails back to manual selection", async ({ 
   await quote.click();
   await expect(box).toHaveValue("#" + previewID + " 暂时断网");
   expect(await requests()).toEqual(Array(5).fill("Chat.Invoke.conversation.intent"));
+});
+
+for (const accept of [true, false]) {
+  test(
+    "Inline memory review preserves the reply and draft on " + (accept ? "save" : "dismiss"),
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("question", "以后文档默认使用中文。");
+        localStorage.setItem("answer", "这份文档会使用中文。");
+        localStorage.setItem("memory-proposal", String(Date.now() + 900000));
+      });
+      const { input, actions } = await scheduleChat(page);
+      const review = page.getByRole("region", { name: "记忆建议" });
+      await expect(review).toContainText("文档默认使用中文");
+      await expect(page.getByText("1 条待确认记忆")).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBeNull();
+      await page.getByRole("button", { name: "Beta", exact: true }).click();
+      await expect(review).toHaveCount(0);
+      await page.getByRole("button", { name: "Alpha", exact: true }).click();
+      await input.fill("下一条草稿");
+      await expect(review).toBeVisible();
+      await review.getByRole("button", { name: accept ? "记入长期记忆" : "忽略" }).click();
+      await expect(review).toHaveCount(0);
+      await expect(page.getByText("1 条待确认记忆")).toHaveCount(0);
+      await expect(input).toHaveValue("下一条草稿");
+      await expect(page.getByText("这份文档会使用中文。")).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBe(String(accept));
+      expect(await actions()).toEqual([]);
+    },
+  );
+}
+
+test("Expired inline memory suggestion disappears without a decision", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    localStorage.setItem("question", "以后文档默认使用中文。");
+    localStorage.setItem("answer", "好的。");
+    localStorage.setItem("memory-proposal", String(Date.now() + 900000));
+  });
+  await scheduleChat(page);
+  const review = page.getByRole("region", { name: "记忆建议" });
+  await expect(review).toBeVisible();
+  await page.clock.fastForward(901000);
+  await expect(review).toHaveCount(0);
+  await expect(page.getByText("1 条待确认记忆")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBeNull();
 });
 
 test("Task plan, memory review and model call snapshot", async ({ page }) => {

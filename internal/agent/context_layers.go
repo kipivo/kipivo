@@ -86,10 +86,11 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 	}
 	if offer {
 		tool, ok := guide.Schedule.definition(proposalTool)
-		if !ok {
+		memory, memoryOK := guide.Memory.definition(memoryTool)
+		if !ok || !memoryOK {
 			return core, nil, policyError(ctx, piworker.ErrProtocol)
 		}
-		core.Tools = append(core.Tools, tool)
+		core.Tools = append(core.Tools, tool, memory)
 	}
 	if !validText(guide.SkillHint, 1024) || !validText(guide.DelegateHint, 1024) {
 		return core, nil, policyError(ctx, piworker.ErrProtocol)
@@ -154,7 +155,7 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 }
 
 type layerGuide struct {
-	Schedule                           *policyTool
+	Schedule, Memory                   *policyTool
 	SkillHint, DelegateHint            string
 	Instructions, FileLabel, NoteLabel string
 	Views                              []planView

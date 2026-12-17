@@ -102,7 +102,7 @@ func (m *Manager) finishRun(ctx context.Context, ar *activeRun, s *runExecutionS
 	}
 
 	if publish {
-		m.DismissSchedule(s.proposal.ConversationID, s.proposal.ID)
+		m.dismissDraft(s.proposal.ConversationID, s.proposal.ID)
 	}
 	// A stale sequence or failed report write must not leave an ownerless
 	// active run. Read back only the tail the worker hasn't published.

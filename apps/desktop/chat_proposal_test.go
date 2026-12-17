@@ -150,3 +150,80 @@ data: [DONE]
 		t.Fatal("incorrect native accounting", err)
 	}
 }
+
+func TestNativeChatMemoryOverBridge(t *testing.T) {
+	ctx := t.Context()
+	a := testHost(t)
+	if err := a.activate(a.windowContext(), preferenceOwner("https://example.invalid", "native-memory")); err != nil {
+		t.Fatal(err)
+	}
+	h := a.host
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Tools []struct{ Function struct{ Name string } }
+		}
+		if json.NewDecoder(r.Body).Decode(&request) != nil || calls.Add(1) != 1 {
+			t.Error("unexpected memory follow-up or invalid provider request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var count int
+		for _, tool := range request.Tools {
+			if tool.Function.Name == "propose_memory" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Error("incorrect number of memory tools")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Claro."}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-note","type":"function","function":{"name":"propose_memory","arguments":"{\"quote\":\"Prefiero "}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"respuestas cortas\"}"}}]},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+`)
+	}))
+	defer server.Close()
+	saved, err := h.providers.SaveProvider(SaveProviderInput{DisplayName: "Memory test", Endpoint: server.URL, APIKey: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.providers.SaveModelSettings(storage.ModelSettings{ProviderID: saved.ID, ModelID: "chat-test", ToolCalls: true, ContextWindow: 32768}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := h.chat.createConversation(chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := created.Conversation
+	_, err = h.chat.StartRun(agent.StartRunInput{ConversationID: c.ID, ClientRequestID: uuid.NewString(), ExpectedRevision: c.SelectionRevision, Content: "Prefiero respuestas cortas.", ProviderID: saved.ID, ModelID: "chat-test", ScheduleTimezone: "Europe/Madrid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.runtime.Runs.Wait()
+	snap, err := h.chat.getConversation(ctx, c.ID, true)
+	if err != nil || len(snap.SelectedPath) != 2 || snap.ScheduleProposalID != "" || len(snap.SelectedPath[1].Parts) != 1 || snap.SelectedPath[1].Parts[0].Content != "Claro." {
+		t.Fatal("memory suggestion changed the reply", err)
+	}
+	selection := PlanSelection{ConversationID: c.ID, Revision: snap.Conversation.SelectionRevision}
+	result, err := h.tasks.Query(ctx, TaskQuery{State: &selection})
+	if err != nil || result.State == nil || len(result.State.Candidates) != 1 || result.State.Candidates[0].ProposalID == "" || result.State.Candidates[0].Content != "Prefiero respuestas cortas" {
+		t.Fatal("missing verified quote", err)
+	}
+	if rows, err := h.runtime.Store.Memories().ListByBot(ctx, c.BotID); err != nil || len(rows) != 0 {
+		t.Fatal("unconfirmed write", err)
+	}
+	accept := true
+	cmd := TaskCommand{Review: &MemoryReview{PlanSelection: selection, Candidate: result.State.Candidates[0], Accept: &accept}}
+	if _, err = h.tasks.Invoke(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := h.runtime.Store.Memories().ListByBot(ctx, c.BotID); err != nil || len(rows) != 1 || rows[0].SourceMessageID != snap.SelectedPath[0].ID || calls.Load() != 1 {
+		t.Fatal("unexpected writes or requests", err)
+	}
+}

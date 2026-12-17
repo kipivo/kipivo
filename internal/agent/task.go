@@ -16,9 +16,11 @@ import (
 )
 
 type MemoryCandidate struct {
-	ReplacesID string `json:"replacesId,omitempty"`
-	MessageID  string `json:"messageId"`
-	Content    string `json:"content"`
+	ProposalID  string `json:"proposalId,omitempty"`
+	ExpiresAtMS int64  `json:"expiresAtMs,omitempty"`
+	ReplacesID  string `json:"replacesId,omitempty"`
+	MessageID   string `json:"messageId"`
+	Content     string `json:"content"`
 }
 type TaskState struct {
 	Plan       storage.TaskPlan  `json:"plan"`
@@ -238,11 +240,15 @@ func (m *Manager) TaskState(ctx context.Context, id string, rev int64) (TaskStat
 		return TaskState{}, err
 	}
 	out := TaskState{Plan: s.plan, Candidates: []MemoryCandidate{}}
+	chatNote, pending := m.chatMemory(s)
+	if pending {
+		out.Candidates = append(out.Candidates, chatNote)
+	}
 	var sources []*storage.Message
 	var users []string
 	for i := len(s.history) - 2; i >= 0 && len(users) < 1024; i -= 2 {
 		msg := s.history[i]
-		if decided, ok := s.sources[msg.ID]; !ok || decided {
+		if decided, ok := s.sources[msg.ID]; !ok || decided || msg.ID == chatNote.MessageID {
 			continue
 		}
 		raw := strings.TrimSpace(joinTextParts(msg.Parts))
@@ -265,17 +271,25 @@ func (m *Manager) TaskState(ctx context.Context, id string, rev int64) (TaskStat
 	if err := decide(ctx, w, "memories", map[string]any{"users": users}, &result, nil); err != nil {
 		return TaskState{}, err
 	}
-	out.Candidates = s.verifyNotes(result.Notes, sources, users, 8)
+	out.Candidates = append(out.Candidates, s.verifyNotes(result.Notes, sources, users, 8-len(out.Candidates))...)
 	return out, nil
 }
 
 // Approval is atomic with recording the decision. We re-check the source
 // against this branch and derive the destination Bot from SQLite.
 func (m *Manager) ReviewMemory(ctx context.Context, id string, rev int64, c MemoryCandidate, accept bool) error {
-	return m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		s, err := loadTask(ctx, tx, id, rev)
 		if err != nil {
 			return err
+		}
+		// A live chat proposal cannot be downgraded to a local rule
+		// suggestion by omitting the handle on the way back.
+		pending, live := m.chatMemory(s)
+		if c.ProposalID != "" || c.ExpiresAtMS != 0 || live && pending.MessageID == c.MessageID {
+			if !live || pending.ProposalID != c.ProposalID || pending.MessageID != c.MessageID || pending.Content != c.Content {
+				return apperr.New(apperr.CodeStaleSelection, "task.memory_unavailable")
+			}
 		}
 		for _, msg := range s.history {
 			if msg.ID != c.MessageID {
@@ -295,6 +309,10 @@ func (m *Manager) ReviewMemory(ctx context.Context, id string, rev int64, c Memo
 		}
 		return apperr.New(apperr.CodeStaleSelection, "task.memory_unavailable")
 	})
+	if err == nil && c.ProposalID != "" {
+		m.dismissDraft(id, c.ProposalID)
+	}
+	return err
 }
 
 // StoreMemory runs inside the caller's transaction, alongside the approval

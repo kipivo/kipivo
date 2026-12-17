@@ -44,6 +44,16 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		// change, model follow-up or durable schedule can result from it.
 		return []string{`{"status":"review_required"}`}, nil
 	}
+	if refs[0].Name == memoryTool {
+		// Pi isolates this call from executable siblings. Keep the call/result
+		// pair for a follow-up, without entering the permission or tool log.
+		x := slots[0]
+		if quote := p.proposedMemory(x.proposal.ArgumentsJSON); quote != "" {
+			p.memoryQuote = quote
+			x.content = `{"status":"review_required","next":"finish reply"}`
+		}
+		return []string{x.content}, nil
+	}
 	s := p.state
 	jobs := make([]preparedTool, len(refs))
 	var reviews []tools.ValidatedCall

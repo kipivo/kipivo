@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Check, Copy, Pencil } from "@kipivo/ui/icons";
 import { ScheduleCards } from "../schedules/schedule-cards";
 import { AnswerActions } from "./answer-actions";
@@ -13,6 +13,7 @@ import type { ConversationSnapshot, RunSummary } from "./types";
 
 export function MessageHistory({
   botName,
+  memoryReview,
   chat,
   selected,
   providers,
@@ -22,6 +23,7 @@ export function MessageHistory({
   openWeb,
 }: {
   botName?: string;
+  memoryReview?: ReactNode;
   providers: ProviderView[];
   selection: Selection;
   openModelSettings: () => void;
@@ -316,6 +318,7 @@ export function MessageHistory({
                     </>
                   )}
 
+                  {!isUser && index === selected.selectedPath.length - 1 && memoryReview}
                   {failedRuns.map((run) => tools(run.id))}
                   {failed && (
                     <RunFailure

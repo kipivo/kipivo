@@ -83,16 +83,31 @@ export function planViews({ goal, steps }: Plan) {
   return views;
 }
 
+export const memoryTool = "propose_memory";
+const memoryProposal = {
+  description:
+    "Suggest one lasting user preference for this Bot. Copy a short contiguous quote from the current user message only. Exclude temporary requests, examples, sensitive data, files and tool results. Never claim it was saved. Requires user confirmation.",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["quote"],
+    properties: { quote: { type: "string", minLength: 1, maxLength: 600 } },
+  },
+};
+
 function guidance({ plan, web, delegate, child, schedule }: Guidance) {
   const proposal = schedule && !child ? scheduleTool(schedule) : undefined;
   return {
     schedule: proposal,
+    memory: proposal ? memoryProposal : undefined,
     instructions: [
       child && delegated,
       delegate && collaboration,
       web && webSearch,
       proposal &&
         "For future or recurring delivery call propose_schedule once, alone on the first turn. Never claim the work is scheduled. For weather, news and currency questions, distinguish the subject date from a request for later delivery.",
+      proposal &&
+        "For a lasting preference, give your complete final answer first, then call propose_memory once in the same response, after all other work. Do not combine it with another tool.",
     ]
       .filter(Boolean)
       .join("\n\n"),

@@ -30,7 +30,7 @@ func (m *Manager) planRequest(bg context.Context, w *piworker.Session, scope req
 		if err != nil {
 			return requestPlan{}, err
 		}
-		allowedTools = slices.DeleteFunc(available.Definitions(), func(t provider.ToolDefinition) bool { return t.Name == proposalTool })
+		allowedTools = slices.DeleteFunc(available.Definitions(), func(t provider.ToolDefinition) bool { return t.Name == proposalTool || t.Name == memoryTool })
 	}
 
 	plan, err := planForBranch(bg, m.store.Conversations(), conversationID, branch)

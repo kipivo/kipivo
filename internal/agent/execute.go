@@ -25,7 +25,7 @@ type toolExchange struct {
 
 type runExecutionState struct {
 	clock             time.Time
-	proposal          *ScheduleDraft
+	proposal          *turnDraft
 	inputRevision     int64
 	assistantRevision int64
 	scheduled         *scheduledJob
@@ -254,8 +254,12 @@ func nextToolRequest(worker *piworker.Session,
 
 	nextReq := req
 	nextReq.Messages = nextMessages
-	// A public lookup or any other first action closes the proposal path.
-	nextReq.Tools = slices.DeleteFunc(slices.Clone(req.Tools), func(t provider.ToolDefinition) bool { return t.Name == proposalTool })
+	// Scheduling is first-turn only. A memory can follow research, but
+	// never ask the model for another one after a proposal or a bad quote.
+	usedMemory := slices.ContainsFunc(proposals, func(p provider.ToolProposal) bool { return p.ToolName == memoryTool })
+	nextReq.Tools = slices.DeleteFunc(slices.Clone(req.Tools), func(t provider.ToolDefinition) bool {
+		return t.Name == proposalTool || usedMemory && t.Name == memoryTool
+	})
 	if inputCap <= 0 {
 		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}

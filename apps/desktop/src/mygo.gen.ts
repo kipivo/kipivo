@@ -532,6 +532,8 @@ export interface LoginSession {
 }
 
 export interface MemoryCandidate {
+  proposalId?: string;
+  expiresAtMs?: number;
   replacesId?: string;
   messageId: string;
   content: string;
