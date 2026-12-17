@@ -19,9 +19,13 @@ test.each(["resolve", "reject"] as const)(
     const pending = Promise.withResolvers<number>();
     const accept = vi.fn();
     const failed = vi.fn();
-    const cleanup = readOnMount(() => pending.promise, accept, failed);
+    const read = vi.fn((_signal: AbortSignal) => pending.promise);
+    const cleanup = readOnMount(read, accept, failed);
     await Promise.resolve();
+    const signal = read.mock.calls[0]![0];
+    expect(signal.aborted).toBe(false);
     cleanup();
+    expect(signal.aborted).toBe(true);
     if (outcome === "resolve") pending.resolve(1);
     else pending.reject(new Error("stale"));
     await Promise.resolve();

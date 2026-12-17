@@ -269,7 +269,7 @@ func TestSaveProviderBindsCredentialsToDestination(t *testing.T) {
 	if has, err := creds.Has(ctx, previous.CredentialRef); err != nil || has {
 		t.Fatal("an adapter for the old destination can still read a credential")
 	}
-	if models, err := p.ListModels(previous.ID); err != nil || len(models) != 1 {
+	if models, err := p.ListModels(t.Context(), previous.ID); err != nil || len(models) != 1 {
 		t.Fatal("new destination cannot use the replacement key")
 	}
 }

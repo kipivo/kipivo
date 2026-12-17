@@ -94,24 +94,24 @@ func (c *Chat) createConversation(in chat.CreateInput) (chat.Snapshot, error) {
 }
 
 // listConversations returns a page of local conversation summaries ordered by recent activity.
-func (c *Chat) listConversations(in chat.ListInput) (chat.ListResult, error) {
+func (c *Chat) listConversations(ctx context.Context, in chat.ListInput) (chat.ListResult, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.ListResult{}, err
 	}
-	return svc.ListConversations(context.Background(), in)
+	return svc.ListConversations(ctx, in)
 }
 
 // getConversation loads the selected branch snapshot and siblings for one conversation.
-func (c *Chat) getConversation(conversationID string, withComposer bool) (chat.Snapshot, error) {
+func (c *Chat) getConversation(ctx context.Context, conversationID string, withComposer bool) (chat.Snapshot, error) {
 	svc, err := c.ready()
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
 	if withComposer {
-		return svc.OpenConversation(context.Background(), conversationID)
+		return svc.OpenConversation(ctx, conversationID)
 	}
-	return svc.GetConversation(context.Background(), conversationID)
+	return svc.GetConversation(ctx, conversationID)
 }
 
 // selectBranch switches the selected branch with optimistic revision checks.
@@ -354,12 +354,12 @@ func (c *Chat) saveDraft(id, content string) error {
 	return store.Conversations().SaveDraft(context.Background(), strings.TrimSpace(id), content)
 }
 
-func (c *Chat) previewContext(id, providerID, modelID, draft string) (agent.ContextPreview, error) {
+func (c *Chat) previewContext(ctx context.Context, id, providerID, modelID, draft string) (agent.ContextPreview, error) {
 	m, ok := c.runs.(*agent.Manager)
 	if !ok || len(draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
 	}
-	preview, err := m.Preview(context.Background(), id, providerID, modelID, draft)
+	preview, err := m.Preview(ctx, id, providerID, modelID, draft)
 	if err == nil && strings.TrimSpace(draft) != "" {
 		m.WarmWorker()
 	}
@@ -367,12 +367,12 @@ func (c *Chat) previewContext(id, providerID, modelID, draft string) (agent.Cont
 }
 
 // acceptedRun checks a lost acknowledgment without starting work or contacting the provider.
-func (c *Chat) acceptedRun(conversationID, clientRequestID string) (string, error) {
+func (c *Chat) acceptedRun(ctx context.Context, conversationID, clientRequestID string) (string, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return "", err
 	}
-	run, err := store.Runs().FindByClientRequest(context.Background(), strings.TrimSpace(clientRequestID))
+	run, err := store.Runs().FindByClientRequest(ctx, strings.TrimSpace(clientRequestID))
 	if err != nil {
 		return "", err
 	}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { uiButton, uiField } from "@kipivo/ui";
 import { ChevronDown } from "@kipivo/ui/icons";
+import { useLatestRead } from "../../lib/useLatestRead";
 import { formatAppError } from "../../lib/app-error";
 import { Providers, type ModelSpec } from "../../mygo.gen";
 
@@ -31,10 +32,13 @@ export function ModelSettingsPanel({
     +size >= 512 &&
     +size <= 100000000 &&
     (output === "" || (/^\d+$/.test(output) && +output > 0 && +output < +size - 256));
+  const read = useLatestRead();
   async function inspect() {
+    const signal = read.start();
     setBusy(true);
     try {
-      const info = await Providers.inspectModel(providerId, modelId);
+      const info = await Providers.inspectModel.with({ signal })(providerId, modelId);
+      if (signal.aborted) return;
       if (info.contextWindow != null) setSize(String(info.contextWindow));
       // The catalog advertises a ceiling, not a choice to enforce it.
       if (info.toolCalls != null) setTools(info.toolCalls);
@@ -51,9 +55,10 @@ export function ModelSettingsPanel({
           : status,
       );
     } catch (error) {
+      if (signal.aborted) return;
       setNotice(formatAppError(error, "无法从模型服务读取参数，请按服务说明手动填写。"));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   async function save() {

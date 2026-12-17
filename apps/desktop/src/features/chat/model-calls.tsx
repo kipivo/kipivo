@@ -56,7 +56,7 @@ export function ModelCalls({ id }: { id: string }) {
 
   useEffect(() => {
     return readOnMount(
-      () => chatClient.query("model.calls", { conversationId: id, before }),
+      (signal) => chatClient.query("model.calls", { conversationId: id, before }, signal),
       (result) => {
         setPage((prev) =>
           before && prev ? { items: [...prev.items, ...result.items], next: result.next } : result,
@@ -166,7 +166,7 @@ export function CallDetail({ id, callId }: { id: string; callId: string }) {
 
   useEffect(() => {
     return readOnMount(
-      () => chatClient.query("model.call", { conversationId: id, callId }),
+      (signal) => chatClient.query("model.call", { conversationId: id, callId }, signal),
       setDetail,
       () => setFailed(true),
     );

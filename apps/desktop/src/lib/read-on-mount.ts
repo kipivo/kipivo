@@ -1,23 +1,22 @@
 // Start a one-shot bridge read only if the effect survives the current turn.
 // Strict Mode can discard an initial mount before a native call can be cancelled.
 export function readOnMount<T>(
-  read: () => Promise<T>,
+  read: (signal: AbortSignal) => Promise<T>,
   accept: (value: T) => void,
   failed?: (error: unknown) => void,
 ) {
-  let live = true;
+  const controller = new AbortController();
+  const { signal } = controller;
   queueMicrotask(async () => {
-    if (!live) return;
+    if (signal.aborted) return;
     let value: T;
     try {
-      value = await read();
+      value = await read(signal);
     } catch (error) {
-      if (live) failed?.(error);
+      if (!signal.aborted) failed?.(error);
       return;
     }
-    if (live) accept(value);
+    if (!signal.aborted) accept(value);
   });
-  return () => {
-    live = false;
-  };
+  return () => controller.abort();
 }

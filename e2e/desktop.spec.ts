@@ -215,13 +215,35 @@ async function installBridge(page: Page) {
         window.addEventListener(name, receive);
         return () => window.removeEventListener(name, receive);
       },
-      async callWith(method: string, args: unknown[]) {
+      async callWith(method: string, args: unknown[], options?: { signal?: AbortSignal }) {
+        const operation = /^(Chat|Tasks)\.(Query|Invoke)$/.test(method)
+          ? method + "." + Object.keys(args[0] as object)[0]
+          : method;
+        if (localStorage.getItem("hold-read") === operation) {
+          localStorage.removeItem("hold-read");
+          calls.push("started:" + operation);
+          return new Promise<never>((_, reject) => {
+            options?.signal?.addEventListener(
+              "abort",
+              () => {
+                calls.push("aborted:" + operation);
+                reject(new DOMException("Cancelled", "AbortError"));
+              },
+              { once: true },
+            );
+          });
+        }
         if (/^(Chat|Tasks)\.(Query|Invoke)$/.test(method)) {
           const entries = Object.entries(args[0] as Record<string, unknown>);
           if (args.length !== 1 || entries.length !== 1 || !entries[0])
             throw Error("expected one operation");
           const [key, payload] = entries[0];
-          return { [key]: await fixture.reply(method + "." + key, [payload]) };
+          if (key === "conversation.intent" && (payload as { task: string }).task === "等一下") {
+            options?.signal?.addEventListener("abort", () => calls.push("old-intent-aborted"), {
+              once: true,
+            });
+          }
+          return { [key]: await fixture.reply(operation, [payload]) };
         }
         return fixture.reply(method, args);
       },
@@ -1835,6 +1857,64 @@ test("E08 returning from the list restores the reading position", async ({ page 
   await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(143);
 });
 
+test("Abandoning a panel or changing inputs cancels only the outstanding read", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const hold = async (
+    method: string,
+    start: () => Promise<unknown>,
+    cancel: () => Promise<unknown>,
+  ) => {
+    await page.evaluate((key) => localStorage.setItem("hold-read", key), method);
+    const calls = () => page.evaluate<string[]>(() => Reflect.get(window, "testCalls"));
+    await start();
+    await expect.poll(calls).toContain("started:" + method);
+    await cancel();
+    await expect.poll(calls).toContain("aborted:" + method);
+  };
+  await page.keyboard.press("Control+k");
+  const search = page.getByLabel("全局搜索消息");
+  await hold(
+    "Chat.Query.messages.search",
+    () => search.fill("first"),
+    () => search.fill("second"),
+  );
+  await expect(page.getByText("Matched second in Alpha")).toBeVisible();
+  await page.getByRole("button", { name: "关闭搜索" }).click();
+  await hold(
+    "Chat.Query.context.preview",
+    () => page.getByRole("button", { name: "上下文", exact: true }).click(),
+    () => page.getByLabel("消息输入框").fill("next"),
+  );
+  await page.getByRole("button", { name: "上下文", exact: true }).click();
+  await expect(page.getByText("Synthetic context")).toBeVisible();
+  await page.getByRole("button", { name: "收起上下文" }).click();
+  await page.getByRole("button", { name: "模型", exact: true }).click();
+  const providers = page.getByLabel("选择模型服务");
+  await providers.selectOption("demo");
+  await hold(
+    "Providers.ListModels",
+    () => page.getByText("测试连接并获取模型").click(),
+    () => providers.selectOption("fixture"),
+  );
+  await providers.selectOption("demo");
+  await page.getByLabel("模型名称").fill("custom");
+  await page.getByText(/模型能力 ·/).click();
+  await hold(
+    "Providers.InspectModel",
+    () => page.getByText("从服务读取").click(),
+    () => page.keyboard.press("Escape"),
+  );
+  await hold(
+    "Tasks.Query.workspace",
+    () => page.getByRole("button", { name: "任务中心" }).click(),
+    () => page.keyboard.press("Escape"),
+  );
+});
+
 test("E09 discover a model and preview local context without starting a run", async ({ page }) => {
   await installBridge(page);
   await page.goto("/");
@@ -3038,6 +3118,9 @@ test("Intent fallback ignores late answers and fails back to manual selection", 
   await box.fill(previewID + " 等一下");
   await expect.poll(requests).toHaveLength(1);
   await box.fill(previewID + " 总结");
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))
+    .toContain("old-intent-aborted");
   await page.evaluate(() => window.dispatchEvent(new Event("release-intent")));
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "testCalls")))

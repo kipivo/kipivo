@@ -11,7 +11,7 @@ export function ParallelLimitsRow() {
   const [note, setNote] = useState("");
 
   useEffect(() => {
-    return readOnMount(() => chatClient.query("model.limits", {}), setLimits);
+    return readOnMount((signal) => chatClient.query("model.limits", {}, signal), setLimits);
   }, []);
 
   if (!limits) return null;

@@ -90,7 +90,7 @@ func TestDesktopNativeThemePersistence(t *testing.T) {
 func TestChatBridgeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	unready := &Chat{initErr: apperr.New(apperr.CodeStorageUnavailable, "storage.writer_locked")}
-	if _, err := unready.Query(ChatQuery{List: &chat.ListInput{}}); err == nil {
+	if _, err := unready.Query(t.Context(), ChatQuery{List: &chat.ListInput{}}); err == nil {
 		t.Fatal("expected init error from unready bridge")
 	}
 
@@ -101,22 +101,22 @@ func TestChatBridgeLifecycle(t *testing.T) {
 	defer store.Close()
 
 	bridge := &Chat{service: chat.NewService(store), store: store, runs: agent.NewManager(store)}
-	result, err := bridge.Invoke(ChatCommand{Create: &chat.CreateInput{Title: "Bridge chat"}})
+	result, err := bridge.Invoke(t.Context(), ChatCommand{Create: &chat.CreateInput{Title: "Bridge chat"}})
 	if err != nil || result.Create == nil || result.Create.Composer == nil {
 		t.Fatal("missing new conversation", err)
 	}
 	created := result.Create.Conversation
-	listed, err := bridge.Query(ChatQuery{List: &chat.ListInput{Limit: 10}})
+	listed, err := bridge.Query(t.Context(), ChatQuery{List: &chat.ListInput{Limit: 10}})
 	if err != nil || listed.List == nil || len(listed.List.Items) != 1 || listed.List.Items[0].ID != created.ID {
 		t.Fatal("unexpected list", err)
 	}
 	ref := ConversationRef{ConversationID: created.ID}
 	get := ChatQuery{Get: &ConversationLookup{ConversationRef: ref}}
-	snap, err := bridge.Query(get)
+	snap, err := bridge.Query(t.Context(), get)
 	if err != nil || snap.Get == nil || snap.Get.Conversation.ID != created.ID || snap.Get.Composer != nil {
 		t.Fatal("unexpected snapshot", err)
 	}
-	receipt, err := bridge.Query(ChatQuery{Receipt: &RunReceiptQuery{ConversationRef: ref, ClientRequestID: "unsubmitted"}})
+	receipt, err := bridge.Query(t.Context(), ChatQuery{Receipt: &RunReceiptQuery{ConversationRef: ref, ClientRequestID: "unsubmitted"}})
 	if err != nil || receipt.Receipt == nil || *receipt.Receipt != "" {
 		t.Fatal("missing request should return an explicit empty receipt", err)
 	}
@@ -124,7 +124,7 @@ func TestChatBridgeLifecycle(t *testing.T) {
 	if err != nil || len(deleted.DeletedIDs) != 1 || deleted.DeletedIDs[0] != created.ID || len(deleted.SkippedActiveIDs) != 0 {
 		t.Fatalf("unexpected BulkDeleteConversations result: %+v (err=%v)", deleted, err)
 	}
-	_, err = bridge.Query(get)
+	_, err = bridge.Query(t.Context(), get)
 	var appErr *apperr.Error
 	if !errors.As(err, &appErr) || appErr.Code != apperr.CodeStorageUnavailable {
 		t.Fatalf("expected STORAGE_UNAVAILABLE after delete, got %v", err)

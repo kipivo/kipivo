@@ -38,7 +38,7 @@ func TestCatalogDistinguishesLockedAndMissingKeys(t *testing.T) {
 	}
 	creds := provider.NewMemoryCredentialStore()
 	p := &Providers{store: store, creds: creds, runs: agent.NewManager(store)}
-	_, err = p.ListModels(rec.ID)
+	_, err = p.ListModels(t.Context(), rec.ID)
 	if failure, ok := errors.AsType[*apperr.Error](err); !ok || failure.DisplayKey != "provider.missing_credentials" {
 		t.Fatal("missing key reported incorrectly")
 	}
@@ -49,8 +49,8 @@ func TestCatalogDistinguishesLockedAndMissingKeys(t *testing.T) {
 	if !p.providerView(ctx, rec).HasCredential {
 		t.Fatal("expected a visible keychain entry")
 	}
-	_, listErr := p.ListModels(rec.ID)
-	_, inspectErr := p.InspectModel(rec.ID, "test")
+	_, listErr := p.ListModels(t.Context(), rec.ID)
+	_, inspectErr := p.InspectModel(t.Context(), rec.ID, "test")
 	for _, err := range []error{listErr, inspectErr} {
 		if err == nil || err.Error() != "STORAGE_UNAVAILABLE: provider.keychain_locked" {
 			t.Fatal("locked credentials were misreported")
@@ -79,11 +79,11 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 			t.Fatal("wrong capability", model, want, err)
 		}
 	}
-	if _, err := p.InspectModel(rec.ID, "a"); err != nil {
+	if _, err := p.InspectModel(t.Context(), rec.ID, "a"); err != nil {
 		t.Fatal(err)
 	}
 	check("a", false)
-	if _, err := p.ListModels(rec.ID); err != nil {
+	if _, err := p.ListModels(t.Context(), rec.ID); err != nil {
 		t.Fatal(err)
 	}
 	check("a", true)
@@ -100,7 +100,7 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 	if _, err := p.SaveModelSettings(storage.ModelSettings{ProviderID: rec.ID, ModelID: "a", ContextWindow: 8192, MaxOutputTokens: 1024, ToolCalls: false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.ListModels(rec.ID); err != nil {
+	if _, err := p.ListModels(t.Context(), rec.ID); err != nil {
 		t.Fatal(err)
 	}
 	check("a", false)

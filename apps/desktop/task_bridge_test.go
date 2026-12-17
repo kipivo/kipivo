@@ -19,7 +19,7 @@ import (
 func failedPlan(t *testing.T, bridge *Chat, tasks *Tasks, c storage.Conversation) (agent.TaskResumeSource, *provider.FixtureAdapter) {
 	t.Helper()
 	m := tasks.runs
-	saved, err := tasks.Invoke(TaskCommand{Save: &PlanSave{
+	saved, err := tasks.Invoke(t.Context(), TaskCommand{Save: &PlanSave{
 		PlanSelection: PlanSelection{ConversationID: c.ID, Revision: c.SelectionRevision},
 		Plan:          &storage.TaskPlan{Goal: "fixture", Steps: []storage.PlanStep{{Text: "step"}}},
 	}})
@@ -36,7 +36,7 @@ func failedPlan(t *testing.T, bridge *Chat, tasks *Tasks, c storage.Conversation
 	m.Wait()
 	a := provider.NewFixtureAdapter(target.ProviderID, provider.WithFixtureChunks("字🙂text"))
 	m.RegisterAdapter(a)
-	history, err := tasks.Query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID}})
+	history, err := tasks.Query(t.Context(), TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID}})
 	if err != nil || history.History == nil || history.History.Detail == nil || history.History.Detail.RunID != run {
 		t.Fatal("missing selected attempt", err)
 	}
@@ -44,7 +44,7 @@ func failedPlan(t *testing.T, bridge *Chat, tasks *Tasks, c storage.Conversation
 	if len(page.Items) != 1 || page.Items[0].Uncertain != 1 || page.Items[0].ReportID != "" {
 		t.Fatal("missing failed task", err)
 	}
-	snap, err := bridge.getConversation(c.ID, false)
+	snap, err := bridge.getConversation(t.Context(), c.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,19 +61,19 @@ func TestTaskBridge(t *testing.T) {
 	}
 	tasks := &Tasks{runs: m, store: db}
 	source, a := failedPlan(t, bridge, tasks, c)
-	if _, err = tasks.Query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, Limit: 51}}); err == nil {
+	if _, err = tasks.Query(t.Context(), TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, Limit: 51}}); err == nil {
 		t.Fatal("oversized list")
 	}
-	if _, err = tasks.Query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, TaskID: source.TaskID, RunID: strings.Repeat("x", 257)}}); err == nil {
+	if _, err = tasks.Query(t.Context(), TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, TaskID: source.TaskID, RunID: strings.Repeat("x", 257)}}); err == nil {
 		t.Fatal("oversized run")
 	}
-	p, err := tasks.PreviewAttempt(attemptResume, source)
+	p, err := tasks.PreviewAttempt(t.Context(), attemptResume, source)
 	if err != nil || p.NewCalls != 1 || len(p.UnknownCalls) != 1 {
 		t.Fatal("wrong preview", err)
 	}
 	req := agent.ResumeTaskInput{Source: source, ClientRequestID: "retry", PreviewHash: p.PreviewHash, AcknowledgedCallIDs: p.UnknownCalls}
 	for _, mode := range []TaskAttemptMode{"", "restore", "Resume"} {
-		if _, err := tasks.PreviewAttempt(mode, source); err == nil {
+		if _, err := tasks.PreviewAttempt(t.Context(), mode, source); err == nil {
 			t.Fatal("unknown preview mode accepted")
 		}
 		if _, err := tasks.SubmitAttempt(mode, req); err == nil {
@@ -96,7 +96,7 @@ func TestTaskBridge(t *testing.T) {
 	}
 	history := func(run string) *agent.TaskDetail {
 		t.Helper()
-		out, err := tasks.Query(TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, TaskID: source.TaskID, RunID: run}})
+		out, err := tasks.Query(t.Context(), TaskQuery{History: &agent.TaskHistoryQuery{ConversationID: c.ID, TaskID: source.TaskID, RunID: run}})
 		if err != nil || out.History == nil || out.History.Detail == nil || out.History.SelectedID != source.TaskID || out.History.Detail.RunID != run {
 			t.Fatal("wrong history selection", err)
 		}
@@ -108,7 +108,7 @@ func TestTaskBridge(t *testing.T) {
 	}
 	id := d.Steps[0].Checkpoint.ArtifactID
 	artifact := func(conversation string, offset, limit int) (*agent.ArtifactPage, error) {
-		out, err := tasks.Query(TaskQuery{Artifact: &ArtifactQuery{ConversationID: conversation, TaskID: source.TaskID, ArtifactID: id, Offset: offset, Limit: limit}})
+		out, err := tasks.Query(t.Context(), TaskQuery{Artifact: &ArtifactQuery{ConversationID: conversation, TaskID: source.TaskID, ArtifactID: id, Offset: offset, Limit: limit}})
 		return out.Artifact, err
 	}
 	page, err := artifact(c.ID, 0, 5)
@@ -134,7 +134,7 @@ func TestTaskBridge(t *testing.T) {
 	if _, err = artifact(other.ID, 0, 0); err == nil {
 		t.Fatal("cross-conversation artifact")
 	}
-	if _, err = tasks.Query(TaskQuery{Inspect: &AttemptRef{ConversationID: other.ID, TaskID: source.TaskID, RunID: got.RunID}}); err == nil {
+	if _, err = tasks.Query(t.Context(), TaskQuery{Inspect: &AttemptRef{ConversationID: other.ID, TaskID: source.TaskID, RunID: got.RunID}}); err == nil {
 		t.Fatal("cross-conversation task")
 	}
 	if _, err = (&Tasks{}).SubmitAttempt(attemptResume, req); err == nil {
@@ -145,17 +145,17 @@ func TestTaskBridge(t *testing.T) {
 	}
 
 	// Edit the plan with the same goal and replay through the desktop bridge.
-	snapAfterResume, err := bridge.getConversation(c.ID, false)
+	snapAfterResume, err := bridge.getConversation(t.Context(), c.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	selection := PlanSelection{ConversationID: c.ID, Revision: snapAfterResume.Conversation.SelectionRevision}
-	status, err := tasks.Query(TaskQuery{State: &selection})
+	status, err := tasks.Query(t.Context(), TaskQuery{State: &selection})
 	state := status.State
 	if err != nil || len(state.Plan.Steps) != 1 {
 		t.Fatalf("expected saved plan, got %+v err=%v", state, err)
 	}
-	if _, err := tasks.Invoke(TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &storage.TaskPlan{
+	if _, err := tasks.Invoke(t.Context(), TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &storage.TaskPlan{
 		Anchor:   state.Plan.Anchor,
 		Revision: state.Plan.Revision,
 		Goal:     state.Plan.Goal,
@@ -169,7 +169,7 @@ func TestTaskBridge(t *testing.T) {
 		SourceRunID:      got.RunID,
 		ExpectedRevision: snapAfterResume.Conversation.SelectionRevision,
 	}
-	rp, err := tasks.PreviewAttempt(attemptReplay, replaySource)
+	rp, err := tasks.PreviewAttempt(t.Context(), attemptReplay, replaySource)
 	if err != nil || rp.NewCalls != 1 {
 		t.Fatalf("wrong replay preview: %+v err=%v", rp, err)
 	}
@@ -240,10 +240,10 @@ data: [DONE]
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.chat.Invoke(ChatCommand{Configure: &agent.Limits{Global: 2, Provider: 2, Model: 2}}); err != nil {
+	if _, err = h.chat.Invoke(t.Context(), ChatCommand{Configure: &agent.Limits{Global: 2, Provider: 2, Model: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	created, err := h.chat.Invoke(ChatCommand{Create: &chat.CreateInput{}})
+	created, err := h.chat.Invoke(t.Context(), ChatCommand{Create: &chat.CreateInput{}})
 	if err != nil || created.Create == nil {
 		t.Fatal("create", err)
 	}
@@ -251,7 +251,7 @@ data: [DONE]
 	selection := PlanSelection{ConversationID: c.ID, Revision: c.SelectionRevision}
 	save := func(plan storage.TaskPlan) *storage.TaskPlan {
 		t.Helper()
-		out, err := h.tasks.Invoke(TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &plan}})
+		out, err := h.tasks.Invoke(t.Context(), TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &plan}})
 		if err != nil || out.Save == nil {
 			t.Fatal("save plan", err)
 		}
@@ -272,7 +272,7 @@ data: [DONE]
 	inspect := func(kind, runID string, count int32, successful int) agent.TaskRunView {
 		t.Helper()
 		h.tasks.runs.Wait()
-		workspace, err := h.tasks.Query(TaskQuery{Workspace: &storage.WorkspaceTaskQuery{}})
+		workspace, err := h.tasks.Query(t.Context(), TaskQuery{Workspace: &storage.WorkspaceTaskQuery{}})
 		if err != nil || workspace.Workspace == nil || len(workspace.Workspace.Items) != 1 {
 			t.Fatal("workspace", err)
 		}
@@ -280,13 +280,13 @@ data: [DONE]
 		if row.Task.RunID != runID || calls.Load() != count {
 			t.Fatalf("unexpected dispatch count %d at %s", calls.Load(), kind)
 		}
-		receipt, err := h.chat.Query(ChatQuery{Receipt: &RunReceiptQuery{ConversationRef: ConversationRef{ConversationID: c.ID}, ClientRequestID: kind}})
+		receipt, err := h.chat.Query(t.Context(), ChatQuery{Receipt: &RunReceiptQuery{ConversationRef: ConversationRef{ConversationID: c.ID}, ClientRequestID: kind}})
 		if err != nil || receipt.Receipt == nil || *receipt.Receipt != runID {
 			t.Fatal("receipt did not resolve the accepted attempt", kind, err)
 		}
 		selection.Revision = row.SelectionRevision
 		source.TaskID, source.SourceRunID, source.ExpectedRevision = row.Task.TaskID, runID, row.SelectionRevision
-		out, err := h.tasks.Query(TaskQuery{Inspect: &AttemptRef{ConversationID: c.ID, TaskID: row.Task.TaskID, RunID: runID}})
+		out, err := h.tasks.Query(t.Context(), TaskQuery{Inspect: &AttemptRef{ConversationID: c.ID, TaskID: row.Task.TaskID, RunID: runID}})
 		if err != nil || out.Inspect == nil {
 			t.Fatal("inspect", err)
 		}
@@ -304,7 +304,7 @@ data: [DONE]
 	}
 	attempt := func(mode TaskAttemptMode) string {
 		t.Helper()
-		preview, err := h.tasks.PreviewAttempt(mode, source)
+		preview, err := h.tasks.PreviewAttempt(t.Context(), mode, source)
 		if err != nil || preview.NewCalls != 2 || preview.Spent != spent || len(preview.UnknownCalls) != 0 {
 			t.Fatalf("%s preview expected two calls, got %d (%v)", mode, preview.NewCalls, err)
 		}
@@ -338,7 +338,7 @@ data: [DONE]
 			t.Fatal("wrong reuse after edit", i+1)
 		}
 	}
-	ledger, err := h.chat.Query(ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: c.ID}}})
+	ledger, err := h.chat.Query(t.Context(), ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: c.ID}}})
 	if err != nil || ledger.Calls == nil || len(ledger.Calls.Items) != 6 {
 		t.Fatal("call ledger disagrees with task attempts", err)
 	}

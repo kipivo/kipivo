@@ -1,3 +1,4 @@
+import { useLatestRead } from "../../lib/useLatestRead";
 import { chatClient } from "../chat/bridge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@kipivo/ui";
@@ -36,11 +37,8 @@ export function SearchDialog({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useModalDialog({ initialFocus: inputRef });
-  const searchStateRef = useRef<{ seq: number; timer: number | null; unmounted: boolean }>({
-    seq: 0,
-    timer: null,
-    unmounted: false,
-  });
+  const search = useLatestRead();
+  const timer = useRef<number | undefined>(undefined);
 
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
@@ -57,27 +55,12 @@ export function SearchDialog({
     return map;
   }, [bots]);
 
-  useEffect(() => {
-    const state = searchStateRef.current;
-    state.unmounted = false;
-    return () => {
-      state.unmounted = true;
-      state.seq++;
-      if (state.timer !== null) {
-        window.clearTimeout(state.timer);
-        state.timer = null;
-      }
-    };
-  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   function scheduleSearch(nextQuery: string, nextScope: SearchScope, immediate = false) {
-    const state = searchStateRef.current;
-    if (state.timer !== null) {
-      window.clearTimeout(state.timer);
-      state.timer = null;
-    }
+    window.clearTimeout(timer.current);
+    const signal = search.start();
     const q = nextQuery.trim();
-    const seq = ++state.seq;
     if (!q) {
       setHits(null);
       setLoading(false);
@@ -89,22 +72,26 @@ export function SearchDialog({
     setLoading(true);
     setErrorMessage(null);
     const run = () => {
-      state.timer = null;
+      if (signal.aborted) return;
       void chatClient
-        .query("messages.search", {
-          query: q,
-          botId: nextScope === "bot" ? currentBotId : "",
-          limit: SEARCH_LIMIT,
-        })
+        .query(
+          "messages.search",
+          {
+            query: q,
+            botId: nextScope === "bot" ? currentBotId : "",
+            limit: SEARCH_LIMIT,
+          },
+          signal,
+        )
         .then(
           (result) => {
-            if (state.unmounted || state.seq !== seq) return;
+            if (signal.aborted) return;
             setHits(result ?? []);
             setLoading(false);
             setActiveIndex(0);
           },
           (error) => {
-            if (state.unmounted || state.seq !== seq) return;
+            if (signal.aborted) return;
             setHits([]);
             setLoading(false);
             setErrorMessage(formatAppError(error, "本地搜索失败"));
@@ -114,7 +101,7 @@ export function SearchDialog({
     if (immediate) {
       run();
     } else {
-      state.timer = window.setTimeout(run, SEARCH_DEBOUNCE_MS);
+      timer.current = window.setTimeout(run, SEARCH_DEBOUNCE_MS);
     }
   }
 

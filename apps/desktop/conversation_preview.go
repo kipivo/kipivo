@@ -23,7 +23,7 @@ type ConversationPreview struct {
 
 // previewConversation looks up a pasted ID in the active profile, independently
 // of sidebar pagination. The preview never grants permission to send or quote.
-func (c *Chat) previewConversation(id string) (ConversationPreview, error) {
+func (c *Chat) previewConversation(ctx context.Context, id string) (ConversationPreview, error) {
 	_, store, err := c.readyRuns()
 	if err != nil {
 		return ConversationPreview{}, err
@@ -35,7 +35,7 @@ func (c *Chat) previewConversation(id string) (ConversationPreview, error) {
 		return ConversationPreview{}, apperr.New(apperr.CodeToolDenied, "bot.invalid_session")
 	}
 	var preview ConversationPreview
-	err = store.WithinTx(context.Background(), func(ctx context.Context, tx storage.Tx) error {
+	err = store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		conv, err := tx.Conversations().Get(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return apperr.New(apperr.CodeStorageUnavailable, "chat.conversation_not_found")

@@ -56,14 +56,18 @@ function EventList({
     refresh,
   } = useTaskRead(
     cursor ? JSON.stringify([id, task, view.runId, after, through]) : null,
-    () =>
-      taskClient.query("trace", {
-        conversationId: id,
-        taskId: task,
-        runId: view.runId,
-        after,
-        through,
-      }),
+    (signal) =>
+      taskClient.query(
+        "trace",
+        {
+          conversationId: id,
+          taskId: task,
+          runId: view.runId,
+          after,
+          through,
+        },
+        signal,
+      ),
     false,
   );
   const value = cursor ? page : first;
@@ -328,8 +332,8 @@ export function TaskRunDialog({
     value: inspection,
     error,
     refresh,
-  } = useTaskRead(JSON.stringify([id, task, run]), () =>
-    taskClient.query("inspect", { conversationId: id, taskId: task, runId: run }),
+  } = useTaskRead(JSON.stringify([id, task, run]), (signal) =>
+    taskClient.query("inspect", { conversationId: id, taskId: task, runId: run }, signal),
   );
   const view = inspection?.view;
   const last =

@@ -27,18 +27,18 @@ export function useConversationIntent(
   );
   useEffect(() => {
     if (!request || !isMyGo()) return;
-    let active = true;
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const label = await chatClient.invoke("conversation.intent", request);
+        const label = await chatClient.invoke("conversation.intent", request, controller.signal);
         const mode = label === "send" ? "@" : label === "quote" ? "#" : null;
-        if (active) setResult({ request, mode });
+        if (!controller.signal.aborted) setResult({ request, mode });
       } catch {
-        if (active) setResult({ request, mode: null, failed: true });
+        if (!controller.signal.aborted) setResult({ request, mode: null, failed: true });
       }
     }, 900);
     return () => {
-      active = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [request]);

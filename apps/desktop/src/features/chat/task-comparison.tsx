@@ -68,7 +68,7 @@ function Instructions({ id, comparison }: { id: string; comparison: TaskComparis
   const versions = runs.map((run) => ({ anchor: run.planAnchor, revision: run.planRevision }));
   const { value, error } = useTaskRead(
     JSON.stringify([id, versions]),
-    () => taskClient.query("plans", { conversationId: id, versions }),
+    (signal) => taskClient.query("plans", { conversationId: id, versions }, signal),
     false,
   );
   return (
@@ -132,7 +132,7 @@ export function RestoreDialog({
 }) {
   const { value, error } = useTaskRead(
     JSON.stringify(source),
-    () => taskClient.previewRestore(source),
+    (signal) => taskClient.previewRestore.with({ signal })(source),
     false,
   );
   const [saving, setSaving] = useState(false);
@@ -252,13 +252,17 @@ export function TaskComparisonPanel({
   const [open, setOpen] = useState("");
   const { value, error, refresh } = useTaskRead(
     JSON.stringify([id, task, ...pair]),
-    () =>
-      taskClient.query("compare", {
-        conversationId: id,
-        taskId: task,
-        before: pair[0],
-        after: pair[1],
-      }),
+    (signal) =>
+      taskClient.query(
+        "compare",
+        {
+          conversationId: id,
+          taskId: task,
+          before: pair[0],
+          after: pair[1],
+        },
+        signal,
+      ),
     false,
   );
   const runs = value ? [value.before, value.after] : [];

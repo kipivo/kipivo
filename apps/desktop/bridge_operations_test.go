@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -43,7 +44,7 @@ func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
 	save := func(content string) ChatCommand {
 		return ChatCommand{Draft: &DraftSave{ConversationRef: ConversationRef{ConversationID: id}, Content: &content}}
 	}
-	if result, err := c.Invoke(save("preserve")); err != nil || result.Draft == nil || !*result.Draft {
+	if result, err := c.Invoke(t.Context(), save("preserve")); err != nil || result.Draft == nil || !*result.Draft {
 		t.Fatal(err)
 	}
 	mixed := save("")
@@ -56,29 +57,29 @@ func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
 		{CancelBranch: &BranchCancellation{RunID: "run"}},
 		{Create: &chat.CreateInput{}, Cleanup: &NoArguments{}},
 	} {
-		if _, err := c.Invoke(cmd); err == nil {
+		if _, err := c.Invoke(t.Context(), cmd); err == nil {
 			t.Fatal("invalid operation accepted")
 		}
 	}
 	if got, err := db.Conversations().Draft(t.Context(), id); err != nil || got != "preserve" || m.Limits() != limits {
 		t.Fatal("rejected command changed state", err)
 	}
-	if page, err := c.Query(ChatQuery{List: &chat.ListInput{}}); err != nil || page.List == nil || len(page.List.Items) != 1 {
+	if page, err := c.Query(t.Context(), ChatQuery{List: &chat.ListInput{}}); err != nil || page.List == nil || len(page.List.Items) != 1 {
 		t.Fatal("rejected command created a conversation", err)
 	}
-	if result, err := c.Invoke(save("")); err != nil || result.Draft == nil || !*result.Draft {
+	if result, err := c.Invoke(t.Context(), save("")); err != nil || result.Draft == nil || !*result.Draft {
 		t.Fatal(err)
 	}
 	if got, err := db.Conversations().Draft(t.Context(), id); err != nil || got != "" {
 		t.Fatal("explicit empty draft ignored", err)
 	}
-	if _, err := c.Query(ChatQuery{Limits: &NoArguments{}, Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: id}}}); err == nil {
+	if _, err := c.Query(t.Context(), ChatQuery{Limits: &NoArguments{}, Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: id}}}); err == nil {
 		t.Fatal("ambiguous query accepted")
 	}
-	if _, err := c.Invoke(ChatCommand{Configure: mixed.Configure}); err != nil {
+	if _, err := c.Invoke(t.Context(), ChatCommand{Configure: mixed.Configure}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := c.Query(ChatQuery{Limits: &NoArguments{}})
+	got, err := c.Query(t.Context(), ChatQuery{Limits: &NoArguments{}})
 	if err != nil || got.Limits == nil || *got.Limits != *mixed.Configure {
 		t.Fatal("limits did not round trip", err)
 	}
@@ -111,12 +112,12 @@ func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 		`{"branch.cancel":{"runId":"one"}}`,
 		`{"branch.cancel":null}`,
 	} {
-		if _, err := host.invoke(localrpc.Request{Method: "Chat.Invoke", Args: []json.RawMessage{json.RawMessage(raw)}}); err == nil {
+		if _, err := host.invoke(t.Context(), localrpc.Request{Method: "Chat.Invoke", Args: []json.RawMessage{json.RawMessage(raw)}}); err == nil {
 			t.Errorf("malformed RPC command accepted: %s", raw)
 		}
 		var command ChatCommand
 		if jsonv2.Unmarshal([]byte(raw), &command) == nil {
-			if _, err := c.Invoke(command); err == nil {
+			if _, err := c.Invoke(t.Context(), command); err == nil {
 				t.Errorf("malformed command accepted: %s", raw)
 			}
 		}
@@ -125,7 +126,7 @@ func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 	if err := jsonv2.Unmarshal([]byte(`{"run.cancel":{"runId":"right"}}`), &cmd); err != nil {
 		t.Fatal(err)
 	}
-	out, err := c.Invoke(cmd)
+	out, err := c.Invoke(t.Context(), cmd)
 	if err != nil || out.CancelRun == nil || *out.CancelRun != storage.RunStatusCancelled || !slices.Equal(probe.calls, []string{"right"}) {
 		t.Fatal("wrong cancellation scope", err)
 	}
@@ -135,7 +136,7 @@ func TestConversationListDefaultPageAcrossCodecs(t *testing.T) {
 	c, _, db := workspaceFixture(t, t.TempDir())
 	defer db.Close()
 	for i := range 51 {
-		if _, err := c.Invoke(ChatCommand{Create: &chat.CreateInput{Title: fmt.Sprintf("row %d", i)}}); err != nil {
+		if _, err := c.Invoke(t.Context(), ChatCommand{Create: &chat.CreateInput{Title: fmt.Sprintf("row %d", i)}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,7 +144,7 @@ func TestConversationListDefaultPageAcrossCodecs(t *testing.T) {
 	if err := jsonv2.Unmarshal([]byte(`{"conversation.list":{}}`), &q); err != nil || q.List == nil {
 		t.Fatal("missing default list input", err)
 	}
-	first, err := c.Query(q)
+	first, err := c.Query(t.Context(), q)
 	if err != nil || first.List == nil || len(first.List.Items) != 50 || first.List.NextCursor == "" {
 		t.Fatal("missing default conversation page", err)
 	}
@@ -154,12 +155,12 @@ func TestConversationListDefaultPageAcrossCodecs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := host.invoke(localrpc.Request{Method: "Chat.Query", Args: []json.RawMessage{raw}})
+		got, err := host.invoke(t.Context(), localrpc.Request{Method: "Chat.Query", Args: []json.RawMessage{raw}})
 		if err != nil || !reflect.DeepEqual(got, first) {
 			t.Fatal("default list page changed in transit", err)
 		}
 	}
-	next, err := c.Query(ChatQuery{List: &chat.ListInput{Cursor: first.List.NextCursor}})
+	next, err := c.Query(t.Context(), ChatQuery{List: &chat.ListInput{Cursor: first.List.NextCursor}})
 	if err != nil || next.List == nil || len(next.List.Items) != 1 || next.List.NextCursor != "" {
 		t.Fatal("missing final conversation page", err)
 	}
@@ -210,7 +211,7 @@ func TestTaskOperationsRequireOneCommandAndExplicitDecisions(t *testing.T) {
 		{}, {Save: &PlanSave{PlanSelection: selected}}, {Save: save, Cancel: &AttemptRef{}},
 		{Review: &MemoryReview{PlanSelection: selected}},
 	} {
-		if _, err := tasks.Invoke(cmd); err == nil {
+		if _, err := tasks.Invoke(t.Context(), cmd); err == nil {
 			t.Fatal("invalid task operation")
 		}
 	}
@@ -218,10 +219,10 @@ func TestTaskOperationsRequireOneCommandAndExplicitDecisions(t *testing.T) {
 	if err := jsonv2.Unmarshal(fmt.Appendf(nil, `{"plan.save":{"conversationId":%q,"revision":%d,"plan":{"goal":"unreviewed"}},"submit":{}}`, selected.ConversationID, selected.Revision), &unknown); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tasks.Invoke(unknown); err == nil {
+	if _, err := tasks.Invoke(t.Context(), unknown); err == nil {
 		t.Fatal("mixed command with unknown operation")
 	}
-	state, err := tasks.Query(TaskQuery{State: &selected})
+	state, err := tasks.Query(t.Context(), TaskQuery{State: &selected})
 	if err != nil || state.State == nil || state.State.Plan.Revision != 0 {
 		t.Fatal("mutated plan before validation", err)
 	}
@@ -231,15 +232,37 @@ func TestTaskOperationsRequireOneCommandAndExplicitDecisions(t *testing.T) {
 		{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 1}, {Revision: 2}, {Revision: 3}}}},
 		{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 0}}}},
 	} {
-		if _, err := tasks.Query(q); err == nil {
+		if _, err := tasks.Query(t.Context(), q); err == nil {
 			t.Fatal("invalid task query")
 		}
 	}
-	if _, err := tasks.Invoke(TaskCommand{Save: save}); err != nil {
+	if _, err := tasks.Invoke(t.Context(), TaskCommand{Save: save}); err != nil {
 		t.Fatal(err)
 	}
-	plans, err := tasks.Query(TaskQuery{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 1}, {Revision: 1}}}})
+	plans, err := tasks.Query(t.Context(), TaskQuery{Plans: &PlanLookup{ConversationID: selected.ConversationID, Versions: []PlanReference{{Revision: 1}, {Revision: 1}}}})
 	if err != nil || len(plans.Plans) != 2 || plans.Plans[0] == nil || plans.Plans[0].Goal != "plan" || plans.Plans[0] != plans.Plans[1] {
 		t.Fatal("shared plan lost", err)
+	}
+}
+
+func TestReadContextComesFromTransport(t *testing.T) {
+	c, m, db := workspaceFixture(t, t.TempDir())
+	defer db.Close()
+	host := workspaceHost{chat: *c, tasks: Tasks{store: db, runs: m}}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct{ method, query string }{
+		{"Chat.Query", `{"messages.search":{"query":"fixture","limit":10}}`},
+		{"Chat.Query", `{"context.preview":{"conversationId":"cancelled"}}`},
+		{"Tasks.Query", `{"workspace":{}}`},
+	} {
+		req := localrpc.Request{Method: tc.method, Args: []json.RawMessage{json.RawMessage(tc.query)}}
+		if _, err := host.invoke(ctx, req); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s lost cancellation: %v", tc.method, err)
+		}
+		req.Args = append([]json.RawMessage{json.RawMessage(`{}`)}, req.Args...)
+		if _, err := host.invoke(t.Context(), req); !errors.Is(err, localrpc.ErrUnavailable) {
+			t.Errorf("%s accepted a page-supplied context", tc.method)
+		}
 	}
 }

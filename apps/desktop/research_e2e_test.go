@@ -125,11 +125,11 @@ data: [DONE]
 	if err != nil {
 		t.Fatal(err)
 	}
-	models, err := providers.ListModels(saved.ID)
+	models, err := providers.ListModels(t.Context(), saved.ID)
 	if err != nil || len(models) != 1 || models[0] != "custom" {
 		t.Fatal("model discovery failed", err)
 	}
-	hints, err := providers.InspectModel(saved.ID, "custom")
+	hints, err := providers.InspectModel(t.Context(), saved.ID, "custom")
 	if err != nil || hints.ContextWindow == nil || *hints.ContextWindow != 65536 || hints.MaxOutputTokens == nil || *hints.MaxOutputTokens != 2048 || hints.ToolCalls == nil || !*hints.ToolCalls {
 		t.Fatal("model metadata missing")
 	}
@@ -173,7 +173,7 @@ data: [DONE]
 	for ev := range sub.Events() {
 		switch ev.Kind {
 		case storage.EventApprovalRequired:
-			list, err := bridge.listConversations(chat.ListInput{})
+			list, err := bridge.listConversations(t.Context(), chat.ListInput{})
 			if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != storage.RunStatusWaitingApproval {
 				t.Fatal("the conversation list did not reflect the pending decision")
 			}
@@ -191,7 +191,7 @@ data: [DONE]
 	if !done || approvals != wantApprovals {
 		t.Fatal("unexpected number of approvals or incomplete run")
 	}
-	list, err := bridge.listConversations(chat.ListInput{})
+	list, err := bridge.listConversations(t.Context(), chat.ListInput{})
 	if err != nil || len(list.Items) != 1 || list.Items[0].ActiveStatus != "" {
 		t.Fatal("the conversation list still reports work after completion")
 	}

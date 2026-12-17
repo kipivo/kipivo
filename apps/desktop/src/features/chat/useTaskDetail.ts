@@ -12,7 +12,7 @@ export function useTaskDetail(id: string, revision: number, active: boolean, cur
   const query = { conversationId: id, before: pages.at(-1) ?? "", limit: 20, ...selection };
   const { value, error, refresh } = useTaskRead(
     JSON.stringify([query, revision]),
-    () => taskClient.query("history", query),
+    (signal) => taskClient.query("history", query, signal),
     active ? cursor : -1,
   );
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readOnMount } from "../../lib/read-on-mount";
 import { ChevronDown } from "@kipivo/ui/icons";
 import { uiField } from "@kipivo/ui";
 import { Providers, type ProviderView, type WorkTarget } from "../../mygo.gen";
@@ -23,18 +24,11 @@ export function ParallelTargetCard({
 
   useEffect(() => {
     if (!index) return;
-    let current = true;
-    Providers.listModels(target.providerId).then(
-      (rows) => {
-        if (current) setCatalog(rows ?? []);
-      },
-      () => {
-        if (current) setCatalog([]);
-      },
+    return readOnMount(
+      (signal) => Providers.listModels.with({ signal })(target.providerId),
+      (rows) => setCatalog(rows ?? []),
+      () => setCatalog([]),
     );
-    return () => {
-      current = false;
-    };
   }, [index, target.providerId]);
 
   const name =

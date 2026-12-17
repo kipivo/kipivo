@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -48,12 +49,12 @@ func TestSuggestConversationIntentIsReadOnlyAndProfileLocal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := input
 			in.CurrentID, in.TargetID = tc.from, tc.to
-			if mode, err := bridge.suggestConversationIntent(in); err == nil || mode != "ask" || adapter.CallCount() != 0 {
+			if mode, err := bridge.suggestConversationIntent(t.Context(), in); err == nil || mode != "ask" || adapter.CallCount() != 0 {
 				t.Fatal("invalid conversation allowed classification")
 			}
 		})
 	}
-	if mode, err := bridge.suggestConversationIntent(input); err != nil || mode != "quote" || adapter.CallCount() != 1 {
+	if mode, err := bridge.suggestConversationIntent(t.Context(), input); err != nil || mode != "quote" || adapter.CallCount() != 1 {
 		t.Fatal("missing model suggestion")
 	}
 	req := adapter.LastRequest()
@@ -70,7 +71,21 @@ func TestSuggestConversationIntentIsReadOnlyAndProfileLocal(t *testing.T) {
 			t.Fatal("workspace data leaked to model")
 		}
 	}
-	if view, err := bridge.getConversation(current.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "private-draft" {
+	call, cancel := context.WithCancel(ctx)
+	defer cancel()
+	blocked := provider.NewFixtureAdapter(adapter.ID(), provider.WithFixtureChunks("send"), provider.WithBeforeChunk(func(stream context.Context, _ int) error {
+		cancel()
+		return stream.Err()
+	}))
+	mgr.RegisterAdapter(blocked)
+	if got, err := bridge.Invoke(call, ChatCommand{Intent: &input}); err == nil || got.Intent != nil || blocked.CallCount() != 1 {
+		t.Fatal("cancelled classification returned a decision")
+	}
+	calls, err := db.Conversations().Calls(ctx, current.ID, 2)
+	if err != nil || len(calls) != 2 || calls[0].Status != "cancelled" || calls[1].Status != "completed" {
+		t.Fatal("lost or mislabeled the cancelled model call", err)
+	}
+	if view, err := bridge.getConversation(t.Context(), current.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "private-draft" {
 		t.Fatal("draft changed")
 	}
 	if msgs, err := db.Messages().ListByConversation(ctx, current.ID); err != nil || len(msgs) != 0 {

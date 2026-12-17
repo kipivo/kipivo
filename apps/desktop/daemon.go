@@ -158,11 +158,11 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 			}
 			return m.StartDetached(ctx, agent.DetachedRequest{RequestID: in.RequestID, BotID: in.Bot, ProviderID: in.Provider, ModelID: in.Model, Prompt: in.Prompt, TokenLimit: in.TokenLimit}, r.Method == "retry")
 		}
-		return h.invoke(r)
+		return h.invoke(ctx, r)
 	}
 }
 
-func (h *workspaceHost) invoke(r localrpc.Request) (any, error) {
+func (h *workspaceHost) invoke(ctx context.Context, r localrpc.Request) (any, error) {
 	service, method, ok := strings.Cut(r.Method, ".")
 	receivers := map[string]any{
 		"Chat": &h.chat, "Tasks": &h.tasks, "Bots": &h.bots,
@@ -175,12 +175,21 @@ func (h *workspaceHost) invoke(r localrpc.Request) (any, error) {
 	// Only the exported methods of bound workspace receivers are eligible.
 	// Match MyGo's typed arguments before invoking a receiver.
 	fn := reflect.ValueOf(receiver).MethodByName(method)
-	if !fn.IsValid() || fn.Type().NumIn() != len(r.Args) {
+	if !fn.IsValid() {
 		return nil, localrpc.ErrUnavailable
 	}
-	args := make([]reflect.Value, len(r.Args))
-	for i, data := range r.Args {
-		arg := reflect.New(fn.Type().In(i))
+	// MyGo injects the per-call context before the page arguments. The
+	// socket request owns its lifetime and cannot supply it in JSON.
+	sig := fn.Type()
+	args := make([]reflect.Value, 0, sig.NumIn())
+	if sig.NumIn() > 0 && sig.In(0) == reflect.TypeFor[context.Context]() {
+		args = append(args, reflect.ValueOf(ctx))
+	}
+	if sig.NumIn() != len(args)+len(r.Args) {
+		return nil, localrpc.ErrUnavailable
+	}
+	for _, data := range r.Args {
+		arg := reflect.New(sig.In(len(args)))
 		switch arg.Interface().(type) {
 		case *ChatCommand, *ChatQuery, *TaskCommand, *TaskQuery:
 			// Decode closed operation keys exactly as MyGo does. The v1
@@ -193,7 +202,7 @@ func (h *workspaceHost) invoke(r localrpc.Request) (any, error) {
 				return nil, localrpc.ErrUnavailable
 			}
 		}
-		args[i] = arg.Elem()
+		args = append(args, arg.Elem())
 	}
 	values := fn.Call(args)
 	if n := len(values); n > 0 && values[n-1].Type() == reflect.TypeFor[error]() {

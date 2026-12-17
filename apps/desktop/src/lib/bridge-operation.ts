@@ -7,15 +7,20 @@ type Payload<K, T> = keyof T extends never
     ? T
     : { [P in keyof T as string extends P ? never : P]: Exclude<T[P], null> };
 
+type Send<Input, Output> = (input: Input) => Promise<Output>;
+
 export function bridgeOperation<Input, Output extends object>(
-  send: (input: Input) => Promise<Output>,
+  send: Send<Input, Output> & { with?(options: { signal: AbortSignal }): Send<Input, Output> },
 ) {
   return async <K extends keyof Input & keyof Output & string>(
     key: K,
     payload: Payload<K, NonNullable<Input[NoInfer<K>]>>,
+    signal?: AbortSignal,
   ): Promise<NonNullable<Output[K]>> => {
+    signal?.throwIfAborted();
+    const call = signal && send.with ? send.with({ signal }) : send;
     // TypeScript widens computed object keys to string.
-    const result = await send({ [key]: payload } as Input);
+    const result = await call({ [key]: payload } as Input);
     const value = result?.[key];
     if (value == null || Object.keys(result).length !== 1)
       throw new Error("Invalid bridge response");

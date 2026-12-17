@@ -54,7 +54,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	}
 	selection := PlanSelection{ConversationID: conv.ID, Revision: conv.SelectionRevision}
 	state := TaskQuery{State: &selection}
-	saved, err := h.tasks.Invoke(TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &storage.TaskPlan{Goal: "private", Steps: []storage.PlanStep{{Text: "only here"}}}}})
+	saved, err := h.tasks.Invoke(t.Context(), TaskCommand{Save: &PlanSave{PlanSelection: selection, Plan: &storage.TaskPlan{Goal: "private", Steps: []storage.PlanStep{{Text: "only here"}}}}})
 	if err != nil || saved.Save == nil || saved.Save.Revision != 1 {
 		t.Fatal("could not store private plan", err)
 	}
@@ -84,7 +84,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	if h.store != nil || h.schedules.service != nil || a.active.Load() != nil || a.queue != nil {
 		t.Fatal("workspace still mounted")
 	}
-	if _, err := h.tasks.Query(state); err == nil || h.tasks.store != nil || h.tasks.runs != nil || h.tasks.changed != nil {
+	if _, err := h.tasks.Query(t.Context(), state); err == nil || h.tasks.store != nil || h.tasks.runs != nil || h.tasks.changed != nil {
 		t.Fatal("task bridge retained a session after sign out")
 	}
 	unlocked, err := sqlite.Open(context.Background(), dir)
@@ -115,13 +115,13 @@ func TestAccountWorkspaces(t *testing.T) {
 		if h.chat.dataDir == dir || overview.Notifications || a.selectNotification(first+":occ_test") {
 			t.Fatal("another profile inherited local state")
 		}
-		if list, err := h.chat.listConversations(chat.ListInput{}); err != nil || len(list.Items) != 0 {
+		if list, err := h.chat.listConversations(t.Context(), chat.ListInput{}); err != nil || len(list.Items) != 0 {
 			t.Fatal("another profile inherited conversations", err)
 		}
-		if _, err := h.chat.getConversation(conv.ID, false); err == nil {
+		if _, err := h.chat.getConversation(t.Context(), conv.ID, false); err == nil {
 			t.Fatal("cross-profile lookup")
 		}
-		if _, err := h.tasks.Query(state); err == nil || h.tasks.runs != h.chat.runs || h.tasks.store != h.store {
+		if _, err := h.tasks.Query(t.Context(), state); err == nil || h.tasks.runs != h.chat.runs || h.tasks.store != h.store {
 			t.Fatal("cross-profile task lookup")
 		}
 		if has, _ := h.providers.creds.Has(context.Background(), "test"); has {
@@ -141,7 +141,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	if len(a.queue.Pending(first)) != 1 {
 		t.Fatal("missing original queue")
 	}
-	view, err := h.chat.getConversation(conv.ID, true)
+	view, err := h.chat.getConversation(t.Context(), conv.ID, true)
 	if err != nil || view.Composer == nil || view.Composer.Draft != "sample" {
 		t.Fatal("missing original draft", err)
 	}
@@ -167,7 +167,7 @@ func TestWorkspaceGateDrainsActiveCalls(t *testing.T) {
 		_, _ = a.requireSession(context.Background(), mygo.CallInfo{Method: "Chat.Query"}, func(context.Context) (any, error) {
 			close(entered)
 			<-leave
-			return a.host.chat.listConversations(chat.ListInput{})
+			return a.host.chat.listConversations(t.Context(), chat.ListInput{})
 		})
 	}()
 	<-entered

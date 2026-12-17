@@ -60,7 +60,7 @@ export function TaskCenter({ bots, selectedId, close, openSource, submitAttempt,
     value: page,
     refresh,
     error,
-  } = useTaskRead(JSON.stringify(query), () => taskClient.query("workspace", query));
+  } = useTaskRead(JSON.stringify(query), (signal) => taskClient.query("workspace", query, signal));
   const selected = page?.items.find((v) => v.task.taskId === dialog?.id);
   function apply(patch: Partial<WorkspaceTaskQuery>) {
     setFilter({ ...filter, ...patch });

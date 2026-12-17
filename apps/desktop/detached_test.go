@@ -56,7 +56,7 @@ func TestDetachedAdmission(t *testing.T) {
 	}
 	count := func(want int) {
 		t.Helper()
-		page, err := h.chat.listConversations(chat.ListInput{})
+		page, err := h.chat.listConversations(t.Context(), chat.ListInput{})
 		if err != nil || len(page.Items) != want {
 			t.Fatalf("conversations %d want %d err %v", len(page.Items), want, err)
 		}
@@ -117,7 +117,7 @@ func TestDetachedAdmission(t *testing.T) {
 				t.Fatal("lost receipt", tc.method)
 			}
 		}
-		result, e := h.chat.Query(ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: first.ConversationID}}})
+		result, e := h.chat.Query(t.Context(), ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: first.ConversationID}}})
 		run, err := h.store.Runs().Get(ctx, first.RunID)
 		if e != nil || err != nil || result.Calls == nil || len(result.Calls.Items) != 1 || run.Trigger != storage.TriggerScheduled || run.Status != storage.RunStatusCompleted {
 			t.Fatal("expected one completed scheduled-scope dispatch", e, err, run.Status)

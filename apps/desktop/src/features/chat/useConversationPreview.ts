@@ -14,24 +14,28 @@ export function useConversationPreview(current: string, id?: string) {
   const self = current === id;
   useEffect(() => {
     if (!id || self) return;
-    let live = true;
+    const controller = new AbortController();
     async function load(target: string) {
       if (!isMyGo()) {
         setResult({ key, error: "请在桌面应用中预览会话。" });
         return;
       }
       try {
-        const preview = await chatClient.query("conversation.preview", { conversationId: target });
+        const preview = await chatClient.query(
+          "conversation.preview",
+          { conversationId: target },
+          controller.signal,
+        );
         if (preview.id !== target) throw new Error("unexpected conversation");
-        if (live) setResult({ key, preview });
+        if (!controller.signal.aborted) setResult({ key, preview });
       } catch (cause) {
-        if (live)
+        if (!controller.signal.aborted)
           setResult({ key, error: formatAppError(cause, "无法预览此会话，请检查 ID 后重试。") });
       }
     }
     void load(id);
     return () => {
-      live = false;
+      controller.abort();
     };
   }, [id, key, self]);
 

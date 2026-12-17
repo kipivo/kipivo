@@ -66,7 +66,7 @@ export function TaskResumeDialog({
   useEffect(() => {
     live.current = true;
     const cancel = readOnMount(
-      () => taskClient.previewAttempt(mode, source),
+      (signal) => taskClient.previewAttempt.with({ signal })(mode, source),
       setPreview,
       (error) =>
         setError(

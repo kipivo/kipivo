@@ -1,6 +1,7 @@
 import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
 import { toast } from "@kipivo/ui/toast";
 import { useState, type Dispatch, type SetStateAction } from "react";
+import { useLatestRead } from "../../lib/useLatestRead";
 import { formatAppError } from "../../lib/app-error";
 import { devCredentialHint, sqliteDev } from "../../lib/dev-storage";
 import {
@@ -358,11 +359,14 @@ function Catalog({
   const [ids, setIds] = useState<string[]>([]),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState("");
+  const read = useLatestRead();
   async function test() {
+    const signal = read.start();
     setBusy(true);
     setIds([]);
     try {
-      const models = await Providers.listModels(id);
+      const models = await Providers.listModels.with({ signal })(id);
+      if (signal.aborted) return;
       setIds(models);
       onCatalogChange();
       setStatus(
@@ -371,6 +375,7 @@ function Catalog({
           : "连接正常，服务未列出模型，请手动填写。",
       );
     } catch (e) {
+      if (signal.aborted) return;
       const detail = String(e);
       setStatus(
         formatAppError(
@@ -381,7 +386,7 @@ function Catalog({
         ),
       );
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   return (

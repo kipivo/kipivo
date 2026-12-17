@@ -1,4 +1,5 @@
 import { chatClient } from "./bridge";
+import { useLatestRead } from "../../lib/useLatestRead";
 import { useState } from "react";
 import type { ContextPreview as Preview } from "../../mygo.gen";
 
@@ -58,30 +59,26 @@ export function ContextPreview({
       : null;
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const read = useLatestRead();
   async function show() {
     if (preview) {
       setSnapshot(null);
       return;
     }
+    const signal = read.start();
     setBusy(true);
     setError(false);
     try {
-      setSnapshot({
-        id,
-        providerId,
-        modelId,
-        draft,
-        value: await chatClient.query("context.preview", {
-          conversationId: id,
-          providerId,
-          modelId,
-          draft,
-        }),
-      });
+      const value = await chatClient.query(
+        "context.preview",
+        { conversationId: id, providerId, modelId, draft },
+        signal,
+      );
+      if (!signal.aborted) setSnapshot({ id, providerId, modelId, draft, value });
     } catch {
-      setError(true);
+      if (!signal.aborted) setError(true);
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   return (

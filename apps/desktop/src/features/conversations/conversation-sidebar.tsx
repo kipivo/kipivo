@@ -1,5 +1,6 @@
 import { chatClient } from "../chat/bridge";
-import { useState, useRef } from "react";
+import { useLatestRead } from "../../lib/useLatestRead";
+import { useState } from "react";
 import { Check, CheckSquare, Pencil, Pin, PinOff, Trash2, X } from "@kipivo/ui/icons";
 import type { SearchHit } from "../../mygo.gen";
 import { formatAppError } from "../../lib/app-error";
@@ -34,7 +35,7 @@ export function ConversationSidebar({
 }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
-  const searchVersion = useRef(0);
+  const search = useLatestRead();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
 
@@ -45,7 +46,7 @@ export function ConversationSidebar({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   async function handleSearch() {
-    const key = ++searchVersion.current;
+    const signal = search.start();
     const q = searchQuery.trim();
     if (!q || !botId) {
       setSearchHits(null);
@@ -53,14 +54,18 @@ export function ConversationSidebar({
     }
     setErrorMessage(null);
     try {
-      const hits = await chatClient.query("messages.search", {
-        query: q,
-        botId,
-        limit: SEARCH_LIMIT,
-      });
-      if (searchVersion.current === key) setSearchHits(hits ?? []);
+      const hits = await chatClient.query(
+        "messages.search",
+        {
+          query: q,
+          botId,
+          limit: SEARCH_LIMIT,
+        },
+        signal,
+      );
+      if (!signal.aborted) setSearchHits(hits ?? []);
     } catch (error) {
-      setErrorMessage(formatAppError(error, "本地搜索失败"));
+      if (!signal.aborted) setErrorMessage(formatAppError(error, "本地搜索失败"));
     }
   }
 
@@ -204,7 +209,7 @@ export function ConversationSidebar({
             type="search"
             value={searchQuery}
             onChange={(event) => {
-              searchVersion.current++;
+              search.cancel();
               setSearchHits(null);
               setSearchQuery(event.target.value);
             }}

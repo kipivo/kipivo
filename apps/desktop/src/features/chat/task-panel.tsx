@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLatestRead } from "../../lib/useLatestRead";
 import { readOnMount } from "../../lib/read-on-mount";
 import { Activity, RotateCcw, Layers, ListChecks, Plus, Trash2 } from "@kipivo/ui/icons";
 import {
@@ -53,7 +54,7 @@ export function TaskPanel(
   useEffect(() => {
     if (active) return;
     return readOnMount(
-      () => taskClient.query("state", { conversationId: id, revision }),
+      (signal) => taskClient.query("state", { conversationId: id, revision }, signal),
       (value) => setLoaded({ revision, planVersion, state: value?.plan ? value : undefined }),
       () => setLoaded({ revision, planVersion }),
     );
@@ -208,14 +209,21 @@ function TaskEditor({
       setPending(false);
     }
   }
+  const suggestion = useLatestRead();
   async function suggest() {
     if (!model) return;
-    const result = await taskClient.invoke("plan.suggest", {
-      conversationId: id,
-      revision,
-      providerId: model.providerId,
-      modelId: model.modelId,
-    });
+    const signal = suggestion.start();
+    const result = await taskClient.invoke(
+      "plan.suggest",
+      {
+        conversationId: id,
+        revision,
+        providerId: model.providerId,
+        modelId: model.modelId,
+      },
+      signal,
+    );
+    if (signal.aborted) return;
     const candidates = new Map(state.candidates.map((c) => [c.messageId, c]));
     for (const c of result.candidates)
       if (!candidates.has(c.messageId)) candidates.set(c.messageId, c);

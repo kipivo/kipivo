@@ -79,14 +79,18 @@ export function ArtifactText({ id, task, artifact }: ArtifactProps) {
 
   useEffect(() => {
     return readOnMount(
-      () =>
-        taskClient.query("artifact", {
-          conversationId: id,
-          taskId: task,
-          artifactId: artifact,
-          offset,
-          limit: 32768,
-        }),
+      (signal) =>
+        taskClient.query(
+          "artifact",
+          {
+            conversationId: id,
+            taskId: task,
+            artifactId: artifact,
+            offset,
+            limit: 32768,
+          },
+          signal,
+        ),
       (value) => {
         setPage((prev) => ({ text: (prev?.text ?? "") + value.text, next: value.next }));
         setError(false);

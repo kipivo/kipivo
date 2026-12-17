@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -375,5 +376,80 @@ func TestDaemonScheduleResultAlwaysWakesWatchers(t *testing.T) {
 			t.Fatalf("schedule result with notifications=%v: %v", enabled, err)
 		}
 		start = next
+	}
+}
+
+func TestDaemonCancelsInFlightProviderReads(t *testing.T) {
+	a := testHost(t)
+	h := a.host
+	h.headless = true
+	owner := preferenceOwner("https://fixture.invalid", "cancel")
+	if err := a.activateBackground(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{}, 1)
+	aborted := make(chan struct{}, 1)
+	release := make(chan struct{})
+	providerServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		select {
+		case <-r.Context().Done():
+			aborted <- struct{}{}
+		case <-release:
+		}
+	}))
+	defer providerServer.Close()
+	rec, err := h.providers.SaveProvider(SaveProviderInput{DisplayName: "cancel", Endpoint: providerServer.URL, APIKey: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { done <- localrpc.Serve(ctx, h.root, a.daemonHandler(stop), func() { close(ready) }) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		stop()
+		t.Fatal("daemon startup", err)
+	case <-time.After(5 * time.Second):
+		stop()
+		t.Fatal("daemon startup timed out")
+	}
+	defer func() {
+		close(release)
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	for _, tc := range []struct {
+		method string
+		args   []any
+	}{
+		{"Providers.ListModels", []any{rec.ID}},
+		{"Providers.InspectModel", []any{rec.ID, "model"}},
+	} {
+		call, cancel := context.WithCancel(ctx)
+		result := make(chan error, 1)
+		go func() { _, err := localrpc.Call(call, h.root, owner, tc.method, tc.args...); result <- err }()
+		select {
+		case <-started:
+		case err := <-result:
+			cancel()
+			t.Fatalf("%s stopped before reaching provider: %v", tc.method, err)
+		case <-time.After(3 * time.Second):
+			cancel()
+			t.Fatal("provider was not reached")
+		}
+		cancel()
+		select {
+		case <-aborted:
+		case <-time.After(time.Second):
+			t.Fatalf("%s outlived its caller", tc.method)
+		}
+		if err := <-result; err == nil {
+			t.Fatalf("%s accepted a cancelled response", tc.method)
+		}
 	}
 }

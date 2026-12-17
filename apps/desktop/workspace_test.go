@@ -37,14 +37,14 @@ func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 	}
 	bridge, mgr, db := workspaceFixture(t, dir)
 	defer db.Close()
-	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != " local draft " {
+	if view, err := bridge.getConversation(t.Context(), c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != " local draft " {
 		t.Fatal("missing draft")
 	}
 	in := agent.StartRunInput{ConversationID: c.ID, ClientRequestID: "original", ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Content: "local draft", Intent: agent.IntentSend}
 	if _, err := bridge.StartRun(in); err == nil {
 		t.Fatal("stale request accepted")
 	}
-	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft == "" {
+	if view, err := bridge.getConversation(t.Context(), c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft == "" {
 		t.Fatal("failed send lost draft")
 	}
 	in.ExpectedRevision = c.SelectionRevision
@@ -53,7 +53,7 @@ func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr.Wait()
-	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "" {
+	if view, err := bridge.getConversation(t.Context(), c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "" {
 		t.Fatal("draft survived acceptance")
 	}
 	if err := bridge.saveDraft(c.ID, "next"); err != nil {
@@ -62,7 +62,7 @@ func TestDraftSurvivesRestartAndOnlyAcceptedSendClearsIt(t *testing.T) {
 	if id, err := bridge.StartRun(in); err != nil || id != run {
 		t.Fatal("retry did not return original run")
 	}
-	if view, err := bridge.getConversation(c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "next" {
+	if view, err := bridge.getConversation(t.Context(), c.ID, true); err != nil || view.Composer == nil || view.Composer.Draft != "next" {
 		t.Fatal("acknowledgment erased newer draft")
 	}
 	if _, err := bridge.BulkDeleteConversations(chat.BulkDeleteConversationsInput{ConversationIDs: []string{c.ID}}); err != nil {
@@ -86,7 +86,7 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		preview, err := bridge.previewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
+		preview, err := bridge.previewContext(t.Context(), c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
 		if err != nil || !strings.Contains(preview.Instructions, "workspace marker") || preview.EstimatedTokens == 0 {
 			t.Fatal("preview missing marker", err)
 		}
@@ -117,11 +117,11 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 		if pending == nil || *pending != 1 {
 			t.Fatal("committed deletion did not report pending cleanup")
 		}
-		if page, err := bridge.listConversations(chat.ListInput{}); err != nil || page.PendingFiles == nil || *page.PendingFiles != 1 {
+		if page, err := bridge.listConversations(t.Context(), chat.ListInput{}); err != nil || page.PendingFiles == nil || *page.PendingFiles != 1 {
 			t.Fatal("cleanup invisible", err)
 		}
 		if !whole {
-			p, err := bridge.previewContext(c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
+			p, err := bridge.previewContext(t.Context(), c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft")
 			if err != nil || strings.Contains(p.Instructions, "workspace marker") {
 				t.Fatal("deleted attachment still in context")
 			}

@@ -100,12 +100,12 @@ type modelCatalog struct {
 	} `json:"data"`
 }
 
-func (p *Providers) catalog(providerID string) (modelCatalog, error) {
+func (p *Providers) catalog(ctx context.Context, providerID string) (modelCatalog, error) {
 	var catalog modelCatalog
 	if err := p.ready(); err != nil {
 		return catalog, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	rec, err := p.store.Providers().Get(ctx, providerID)
 	if err != nil {
@@ -149,8 +149,8 @@ func (p *Providers) catalog(providerID string) (modelCatalog, error) {
 }
 
 // ListModels is an explicit authenticated connectivity check. It never generates text.
-func (p *Providers) ListModels(providerID string) ([]string, error) {
-	catalog, err := p.catalog(providerID)
+func (p *Providers) ListModels(ctx context.Context, providerID string) ([]string, error) {
+	catalog, err := p.catalog(ctx, providerID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (p *Providers) ListModels(providerID string) ([]string, error) {
 			break
 		}
 	}
-	if err := p.store.Providers().CacheToolModels(context.Background(), providerID, catalog.credentialRef, toolModels); err != nil {
+	if err := p.store.Providers().CacheToolModels(ctx, providerID, catalog.credentialRef, toolModels); err != nil {
 		return nil, err
 	}
 	slices.Sort(ids)
@@ -178,9 +178,8 @@ func (p *Providers) ListModels(providerID string) ([]string, error) {
 }
 
 // InspectModel reads optional metadata on demand. The user reviews it before saving.
-func (p *Providers) InspectModel(providerID, modelID string) (ModelHints, error) {
-
-	catalog, err := p.catalog(providerID)
+func (p *Providers) InspectModel(ctx context.Context, providerID, modelID string) (ModelHints, error) {
+	catalog, err := p.catalog(ctx, providerID)
 	if err != nil {
 		return ModelHints{}, err
 	}

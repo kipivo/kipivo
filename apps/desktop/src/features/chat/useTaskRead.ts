@@ -8,7 +8,7 @@ import { formatAppError } from "../../lib/app-error";
 // the caller already has the requested page in the parent snapshot.
 export function useTaskRead<T>(
   key: string | null,
-  read: () => Promise<T>,
+  read: (signal: AbortSignal) => Promise<T>,
   signal: boolean | number = true,
 ) {
   const watch = signal === true;
@@ -22,12 +22,12 @@ export function useTaskRead<T>(
   useEffect(() => {
     if (key == null) return;
     const requestKey = key;
-    let live = true,
-      busy = false,
+    const controller = new AbortController();
+    let busy = false,
       dirty = false;
     let timeout: number | undefined;
     const schedule = () => {
-      if (!live) return;
+      if (controller.signal.aborted) return;
       if (busy) {
         dirty = true;
         return;
@@ -39,17 +39,17 @@ export function useTaskRead<T>(
         }, 200);
     };
     async function load() {
-      if (!live) return;
+      if (controller.signal.aborted) return;
       if (busy) {
         dirty = true;
         return;
       }
       busy = true;
       try {
-        const value = await request();
-        if (live) setResult({ key: requestKey, value });
+        const value = await request(controller.signal);
+        if (!controller.signal.aborted) setResult({ key: requestKey, value });
       } catch (e) {
-        if (live)
+        if (!controller.signal.aborted)
           setResult({ key: requestKey, error: formatAppError(e, "无法读取任务，请刷新后重试。") });
       } finally {
         busy = false;
@@ -69,7 +69,7 @@ export function useTaskRead<T>(
     queueMicrotask(() => void load());
     return () => {
       notify.current = undefined;
-      live = false;
+      controller.abort();
       off?.();
       window.clearTimeout(timeout);
       window.clearInterval(timer);

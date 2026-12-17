@@ -94,7 +94,7 @@ type TaskQueryResult struct {
 }
 
 // Query serves bounded, read-only views for the verified workspace.
-func (t *Tasks) Query(q TaskQuery) (TaskQueryResult, error) {
+func (t *Tasks) Query(ctx context.Context, q TaskQuery) (TaskQueryResult, error) {
 	m, err := t.ready()
 	if err != nil {
 		return TaskQueryResult{}, err
@@ -105,7 +105,9 @@ func (t *Tasks) Query(q TaskQuery) (TaskQueryResult, error) {
 	) {
 		return TaskQueryResult{}, invalidOperation()
 	}
-	ctx := context.Background()
+	if err := ctx.Err(); err != nil {
+		return TaskQueryResult{}, err
+	}
 	var out TaskQueryResult
 	switch {
 	case q.State != nil:
@@ -201,7 +203,7 @@ type TaskCommandResult struct {
 
 // Invoke never admits an attempt or restores a plan. Those operations require
 // a separate preview and a confirmation bound to that exact review.
-func (t *Tasks) Invoke(c TaskCommand) (TaskCommandResult, error) {
+func (t *Tasks) Invoke(ctx context.Context, c TaskCommand) (TaskCommandResult, error) {
 	m, err := t.ready()
 	if err != nil {
 		return TaskCommandResult{}, err
@@ -209,7 +211,11 @@ func (t *Tasks) Invoke(c TaskCommand) (TaskCommandResult, error) {
 	if len(c.Unknown) != 0 || !exactlyOne(c.Save != nil, c.Suggest != nil, c.Review != nil, c.Cancel != nil) {
 		return TaskCommandResult{}, invalidOperation()
 	}
-	ctx := context.Background()
+	// Only an advisory draft belongs to the page. Committed changes and
+	// explicit cancellation retain their own lifetime.
+	if c.Suggest == nil {
+		ctx = context.WithoutCancel(ctx)
+	}
 	var out TaskCommandResult
 	switch {
 	case c.Save != nil && c.Save.Plan != nil:
@@ -240,16 +246,16 @@ const (
 )
 
 // PreviewAttempt is read-only. A preview never admits a new run.
-func (t *Tasks) PreviewAttempt(mode TaskAttemptMode, source agent.TaskResumeSource) (agent.TaskResumePreview, error) {
+func (t *Tasks) PreviewAttempt(ctx context.Context, mode TaskAttemptMode, source agent.TaskResumeSource) (agent.TaskResumePreview, error) {
 	m, err := t.ready()
 	if err != nil {
 		return agent.TaskResumePreview{}, err
 	}
 	switch mode {
 	case attemptResume:
-		return m.PreviewTaskResume(context.Background(), source)
+		return m.PreviewTaskResume(ctx, source)
 	case attemptReplay:
-		return m.PreviewTaskReplay(context.Background(), source)
+		return m.PreviewTaskReplay(ctx, source)
 	default:
 		return agent.TaskResumePreview{}, apperr.New(apperr.CodeRequestConflict, "task.preview_changed")
 	}
@@ -271,12 +277,12 @@ func (t *Tasks) SubmitAttempt(mode TaskAttemptMode, input agent.ResumeTaskInput)
 	}
 }
 
-func (t *Tasks) PreviewRestore(source agent.TaskRestoreSource) (agent.TaskRestorePreview, error) {
+func (t *Tasks) PreviewRestore(ctx context.Context, source agent.TaskRestoreSource) (agent.TaskRestorePreview, error) {
 	m, err := t.ready()
 	if err != nil {
 		return agent.TaskRestorePreview{}, err
 	}
-	return m.PreviewTaskRestore(context.Background(), source)
+	return m.PreviewTaskRestore(ctx, source)
 }
 
 func (t *Tasks) RestorePlan(source agent.TaskRestoreSource, hash string) (storage.TaskPlan, error) {

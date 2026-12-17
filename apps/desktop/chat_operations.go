@@ -69,7 +69,7 @@ type ChatQueryResult struct {
 
 // Query performs one local lookup. Only a model.call request includes the
 // detailed context snapshot of a particular call.
-func (c *Chat) Query(q ChatQuery) (ChatQueryResult, error) {
+func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) {
 	runs, store, err := c.readyRuns()
 	if err != nil {
 		return ChatQueryResult{}, err
@@ -81,15 +81,17 @@ func (c *Chat) Query(q ChatQuery) (ChatQueryResult, error) {
 	) {
 		return ChatQueryResult{}, invalidOperation()
 	}
-	ctx := context.Background()
+	if err := ctx.Err(); err != nil {
+		return ChatQueryResult{}, err
+	}
 	var out ChatQueryResult
 	switch {
 	case q.List != nil:
-		out.List, err = resultOf(c.listConversations(*q.List))
+		out.List, err = resultOf(c.listConversations(ctx, *q.List))
 	case q.Get != nil:
-		out.Get, err = resultOf(c.getConversation(q.Get.ConversationID, q.Get.WithComposer))
+		out.Get, err = resultOf(c.getConversation(ctx, q.Get.ConversationID, q.Get.WithComposer))
 	case q.Receipt != nil:
-		out.Receipt, err = resultOf(c.acceptedRun(q.Receipt.ConversationID, q.Receipt.ClientRequestID))
+		out.Receipt, err = resultOf(c.acceptedRun(ctx, q.Receipt.ConversationID, q.Receipt.ClientRequestID))
 	case q.Search != nil:
 		in := q.Search
 		out.Search, err = store.Messages().Search(ctx, in.Query, in.BotID, in.Limit)
@@ -97,10 +99,10 @@ func (c *Chat) Query(q ChatQuery) (ChatQueryResult, error) {
 			out.Search = []storage.SearchHit{}
 		}
 	case q.Preview != nil:
-		out.Preview, err = resultOf(c.previewConversation(q.Preview.ConversationID))
+		out.Preview, err = resultOf(c.previewConversation(ctx, q.Preview.ConversationID))
 	case q.Context != nil:
 		in := q.Context
-		out.Context, err = resultOf(c.previewContext(in.ConversationID, in.ProviderID, in.ModelID, in.Draft))
+		out.Context, err = resultOf(c.previewContext(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft))
 	case q.Calls != nil:
 		in := q.Calls
 		if _, err = store.Conversations().Get(ctx, in.ConversationID); err == nil {
@@ -174,7 +176,7 @@ type ChatCommandResult struct {
 }
 
 // Invoke never infers a broader cancellation from a missing call ID.
-func (c *Chat) Invoke(cmd ChatCommand) (ChatCommandResult, error) {
+func (c *Chat) Invoke(ctx context.Context, cmd ChatCommand) (ChatCommandResult, error) {
 	if len(cmd.Unknown) != 0 || !exactlyOne(
 		cmd.Create != nil, cmd.Select != nil, cmd.Intent != nil,
 		cmd.Update != nil, cmd.Edit != nil, cmd.Draft != nil,
@@ -191,7 +193,7 @@ func (c *Chat) Invoke(cmd ChatCommand) (ChatCommandResult, error) {
 	case cmd.Select != nil:
 		out.Select, err = resultOf(c.selectBranch(*cmd.Select))
 	case cmd.Intent != nil:
-		out.Intent, err = resultOf(c.suggestConversationIntent(*cmd.Intent))
+		out.Intent, err = resultOf(c.suggestConversationIntent(ctx, *cmd.Intent))
 	case cmd.Update != nil:
 		out.Update, err = resultOf(c.updateConversation(*cmd.Update))
 	case cmd.Edit != nil:
