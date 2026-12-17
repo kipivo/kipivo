@@ -1,0 +1,29 @@
+internal/tools/search_test.go
+  s_9a443f81e961f2::t_0fee6cc2635a15 161-200
+internal/workspace/runtime.go
+  s_9a443f81e961f2::t_0fee6cc2635a15 58
+internal/workspace/search.go
+  s_9a443f81e961f2::t_0fee6cc2635a15 36-39,43,121-147
+  s_9a443f81e961f2::t_622a4260e633a4 148
+internal/tools/search.go
+  s_9a443f81e961f2::t_0fee6cc2635a15 7,24,51,126-128,173-189,211,237-242,244-272,287
+internal/workspace/search_test.go
+  s_9a443f81e961f2::t_0a5784dcdfc9b6 5-6,58-81
+  s_9a443f81e961f2::t_a8b4f6ea2bd001 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dc58064b1aef90ea7888ab915385da2c55f8852b",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
