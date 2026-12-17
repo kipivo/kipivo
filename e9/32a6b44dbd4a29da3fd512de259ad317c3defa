@@ -1,0 +1,41 @@
+docs/adr/0008-pi-and-daemon.md
+  s_5693907ac18d9b::t_8876c3dc80e612 35-36
+  s_5693907ac18d9b::t_48b42367ace1ae 37
+docs/adr/0021-command-admission.md
+  s_5693907ac18d9b::t_48b42367ace1ae 15
+docs/runtime.md
+  s_5693907ac18d9b::t_8fb62c770560c1 64-67,73-76
+  s_5693907ac18d9b::t_8876c3dc80e612 57-58
+  s_5693907ac18d9b::t_48b42367ace1ae 28,37-40,55-56,89-92,141
+  s_5693907ac18d9b::t_b3f9cb80e1d334 41-54
+  s_5693907ac18d9b::t_63fa67dfe11247 68-72
+  s_5693907ac18d9b::t_c3ab1294f50542 77
+docs/task-execution.md
+  s_5693907ac18d9b::t_48b42367ace1ae 47,397-400
+  s_5693907ac18d9b::t_1a4e57ea02597e 53,286
+  s_5693907ac18d9b::t_b3f9cb80e1d334 39-46,401-417
+docs/plans/task-execution.md
+  s_5693907ac18d9b::t_1a4e57ea02597e 57-58,133
+docs/plans/local-chat.md
+  s_5693907ac18d9b::t_8876c3dc80e612 29
+  s_5693907ac18d9b::t_48b42367ace1ae 61
+  s_5693907ac18d9b::t_014c9a96fbd65a 62-63
+docs/verification/task-execution.md
+  s_5693907ac18d9b::t_193a3308aaf2d7 62,72-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e932a6b44dbd4a29da3fd512de259ad317c3defa",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
