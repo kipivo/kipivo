@@ -24,13 +24,14 @@ export function ConversationPreviewCard({
   disabled: boolean;
 }) {
   const { preview, error, retry } = result;
-  const local = address.mode ? null : suggestConversationMode(address.task);
   const task =
-    !disabled && model && preview?.excerpt && !preview.busy && !local
-      ? modelIntentTask(address)
-      : null;
+    !disabled && model && preview?.excerpt && !preview.busy ? modelIntentTask(address) : null;
   const intent = useConversationIntent(current, address.id, model, task);
-  const suggestion = local ?? intent.mode;
+  // A model's explicit "ask" is a decision. Don't replace it with a keyword
+  // match or flash a competing suggestion during the debounce.
+  const local =
+    !address.mode && (!task || intent.failed) ? suggestConversationMode(address.task) : null;
+  const suggestion = intent.mode ?? local;
   const warning = error || (preview?.busy ? "会话正在生成，结束后可重新检查。" : "");
   return (
     <section
@@ -88,7 +89,7 @@ export function ConversationPreviewCard({
                 {send ? <AtSign size={13} /> : <Hash size={13} />}
                 {send ? "发送到此会话" : "引用此会话"}
                 {suggestion === mode && !unavailable && (
-                  <span className="text-accent">{local ? "建议" : "模型建议"}</span>
+                  <span className="text-accent">{local ? "本地建议" : "模型建议"}</span>
                 )}
               </button>
             );
@@ -100,7 +101,7 @@ export function ConversationPreviewCard({
                 ? "沿用目标会话的上下文"
                 : intent.pending
                   ? "正用当前模型判断（仅发送任务文字）"
-                  : intent.failed
+                  : intent.failed && !local
                     ? "模型暂不可用，请手动选择"
                     : "请选择发送或引用"}
           </span>

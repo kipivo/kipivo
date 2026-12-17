@@ -8,11 +8,11 @@ Start a message with the addresses, then a space and your task. Use **@ 发给**
 
 Paste a full conversation ID into the composer to see its title, Bot and a short excerpt of the latest completed message on the selected branch. Choose **发送到此会话** to append a task, or **引用此会话** to share a read-only excerpt. You can switch modes or remove the ID without losing the rest of the draft. Explicit `@` and `#` prefixes select the matching mode.
 
-The preview stays local. For a bare ID with a task, the composer first checks the wording locally. “总结” suggests quoting and “追问” suggests continuing the conversation. Negative or conflicting instructions leave both buttons unselected for you to decide. Explicit addresses and restored drafts need no model suggestion.
+The conversation preview stays local. For a newly edited task after a bare ID, the composer waits for a 900 ms pause. If the target is idle and has text to quote, the configured model gets the first chance to suggest an action, even for familiar words like “总结” or “追问”. Explicit addresses and restored drafts skip the model request.
 
-If local rules do not recognize a newly edited task, the composer waits for a 900 ms pause in typing. With a configured model and a valid, idle conversation that has text to quote, it sends only the task text to your selected model for classification. This may incur a charge. Tasks over 512 characters or containing another conversation ID stay local. The request excludes the leading addresses, preview, conversation history, attachments and Bot context. It has no tools and creates no conversation or run.
+Only the task text reaches the selected model. The request excludes addresses, preview text, history, attachments and Bot context. It has no tools and creates no conversation or run. It may incur a charge. Tasks over 512 characters or containing another conversation ID stay local.
 
-**模型建议** marks a suggested button. You can choose either action at any time. An uncertain answer, a timeout or an unavailable model leaves the choice to you. Selecting a mode updates the draft. Review the full handoff after pressing **发送**. An empty conversation can receive a task but has nothing to quote.
+**模型建议** marks a model suggestion. An uncertain model response leaves both actions unselected. When no eligible model is available or the request fails, local rules may show **本地建议**. You choose the action. Selecting a mode updates the draft. Review the handoff after pressing **发送**. An empty conversation can receive a task but has nothing to quote.
 
 | Example                        | What happens after confirmation                                                               |
 | ------------------------------ | --------------------------------------------------------------------------------------------- |

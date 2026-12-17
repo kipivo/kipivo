@@ -94,8 +94,8 @@ export function suggestConversationMode(task: string): ConversationMode | null {
   return quote === send ? null : quote ? "#" : "@";
 }
 
-// Negation and conflicting instructions are a local decision to ask the user.
-// Only otherwise unrecognized wording is eligible for a remote suggestion.
+// Limit what can leave the composer. An explicit address already has a
+// destination. Only the task text of a bare ID is eligible for a suggestion.
 export function modelIntentTask(address: ConversationAddress) {
   const task = address.task.trim();
   if (
@@ -103,9 +103,6 @@ export function modelIntentTask(address: ConversationAddress) {
     address.hasOtherQuote ||
     !task ||
     task.includes("conv_") ||
-    negated.test(task) ||
-    quoteHint.test(task) ||
-    sendHint.test(task) ||
     task.length > 1024 ||
     Array.from(task).length > 512
   )

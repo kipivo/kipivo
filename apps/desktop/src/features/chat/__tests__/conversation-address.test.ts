@@ -59,12 +59,9 @@ describe("pasted conversation IDs", () => {
     expect(suggestConversationMode(selection.task)).toBe(mode);
   });
 
-  test.each(intents)(
-    "requests fallback only for unrecognized wording: $task",
-    ({ task, fallback }) => {
-      expect(modelIntentTask(conversationAddress(id + " " + task)!)).toBe(fallback ? task : null);
-    },
-  );
+  test.each(intents)("sends only the task, even with a local keyword: $task", ({ task }) => {
+    expect(modelIntentTask(conversationAddress(id + " " + task)!)).toBe(task);
+  });
 
   test("explicit, empty, oversized or nested addresses stay local", () => {
     for (const draft of [
