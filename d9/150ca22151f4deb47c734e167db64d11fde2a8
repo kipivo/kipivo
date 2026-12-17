@@ -1,0 +1,35 @@
+README.md
+  s_5693907ac18d9b::t_2c0c270d58d9a7 80-83
+ROADMAP.md
+  s_5693907ac18d9b::t_44c328b444a700 86
+docs/README.md
+  s_5693907ac18d9b::t_1d30fd7b0f8889 13
+docs/adr/0008-pi-and-daemon.md
+  s_5693907ac18d9b::t_923feaebd5aa1f 37-39
+docs/adr/0021-command-admission.md
+  s_5693907ac18d9b::t_88fe3bd75729bd 15
+docs/adr/0025-scheduling-in-chat.md
+  s_5693907ac18d9b::t_fd491cd8fc7c6d 3,11,30-34,50,55-62,65,73,82-85
+docs/adr/README.md
+  s_5693907ac18d9b::t_134f78c9cb581b 31
+docs/plans/natural-language-schedules.md
+  s_5693907ac18d9b::t_631466cf5e9317 3,40-53,57,63-76,106,116-123,125,138,140,156-157,183,185,187,191-196
+docs/runtime.md
+  s_5693907ac18d9b::t_e0e206fab69c48 143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d9150ca22151f4deb47c734e167db64d11fde2a8",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
