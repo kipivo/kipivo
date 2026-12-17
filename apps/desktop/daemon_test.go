@@ -352,3 +352,28 @@ func testRemoteTask(t *testing.T, ctx context.Context, h *workspaceHost, owner s
 	}
 
 }
+
+func TestDaemonScheduleResultAlwaysWakesWatchers(t *testing.T) {
+	a := testHost(t)
+	h := a.host
+	h.headless = true
+	owner := preferenceOwner("https://fixture.invalid", "test")
+	if err := a.activateBackground(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	start, err := h.events.next(t.Context(), owner, wakeCursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, enabled := range []bool{false, true} {
+		h.schedules.notifications.Store(enabled)
+		h.schedules.service.OnResult("occ")
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		next, err := h.events.next(ctx, owner, start.Cursor)
+		cancel()
+		if err != nil || next.Owner != owner || next.ScheduleChanged != "occ" || (next.Occurrence != "") != enabled {
+			t.Fatalf("schedule result with notifications=%v: %v", enabled, err)
+		}
+		start = next
+	}
+}

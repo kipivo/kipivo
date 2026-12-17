@@ -55,7 +55,7 @@ The embedded owner and daemon validate one recognized operation before dispatch.
 
 Open a conversation with `withComposer=true` only when restoring the editor. Refresh run state with `false` to preserve unsaved edits. The plan controls and attempt history share one `Tasks.Query` result for `state` for the current conversation and selection revision. Plan changes invalidate that read.
 
-[Schedule overviews](../apps/desktop/schedules_bridge.go) return notification settings and the latest status per schedule. Only expanded schedules and a notification target include recent history. [Inbox pages](../internal/storage/sqlite/inbox.go) read up to 25 filtered results, the next-page flag and the global unread count from one SQLite snapshot. Filtering the inbox does not refresh the schedule list.
+[Schedule overviews](../apps/desktop/schedules_bridge.go) return notification settings and the latest status per schedule. Only expanded schedules and a notification target include recent history. [Inbox pages](../internal/storage/sqlite/inbox.go) read up to 25 filtered results, the next-page flag and the global unread count from one SQLite snapshot. Filtering the inbox does not refresh the schedule list. A completed occurrence wakes both views through `schedule:changed`, even when system notifications are disabled. A lost watch cursor refreshes both views without replaying old OS notifications.
 
 Use a new request ID for a new user intent. Retry a lost response with the same ID and identical input. The service checks for the existing request **before** checking for a busy conversation. Changing the input under the same key returns a conflict. Enforce one active run per conversation initially, including time spent waiting for approval.
 

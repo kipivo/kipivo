@@ -154,15 +154,19 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	h.schedules.service = sched
 	enabled, _ := store.Notifications(ctx)
 	h.schedules.notifications.Store(enabled)
-	sched.OnResult = func(id string) {
+	publishSchedule := func(id string, finished bool) {
+		ev := wake{Owner: owner, ScheduleChanged: id}
+		if finished && h.schedules.notifications.Load() {
+			ev.Occurrence = id
+		}
 		if h.headless {
-			if h.schedules.notifications.Load() {
-				feed.publish(wake{Owner: owner, Occurrence: id})
-			}
+			feed.publish(ev)
 			return
 		}
-		h.schedules.notify(owner + ":" + id)
+		ev.deliverSchedule(a.owns(owner), ScheduleChangedEvent.Broadcast, showResult)
 	}
+	h.schedules.publish = publishSchedule
+	sched.OnResult = func(id string) { publishSchedule(id, true) }
 	if err = runs.RecoverInterrupted(ctx); err == nil {
 		err = h.providers.loadSaved(ctx)
 	}
@@ -227,6 +231,7 @@ func (a *Account) closeLocked() {
 	h.schedules.TakeFocus()
 	h.schedules.store = nil
 	h.schedules.service = nil
+	h.schedules.publish = nil
 	h.chat = Chat{}
 	h.tasks = Tasks{}
 	h.providers = Providers{}

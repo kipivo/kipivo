@@ -66,12 +66,11 @@ func (a *Account) subscribe(ctx context.Context, owner string, local *wakeStream
 			return
 		}
 		cursor = ev.Cursor
-		if (ev.RunID != "" || ev.Refresh) && a.owns(owner) {
+		active := a.owns(owner)
+		if (ev.RunID != "" || ev.Refresh) && active {
 			_ = ChatRunEvent.Broadcast(storage.RunEvent{RunID: ev.RunID, Seq: ev.Seq, Kind: ev.Kind})
 		}
-		if ev.Occurrence != "" {
-			showResult(owner + ":" + ev.Occurrence)
-		}
+		ev.deliverSchedule(active, ScheduleChangedEvent.Broadcast, showResult)
 	}
 }
 

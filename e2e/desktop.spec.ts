@@ -1635,6 +1635,29 @@ test("E18 one overview and one inbox read for 50 schedules", async ({ page }) =>
   ]);
 });
 
+test("E18 a silent daemon completion refreshes both the schedule and the inbox", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await expect(page.getByText("最近记录 · 执行中")).toBeVisible();
+  await expect(page.getByText("任务中心 · 0 未读")).toBeVisible();
+  await expect(page.getByLabel("任务结束时发送系统通知")).not.toBeChecked();
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("schedule:changed", { detail: "once" }));
+  });
+  await expect
+    .poll(async () => {
+      const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
+      return ["Schedules.Overview", "Automations.InboxPage"].map(
+        (method) => calls.filter((m) => m === method).length,
+      );
+    })
+    .toEqual([2, 2]);
+  await expect(page.getByLabel("任务结束时发送系统通知")).not.toBeChecked();
+});
+
 test("E18 a delayed overview cannot undo notification settings", async ({ page }) => {
   await installBridge(page);
   await page.goto("/");

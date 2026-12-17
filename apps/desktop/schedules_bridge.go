@@ -33,6 +33,7 @@ type CreateScheduleInput struct {
 // Schedules exposes in-process local automation management over MyGo.
 type Schedules struct {
 	headless      bool
+	publish       func(id string, finished bool)
 	notifications atomic.Bool
 	focusMu       sync.Mutex
 	focusID       string
@@ -207,7 +208,7 @@ func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error
 	if err := svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID)); err != nil {
 		return err
 	}
-	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(occurrenceID))
+	s.publish(strings.TrimSpace(occurrenceID), false)
 	return nil
 }
 
@@ -219,7 +220,7 @@ func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
 	if err := svc.Retry(context.Background(), scheduleID, occurrenceID); err != nil {
 		return err
 	}
-	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(occurrenceID))
+	s.publish(strings.TrimSpace(occurrenceID), false)
 	return nil
 }
 
@@ -231,7 +232,7 @@ func (s *Schedules) RunNow(scheduleID string) error {
 	if err := svc.RunNow(context.Background(), scheduleID); err != nil {
 		return err
 	}
-	_ = ScheduleChangedEvent.Broadcast(strings.TrimSpace(scheduleID))
+	s.publish(strings.TrimSpace(scheduleID), false)
 	return nil
 }
 
@@ -249,12 +250,6 @@ func (s *Schedules) SetNotifications(enabled bool) bool {
 	}
 	s.notifications.Store(supported)
 	return supported
-}
-func (s *Schedules) notify(id string) {
-	_ = ScheduleChangedEvent.Broadcast(id)
-	if s.notifications.Load() {
-		showResult(id)
-	}
 }
 func showResult(id string) {
 	if mygo.NotificationsSupported() {

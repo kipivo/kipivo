@@ -19,11 +19,28 @@ type wakeCursor struct {
 }
 
 type wake struct {
-	Owner, RunID, Occurrence string
-	Seq                      int64
-	Cursor                   wakeCursor
-	Kind                     storage.RunEventKind
-	Refresh                  bool
+	Owner, RunID    string
+	ScheduleChanged string
+	// Occurrence authorizes a system notification, including on older GUI clients.
+	Occurrence string
+	Seq        int64
+	Cursor     wakeCursor
+	Kind       storage.RunEventKind
+	Refresh    bool
+}
+
+// A missed wake invalidates the panel and inbox without replaying OS alerts.
+func (w wake) deliverSchedule(active bool, changed func(string) error, notify func(string)) {
+	id := w.ScheduleChanged
+	if id == "" {
+		id = w.Occurrence // Older daemons only sent notifications.
+	}
+	if active && (id != "" || w.Refresh) {
+		_ = changed(id)
+	}
+	if w.Occurrence != "" {
+		notify(w.Owner + ":" + w.Occurrence)
+	}
 }
 
 // A bounded ring covers gaps between long polls without retaining per-client

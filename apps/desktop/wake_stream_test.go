@@ -56,3 +56,29 @@ func TestIndependentWatchCursors(t *testing.T) {
 		t.Fatal("stale mount")
 	}
 }
+
+func TestScheduleWakeDelivery(t *testing.T) {
+	for _, tt := range []struct {
+		name             string
+		ev               wake
+		active           bool
+		changes          int
+		id, notification string
+	}{
+		{"silent result", wake{Owner: "owner", ScheduleChanged: "occ"}, true, 1, "occ", ""},
+		{"notified result", wake{Owner: "owner", ScheduleChanged: "occ", Occurrence: "occ"}, true, 1, "occ", "owner:occ"},
+		{"legacy daemon", wake{Owner: "owner", Occurrence: "occ"}, true, 1, "occ", "owner:occ"},
+		{"inactive page", wake{Owner: "owner", ScheduleChanged: "occ", Occurrence: "occ"}, false, 0, "", "owner:occ"},
+		{"lost events", wake{Owner: "owner", Refresh: true}, true, 1, "", ""},
+		{"ordinary run", wake{Owner: "owner", RunID: "run"}, true, 0, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var count int
+			var id, notification string
+			tt.ev.deliverSchedule(tt.active, func(value string) error { count++; id = value; return nil }, func(value string) { notification += value })
+			if count != tt.changes || id != tt.id || notification != tt.notification {
+				t.Fatal("unexpected schedule refresh or OS notification")
+			}
+		})
+	}
+}
