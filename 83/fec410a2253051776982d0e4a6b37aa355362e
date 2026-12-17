@@ -1,0 +1,29 @@
+internal/agent/task_center_test.go
+  s_5693907ac18d9b::t_033407a7d2e1b3 9,22-33,93-118,191-196
+internal/agent/task_artifact.go
+  s_5693907ac18d9b::t_33576be63d7bd6 68-71,78,196-225,229-257,261-267,269-271,273-276,278-285,288,290
+internal/agent/task_center.go
+  s_5693907ac18d9b::t_b14c8d36023fed 130,137-162
+internal/agent/task_inspection.go
+  s_5693907ac18d9b::t_15f1af4b79b505 162-167,169-180,182,189-193,196,198
+internal/storage/sqlite/task_center.go
+  s_5693907ac18d9b::t_9f3556f275b48e 48,65
+internal/storage/task_center.go
+  s_5693907ac18d9b::t_b828ecd9079f94 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "83fec410a2253051776982d0e4a6b37aa355362e",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
