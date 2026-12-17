@@ -1,0 +1,61 @@
+internal/scheduler/translation.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 53,55
+internal/scheduler/language_test.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 178-189
+internal/scheduler/translation_test.go
+  s_9a443f81e961f2::t_b3b660b2ac08f5 37-48,50,57,62,71,96-97,141,146-152,170,173,178-179,187,191,229-261,263
+  s_9a443f81e961f2::t_6558e01fbf6446 262,264
+internal/scheduler/language.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 9-10,12-13,16-29
+internal/scheduler/offline_grammar.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 1-167
+internal/agent/schedule_intent.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 27-28,30-34,37-38,41,43-44,46,69
+  s_9a443f81e961f2::t_5f49343beaa63d 5-6,16,18,20-26,29,35-36,39-40,42,45,47-50,52-53,76,80
+  s_9a443f81e961f2::t_3e4b9e9a05830f 63
+apps/cli/pi_schedules_test.go
+  s_9a443f81e961f2::t_b3b660b2ac08f5 24,41-42,71,204-205,214
+internal/agent/conversation_intent.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 48
+  s_9a443f81e961f2::t_5f49343beaa63d 83,89,95,97,99-106,108-112,114,117-120,123,126-129,142,170
+  s_9a443f81e961f2::t_d37b19a813cc4e 69-82
+internal/scheduler/review.go
+  s_9a443f81e961f2::t_c2058d8f879b6c 26-40,48,112,129,142-146,154-155
+internal/agent/schedule_intent_test.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 1-37
+internal/scheduler/action_constraints.go
+  s_9a443f81e961f2::t_b6c3cfa92a356c 1-28
+apps/desktop/src/mygo.gen.ts
+  s_9a443f81e961f2::t_1b059cea9a01ea 482-490,1045
+  s_9a443f81e961f2::t_0f1b1a89e8466a 481
+internal/agent/model_calls.go
+  s_9a443f81e961f2::t_5f49343beaa63d 117
+apps/desktop/schedule_operations_test.go
+  s_9a443f81e961f2::t_b3b660b2ac08f5 195-199,222-224,282
+docs/adr/0025-scheduling-in-chat.md
+  s_9a443f81e961f2::t_07e2575da793e9 62-64
+docs/plans/natural-language-schedules.md
+  s_9a443f81e961f2::t_e1db6b05c84f50 11,69-74,121,184,186
+tools/pi-advice.ts
+  s_9a443f81e961f2::t_4d1e1f3267635d 1,4-8,17,114-119,125
+tools/pi-policy.test.ts
+  s_9a443f81e961f2::t_41da234fe2fc19 144-172
+tools/pi-schedule.ts
+  s_9a443f81e961f2::t_e8b255cc56a91b 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5b5231d2eb79b5bbbe023fe5cd763cb9734d4d49",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
