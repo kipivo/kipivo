@@ -1,0 +1,71 @@
+internal/agent/pi.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 70
+internal/agent/capacity_test.go
+  s_5693907ac18d9b::t_212d3f38f55b7d 138-140,142-153,155-157,161-166
+  s_5693907ac18d9b::t_775187ab80d54a 137,141,154,158-160,167
+  s_5693907ac18d9b::t_eff1f4fec48252 118,122,127,131
+  s_5693907ac18d9b::t_f5095996a47ec7 168-170
+internal/agent/summary.go
+  s_5693907ac18d9b::t_d590586c6d7286 105,108,166
+internal/agent/capacity.go
+  s_5693907ac18d9b::t_39a65f6ec34cf9 107-109,122-123
+  s_5693907ac18d9b::t_eff1f4fec48252 106,113,118,120-121,124-127
+internal/agent/context.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 70-78,84-85,120
+apps/desktop/src/mygo.gen.ts
+  s_5693907ac18d9b::t_b8f7d3df7f2763 188-191
+internal/agent/task_checkpoint.go
+  s_5693907ac18d9b::t_eff1f4fec48252 27-41,112
+internal/agent/output_limit_test.go
+  s_5693907ac18d9b::t_212d3f38f55b7d 20,24,28-29,32,34,36-41,44-50,52-54,56-62,64-71,73-86,88,92-94
+  s_5693907ac18d9b::t_0dff8a7051216a 7
+  s_5693907ac18d9b::t_a65e4b79adac61 1-3,5-6,8-10,100,135-136
+  s_5693907ac18d9b::t_78b6a6a26e16c0 4,11-19,21-23,25-27,30-31,35,42-43,51,55,63,72,95-99
+  s_5693907ac18d9b::t_39a65f6ec34cf9 33,87,89-91
+  s_5693907ac18d9b::t_11d3e0d3e956b8 101-134
+internal/agent/work.go
+  s_5693907ac18d9b::t_eff1f4fec48252 386,477,493,498-499,503,511,519
+  s_5693907ac18d9b::t_39a65f6ec34cf9 512-518
+internal/agent/task_suggestion.go
+  s_5693907ac18d9b::t_d590586c6d7286 36-37,70,97
+internal/agent/task_resume.go
+  s_5693907ac18d9b::t_eff1f4fec48252 147
+internal/agent/task_replay.go
+  s_5693907ac18d9b::t_eff1f4fec48252 286
+internal/provider/provider.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 21-23,65
+internal/agent/conversation_intent.go
+  s_5693907ac18d9b::t_d590586c6d7286 36-37,56,62
+docs/task-execution.md
+  s_5693907ac18d9b::t_39a65f6ec34cf9 375
+  s_5693907ac18d9b::t_9a2caa731fb65a 376-378
+internal/agent/model_calls.go
+  s_5693907ac18d9b::t_39a65f6ec34cf9 26,124
+  s_5693907ac18d9b::t_eff1f4fec48252 84-85,123
+docs/context.md
+  s_5693907ac18d9b::t_9a2caa731fb65a 18-19
+  s_5693907ac18d9b::t_a4f365a15a6fe8 79
+internal/agent/context_test.go
+  s_5693907ac18d9b::t_212d3f38f55b7d 26-30,32-35
+  s_5693907ac18d9b::t_775187ab80d54a 24-25,31,36-38
+internal/agent/conversation_intent_test.go
+  s_5693907ac18d9b::t_ff778aaeb56760 125
+internal/agent/summary_test.go
+  s_5693907ac18d9b::t_9b9503c03a1f77 23,38-40,99-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5de4485a6e913d37ec5b9125ed6adf5a6e5a3e0a",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
