@@ -59,7 +59,7 @@ Replay landed in `561afff`. These local checks cover the `39d0b4a` checkout and 
 - **Changed inputs.** [Agent tests](../../internal/agent/task_replay_test.go) recorded `[0,1,1,0]` new calls after editing B and `[0,0,1,0]` after removing B and its dependency edge. A duplicate replay returned the same run. The new sibling resolved the revised plan. A changed goal failed preview.
 - **Mixed attempts.** A two-step plan initially ran A and D. The user changed D to B. B hit a rate limit during replay and succeeded on resume. Before the correction, the third attempt inherited `replay`. With the correction, `TestResumeAfterReplayRecordsResumeAttempt` passed ten consecutive runs. History retained `start → replay → resume`, the same revised plan and one call each for A and D. B had two calls including the rejected request. The fix applies to new attempts and leaves historical rows untouched.
 - **Storage.** The [v17 upgrade fixture](../../internal/storage/sqlite/tasks_test.go) retained a run link, artifact and checkpoint in v18, accepted a replay row and reported zero foreign key violations with enforcement enabled.
-- **Desktop.** The [Chat bridge](../../apps/desktop/task_bridge_test.go) rejected replay in a locked workspace and accepted the revised plan in the active workspace. All four [Plan history browser tests](../../e2e/desktop.spec.ts) passed against fixture bindings, including replay submission and delayed resume receipts.
+- **Desktop.** The [Tasks bridge](../../apps/desktop/task_bridge_test.go) rejected replay in a locked workspace and accepted the revised plan in the active workspace. The [browser tests](../../e2e/desktop.spec.ts) exercise replay submission, delayed and conflicting receipts, stale selections and pinned event pagination with fixture bindings.
 
 Reproduce the focused checks from the repository root with disposable fixtures.
 
@@ -68,6 +68,16 @@ go test -count=10 ./internal/agent -run '^TestResumeAfterReplayRecordsResumeAtte
 go test -race -count=1 ./internal/agent ./internal/storage/sqlite ./apps/desktop -run 'Replay|Resume|TaskBridge|TaskSettlementFaults|TaskCancelDuringHandoff|TaskRecoveryRejectsLiveWorker'
 bun run playwright test -g 'Plan history'
 ```
+
+## Desktop bridge regression
+
+Run the [loopback HTTP test](../../apps/desktop/task_bridge_test.go) with the [operation checks](../../apps/desktop/bridge_operations_test.go) and the [daemon reconnect test](../../apps/desktop/daemon_test.go). This uses a disposable workspace, an in-memory credential store and the streaming OpenAI-compatible adapter. No external provider account is required.
+
+```sh
+go test -race -count=1 ./apps/desktop -run 'TaskBridge|BoundChatAndTasks|Operations|NeverBroadenCancellation|BridgeZeroValues|ConversationListDefaultPage|DaemonAccountAndGUIReconnect'
+```
+
+`TestTaskBridgeParallelResumeAndReplayUsage` waits until both independent steps reach the server and rejects one request with HTTP 429. Their dependent step must remain blocked. Resume issues two requests. Editing the second step and replaying issues two more. Expect six call headers and five measured responses totaling 100 input and 20 output tokens. Check any retained budget separately. The task and chat receipts must identify the same run at each attempt.
 
 ## Live plan check
 

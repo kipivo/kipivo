@@ -54,8 +54,8 @@ The first six work packages below record the original scope against `5e42152`. T
 
 ### PR 5 · Expose the workflow on desktop
 
-- Add the [five original Chat methods](../task-execution.md#desktop-contract) in [task_bridge.go](../../apps/desktop/task_bridge.go). Exercise the [session gate](../../apps/desktop/session_gate.go) and [daemon](../../apps/desktop/daemon.go), including direct RPC calls and oversized arguments. Run `bun run generate` from the root and inspect the generated diff.
-- Extend the [task panel](../../apps/desktop/src/features/chat/task-panel.tsx), [parallel dialog](../../apps/desktop/src/features/chat/parallel-dialog.tsx), [gateway](../../apps/desktop/src/features/chat/bridge.ts) and [call details](../../apps/desktop/src/features/chat/model-calls.tsx). Add `task-history.tsx`, `task-resume-dialog.tsx` and `useTaskDetail.ts` within the existing chat feature.
+- Add the [desktop task operations](../task-execution.md#desktop-contract) in [task_bridge.go](../../apps/desktop/task_bridge.go). Exercise the [session gate](../../apps/desktop/session_gate.go) and [daemon](../../apps/desktop/daemon.go), including direct RPC calls and oversized arguments. Run `bun run generate` from the root and inspect the generated diff.
+- Extend the [task panel](../../apps/desktop/src/features/chat/task-panel.tsx), [parallel dialog](../../apps/desktop/src/features/chat/parallel-dialog.tsx), [task client](../../apps/desktop/src/features/tasks/bridge.ts) and [call details](../../apps/desktop/src/features/chat/model-calls.tsx). Add `task-history.tsx`, `task-resume-dialog.tsx` and `useTaskDetail.ts` within the existing chat feature.
 - Show saved, reused, failed, blocked, uncertain and stopped work. Explain unavailable actions. Inspecting a previous version must leave the selection unchanged. Offer an explicit return to the task branch. Include attempts with no assistant message.
 - Drive task detail from the shared run subscription, with no separate polling timer. Disable repeated submissions and preserve the request ID after a lost response. Test late responses, sign-out, event gaps, terminal refresh, browser fallback, text pagination, keyboard confirmation and cancellation. Enforce all checks in Go.
 
@@ -130,7 +130,7 @@ For a separate [live plan check](../verification/task-execution.md#live-plan-che
 
 ## Replay qualification
 
-[ADR 0011](../adr/0011-plan-replay.md) defines the operation. The [recorded checks](../verification/task-execution.md#replay-verification) use [Go fixtures](../../internal/agent/task_replay_test.go), [SQLite upgrades](../../internal/storage/sqlite/tasks_test.go), the [Chat bridge](../../apps/desktop/task_bridge_test.go) and [Playwright](../../e2e/desktop.spec.ts). The vectors retain the original step identities even after deletion.
+[ADR 0011](../adr/0011-plan-replay.md) defines the operation. The [recorded checks](../verification/task-execution.md#replay-verification) use [Go fixtures](../../internal/agent/task_replay_test.go), [SQLite upgrades](../../internal/storage/sqlite/tasks_test.go), the [Tasks bridge](../../apps/desktop/task_bridge_test.go) and [Playwright](../../e2e/desktop.spec.ts). The vectors retain the original step identities even after deletion.
 
 | Case                               | Status           | Required outcome                                                                                                                                                                                                               |
 | ---------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

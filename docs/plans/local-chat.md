@@ -26,7 +26,7 @@ This example exercises React → generated MyGo client → Go service → SQLite
 
 ## 1.2 Restore a conversation through the bridge
 
-Implement create, list, get, select and delete (`DeleteConversation`) using the [proposed bridge](../runtime.md#proposed-bridge). Keep migration work and database types inside Go. Regenerate the client after changing bindings. Render loading, empty, populated and recoverable error states. A missing or deleted selection returns to the list.
+Implement create, list, get, select and delete (`BulkDeleteConversations` for one or more IDs) using the [proposed bridge](../runtime.md#proposed-bridge). Keep migration work and database types inside Go. Regenerate the client after changing bindings. Render loading, empty, populated and recoverable error states. A missing or deleted selection returns to the list.
 
 Use a fixture to populate a completed turn through the same repositories. This slice can prove the read and deletion paths before streaming exists. Do not count a seeded turn as a successful Send. Check [E08](../e2e/local-chat.md#e08-local-history) again with a real accepted send after 1.3.
 
@@ -58,6 +58,8 @@ Before accepting a send, reject known incompatible input and an impossible [cont
 
 ## 1.5 Keep answer versions independent
 
-Use immutable parent links, deterministic subtree restoration on branch switches, and a selection revision. Regeneration reuses the original question and surfaces zero-chunk failures alongside the turn without losing the prior selected answer. Editing and sending a question creates a sibling question. Copy and persisted local answer edits (`SaveLocalAnswerEdit`) always target the selected answer while leaving the original generated content and model context intact. Extend `DeleteConversation` to cascade cleanly across all branches, runs, events and local edits. Restore the selected path, sources and measurements together.
+Use immutable parent links, deterministic subtree restoration on branch switches, and a selection revision. Regeneration reuses the original question and surfaces zero-chunk failures alongside the turn without losing the prior selected answer. Editing and sending a question creates a sibling question. Copy and persisted local answer edits (`Chat.Invoke` with `answer.edit`) always target the selected answer while leaving the original generated content and model context intact. Restore the selected path, sources and measurements together.
+
+Use `BulkDeleteConversations` even for a single conversation. Report active conversations separately and cascade each committed deletion across all branches, runs, events and local edits.
 
 **Evidence** — C6 and C8 plus [E12](../e2e/local-chat.md#e12-edit-and-send) (covering both cancelled and saved local answer edits). Repeat the first runnable example using the second model. Stop the model fixture and API before reopening. Keep the browser fallback and [offline shell](../e2e/foundation.md#e03-offline-package) working throughout.

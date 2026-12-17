@@ -25,7 +25,7 @@ sequenceDiagram
     Go->>DB: Commit a batch and advance seq
     Go-->>UI: Text update with seq
     Note over UI,Go: A reload detaches the subscriber
-    UI->>Go: GetConversation(conversationId)
+    UI->>Go: Chat.Query with conversation.get and withComposer
     Go-->>UI: Consistent snapshot and cursor
     UI->>Go: WatchRun(runId, cursor)
     Go->>DB: Commit last text and final state
@@ -34,24 +34,46 @@ sequenceDiagram
 
 ## Proposed bridge
 
-The table describes logical operations, including the internal watch contract. See the [chat bridge](../apps/desktop/chat_bridge.go) for UI commands and the [provider bridge](../apps/desktop/provider_bridge.go) for credential management.
+The desktop uses separate [Chat](../apps/desktop/chat_operations.go) and [Tasks](task-execution.md#desktop-contract) bindings. Each domain exposes `Query` for local reads and `Invoke` for commands. The [TypeScript client](../apps/desktop/src/features/chat/bridge.ts) pairs each operation key with its input and result types from MyGo. For example, `chatClient.query("conversation.get", { conversationId, withComposer: true })` sends one named payload. The reply uses the same key, including for an empty list, an empty receipt or a zero count.
 
-| Operation             | Input                                                                                                  | Result and behavior                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CreateConversation`  | Optional Bot ID and title                                                                              | Resolve the profile's default Bot if omitted. Return a stable conversation ID after commit.                                                                |
-| `ListConversations`   | Opaque cursor and bounded limit                                                                        | Summaries ordered by last activity with an ID tie-breaker                                                                                                  |
-| `GetConversation`     | Conversation ID                                                                                        | Selected path, version references, selection revision, active run, unattached zero-chunk terminal runs on the selected path, pending decisions and cursors |
-| `SelectBranch`        | Conversation ID, target message ID, mode (`restore_subtree` or `exact_endpoint`) and expected revision | Persist a valid selection (walking `lastSelectedChildId` in `restore_subtree` mode) and return its updated snapshot. No provider request.                  |
-| `SaveLocalAnswerEdit` | Conversation ID, assistant message ID and optional edited content (`null` to revert)                   | Persist or clear the local overlay on an assistant message without mutating generated parts or starting a run.                                             |
-| `DeleteConversation`  | Conversation ID                                                                                        | Require no active run (or explicit stop first) and cascade deletion under [data lifecycle rules](storage.md#data-lifecycle).                               |
-| `StartRun`            | Client request ID, conversation ID, selection revision, send, edit or regeneration intent and model    | Return a durable run ID promptly. Resolve the exact input branch in Go.                                                                                    |
-| `WatchRun`            | Run ID and exclusive `afterSeq` in Go                                                                  | Missing committed events, then live updates until terminal state or detach                                                                                 |
-| `CancelRun`           | Run ID                                                                                                 | Current state. Repeating a stop on a terminal run has no effect.                                                                                           |
-| `ResolveApproval`     | Approval ID, decision and requested scope                                                              | Accepted or stale. Go retrieves the original call and validates the scope.                                                                                 |
+The embedded owner and daemon validate one recognized operation before dispatch. The page cannot supply a Go method name, profile or store. The [provider bridge](../apps/desktop/provider_bridge.go) handles credentials separately.
+
+| Chat binding              | Operations                                                                          | Contract                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Query`                   | `conversation.list`, `conversation.get`                                             | Page summaries in activity order with pinned conversations first. Return the cleanup count on the first page. Read the selected path, branch state, decisions, cursors and requested composer together. |
+| `Query`                   | `messages.search`, `conversation.preview`, `context.preview`                        | Search within the selected scope or preview a conversation or draft context locally.                                                                                                                    |
+| `Query`                   | `model.calls`, `model.call`, `model.limits`                                         | Page call headers, fetch an individual context snapshot on demand or read parallelism limits.                                                                                                           |
+| `Query`                   | `run.receipt`                                                                       | Check a lost reply by conversation and request ID. An empty string means no matching interactive receipt. Never retry a conflicting request through this lookup.                                        |
+| `Invoke`                  | `conversation.create`, `conversation.update`, `branch.select`                       | Return the new conversation with an empty composer. Apply supplied title and pin fields together. Check the expected revision for branch selection.                                                     |
+| `Invoke`                  | `answer.edit`, `draft.save`, `attachment.add`, `attachment.remove`, `cleanup.retry` | Use `null` to revert a local answer overlay and an explicit empty string to clear a draft. Keep managed file cleanup separate from database commits.                                                    |
+| `Invoke`                  | `conversation.intent`, `model.configure`                                            | Intent suggestions can spend model tokens. Validate parallelism limits in Go.                                                                                                                           |
+| `Invoke`                  | `run.cancel`, `branch.cancel`                                                       | Stop the specified run or one call within it. A missing call ID cannot escalate a branch request to a whole-run stop.                                                                                   |
+| `BulkDeleteConversations` | One or more conversation IDs                                                        | Skip active runs and commit idle deletions together. Report [file cleanup](storage.md#data-lifecycle) separately.                                                                                       |
+| `StartRun`                | Request ID, conversation, selection revision, intent and model                      | Resolve the input branch in Go and return a durable run ID.                                                                                                                                             |
+| `ReadRunPage`             | Run ID and exclusive `afterSeq`                                                     | Replay committed events with a cursor. Go subscribers use `WatchRun` to replay and follow.                                                                                                              |
+| `ResolveToolApproval`     | Pending call and decision                                                           | Go retrieves the original proposal and validates its scope.                                                                                                                                             |
+
+Open a conversation with `withComposer=true` only when restoring the editor. Refresh run state with `false` to preserve unsaved edits. The plan controls and attempt history share one `Tasks.Query` result for `state` for the current conversation and selection revision. Plan changes invalidate that read.
+
+[Schedule overviews](../apps/desktop/schedules_bridge.go) return notification settings and the latest status per schedule. Only expanded schedules and a notification target include recent history. [Inbox pages](../internal/storage/sqlite/inbox.go) read up to 25 filtered results, the next-page flag and the global unread count from one SQLite snapshot. Filtering the inbox does not refresh the schedule list.
 
 Use a new request ID for a new user intent. Retry a lost response with the same ID and identical input. The service checks for the existing request **before** checking for a busy conversation. Changing the input under the same key returns a conflict. Enforce one active run per conversation initially, including time spent waiting for approval.
 
 Deduplicate before checking the selection revision so a retry can succeed after the first write advanced it. For a new request, reject a stale revision with `STALE_SELECTION`. The [branch contract](conversations.md) defines immutable parents and regeneration. The caller cannot supply a trusted trigger. The interactive bridge and scheduler set it independently.
+
+### Catalog commands
+
+The [settings panels](../apps/desktop/src/features/skills/useCatalog.ts) share a typed `invoke` scoped to the selected Bot and catalog. For example, `invoke("skills.bind", { name, version, mode: "manual" })` sends that Bot ID and one named payload to [`Automations.Invoke`](../apps/desktop/catalog_bridge.go). The generated MyGo types define the available commands and their arguments. The embedded owner and daemon apply the same workspace checks and Go dispatch.
+
+| Catalog | Commands                                               | Checks                                                                                                              |
+| ------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Skills  | `skills.install`, `skills.bind`, `skills.remove`       | Match the reviewed package hash and previous version. Bind the exact version in disabled, manual or automatic mode. |
+| Plugins | `plugins.install`, `plugins.bind`, `plugins.remove`    | Recheck the reviewed source and tool definitions. Enabling a version requires a separate Bot action.                |
+| MCP     | `servers.discover`, `servers.enable`, `servers.remove` | Discover a disabled catalog on a loopback endpoint. Change or remove only the selected Bot's server ID.             |
+
+The dispatcher rejects empty and ambiguous commands before mutation. It cannot address other Go methods. Inspection, credentials, approvals and run submission retain their own bindings. Installing or removing a package affects the profile. Activation applies to one Bot.
+
+A successful command returns the affected list for the selected Bot, including an empty array after the last removal. The read follows the commit and may include newer changes. A `refreshFailed` response means the write committed. Retry only the corresponding list read. A lost reply also requires reconciliation before another action.
 
 ## Durable plan attempts
 
@@ -64,7 +86,10 @@ before creating another run. Resume finishes a pinned revision.
 [Replay](adr/0011-plan-replay.md) recomputes affected steps when the plan
 changes but the goal stays the same. Both actions share the original
 question and task budget. The desktop and optional daemon use the same
-[Chat methods](../apps/desktop/task_bridge.go) and session checks.
+[Tasks binding](../apps/desktop/task_bridge.go) and session checks.
+`Tasks.PreviewAttempt` and `Tasks.SubmitAttempt` both require an explicit
+`resume` or `replay` mode. An explicit request conflict takes precedence
+over a receipt lookup by ID. A lost reply can still be reconciled.
 
 Set `KIPIVO_DISABLE_PLAN_TASKS=1` on the owner process to suspend new plan
 tasks. Set `KIPIVO_DISABLE_TASK_RESUME=1` to suspend both resume and replay.
@@ -113,7 +138,7 @@ A durable update carries `runId`, a monotonic `seq` scoped to that run, a kind a
 1. Batch text by bounded time or size. In one transaction update the materialized state, save the event and advance the sequence. Flush remaining text on termination.
 2. Register a notification listener before reading the backlog. Read committed events after the cursor in order. Treat notifications as wake-ups to drain the store again. This closes the gap between replay and live updates.
 3. The view applies each sequence once. Drop duplicates. On a gap, retry from the last applied cursor. If the cursor is outside retained history, fetch a fresh snapshot atomically with its cursor.
-4. Coalesce in-process notifications independently for each watcher. Local RPC v2 readers use a position in the current mount’s 128-slot ring. An overrun or remount requests a refresh. Keep slow WebView writes outside database transactions and execution locks.
+4. Coalesce in-process notifications independently for each watcher. Local RPC v4 readers use a position in the current mount’s 128-slot ring. An overrun or remount requests a refresh. Keep slow WebView writes outside database transactions and execution locks.
 5. On a terminal event, close the stream. If it disconnects unexpectedly, refresh the snapshot before deciding whether to reconnect.
 
 The [desktop reader](../apps/desktop/src/features/chat/useRunSubscription.ts) drains pages of at most 64 events and 256 KiB of encoded events. Apply contiguous deltas only to the selected pending reply. An oversized event, a sequence gap, another message, a status change or a different selection revision triggers snapshot recovery. The snapshot filters usage, tool and approval records in SQL and reads the actual cursor in the same transaction. The [workspace list](adr/0012-workspace-task-center.md) also refreshes on deletion. See [delivery bounds](adr/0022-event-delivery.md#reader-bounds).
