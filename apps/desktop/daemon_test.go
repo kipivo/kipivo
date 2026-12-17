@@ -63,7 +63,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 		return gui
 	}
 	gui := connect()
-	for _, method := range []string{"Account.Session", "Account.Startup", "Desktop.Info", "Chat.SaveDraft", "Schedules.TakeFocus", "Permissions.GetDefaultBotWebPermissions", "Automations.Unread", "Schedules.ListSchedules", "invalid"} {
+	for _, method := range []string{"Account.Session", "Account.Startup", "Desktop.Info", "Chat.SaveDraft", "Schedules.TakeFocus", "Permissions.GetDefaultBotWebPermissions", "Automations.Unread", "Schedules.ListSchedules", "Schedules.Overview", "Schedules.RunNow", "invalid"} {
 		if _, err := localrpc.Call(ctx, h.root, owner, method); err == nil {
 			t.Errorf("accepted %s", method)
 		}
@@ -129,8 +129,8 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if _, err := localrpc.Call(ctx, h.root, owner, "Chat.Invoke", ChatCommand{Draft: &DraftSave{ConversationRef: ref, Content: new("")}}); err != nil {
 		t.Fatal(err)
 	}
-	var overview ScheduleOverview
-	if raw, err := localrpc.Call(ctx, h.root, owner, "Schedules.Overview", []string{}, ""); err != nil || json.Unmarshal(raw, &overview) != nil || overview.Items == nil {
+	var overview ScheduleQueryResult
+	if raw, err := localrpc.Call(ctx, h.root, owner, "Schedules.Query", ScheduleQuery{Overview: &ScheduleList{}}); err != nil || json.Unmarshal(raw, &overview) != nil || overview.Overview == nil || overview.Overview.Items == nil {
 		t.Fatal("schedule overview", err)
 	}
 	var inbox struct {
@@ -140,7 +140,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if raw, err := localrpc.Call(ctx, h.root, owner, "Automations.InboxPage", "", "", 0); err != nil || json.Unmarshal(raw, &inbox) != nil || inbox.Items == nil || inbox.Unread != 0 {
 		t.Fatal("inbox page", err)
 	}
-	if _, err := localrpc.Call(ctx, h.root, "wrong", "Schedules.Overview", []string{}, ""); err == nil {
+	if _, err := localrpc.Call(ctx, h.root, "wrong", "Schedules.Query", ScheduleQuery{Overview: &ScheduleList{}}); err == nil {
 		t.Fatal("cross-profile overview")
 	}
 	if _, err := localrpc.Call(ctx, h.root, "wrong", "Chat.Query", ChatQuery{Preview: &ref}); err == nil {
@@ -169,6 +169,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 	if s, err := localrpc.Inspect(ctx, h.root); err != nil || s.Owner != owner {
 		t.Fatal("GUI quit stopped the daemon")
 	}
+	testRemoteSchedules(t, ctx, h, owner, bots[0].ID)
 	if _, err := localrpc.Call(ctx, h.root, owner, "run", localrpc.Run{RequestID: "01361d50-8f6b-4084-b879-741034b06b2a", Bot: bots[0].ID, Prompt: "hello", Model: provider.FixtureModelID, Provider: provider.FixtureProviderID}); err != nil {
 		t.Fatal(err)
 	}

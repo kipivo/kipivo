@@ -148,7 +148,11 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 	h.tasks = Tasks{runs: runs, store: store, changed: changed}
 	h.providers = Providers{search: search, store: store, creds: h.credentials(storage.DesktopIdentifier + ".provider." + owner), runs: runs}
 	h.bots = Bots{runs: runs, store: store, evaluator: policy}
-	h.automations = Automations{store: store}
+	h.automations = Automations{store: store, changed: func(id string) {
+		if h.schedules.publish != nil {
+			h.schedules.publish(id, false)
+		}
+	}}
 	h.schedules.headless = h.headless
 	h.schedules.store = store
 	h.schedules.service = sched
@@ -166,6 +170,7 @@ func (a *Account) openWorkspace(cancelCtx context.Context, owner string) error {
 		ev.deliverSchedule(a.owns(owner), ScheduleChangedEvent.Broadcast, showResult)
 	}
 	h.schedules.publish = publishSchedule
+	sched.OnChanged = func(id string) { publishSchedule(id, false) }
 	sched.OnResult = func(id string) { publishSchedule(id, true) }
 	if err = runs.RecoverInterrupted(ctx); err == nil {
 		err = h.providers.loadSaved(ctx)

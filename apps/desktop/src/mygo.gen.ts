@@ -277,7 +277,7 @@ export interface ChatQueryResult {
 }
 
 /** Code identifies a stable failure category used for UI control flow. */
-export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "OUTPUT_LIMIT" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
+export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "OUTPUT_LIMIT" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "EVIDENCE_UNAVAILABLE" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
 
 export interface ComparisonQuery {
   conversationId: string;
@@ -391,6 +391,12 @@ export interface ConversationRef {
   conversationId: string;
 }
 
+export interface ConversationSchedules {
+  upcoming: ScheduleSummary[];
+  results: TaskResult[];
+  total: number;
+}
+
 /** CreateInput requests a new conversation under an explicit or default Bot. */
 export interface CreateInput {
   botId?: string;
@@ -399,6 +405,7 @@ export interface CreateInput {
 
 /** CreateScheduleInput defines parameters for a local recurring desktop task. */
 export interface CreateScheduleInput {
+  [key: string]: unknown;
   botId?: string;
   name: string;
   cronExpr: string;
@@ -407,6 +414,12 @@ export interface CreateScheduleInput {
   providerId?: string;
   modelId?: string;
   missedPolicy?: string;
+}
+
+export interface CronRetry {
+  [key: string]: unknown;
+  scheduleId: string;
+  occurrenceId: string;
 }
 
 export interface DelegationView {
@@ -844,8 +857,16 @@ export interface SaveSearchSettingsInput {
   removeTavilyKey: boolean;
 }
 
-/** Schedule defines a recurring local task executed while the desktop app is running. */
+/** Schedule separates the source chat from the legacy execution conversation. */
 export interface Schedule {
+  originConversationId?: string;
+  revision: number;
+  state: string;
+  action: string;
+  rule: ScheduleRule;
+  slots: number;
+  tokenLimit?: number;
+  requireSearch?: boolean;
   id: string;
   botId: string;
   conversationId?: string;
@@ -863,8 +884,80 @@ export interface Schedule {
   updatedAt: string;
 }
 
+export interface ScheduleCommand {
+  [key: string]: unknown;
+  translate?: ScheduleResolve;
+  create?: ScheduleConfirm;
+  replace?: ScheduleConfirm;
+  resume?: ScheduleConfirm;
+  "occurrence.retry"?: ScheduleConfirm;
+  "occurrence.stop"?: ScheduleStop;
+  pause?: ScheduleTarget;
+  cancel?: ScheduleTarget;
+  delete?: ScheduleTarget;
+  "cron.create"?: CreateScheduleInput;
+  "cron.run"?: string;
+  "cron.retry"?: CronRetry;
+  notifications?: boolean;
+}
+
+export interface ScheduleCommandResult {
+  translate?: ScheduleProposal;
+  receipt?: ScheduleReceipt;
+  "cron.create"?: Schedule;
+  notifications?: boolean;
+  changed: boolean;
+}
+
+export interface ScheduleConfirm {
+  [key: string]: unknown;
+  reviewId: string;
+  requestId: string;
+}
+
+/**
+ * ScheduleForm carries local civil labels, never a client-computed deadline.
+ * An explicit offset disambiguates repeated hours. Only Go resolves instants.
+ */
+export interface ScheduleForm {
+  [key: string]: unknown;
+  name: string;
+  action: string;
+  text: string;
+  timezone: string;
+  kind: string;
+  at?: string;
+  offset?: string;
+  intervalSeconds?: number;
+  frequency?: string;
+  weekdays?: number[];
+  monthDay?: number;
+  clock?: string;
+  count?: number;
+  until?: string;
+  untilOffset?: string;
+  missedPolicy: MissedRunPolicy;
+  providerId?: string;
+  modelId?: string;
+  tokenLimit?: number;
+  requireSearch?: boolean;
+}
+
+export interface ScheduleList {
+  [key: string]: unknown;
+  expanded: string[];
+  focus: string;
+}
+
 /** ScheduleOccurrence records one deduplicated scheduled execution attempt. */
 export interface ScheduleOccurrence {
+  revision: number;
+  kind: string;
+  coalesced: number;
+  result?: string;
+  unread: boolean;
+  startedAt?: string;
+  finishedAt?: string;
   retryOf?: string;
   retried?: boolean;
   id: string;
@@ -883,8 +976,108 @@ export interface ScheduleOverview {
   notifications: boolean;
 }
 
+export interface ScheduleProposal {
+  route: string;
+  issue?: string;
+  form?: ScheduleForm;
+  operation: string;
+  reviewId?: string;
+  botName?: string;
+  providerName?: string;
+  cronExpr?: string;
+  originConversationId?: string;
+  offsets?: string[];
+  previewMs?: number[];
+  expiresMs?: number;
+  slots: number;
+}
+
+export interface ScheduleQuery {
+  [key: string]: unknown;
+  overview?: ScheduleList;
+  resolve?: ScheduleResolve;
+  review?: ScheduleReview;
+  receipt?: string;
+  conversation?: string;
+  detail?: string;
+}
+
+export interface ScheduleQueryResult {
+  overview?: ScheduleOverview;
+  resolve?: ScheduleProposal;
+  review?: ScheduleProposal;
+  receipt?: ScheduleReceipt;
+  conversation?: ConversationSchedules;
+  detail?: Schedule;
+}
+
+/** ScheduleReceipt identifies a committed command, independent of delivery. */
+export interface ScheduleReceipt {
+  requestId: string;
+  reviewId?: string;
+  operation: string;
+  scheduleId: string;
+  occurrenceId?: string;
+  revision: number;
+  dueMs?: number;
+}
+
+export interface ScheduleResolve {
+  [key: string]: unknown;
+  source: ScheduleSource;
+  botId: string;
+  timezone: string;
+  providerId?: string;
+  modelId?: string;
+}
+
+export interface ScheduleReview {
+  [key: string]: unknown;
+  operation: string;
+  source?: ScheduleSource;
+  botId?: string;
+  form?: ScheduleForm;
+  scheduleId?: string;
+  revision?: number;
+  occurrenceId?: string;
+}
+
+/**
+ * ScheduleRule is the canonical timing intent. UTC milliseconds are safe
+ * integers in JS throughout the supported range of calendar dates.
+ */
+export interface ScheduleRule {
+  kind: string;
+  firstMs?: number;
+  intervalSeconds?: number;
+  frequency?: string;
+  weekdays?: number[];
+  monthDay?: number;
+  clock?: string;
+  count?: number;
+  untilMs?: number;
+}
+
+export interface ScheduleSource {
+  [key: string]: unknown;
+  conversationId: string;
+  selectionRevision: number;
+  draft: string;
+}
+
+export interface ScheduleStop {
+  [key: string]: unknown;
+  occurrenceId: string;
+  runId?: string;
+}
+
 /** ScheduleSummary omits prompts and only includes history for visible rows. */
 export interface ScheduleSummary {
+  revision: number;
+  state: string;
+  action: string;
+  rule: ScheduleRule;
+  slots: number;
   id: string;
   name: string;
   cronExpr: string;
@@ -894,6 +1087,12 @@ export interface ScheduleSummary {
   latestStatus?: OccurrenceStatus;
   focused?: boolean;
   history?: ScheduleOccurrence[];
+}
+
+export interface ScheduleTarget {
+  [key: string]: unknown;
+  scheduleId: string;
+  revision: number;
 }
 
 /** SearchHit is one local full-text search result from SQLite FTS5. */
@@ -1229,11 +1428,22 @@ export interface TaskRestoreSource {
 }
 
 export interface TaskResult {
+  action: string;
+  result?: string;
+  dueMs: number;
+  coalesced: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimated?: boolean;
   id: string;
   name: string;
   scheduleId: string;
   status: OccurrenceStatus;
   time: string;
+  timezone: string;
+  startedAt?: string;
+  finishedAt?: string;
+  errorCode?: string;
   unread: boolean;
   reason: string;
   conversationId: string;
@@ -1509,19 +1719,9 @@ export const Bots = {
 
 /** Schedules exposes in-process local automation management over MyGo. */
 export const Schedules = {
-  /** CancelOccurrenceRun cancels an active scheduled run and updates its occurrence status. */
-  cancelOccurrenceRun: bind<[string, string], void>("Schedules.CancelOccurrenceRun", (occurrenceID: string, runID: string) => [occurrenceID, runID]),
-  /** CreateSchedule validates a 5-field cron expression + timezone and creates a local schedule. */
-  createSchedule: bind<[CreateScheduleInput], Schedule>("Schedules.CreateSchedule", (in_: CreateScheduleInput) => [in_]),
-  /** DeleteSchedule deletes a local schedule and its occurrence history. */
-  deleteSchedule: bind<[string], void>("Schedules.DeleteSchedule", (scheduleID: string) => [scheduleID]),
-  /** Overview reads the schedule panel in one call, regardless of the number of schedules. */
-  overview: bind<[string[], string], ScheduleOverview>("Schedules.Overview", (expanded: string[], focus: string) => [expanded, focus]),
-  retryOccurrence: bind<[string, string], void>("Schedules.RetryOccurrence", (scheduleID: string, occurrenceID: string) => [scheduleID, occurrenceID]),
-  runNow: bind<[string], void>("Schedules.RunNow", (scheduleID: string) => [scheduleID]),
-  setNotifications: bind<[boolean], boolean>("Schedules.SetNotifications", (enabled: boolean) => [enabled]),
-  /** SetScheduleEnabled pauses or resumes a local schedule, recomputing nextRunAt when resumed. */
-  setScheduleEnabled: bind<[string, boolean], Schedule>("Schedules.SetScheduleEnabled", (scheduleID: string, enabled: boolean) => [scheduleID, enabled]),
+  invoke: bind<[ScheduleCommand], ScheduleCommandResult>("Schedules.Invoke", (c: ScheduleCommand) => [c]),
+  /** Query never contacts a provider or changes a durable schedule. */
+  query: bind<[ScheduleQuery], ScheduleQueryResult>("Schedules.Query", (q: ScheduleQuery) => [q]),
   takeFocus: bind<[], string>("Schedules.TakeFocus", () => []),
 } as const;
 

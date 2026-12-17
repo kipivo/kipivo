@@ -13,7 +13,10 @@ import (
 
 // Automations is bound only through the verified workspace gate. The page
 // supplies files as text and cannot request a host file read.
-type Automations struct{ store *sqlite.Store }
+type Automations struct {
+	store   *sqlite.Store
+	changed func(string)
+}
 
 func (a *Automations) ListSkills(bot string) ([]skills.Info, error) {
 	return a.store.Skills().List(context.Background(), bot)
@@ -99,7 +102,15 @@ func (a *Automations) ListServers(bot string) ([]mcp.Server, error) {
 func (a *Automations) InboxPage(focus, filter string, offset int) (sqlite.InboxPage, error) {
 	return a.store.InboxPage(context.Background(), focus, filter, offset)
 }
-func (a *Automations) MarkRead(id string) error { return a.store.MarkRead(context.Background(), id) }
+func (a *Automations) MarkRead(id string) error {
+	if err := a.store.MarkRead(context.Background(), id); err != nil {
+		return err
+	}
+	if a.changed != nil {
+		a.changed(id)
+	}
+	return nil
+}
 
 func (a *Automations) InspectPlugin(name, source string) (extensions.PluginInfo, error) {
 	return extensions.InspectPlugin(context.Background(), name, source)

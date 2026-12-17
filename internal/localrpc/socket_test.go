@@ -53,6 +53,7 @@ func TestPrivateSingleOwner(t *testing.T) {
 	for _, request := range []string{
 		`{"Protocol":2,"Method":"Chat.CreateConversation"}`,
 		`{"Protocol":3,"Method":"Chat.SubmitTaskAttempt"}`,
+		`{"Protocol":4,"Method":"Schedules.CreateSchedule"}`,
 	} {
 		conn, err := net.DialTimeout("unix", filepath.Join(dir, "daemon.sock"), time.Second)
 		if err != nil {

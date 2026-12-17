@@ -2,8 +2,7 @@ package main
 
 import (
 	"context"
-	"database/sql"
-	"errors"
+	"encoding/json"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,18 +15,20 @@ import (
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/scheduler"
 	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/storage/sqlite"
 )
 
 // CreateScheduleInput defines parameters for a local recurring desktop task.
 type CreateScheduleInput struct {
-	BotID        string `json:"botId,omitempty"`
-	Name         string `json:"name"`
-	CronExpr     string `json:"cronExpr"`
-	Timezone     string `json:"timezone,omitempty"`
-	Prompt       string `json:"prompt"`
-	ProviderID   string `json:"providerId,omitempty"`
-	ModelID      string `json:"modelId,omitempty"`
-	MissedPolicy string `json:"missedPolicy,omitempty"`
+	Unknown      map[string]json.RawMessage `json:",embed"`
+	BotID        string                     `json:"botId,omitempty"`
+	Name         string                     `json:"name"`
+	CronExpr     string                     `json:"cronExpr"`
+	Timezone     string                     `json:"timezone,omitempty"`
+	Prompt       string                     `json:"prompt"`
+	ProviderID   string                     `json:"providerId,omitempty"`
+	ModelID      string                     `json:"modelId,omitempty"`
+	MissedPolicy string                     `json:"missedPolicy,omitempty"`
 }
 
 // Schedules exposes in-process local automation management over MyGo.
@@ -37,12 +38,12 @@ type Schedules struct {
 	notifications atomic.Bool
 	focusMu       sync.Mutex
 	focusID       string
-	store         storage.Store
+	store         *sqlite.Store
 	service       *scheduler.Service
 	initErr       error
 }
 
-func (s *Schedules) ready() (storage.Store, *scheduler.Service, error) {
+func (s *Schedules) ready() (*sqlite.Store, *scheduler.Service, error) {
 	if s == nil || s.store == nil || s.service == nil {
 		if s != nil && s.initErr != nil {
 			return nil, nil, s.initErr
@@ -57,14 +58,14 @@ type ScheduleOverview struct {
 	Notifications bool                      `json:"notifications"`
 }
 
-// Overview reads the schedule panel in one call, regardless of the number of schedules.
-func (s *Schedules) Overview(expanded []string, focus string) (ScheduleOverview, error) {
+// overview reads the schedule panel in one call, regardless of the number of schedules.
+func (s *Schedules) overview(ctx context.Context, expanded []string, focus string) (ScheduleOverview, error) {
 	store, _, err := s.ready()
 	if err != nil {
 		return ScheduleOverview{}, err
 	}
 	var overview ScheduleOverview
-	err = store.WithinTx(context.Background(), func(ctx context.Context, tx storage.Tx) error {
+	err = store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		items, err := tx.Schedules().ListSummaries(ctx, expanded, strings.TrimSpace(focus))
 		if err != nil {
 			return err
@@ -75,8 +76,8 @@ func (s *Schedules) Overview(expanded []string, focus string) (ScheduleOverview,
 	return overview, err
 }
 
-// CreateSchedule validates a 5-field cron expression + timezone and creates a local schedule.
-func (s *Schedules) CreateSchedule(in CreateScheduleInput) (storage.Schedule, error) {
+// createCron validates a 5-field cron expression + timezone and creates a local schedule.
+func (s *Schedules) createCron(ctx context.Context, in CreateScheduleInput) (storage.Schedule, error) {
 	store, _, err := s.ready()
 	if err != nil {
 		return storage.Schedule{}, err
@@ -84,7 +85,7 @@ func (s *Schedules) CreateSchedule(in CreateScheduleInput) (storage.Schedule, er
 	name := strings.TrimSpace(in.Name)
 	prompt := strings.TrimSpace(in.Prompt)
 	cronExpr := strings.TrimSpace(in.CronExpr)
-	if name == "" || prompt == "" || cronExpr == "" {
+	if len(in.Unknown) != 0 || name == "" || len(name) > 256 || prompt == "" || len(prompt) > 65536 || cronExpr == "" || len(cronExpr) > 256 || len(in.Timezone) > 100 || in.MissedPolicy != "" && in.MissedPolicy != "skip" && in.MissedPolicy != "run_once" {
 		return storage.Schedule{}, apperr.New(apperr.CodeUnsupportedCapability, "schedule.invalid_input")
 	}
 	cronSpec, err := scheduler.ParseCron(cronExpr)
@@ -103,7 +104,6 @@ func (s *Schedules) CreateSchedule(in CreateScheduleInput) (storage.Schedule, er
 		return storage.Schedule{}, apperr.New(apperr.CodeUnsupportedCapability, "schedule.invalid_timezone")
 	}
 
-	ctx := context.Background()
 	botID := strings.TrimSpace(in.BotID)
 	if botID == "" {
 		bot, err := store.Bots().EnsureDefault(ctx)
@@ -137,6 +137,7 @@ func (s *Schedules) CreateSchedule(in CreateScheduleInput) (storage.Schedule, er
 	}
 
 	sched := storage.Schedule{
+		State: storage.ScheduleActive, Revision: 1, Action: storage.ActionLegacy, Rule: storage.ScheduleRule{Kind: scheduler.Cron},
 		ID:           "sched_" + uuid.NewString(),
 		BotID:        botID,
 		Name:         name,
@@ -157,99 +158,16 @@ func (s *Schedules) CreateSchedule(in CreateScheduleInput) (storage.Schedule, er
 	return sched, nil
 }
 
-// SetScheduleEnabled pauses or resumes a local schedule, recomputing nextRunAt when resumed.
-func (s *Schedules) SetScheduleEnabled(scheduleID string, enabled bool) (storage.Schedule, error) {
-	store, _, err := s.ready()
-	if err != nil {
-		return storage.Schedule{}, err
-	}
-	ctx := context.Background()
-	sched, err := store.Schedules().Get(ctx, strings.TrimSpace(scheduleID))
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return storage.Schedule{}, apperr.New(apperr.CodeStorageUnavailable, "schedule.not_found")
-		}
-		return storage.Schedule{}, err
-	}
-	nextRun := sched.NextRunAt
-	if enabled {
-		if spec, err := scheduler.ParseCron(sched.CronExpr); err == nil {
-			loc, locErr := time.LoadLocation(sched.Timezone)
-			if locErr != nil {
-				loc = time.UTC
-			}
-			if computed, err := spec.NextAfter(time.Now().UTC(), loc); err == nil {
-				nextRun = computed
-			}
-		}
-	}
-	return store.Schedules().SetEnabled(ctx, sched.ID, enabled, nextRun)
-}
-
-// DeleteSchedule deletes a local schedule and its occurrence history.
-func (s *Schedules) DeleteSchedule(scheduleID string) error {
-	store, _, err := s.ready()
-	if err != nil {
-		return err
-	}
-	err = store.Schedules().Delete(context.Background(), strings.TrimSpace(scheduleID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return apperr.New(apperr.CodeStorageUnavailable, "schedule.not_found")
-	}
-	return err
-}
-
-// CancelOccurrenceRun cancels an active scheduled run and updates its occurrence status.
-func (s *Schedules) CancelOccurrenceRun(occurrenceID string, runID string) error {
-	_, svc, err := s.ready()
-	if err != nil {
-		return err
-	}
-	if err := svc.CancelOccurrenceRun(context.Background(), strings.TrimSpace(occurrenceID), strings.TrimSpace(runID)); err != nil {
-		return err
-	}
-	s.publish(strings.TrimSpace(occurrenceID), false)
-	return nil
-}
-
-func (s *Schedules) RetryOccurrence(scheduleID, occurrenceID string) error {
-	_, svc, err := s.ready()
-	if err != nil {
-		return err
-	}
-	if err := svc.Retry(context.Background(), scheduleID, occurrenceID); err != nil {
-		return err
-	}
-	s.publish(strings.TrimSpace(occurrenceID), false)
-	return nil
-}
-
-func (s *Schedules) RunNow(scheduleID string) error {
-	_, svc, err := s.ready()
-	if err != nil {
-		return err
-	}
-	if err := svc.RunNow(context.Background(), scheduleID); err != nil {
-		return err
-	}
-	s.publish(strings.TrimSpace(scheduleID), false)
-	return nil
-}
-
 var ScheduleFocusEvent = mygo.NewEvent[string]("schedule:focus")
 var ScheduleChangedEvent = mygo.NewEvent[string]("schedule:changed")
 
-func (s *Schedules) SetNotifications(enabled bool) bool {
+func (s *Schedules) setNotifications(ctx context.Context, enabled bool) (bool, error) {
 	supported := enabled && (s.headless || mygo.NotificationsSupported())
-	if db, ok := s.store.(interface {
-		SaveNotifications(context.Context, bool) error
-	}); ok {
-		if db.SaveNotifications(context.Background(), supported) != nil {
-			return s.notifications.Load()
-		}
+	if err := s.store.SaveNotifications(ctx, supported); err != nil {
+		return false, err
 	}
 	s.notifications.Store(supported)
-	return supported
+	return supported, nil
 }
 func showResult(id string) {
 	if mygo.NotificationsSupported() {

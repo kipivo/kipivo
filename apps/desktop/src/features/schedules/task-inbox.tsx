@@ -2,17 +2,16 @@ import { useRef, useState } from "react";
 import { useScheduleRead } from "./useScheduleRead";
 import { Automations, type TaskResult } from "../../mygo.gen";
 
-const smallButton =
-  "shrink-0 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-hover disabled:opacity-50";
+import { uiButton, uiField } from "@kipivo/ui";
+import { occurrenceLabels } from "./schedule";
+import { ScheduleResult } from "./schedule-result";
 
 export function TaskInbox({
   focus,
-  labels,
   refreshKey,
   openResult,
 }: {
   focus: string;
-  labels: Record<TaskResult["status"], string>;
   refreshKey: number;
   openResult: (id: string, message: string) => Promise<boolean>;
 }) {
@@ -63,7 +62,7 @@ export function TaskInbox({
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-medium text-secondary">任务中心 · {unread} 未读</h3>
         <select
-          className="rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink outline-none focus:border-ink/40"
+          className={uiField}
           aria-label="筛选执行记录"
           value={filter}
           onChange={(e) => {
@@ -73,7 +72,7 @@ export function TaskInbox({
         >
           <option value="">全部记录</option>
           <option value="unread">未读</option>
-          {Object.entries(labels).map(([k, v]) => (
+          {Object.entries(occurrenceLabels).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
@@ -91,45 +90,12 @@ export function TaskInbox({
         {rows.length > 0 ? (
           <ul className="max-h-56 divide-y divide-line overflow-y-auto">
             {rows.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    {item.unread && (
-                      <span
-                        aria-hidden="true"
-                        className="size-1.5 shrink-0 rounded-full bg-brand"
-                      />
-                    )}
-                    <p className="truncate font-medium text-ink">{item.name}</p>
-                    <span className="shrink-0 rounded-full border border-line bg-canvas px-2 py-0.5 text-[10px] text-secondary">
-                      {labels[item.status]}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-[11px] text-secondary">
-                    {new Date(item.time).toLocaleString()}
-                    {item.reason ? ` · ${item.reason}` : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {item.conversationId && (
-                    <button
-                      type="button"
-                      className={smallButton}
-                      onClick={() => void read(item, true)}
-                    >
-                      打开对话
-                    </button>
-                  )}
-                  {item.unread && (
-                    <button
-                      type="button"
-                      className={smallButton}
-                      onClick={() => void read(item, false)}
-                    >
-                      标为已读
-                    </button>
-                  )}
-                </div>
+              <li key={item.id} className="px-4 py-2.5">
+                <ScheduleResult
+                  item={item}
+                  read={() => void read(item, false)}
+                  open={() => void read(item, true)}
+                />
               </li>
             ))}
           </ul>
@@ -144,7 +110,7 @@ export function TaskInbox({
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            className={smallButton}
+            className={uiButton.secondary}
             disabled={loading || !offset}
             onClick={() => setOffset((n) => n - 25)}
           >
@@ -152,7 +118,7 @@ export function TaskInbox({
           </button>
           <button
             type="button"
-            className={smallButton}
+            className={uiButton.secondary}
             disabled={loading || !hasMore}
             onClick={() => setOffset((n) => n + 25)}
           >

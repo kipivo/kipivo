@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readOnMount } from "../../lib/read-on-mount";
 import { useScheduleRead } from "./useScheduleRead";
+import { SettingsCard, SettingsSection, uiButton, uiField } from "@kipivo/ui";
+import { pendingKey, reviewSchedule, scheduleError } from "./bridge";
 import {
-  Badge,
-  SettingsCard,
-  SettingsSection,
-  uiButton,
-  uiField,
-  type BadgeTone,
-} from "@kipivo/ui";
-import { ChevronDown } from "@kipivo/ui/icons";
+  ScheduleEditor,
+  PendingSchedule,
+  type ScheduleEdit,
+  type ScheduleSettings,
+} from "./schedule-editor";
+import { ScheduleRow } from "./schedule-row";
+import { useScheduleReceipt } from "./useScheduleReceipt";
+import { editForm, emptySchedule, localZone, target } from "./schedule";
 import { formatAppError } from "../../lib/app-error";
 import { TaskInbox } from "./task-inbox";
 import {
@@ -17,31 +19,14 @@ import {
   type Info,
   Schedules,
   type ScheduleSummary,
-  type ScheduleOccurrence,
+  type ScheduleCommand,
 } from "../../mygo.gen";
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
-const occurrenceLabels: Record<ScheduleOccurrence["status"], string> = {
-  pending: "等待执行",
-  running: "执行中",
-  completed: "已完成",
-  blocked: "已拦截",
-  failed: "执行失败",
-  skipped: "已跳过",
-  cancelled: "已取消",
-};
-
-const ghostButton =
-  "rounded-md px-2 py-1 text-[11px] font-medium text-secondary transition-colors hover:bg-hover hover:text-ink disabled:opacity-40";
-
-function occurrenceBadgeTone(status: ScheduleOccurrence["status"]): BadgeTone {
-  if (status === "completed") return "success";
-  if (status === "running") return "warning";
-  if (status === "failed" || status === "blocked") return "danger";
-  return "neutral";
-}
-
 export function SchedulePanel({
+  workspaceId,
+  settings,
+  modelReady,
   selectedBotId,
   selectedProviderId,
   modelId,
@@ -49,6 +34,9 @@ export function SchedulePanel({
   focusId,
 }: {
   selectedBotId: string;
+  workspaceId: string;
+  settings: ScheduleSettings;
+  modelReady: boolean;
   selectedProviderId: string;
   modelId: string;
   openResult: (id: string, message: string) => Promise<boolean>;
@@ -66,23 +54,20 @@ export function SchedulePanel({
       ),
     [selectedBotId],
   );
-  async function runNow(id: string) {
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      await Schedules.runNow(id);
-      setRefreshKey((n) => n + 1);
-    } catch (e) {
-      setErrorMessage(formatAppError(e, "无法立即运行，请检查任务状态。"));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [edit, setEdit] = useState<ScheduleEdit>();
+  const scope = pendingKey(workspaceId);
+  const receipt = useScheduleReceipt(scope);
+  const editor = useRef<HTMLDivElement>(null);
+  const preview = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => preview.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (edit) editor.current?.scrollIntoView({ block: "nearest" });
+  }, [edit]);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(false);
-  const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const [zone, setZone] = useState(localZone);
   const [refreshKey, setRefreshKey] = useState(0);
   const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
   const [schedName, setSchedName] = useState("");
@@ -93,7 +78,13 @@ export function SchedulePanel({
   const expandedIds = Object.keys(expanded).filter((id) => expanded[id]);
   const { loading, invalidatePending } = useScheduleRead(
     JSON.stringify([refreshKey, focusId, expandedIds]),
-    () => Schedules.overview(expandedIds, focusId),
+    async () => {
+      const { overview } = await Schedules.query({
+        overview: { expanded: expandedIds, focus: focusId },
+      });
+      if (!overview) throw new Error("Missing schedule overview");
+      return overview;
+    },
     (overview) => {
       setSchedules(overview.items ?? []);
       setEnabled(overview.notifications);
@@ -102,17 +93,44 @@ export function SchedulePanel({
     () => setReadError("无法刷新定时任务，请稍后重试"),
   );
 
-  async function handleCancelOccurrence(occ: ScheduleOccurrence) {
-    if (!occ.runId || occ.status !== "running") return;
+  async function invoke(command: ScheduleCommand) {
     setBusy(true);
     setErrorMessage(null);
     try {
-      await Schedules.cancelOccurrenceRun(occ.id, occ.runId);
+      await Schedules.invoke(command);
       setRefreshKey((n) => n + 1);
-    } catch {
-      setErrorMessage("无法取消，任务可能已结束，请检查最近记录。");
+    } catch (error) {
+      setErrorMessage(scheduleError(error));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function review(
+    item: ScheduleSummary,
+    operation: "replace" | "resume" | "occurrence.retry",
+    occurrenceId?: string,
+  ) {
+    const controller = new AbortController();
+    preview.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const request = { operation, ...target(item), occurrenceId };
+      if (operation === "replace") {
+        const { detail } = await Schedules.query.with({ signal })({ detail: item.id });
+        if (!detail || detail.id !== item.id || detail.revision !== item.revision)
+          throw new Error("schedule.changed");
+        if (!signal.aborted) setEdit({ request: { ...request, form: editForm(detail) } });
+      } else {
+        const proposal = await reviewSchedule(request, signal);
+        if (!signal.aborted) setEdit({ request, proposal });
+      }
+    } catch (error) {
+      if (!signal.aborted) setErrorMessage(scheduleError(error));
+    } finally {
+      if (!signal.aborted) setBusy(false);
     }
   }
 
@@ -121,17 +139,22 @@ export function SchedulePanel({
     setBusy(true);
     setErrorMessage(null);
     try {
-      const created = await Schedules.createSchedule({
-        botId: selectedBotId || undefined,
-        name: schedName.trim(),
-        cronExpr: schedCron.trim(),
-        timezone: zone,
-        prompt:
-          (skill ? (skill.template ? "/" : "/skill:") + skill.name + " " : "") + schedPrompt.trim(),
-        providerId: selectedProviderId,
-        modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
-        missedPolicy: schedMissedPolicy,
+      const result = await Schedules.invoke({
+        "cron.create": {
+          botId: selectedBotId || undefined,
+          name: schedName.trim(),
+          cronExpr: schedCron.trim(),
+          timezone: zone,
+          prompt:
+            (skill ? (skill.template ? "/" : "/skill:") + skill.name + " " : "") +
+            schedPrompt.trim(),
+          providerId: selectedProviderId,
+          modelId: selectedProviderId === DEFAULT_PROVIDER_ID ? DEFAULT_MODEL_ID : modelId.trim(),
+          missedPolicy: schedMissedPolicy,
+        },
       });
+      const created = result["cron.create"];
+      if (!created) throw new Error("Missing cron result");
       invalidatePending();
       setSchedules((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setChoice(undefined);
@@ -144,57 +167,12 @@ export function SchedulePanel({
     }
   }
 
-  async function handleToggleSchedule(id: string, enabled: boolean) {
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const updated = await Schedules.setScheduleEnabled(id, enabled);
-      invalidatePending();
-      setSchedules((prev) =>
-        prev.map((s) =>
-          s.id === updated.id
-            ? { ...s, enabled: updated.enabled, nextRunAt: updated.nextRunAt }
-            : s,
-        ),
-      );
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "更新定时任务失败"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDeleteSchedule(id: string) {
-    if (!window.confirm("删除定时任务及执行记录？")) return;
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      await Schedules.deleteSchedule(id);
-      setRefreshKey((n) => n + 1);
-    } catch (error) {
-      setErrorMessage(formatAppError(error, "删除定时任务失败"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function retry(occ: ScheduleOccurrence) {
-    if (!window.confirm("使用当前任务设置重试这次未启动的任务？")) return;
-    setBusy(true);
-    try {
-      await Schedules.retryOccurrence(occ.scheduleId, occ.id);
-      setRefreshKey((n) => n + 1);
-    } catch {
-      setErrorMessage("该记录无法重试，请检查任务状态。");
-    } finally {
-      setBusy(false);
-    }
-  }
   async function toggle(value: boolean) {
     setBusy(true);
     setErrorMessage(null);
     try {
-      const ok = await Schedules.setNotifications(value);
+      const { notifications: ok } = await Schedules.invoke({ notifications: value });
+      if (ok == null) throw new Error("Missing notification setting");
       invalidatePending();
       setEnabled(ok);
       if (value && !ok) setErrorMessage("系统通知不可用，请在此查看执行记录。");
@@ -206,19 +184,56 @@ export function SchedulePanel({
   }
   return (
     <div className="space-y-5 text-xs">
-      <TaskInbox
-        key={focusId}
-        focus={focusId}
-        labels={occurrenceLabels}
-        refreshKey={refreshKey}
-        openResult={openResult}
-      />
+      <TaskInbox key={focusId} focus={focusId} refreshKey={refreshKey} openResult={openResult} />
       {(errorMessage || readError) && (
         <p role="alert" className="rounded-xl bg-hover px-3.5 py-2.5 text-xs text-accent">
           {errorMessage || readError}
         </p>
       )}
 
+      <PendingSchedule receipt={receipt} />
+      <SettingsSection
+        title="定时任务"
+        action={
+          !edit && (
+            <button
+              type="button"
+              className={uiButton.primary}
+              disabled={busy || !selectedBotId || !!receipt.unknown}
+              onClick={() =>
+                setEdit({
+                  request: { operation: "create", botId: selectedBotId, form: emptySchedule(zone) },
+                })
+              }
+            >
+              新建定时任务
+            </button>
+          )
+        }
+      >
+        {edit ? (
+          <SettingsCard>
+            <div ref={editor} className="px-4 py-1">
+              <ScheduleEditor
+                initial={edit}
+                scope={scope}
+                model={modelReady ? { providerId: selectedProviderId, modelId } : undefined}
+                settings={settings}
+                accepted={() => {
+                  setEdit(undefined);
+                  setRefreshKey((n) => n + 1);
+                }}
+                close={() => setEdit(undefined)}
+                unknown={receipt.refresh}
+              />
+            </div>
+          </SettingsCard>
+        ) : (
+          <p className="text-secondary">
+            可以设置一次性提醒、周期提醒或定时生成内容。请保持 Kipivo 或后台服务运行。
+          </p>
+        )}
+      </SettingsSection>
       <SettingsSection title="通知与时区">
         <SettingsCard>
           <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
@@ -242,11 +257,11 @@ export function SchedulePanel({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="新建定时任务">
+      <SettingsSection title="高级 · Cron 任务">
         <SettingsCard>
           <div className="space-y-2.5 px-4 py-3">
             <p className="text-[11px] leading-relaxed text-secondary">
-              应用运行时按时区去重执行，独立于交互授权。
+              按 Cron 表达式执行提示词，使用独立的定时授权，每次运行可能产生费用。
             </p>
             <div className="grid gap-2">
               {skills.length > 0 && (
@@ -304,7 +319,9 @@ export function SchedulePanel({
                 />
                 <button
                   type="button"
-                  disabled={busy || !schedName.trim() || !schedCron.trim() || !schedPrompt.trim()}
+                  disabled={
+                    busy || !!edit || !schedName.trim() || !schedCron.trim() || !schedPrompt.trim()
+                  }
                   onClick={() => void handleCreateSchedule()}
                   className={uiButton.primary + " shrink-0"}
                 >
@@ -320,134 +337,21 @@ export function SchedulePanel({
         {schedules.length > 0 ? (
           <SettingsCard>
             <ul className="divide-y divide-line">
-              {schedules.map((s) => {
-                const occs = s.history ?? [];
-                const isOpen = expanded[s.id] ?? s.focused ?? false;
-                return (
-                  <li key={s.id} className="space-y-2 px-4 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate font-medium text-ink">{s.name}</span>
-                          <span className="font-mono text-[11px] text-secondary">
-                            {s.cronExpr} ({s.timezone})
-                          </span>
-                        </div>
-                        {s.enabled && s.nextRunAt && (
-                          <p className="mt-0.5 text-[11px] text-secondary tabular-nums">
-                            下次执行 · {new Date(s.nextRunAt).toLocaleString()}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {s.enabled && (
-                          <button
-                            type="button"
-                            className={uiButton.secondary}
-                            disabled={busy}
-                            onClick={() => void runNow(s.id)}
-                          >
-                            立即运行
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleToggleSchedule(s.id, !s.enabled)}
-                          className={ghostButton}
-                        >
-                          {s.enabled ? "暂停" : "启用"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleDeleteSchedule(s.id)}
-                          className={uiButton.danger}
-                        >
-                          删除
-                        </button>
-                      </div>
-                    </div>
-                    {s.latestStatus && (
-                      <div>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          className="flex items-center gap-1.5 rounded-md py-1 text-[11px] font-medium text-secondary transition-colors hover:text-ink"
-                          onClick={() => setExpanded((prev) => ({ ...prev, [s.id]: !isOpen }))}
-                        >
-                          <ChevronDown
-                            size={13}
-                            className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
-                          />
-                          <span>最近记录 · {occurrenceLabels[s.latestStatus]}</span>
-                        </button>
-                        {isOpen && loading && !occs.length && (
-                          <p className="text-[11px] text-secondary">正在读取执行记录…</p>
-                        )}
-                        {isOpen && occs.length > 0 && (
-                          <ul className="mt-1.5 divide-y divide-line rounded-lg border border-line bg-canvas px-3">
-                            {occs.map((occ) => (
-                              <li
-                                key={occ.id}
-                                data-focus={occ.id === focusId}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11px] text-secondary data-[focus=true]:text-accent"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="tabular-nums">
-                                    {new Date(occ.scheduledFor).toLocaleString()}
-                                  </span>
-                                  <Badge
-                                    tone={occurrenceBadgeTone(occ.status)}
-                                    dot
-                                    live={occ.status === "running"}
-                                  >
-                                    {occurrenceLabels[occ.status]}
-                                  </Badge>
-                                  {occ.reason && <span>（{occ.reason}）</span>}
-                                  {occ.retryOf && <span title={occ.retryOf}>手动重试</span>}
-                                  {occ.retried && <span>已重试</span>}
-                                  {occ.errorCode && (
-                                    <span className="font-mono">{occ.errorCode}</span>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  {s.enabled &&
-                                    occ.status === "failed" &&
-                                    !occ.retried &&
-                                    !occ.runId &&
-                                    ["conversation_prepare_failed", "start_failed"].includes(
-                                      occ.reason ?? "",
-                                    ) && (
-                                      <button
-                                        type="button"
-                                        className={uiButton.secondary}
-                                        disabled={busy}
-                                        onClick={() => void retry(occ)}
-                                      >
-                                        重试本次
-                                      </button>
-                                    )}
-                                  {occ.status === "running" && occ.runId && (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      className={uiButton.danger}
-                                      onClick={() => void handleCancelOccurrence(occ)}
-                                    >
-                                      取消本次执行
-                                    </button>
-                                  )}
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
+              {schedules.map((s) => (
+                <ScheduleRow
+                  key={s.id}
+                  item={s}
+                  expanded={expanded[s.id] ?? s.focused ?? false}
+                  focusId={focusId}
+                  loading={loading}
+                  busy={busy || !!edit}
+                  toggle={() =>
+                    setExpanded((prev) => ({ ...prev, [s.id]: !(prev[s.id] ?? s.focused) }))
+                  }
+                  invoke={(command) => void invoke(command)}
+                  review={(op, id) => void review(s, op, id)}
+                />
+              ))}
             </ul>
           </SettingsCard>
         ) : (

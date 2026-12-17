@@ -92,8 +92,8 @@ func daemonCommand(ctx context.Context, args []string, in io.Reader, out, stderr
 			fmt.Fprintln(stderr, "-schedule is required.")
 			return 2
 		}
-		method = "Schedules.RunNow"
-		params = []any{*schedule}
+		method = "Schedules.Invoke"
+		params = []any{map[string]string{"cron.run": *schedule}}
 	case "receipt":
 		if *requestID == "" {
 			fmt.Fprintln(stderr, "-request-id is required.")

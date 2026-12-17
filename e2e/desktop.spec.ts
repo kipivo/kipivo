@@ -12,6 +12,11 @@ import type {
   PlanSelection,
   ConversationLookup,
   RunReceiptQuery,
+  ScheduleConfirm,
+  ScheduleForm,
+  ScheduleReceipt,
+  ScheduleResolve,
+  ScheduleReview,
   ResumeTaskInput,
   Server,
   TaskHistoryQuery,
@@ -69,6 +74,68 @@ async function installBridge(page: Page) {
     const skills = () => (installed ? [translate, { ...demo, enabled, automatic }] : [translate]);
     let cancelled = false;
     let notifications = false;
+    let review: { id: string; form: ScheduleForm; origin?: string; draft?: string } | undefined;
+    let scheduleReceipt: ScheduleReceipt | undefined;
+    let fired = false;
+    const dueMs = Date.now() + 120000;
+    function prepareSchedule(input: ScheduleReview) {
+      if (!input.form) throw Error("missing form");
+      const id = crypto.randomUUID();
+      review = {
+        id,
+        form: input.form,
+        origin: input.source?.conversationId,
+        draft: input.source?.draft,
+      };
+      return {
+        operation: input.operation,
+        route: "review",
+        form: input.form,
+        botName: "Test",
+        providerName: "Demo",
+        originConversationId: review.origin,
+        slots: 0,
+        reviewId: id,
+        previewMs: [dueMs],
+        expiresMs: localStorage.getItem("expire-review") ? Date.now() - 1 : dueMs,
+      };
+    }
+    const scheduleItem = () => ({
+      id: "sample-schedule",
+      revision: 1,
+      state: fired ? "consumed" : "active",
+      enabled: !fired,
+      action: review?.form.action,
+      rule: { kind: "once" },
+      name: review?.form.name,
+      timezone: review?.form.timezone,
+      cronExpr: "",
+      nextRunAt: new Date(dueMs).toISOString(),
+    });
+    const resultItem = () => ({
+      id: "sample-occurrence",
+      name: review?.form.name,
+      scheduleId: "sample-schedule",
+      status: "completed",
+      unread,
+      action: review?.form.action,
+      result: "[提示](https://example.invalid) /help",
+      time: new Date(dueMs + 1000).toISOString(),
+      timezone: review?.form.timezone,
+      finishedAt: new Date(dueMs + 1000).toISOString(),
+      dueMs,
+      conversationId: review?.origin,
+      messageId: "",
+      coalesced: 0,
+      reason: "",
+    });
+    function scheduleWake() {
+      window.dispatchEvent(new CustomEvent("schedule:changed", { detail: "sample-occurrence" }));
+    }
+    window.addEventListener("fire-schedule", () => {
+      fired = true;
+      scheduleWake();
+    });
     let botLoaded = false;
     let searchSettings = {
       primary: "duckduckgo",
@@ -216,7 +283,7 @@ async function installBridge(page: Page) {
         return () => window.removeEventListener(name, receive);
       },
       async callWith(method: string, args: unknown[], options?: { signal?: AbortSignal }) {
-        const operation = /^(Chat|Tasks)\.(Query|Invoke)$/.test(method)
+        const operation = /^(Chat|Tasks|Schedules)\.(Query|Invoke)$/.test(method)
           ? method + "." + Object.keys(args[0] as object)[0]
           : method;
         if (localStorage.getItem("hold-read") === operation) {
@@ -233,7 +300,7 @@ async function installBridge(page: Page) {
             );
           });
         }
-        if (/^(Chat|Tasks)\.(Query|Invoke)$/.test(method)) {
+        if (/^(Chat|Tasks|Schedules)\.(Query|Invoke)$/.test(method)) {
           const entries = Object.entries(args[0] as Record<string, unknown>);
           if (args.length !== 1 || entries.length !== 1 || !entries[0])
             throw Error("expected one operation");
@@ -243,7 +310,13 @@ async function installBridge(page: Page) {
               once: true,
             });
           }
-          return { [key]: await fixture.reply(operation, [payload]) };
+          const value = await fixture.reply(operation, [payload]);
+          if (
+            method === "Schedules.Invoke" &&
+            ["create", "replace", "resume", "occurrence.retry"].includes(key)
+          )
+            return { changed: true, receipt: value };
+          return { [key]: value };
         }
         return fixture.reply(method, args);
       },
@@ -443,6 +516,7 @@ async function installBridge(page: Page) {
             };
           }
           case "Automations.InboxPage":
+            if (fired) return { items: [resultItem()], unread: unread ? 1 : 0, hasMore: false };
             return {
               items: !ran
                 ? []
@@ -461,14 +535,93 @@ async function installBridge(page: Page) {
             };
           case "Automations.MarkRead":
             unread = false;
+            if (fired) scheduleWake();
             return;
-          case "Schedules.RunNow":
+          case "Schedules.Invoke.cron.run":
             ran = true;
             return;
           case "Automations.ListServers":
             if (localStorage.getItem("fail-catalog-refresh") === "twice")
               throw Error("unavailable");
             return servers;
+          case "Schedules.Query.conversation":
+            if (scheduleReceipt && first === review?.origin)
+              return {
+                upcoming: fired ? [] : [scheduleItem()],
+                results: fired ? [resultItem()] : [],
+                total: 1,
+              };
+            return { upcoming: [], results: [], total: 0 };
+          case "Schedules.Invoke.translate":
+          case "Schedules.Query.resolve": {
+            const input = first as ScheduleResolve;
+            const paid = method === "Schedules.Invoke.translate";
+            if (paid && localStorage.getItem("schedule-timeout")) {
+              localStorage.removeItem("schedule-timeout");
+              throw Error("PROVIDER_TIMEOUT");
+            }
+            if (paid && localStorage.getItem("schedule-unclear"))
+              return {
+                operation: "create",
+                route: "clarify",
+                issue: "translation_unclear",
+                slots: 0,
+              };
+            if (!paid && input.source.draft === "一个半小时后提醒我喝水")
+              return { operation: "create", route: "clarify", issue: "ambiguous_time", slots: 0 };
+            if (
+              paid &&
+              (input.providerId !== "demo" ||
+                input.modelId !== "custom" ||
+                Object.keys(input.source).sort().join(",") !==
+                  "conversationId,draft,selectionRevision")
+            )
+              throw Error("unexpected model input");
+            if (
+              !paid &&
+              input.source.draft !== "2分钟后发我下当前的时间" &&
+              !localStorage.getItem("force-review")
+            )
+              return { operation: "create", route: "chat", slots: 0 };
+            return prepareSchedule({
+              operation: "create",
+              botId: input.botId,
+              source: input.source,
+              form: {
+                kind: "once",
+                timezone: input.timezone,
+                at: "2030-02-01T12:34:56",
+                missedPolicy: "run_once",
+                action: paid ? "local.reminder" : "local.clock",
+                name: paid ? "提醒" : "本机报时",
+                text: paid ? "喝水" : "",
+              },
+            });
+          }
+          case "Schedules.Query.review":
+            return prepareSchedule(first as ScheduleReview);
+          case "Schedules.Invoke.create": {
+            const input = first as ScheduleConfirm;
+            if (!review || input.reviewId !== review.id || !input.requestId || scheduleReceipt)
+              throw Error("schedule.changed");
+            if (review.origin) {
+              if ((localStorage.getItem("draft:" + review.origin) ?? "") !== review.draft)
+                throw Error("schedule.changed");
+              localStorage.removeItem("draft:" + review.origin);
+            }
+            scheduleReceipt = {
+              ...input,
+              operation: "create",
+              revision: 1,
+              scheduleId: "sample-schedule",
+              dueMs,
+            };
+            scheduleWake();
+            if (localStorage.getItem("drop-schedule")) throw Error("lost confirmation");
+            return scheduleReceipt;
+          }
+          case "Schedules.Query.receipt":
+            return first === scheduleReceipt?.requestId ? scheduleReceipt : undefined;
           case "Schedules.TakeFocus":
             return "";
           case "Chat.Invoke.cleanup.retry":
@@ -1310,12 +1463,12 @@ async function installBridge(page: Page) {
             localStorage.setItem("saved-output", String(m.maxOutputTokens));
             return { ...m, capabilities: m, capabilityRevision: "configured" };
           }
-          case "Schedules.SetNotifications":
+          case "Schedules.Invoke.notifications":
             notifications = Boolean(first);
             return notifications;
-          case "Schedules.Overview": {
+          case "Schedules.Query.overview": {
             const status = cancelled ? "cancelled" : "running";
-            const expanded = first as string[];
+            const { expanded } = first as { expanded: string[] };
             const previous = notifications;
             if (localStorage.getItem("hold-overview")) {
               localStorage.removeItem("hold-overview");
@@ -1326,9 +1479,13 @@ async function installBridge(page: Page) {
             return {
               notifications: previous,
               items: [
+                ...(scheduleReceipt ? [scheduleItem()] : []),
                 {
                   id: "s1",
                   name: "Daily",
+                  action: "legacy",
+                  state: "active",
+                  revision: 1,
                   enabled: true,
                   cronExpr: "* * * * *",
                   timezone: "UTC",
@@ -1350,6 +1507,9 @@ async function installBridge(page: Page) {
                   (_, index) => ({
                     id: "extra-" + index,
                     name: "Fixture " + index,
+                    action: "legacy",
+                    state: "paused",
+                    revision: 1,
                     enabled: false,
                     cronExpr: "0 9 * * *",
                     timezone: "UTC",
@@ -1359,10 +1519,12 @@ async function installBridge(page: Page) {
               ],
             };
           }
-          case "Schedules.CancelOccurrenceRun":
-            if (first !== "once" || args[1] !== "run") throw Error("wrong occurrence");
+          case "Schedules.Invoke.occurrence.stop": {
+            const { occurrenceId, runId } = first as { occurrenceId: string; runId: string };
+            if (occurrenceId !== "once" || runId !== "run") throw Error("wrong occurrence");
             cancelled = true;
             return;
+          }
           case "Account.SignIn":
           case "Account.SignUp":
             if (localStorage.getItem("deny-credential"))
@@ -1706,6 +1868,22 @@ test("E19 sign out hides account data immediately and waits for cleanup before l
   expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
 });
 
+test("S02 settings use the same two-step editor without a provider or chat", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "定时", exact: true }).click();
+  await page.getByRole("button", { name: "新建定时任务" }).click();
+  const card = page.getByRole("region", { name: "定时任务预览" });
+  await card.getByLabel("任务名称").fill("伸展一下");
+  await card.getByLabel("提醒内容").fill("休息三分钟");
+  await card.getByLabel("执行时间", { exact: true }).fill("2030-02-01T12:30:00");
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("休息三分钟");
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText("伸展一下", { exact: true })).toBeVisible();
+});
+
 test("E18 one overview and one inbox read for 50 schedules", async ({ page }) => {
   await installBridge(page);
   await page.addInitScript(() => localStorage.setItem("many-schedules", "1"));
@@ -1721,14 +1899,14 @@ test("E18 one overview and one inbox read for 50 schedules", async ({ page }) =>
           name === "Automations.Unread",
       )
       .sort();
-  expect(await reads()).toEqual(["Automations.InboxPage", "Schedules.Overview"]);
+  expect(await reads()).toEqual(["Automations.InboxPage", "Schedules.Query.overview"]);
   await expect(page.getByText("取消本次执行")).toHaveCount(0);
   await page.getByText("最近记录 · 执行中").click();
   await expect(page.getByText("取消本次执行")).toBeVisible();
   expect(await reads()).toEqual([
     "Automations.InboxPage",
-    "Schedules.Overview",
-    "Schedules.Overview",
+    "Schedules.Query.overview",
+    "Schedules.Query.overview",
   ]);
 });
 
@@ -1747,7 +1925,7 @@ test("E18 a silent daemon completion refreshes both the schedule and the inbox",
   await expect
     .poll(async () => {
       const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
-      return ["Schedules.Overview", "Automations.InboxPage"].map(
+      return ["Schedules.Query.overview", "Automations.InboxPage"].map(
         (method) => calls.filter((m) => m === method).length,
       );
     })
@@ -1769,7 +1947,7 @@ test("E18 a delayed overview cannot undo notification settings", async ({ page }
   await expect(page.getByText("取消本次执行")).toBeVisible();
   await expect(toggle).toBeChecked();
   const calls = await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"));
-  expect(calls.filter((name) => name === "Schedules.Overview")).toHaveLength(3);
+  expect(calls.filter((name) => name === "Schedules.Query.overview")).toHaveLength(3);
 });
 
 test("E18 cancel the running occurrence without pausing its schedule", async ({ page }) => {

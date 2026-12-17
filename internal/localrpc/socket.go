@@ -21,7 +21,8 @@ import (
 // v2 requires a client ID for detached runs and supports read-only recovery.
 // v3 requires the unified desktop snapshots and paginated task inbox.
 // Protocol 4 splits Tasks from Chat and uses typed query and command envelopes.
-const Protocol = 4
+// Protocol 5 moves schedules into typed envelopes with reviewed commands.
+const Protocol = 5
 const maxSize = 16 << 20
 
 type Request struct {

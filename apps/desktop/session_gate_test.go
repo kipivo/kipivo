@@ -58,7 +58,7 @@ func TestWorkspaceSessionGate(t *testing.T) {
 	for _, method := range []string{
 		"Chat.StartRun", "Chat.ReadRunPage", "Chat.Query", "Chat.Invoke", "Chat.ResolveToolApproval", "Chat.BulkDeleteConversations",
 		"Tasks.Query", "Tasks.Invoke", "Tasks.PreviewAttempt", "Tasks.SubmitAttempt", "Tasks.PreviewRestore", "Tasks.RestorePlan",
-		"Providers.ListProviders", "Bots.ListBots", "Schedules.Overview", "Automations.InboxPage", "Automations.Invoke",
+		"Providers.ListProviders", "Bots.ListBots", "Schedules.Query", "Schedules.Invoke", "Automations.InboxPage", "Automations.Invoke",
 		"Bots.SetBotWebPermission", "Other.Unknown",
 	} {
 		check(method, false)

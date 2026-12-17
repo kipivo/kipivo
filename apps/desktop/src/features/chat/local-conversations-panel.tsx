@@ -460,8 +460,14 @@ export function LocalConversationsPanel({
           renderSchedules={() => (
             <SchedulePanel
               key={currentBot?.id}
+              workspaceId={workspaceId}
+              settings={setPanel}
+              modelReady={modelReady && !selectedProvider?.builtIn}
               openResult={async (id, message) => {
-                if (await chat.handleOpen(id, message)) {
+                if (
+                  (!message && id === selected?.id) ||
+                  (await chat.handleOpen(id, message || undefined))
+                ) {
                   close();
                   return true;
                 }

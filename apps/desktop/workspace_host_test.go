@@ -73,7 +73,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	if _, err = h.bots.SetBotWebPermission(SetBotScopedWebPermissionInput{BotID: conv.BotID, Capability: "web_search", Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.schedules.CreateSchedule(CreateScheduleInput{Name: "Private", CronExpr: "0 9 * * *", Timezone: "UTC", Prompt: "sample"}); err != nil {
+	if _, err = h.schedules.Invoke(t.Context(), ScheduleCommand{Cron: &CreateScheduleInput{Name: "Private", CronExpr: "0 9 * * *", Timezone: "UTC", Prompt: "sample"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.queue.EnqueuePut(first, "dark", 0); err != nil {
@@ -105,14 +105,14 @@ func TestAccountWorkspaces(t *testing.T) {
 		if !list[0].WebSearch {
 			t.Fatal("cross-profile revocation", err)
 		}
-		overview, err := h.schedules.Overview(nil, "")
-		if err != nil || len(overview.Items) != 0 {
+		overview, err := h.schedules.Query(t.Context(), ScheduleQuery{Overview: &ScheduleList{}})
+		if err != nil || len(overview.Overview.Items) != 0 {
 			t.Fatal("cross-profile schedule", err)
 		}
 		if len(a.queue.Pending(first)) != 0 {
 			t.Fatal("cross-profile queue")
 		}
-		if h.chat.dataDir == dir || overview.Notifications || a.selectNotification(first+":occ_test") {
+		if h.chat.dataDir == dir || overview.Overview.Notifications || a.selectNotification(first+":occ_test") {
 			t.Fatal("another profile inherited local state")
 		}
 		if list, err := h.chat.listConversations(t.Context(), chat.ListInput{}); err != nil || len(list.Items) != 0 {
@@ -132,7 +132,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	if err = a.activate(a.windowContext(), first); err != nil {
 		t.Fatal(err)
 	}
-	if overview, err := h.schedules.Overview(nil, ""); err != nil || len(overview.Items) != 1 {
+	if overview, err := h.schedules.Query(t.Context(), ScheduleQuery{Overview: &ScheduleList{}}); err != nil || len(overview.Overview.Items) != 1 {
 		t.Fatal("missing original schedule", err)
 	}
 	if list, err := h.bots.ListBots(); err != nil || len(list) != 2 || !list[0].IsDefault || list[0].WebSearch {
