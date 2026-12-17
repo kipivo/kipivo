@@ -1,0 +1,33 @@
+tools/pi-policy.test.ts
+  s_9a443f81e961f2::t_931f946919632a 56-59
+  s_9a443f81e961f2::t_4ec1a4b5e5fd49 4,43-55,60-64
+  s_9a443f81e961f2::t_c5e03c49a7aab3 65-66
+tools/pi-worker.ts
+  s_9a443f81e961f2::t_64d394c8f87fe8 4,145-156
+tools/pi-policy.ts
+  s_9a443f81e961f2::t_64d394c8f87fe8 7,12-18,86-87,89-96
+tools/pi-schedule.ts
+  s_9a443f81e961f2::t_5782b7876812c6 12,22,37,80,129
+  s_9a443f81e961f2::t_64d394c8f87fe8 87,95,120-128,130-131,133
+  s_9a443f81e961f2::t_0c230ff57d4c38 85-86,132
+  s_9a443f81e961f2::t_1cb964189d4451 134-135
+docs/adr/0008-pi-and-daemon.md
+  s_9a443f81e961f2::t_9bcbdf6be86c60 11,23
+  s_9a443f81e961f2::t_d9a84992ed0fb9 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a8359ca7edf86fc2722fe5e1f34d355709ac7c11",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
