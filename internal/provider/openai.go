@@ -118,10 +118,11 @@ type openAIStreamOption struct {
 }
 
 type openAIMessage struct {
-	Role       string              `json:"role"`
-	Content    string              `json:"content"`
-	ToolCallID string              `json:"tool_call_id,omitempty"`
-	ToolCalls  []openAIMsgToolCall `json:"tool_calls,omitempty"`
+	Continuation string              `json:"reasoning_content,omitempty"`
+	Role         string              `json:"role"`
+	Content      string              `json:"content"`
+	ToolCallID   string              `json:"tool_call_id,omitempty"`
+	ToolCalls    []openAIMsgToolCall `json:"tool_calls,omitempty"`
 }
 
 type openAIMsgToolCall struct {
@@ -160,8 +161,9 @@ type openAIStreamChunk struct {
 	ConversationID json.RawMessage `json:"conversation_id"`
 	Choices        []struct {
 		Delta struct {
-			Content   string                `json:"content"`
-			ToolCalls []openAIToolCallDelta `json:"tool_calls"`
+			Continuation string                `json:"reasoning_content"`
+			Content      string                `json:"content"`
+			ToolCalls    []openAIToolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -240,6 +242,7 @@ func buildOpenAIChatRequestBody(req Request) ([]byte, error) {
 		}
 		om := openAIMessage{Role: string(m.Role), Content: m.Content}
 		if len(m.ToolCalls) > 0 {
+			om.Continuation = m.ToolCalls[0].continuation
 			om.ToolCalls = make([]openAIMsgToolCall, 0, len(m.ToolCalls))
 			for _, tc := range m.ToolCalls {
 				om.ToolCalls = append(om.ToolCalls, openAIMsgToolCall{
@@ -291,6 +294,7 @@ func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(Strea
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
 	var (
+		continuation  strings.Builder
 		seenDone      bool
 		finishReason  string
 		lastUsage     *Usage
@@ -344,6 +348,14 @@ func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(Strea
 			continue
 		}
 		choice := chunk.Choices[0]
+		// Some compatible endpoints require the same opaque state back
+		// on the follow-up. Never emit it as a user-visible text delta.
+		if choice.Delta.Continuation != "" {
+			if continuation.Len()+len(choice.Delta.Continuation) > 1<<20 {
+				return Outcome{Err: apperr.New(apperr.CodeProviderUnavailable, "provider.malformed_stream")}
+			}
+			continuation.WriteString(choice.Delta.Continuation)
+		}
 		if choice.Delta.Content != "" {
 			if err := emit(StreamEvent{Kind: StreamEventTextDelta, TextDelta: choice.Delta.Content}); err != nil {
 				return mapEmitError(ctx, err)
@@ -377,7 +389,7 @@ func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(Strea
 	if finishReason == "length" {
 		return Outcome{StopReason: finishReason, Usage: lastUsage}
 	}
-	if outcome, failed := emitAssembledToolCalls(ctx, toolFragments, lastUsage, emit); failed {
+	if outcome, failed := emitAssembledToolCalls(ctx, toolFragments, continuation.String(), lastUsage, emit); failed {
 		return outcome
 	}
 	return Outcome{StopReason: finishReason, Usage: lastUsage}
@@ -413,6 +425,7 @@ func appendToolCallDelta(toolFragments map[int]*pendingToolCall, tc openAIToolCa
 func emitAssembledToolCalls(
 	ctx context.Context,
 	toolFragments map[int]*pendingToolCall,
+	continuation string,
 	lastUsage *Usage,
 	emit func(StreamEvent) error,
 ) (Outcome, bool) {
@@ -439,6 +452,7 @@ func emitAssembledToolCalls(
 		if err := emit(StreamEvent{
 			Kind: StreamEventToolProposal,
 			ToolProposal: &ToolProposal{
+				continuation:  continuation,
 				CallID:        entry.id,
 				ToolName:      entry.name,
 				ArgumentsJSON: rawArgs,

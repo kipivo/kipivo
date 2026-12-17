@@ -76,6 +76,9 @@ const (
 
 // ToolProposal is a complete, assembled tool call proposal awaiting policy evaluation.
 type ToolProposal struct {
+	// Opaque provider state for this tool step only. Never expose it to
+	// tools, bridge events, stored messages or JSON snapshots.
+	continuation  string
 	CallID        string
 	ToolName      string
 	ArgumentsJSON []byte

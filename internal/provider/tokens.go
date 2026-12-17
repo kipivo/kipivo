@@ -104,6 +104,9 @@ func (a *OpenAIAdapter) EstimateTokens(ctx context.Context, req Request) (int, e
 		add(m.Content)
 		add(m.ToolCallID)
 		total += 4
+		if len(m.ToolCalls) > 0 {
+			add(m.ToolCalls[0].continuation)
+		}
 		for _, tc := range m.ToolCalls {
 			add(tc.CallID)
 			add(tc.ToolName)

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -57,7 +58,8 @@ func TestOpenAIAdapterStreamsTextInterleavedToolsAndDeduplicatesUsage(t *testing
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
 		frames := []string{
-			`data: {"choices":[{"delta":{"content":"Hello "}}]}`,
+			`data: {"choices":[{"delta":{"reasoning_content":"opaque-"}}]}`,
+			`data: {"choices":[{"delta":{"reasoning_content":"step","content":"Hello "}}]}`,
 			`data: {"choices":[{"delta":{"content":"world"}}]}`,
 			`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"search","arguments":"{\"q\":"}}]}}]}`,
 			`data: {"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_2","function":{"name":"read","arguments":"{\"url\":\"https://example.com\"}"}}]}}]}`,
@@ -116,6 +118,29 @@ func TestOpenAIAdapterStreamsTextInterleavedToolsAndDeduplicatesUsage(t *testing
 	}
 	if len(proposals) != 2 || proposals[0].CallID != "call_1" || string(proposals[0].ArgumentsJSON) != `{"q":"go"}` || proposals[1].CallID != "call_2" {
 		t.Fatalf("unexpected tool proposals: %+v", proposals)
+	}
+	// The tool follow-up carries the provider state once per step even
+	// with multiple calls. Generic JSON and visible text must omit it.
+	m := TurnMessage{Role: storage.RoleAssistant, Content: text.String(), ToolCalls: []ToolProposal{*proposals[0], *proposals[1]}}
+	serialized, err := json.Marshal(m)
+	if err != nil || strings.Contains(string(serialized), "opaque-step") {
+		t.Fatal("provider continuation leaked into normalized messages")
+	}
+	req := Request{Model: testOpenAIModel(), Messages: []TurnMessage{m}}
+	wire, err := buildOpenAIChatRequestBody(req)
+	if err != nil || strings.Count(string(wire), `"reasoning_content":"opaque-step"`) != 1 {
+		t.Fatal("provider continuation missing from follow-up or duplicated")
+	}
+	withState, err := adapter.EstimateTokens(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range req.Messages[0].ToolCalls {
+		req.Messages[0].ToolCalls[i].continuation = ""
+	}
+	withoutState, err := adapter.EstimateTokens(ctx, req)
+	if err != nil || withState <= withoutState {
+		t.Fatal("continuation omitted from input budget")
 	}
 	if usageCnt != 1 || out.Usage == nil || *out.Usage.InputTokens != 12 || *out.Usage.OutputTokens != 8 {
 		t.Fatalf("expected deduplicated usage (1 emission, 12/8), got count=%d usage=%+v", usageCnt, out.Usage)
