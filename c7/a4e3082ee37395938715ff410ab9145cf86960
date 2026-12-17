@@ -1,0 +1,62 @@
+internal/chat/service.go
+  s_9a443f81e961f2::t_4131445e276191 122
+internal/storage/sqlite/conversations.go
+  s_9a443f81e961f2::t_4131445e276191 234-235,237-239,241-243
+internal/storage/sqlite/context.go
+  s_9a443f81e961f2::t_0bb4425dbdf6ba 120-122,125,128,156-157
+internal/chat/service_test.go
+  s_9a443f81e961f2::t_b60dba7f94b7eb 7,470-477,479-494,531-532,549-551,553
+  s_9a443f81e961f2::t_0f631addf026b2 366-375,377-379,381-384,409-420,478
+  s_9a443f81e961f2::t_2e91abb51b5291 376,380,536-539
+  s_9a443f81e961f2::t_cca61f06b3fc99 443-469
+  s_9a443f81e961f2::t_9477b958eda18c 6,385-408,421-442,495-530,533-535,540-548,552
+  s_9a443f81e961f2::t_2b78bbdd0aab37 554
+apps/desktop/bridge_operations_test.go
+  s_9a443f81e961f2::t_43ad3b3a50aa3d 12,15,129-185,188-189
+  s_9a443f81e961f2::t_89b6b5be704484 93-95,123,126-128
+  s_9a443f81e961f2::t_984dbe1796c291 186-187
+apps/desktop/conversation_intent.go
+  s_9a443f81e961f2::t_89b6b5be704484 24,37
+apps/desktop/detached_test.go
+  s_9a443f81e961f2::t_89b6b5be704484 89,149
+apps/desktop/chat_bridge.go
+  s_9a443f81e961f2::t_89b6b5be704484 56,73,193,370,373,375
+  s_9a443f81e961f2::t_5557b1dfc8a52d 191-192,194-203,205-206,210,215-217,229
+  s_9a443f81e961f2::t_4131445e276191 362,366
+internal/storage/store.go
+  s_9a443f81e961f2::t_5557b1dfc8a52d 150-151
+internal/storage/sqlite/runs.go
+  s_9a443f81e961f2::t_cd574bce3a3259 89-102
+  s_9a443f81e961f2::t_5557b1dfc8a52d 304
+apps/desktop/chat_operations.go
+  s_9a443f81e961f2::t_89b6b5be704484 114,207-210,212,216-220,222
+  s_9a443f81e961f2::t_5557b1dfc8a52d 206,211,229
+  s_9a443f81e961f2::t_8bd72e0c42d528 230
+  s_9a443f81e961f2::t_6288b7062d81b5 231
+internal/storage/sqlite/events_test.go
+  s_9a443f81e961f2::t_afac9c34735728 17-20,29,171-178,199
+  s_9a443f81e961f2::t_beb3b2f3b4a05e 168-170,179-198
+  s_9a443f81e961f2::t_b866fa7b0cca37 16
+internal/chat/branch.go
+  s_9a443f81e961f2::t_5bf5913b912bdb 4-6,18-24,34-35,41,60-66,68-126,128
+  s_9a443f81e961f2::t_1a498b2f252d7e 25-28,37-40,53,67
+internal/chat/impl.go
+  s_9a443f81e961f2::t_4131445e276191 162,164-169,351-356,360
+  s_9a443f81e961f2::t_308eb67760677f 108-111,113,115-122,124-126,128,130-147,149,151,153,155,158,170-171,173,175-176,178-179,187,191-195,199,302-303,305,307-309,311-313,315-320,322-323,325,327-329,331,342-343,347-350,358-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c7a4e3082ee37395938715ff410ab9145cf86960",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
