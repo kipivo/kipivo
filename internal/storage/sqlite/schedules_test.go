@@ -53,6 +53,28 @@ func scheduleFixture(t *testing.T, counts map[string]int) *Store {
 	return db
 }
 
+func TestScheduleDueWithinSecond(t *testing.T) {
+	db := scheduleFixture(t, nil)
+	ctx := t.Context()
+	base := time.Date(2026, 12, 17, 1, 2, 0, 0, time.UTC)
+	for i, ms := range []int{0, 500} {
+		if err := db.Schedules().Create(ctx, storage.Schedule{ID: fmt.Sprintf("due-%d", i), BotID: DefaultBotID, Name: "test", Enabled: true, CronExpr: "* * * * *", NextRunAt: base.Add(time.Duration(ms) * time.Millisecond)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		ms, n int
+	}{{"before", -1, 0}, {"second", 0, 1}, {"between", 250, 1}, {"both", 500, 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := db.Schedules().ListDue(ctx, base.Add(time.Duration(tc.ms)*time.Millisecond))
+			if err != nil || len(got) != tc.n || tc.n > 0 && got[0].ID != "due-0" {
+				t.Fatalf("due count %d, want %d, err %v", len(got), tc.n, err)
+			}
+		})
+	}
+}
+
 func TestScheduleSummariesWindowAndNotification(t *testing.T) {
 	db := scheduleFixture(t, map[string]int{"a": 110, "b": 10, "c": 0})
 	ctx := t.Context()

@@ -316,27 +316,66 @@ const (
 	OccurrenceCancelled OccurrenceStatus = "cancelled"
 )
 
-// Schedule defines a recurring local task executed while the desktop app is running.
+const (
+	ScheduleActive    = "active"
+	SchedulePaused    = "paused"
+	ScheduleConsumed  = "consumed"
+	ScheduleCancelled = "cancelled"
+	ActionLegacy      = "legacy"
+	ActionReminder    = "local.reminder"
+	ActionClock       = "local.clock"
+	ActionPrompt      = "agent.prompt"
+)
+
+// ScheduleRule is the canonical timing intent. UTC milliseconds are safe
+// integers in JS throughout the supported range of calendar dates.
+type ScheduleRule struct {
+	Kind            string `json:"kind"`
+	FirstMS         int64  `json:"firstMs,omitempty"`
+	IntervalSeconds int64  `json:"intervalSeconds,omitempty"`
+	Frequency       string `json:"frequency,omitempty"`
+	Weekdays        []int  `json:"weekdays,omitempty"`
+	MonthDay        int    `json:"monthDay,omitempty"`
+	Clock           string `json:"clock,omitempty"`
+	Count           int64  `json:"count,omitempty"`
+	UntilMS         int64  `json:"untilMs,omitempty"`
+}
+
+// Schedule separates the source chat from the legacy execution conversation.
 type Schedule struct {
-	ID             string          `json:"id"`
-	BotID          string          `json:"botId"`
-	ConversationID *string         `json:"conversationId,omitempty"`
-	Name           string          `json:"name"`
-	CronExpr       string          `json:"cronExpr"`
-	Timezone       string          `json:"timezone"`
-	Prompt         string          `json:"prompt"`
-	ProviderID     string          `json:"providerId"`
-	ModelID        string          `json:"modelId"`
-	MissedPolicy   MissedRunPolicy `json:"missedPolicy"`
-	Enabled        bool            `json:"enabled"`
-	NextRunAt      time.Time       `json:"nextRunAt"`
-	LastRunAt      *time.Time      `json:"lastRunAt,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
-	UpdatedAt      time.Time       `json:"updatedAt"`
+	OriginConversationID string          `json:"originConversationId,omitempty"`
+	Revision             int64           `json:"revision"`
+	State                string          `json:"state"`
+	Action               string          `json:"action"`
+	Rule                 ScheduleRule    `json:"rule"`
+	Slots                int64           `json:"slots"`
+	TokenLimit           int             `json:"tokenLimit,omitempty"`
+	RequireSearch        bool            `json:"requireSearch,omitempty"`
+	ConfigHash           string          `json:"-"`
+	ID                   string          `json:"id"`
+	BotID                string          `json:"botId"`
+	ConversationID       *string         `json:"conversationId,omitempty"`
+	Name                 string          `json:"name"`
+	CronExpr             string          `json:"cronExpr"`
+	Timezone             string          `json:"timezone"`
+	Prompt               string          `json:"prompt"`
+	ProviderID           string          `json:"providerId"`
+	ModelID              string          `json:"modelId"`
+	MissedPolicy         MissedRunPolicy `json:"missedPolicy"`
+	Enabled              bool            `json:"enabled"`
+	NextRunAt            time.Time       `json:"nextRunAt"`
+	LastRunAt            *time.Time      `json:"lastRunAt,omitempty"`
+	CreatedAt            time.Time       `json:"createdAt"`
+	UpdatedAt            time.Time       `json:"updatedAt"`
 }
 
 // ScheduleSummary omits prompts and only includes history for visible rows.
 type ScheduleSummary struct {
+	Revision     int64                `json:"revision"`
+	State        string               `json:"state"`
+	Action       string               `json:"action"`
+	Rule         ScheduleRule         `json:"rule"`
+	Slots        int64                `json:"slots"`
 	ID           string               `json:"id"`
 	Name         string               `json:"name"`
 	CronExpr     string               `json:"cronExpr"`
@@ -350,6 +389,13 @@ type ScheduleSummary struct {
 
 // ScheduleOccurrence records one deduplicated scheduled execution attempt.
 type ScheduleOccurrence struct {
+	Revision     int64            `json:"revision"`
+	Kind         string           `json:"kind"`
+	Coalesced    int64            `json:"coalesced"`
+	Result       string           `json:"result,omitempty"`
+	Unread       bool             `json:"unread"`
+	StartedAt    *time.Time       `json:"startedAt,omitempty"`
+	FinishedAt   *time.Time       `json:"finishedAt,omitempty"`
 	RetryOf      string           `json:"retryOf,omitempty"`
 	Retried      bool             `json:"retried,omitempty"`
 	ID           string           `json:"id"`
@@ -361,4 +407,16 @@ type ScheduleOccurrence struct {
 	Reason       string           `json:"reason,omitempty"`
 	CreatedAt    time.Time        `json:"createdAt"`
 	UpdatedAt    time.Time        `json:"updatedAt"`
+}
+
+// ScheduleReceipt identifies a committed command, independent of delivery.
+type ScheduleReceipt struct {
+	RequestID    string `json:"requestId"`
+	ReviewID     string `json:"reviewId,omitempty"`
+	Operation    string `json:"operation"`
+	Fingerprint  string `json:"-"`
+	ScheduleID   string `json:"scheduleId"`
+	OccurrenceID string `json:"occurrenceId,omitempty"`
+	Revision     int64  `json:"revision"`
+	DueMS        int64  `json:"dueMs,omitempty"`
 }

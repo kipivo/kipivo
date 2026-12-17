@@ -19,6 +19,7 @@ const (
 	CodeRateLimited           Code = "RATE_LIMITED"
 	CodeProviderUnavailable   Code = "PROVIDER_UNAVAILABLE"
 	CodeProviderTimeout       Code = "PROVIDER_TIMEOUT"
+	CodeEvidenceUnavailable   Code = "EVIDENCE_UNAVAILABLE"
 	CodeToolDenied            Code = "TOOL_DENIED"
 	CodeApprovalExpired       Code = "APPROVAL_EXPIRED"
 	CodeStaleApproval         Code = "STALE_APPROVAL"

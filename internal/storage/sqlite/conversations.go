@@ -76,8 +76,16 @@ func scanConversation(scan func(dest ...any) error) (storage.Conversation, error
 func (r *conversationRepo) Get(ctx context.Context, id string) (storage.Conversation, error) {
 	row := r.q.QueryRowContext(ctx, `
 		SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
-		FROM conversations WHERE id = ?
+		FROM conversations WHERE id = ? AND scheduled_occurrence_id IS NULL
 	`, id)
+	return scanConversation(row.Scan)
+}
+
+// Only the linked worker can append to a private execution conversation.
+func (r *conversationRepo) GetForRun(ctx context.Context, id, runID string) (storage.Conversation, error) {
+	row := r.q.QueryRowContext(ctx, `SELECT id,bot_id,title,pinned_at,active_leaf_message_id,selection_revision,next_position,last_activity_at,created_at
+    FROM conversations c WHERE c.id=? AND (scheduled_occurrence_id IS NULL OR EXISTS(
+    SELECT 1 FROM schedule_occurrences o WHERE o.id=c.scheduled_occurrence_id AND o.run_id=? AND o.status='running'))`, id, runID)
 	return scanConversation(row.Scan)
 }
 
@@ -97,10 +105,10 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 			rows, err = r.q.QueryContext(ctx, `
 				SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
 				FROM conversations
-				WHERE pinned_at IS NULL
+				WHERE scheduled_occurrence_id IS NULL AND (pinned_at IS NULL
 				   OR (pinned_at < ?)
 				   OR (pinned_at = ? AND last_activity_at < ?)
-				   OR (pinned_at = ? AND last_activity_at = ? AND id < ?)
+				   OR (pinned_at = ? AND last_activity_at = ? AND id < ?))
 				ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
 				LIMIT ?
 			`, pinnedAt, pinnedAt, lastActivity, pinnedAt, lastActivity, cursorID, limit+1)
@@ -109,7 +117,7 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 			rows, err = r.q.QueryContext(ctx, `
 				SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
 				FROM conversations
-				WHERE pinned_at IS NULL
+				WHERE scheduled_occurrence_id IS NULL AND pinned_at IS NULL
 				  AND ((last_activity_at < ?) OR (last_activity_at = ? AND id < ?))
 				ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
 				LIMIT ?
@@ -120,7 +128,7 @@ func (r *conversationRepo) List(ctx context.Context, cursor string, limit int) (
 	} else {
 		rows, err = r.q.QueryContext(ctx, `
 			SELECT id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
-			FROM conversations
+			FROM conversations WHERE scheduled_occurrence_id IS NULL
 			ORDER BY pinned_at DESC, last_activity_at DESC, id DESC
 			LIMIT ?
 		`, limit+1)
@@ -166,7 +174,7 @@ func (r *conversationRepo) UpdateMetadata(ctx context.Context, id string, title 
 	row := r.q.QueryRowContext(ctx, `
  UPDATE conversations SET title=coalesce(?,title),
   pinned_at=CASE WHEN ? THEN ? ELSE pinned_at END
- WHERE id=? RETURNING id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
+ WHERE id=? AND scheduled_occurrence_id IS NULL RETURNING id, bot_id, title, pinned_at, active_leaf_message_id, selection_revision, next_position, last_activity_at, created_at
  `, title, pinned != nil, formatNullTime(pinnedAt), id)
 	conv, err := scanConversation(row.Scan)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -213,7 +221,9 @@ func (r *conversationRepo) UpdateSelection(ctx context.Context, id string, activ
 }
 
 func (r *conversationRepo) Delete(ctx context.Context, id string) error {
-	result, err := r.q.ExecContext(ctx, `DELETE FROM conversations WHERE id=? AND NOT EXISTS
+	result, err := r.q.ExecContext(ctx, `DELETE FROM conversations WHERE id=? AND scheduled_occurrence_id IS NULL AND NOT EXISTS
+ (SELECT 1 FROM schedules s JOIN schedule_occurrences o ON o.schedule_id=s.id
+  WHERE s.origin_conversation_id=conversations.id AND o.status IN ('running','pending')) AND NOT EXISTS
  (SELECT 1 FROM runs WHERE conversation_id=? AND status IN ('queued','running','waiting_approval'))`, id, id)
 	if err != nil {
 		return wrapStorageErr("storage.conversation_delete_failed", err)

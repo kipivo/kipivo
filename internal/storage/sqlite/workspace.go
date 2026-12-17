@@ -52,7 +52,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM messages_fts
 			JOIN messages m ON m.id = messages_fts.message_id
 			JOIN conversations c ON c.id = messages_fts.conversation_id
-			WHERE messages_fts MATCH ? AND messages_fts.bot_id = ?
+			WHERE c.scheduled_occurrence_id IS NULL AND messages_fts MATCH ? AND messages_fts.bot_id = ?
 			ORDER BY bm25(messages_fts), m.created_at DESC
 			LIMIT ?
 		`, ftsExpr, botID, limit*2)
@@ -63,7 +63,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM messages_fts
 			JOIN messages m ON m.id = messages_fts.message_id
 			JOIN conversations c ON c.id = messages_fts.conversation_id
-			WHERE messages_fts MATCH ?
+			WHERE c.scheduled_occurrence_id IS NULL AND messages_fts MATCH ?
 			ORDER BY bm25(messages_fts), m.created_at DESC
 			LIMIT ?
 		`, ftsExpr, limit*2)
@@ -91,7 +91,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM message_parts mp
 			JOIN messages m ON m.id = mp.message_id
 			JOIN conversations c ON c.id = m.conversation_id
-			WHERE mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\' AND c.bot_id = ?
+			WHERE c.scheduled_occurrence_id IS NULL AND mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\' AND c.bot_id = ?
 			GROUP BY m.id
 			ORDER BY m.created_at DESC
 			LIMIT ?
@@ -102,7 +102,7 @@ func (r *messageRepo) Search(ctx context.Context, query string, botID string, li
 			FROM message_parts mp
 			JOIN messages m ON m.id = mp.message_id
 			JOIN conversations c ON c.id = m.conversation_id
-			WHERE mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\'
+			WHERE c.scheduled_occurrence_id IS NULL AND mp.kind = 'text' AND mp.content LIKE ? ESCAPE '\'
 			GROUP BY m.id
 			ORDER BY m.created_at DESC
 			LIMIT ?

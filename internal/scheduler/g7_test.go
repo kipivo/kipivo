@@ -21,8 +21,19 @@ type failingClaimStore struct {
 	failClaim bool
 }
 
-func (f *failingClaimStore) Schedules() storage.ScheduleRepository {
-	return &failingClaimRepo{ScheduleRepository: f.Store.Schedules(), failClaim: f.failClaim}
+func (f *failingClaimStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	return f.Store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		return fn(ctx, &failingClaimTx{Tx: tx, failClaim: f.failClaim})
+	})
+}
+
+type failingClaimTx struct {
+	storage.Tx
+	failClaim bool
+}
+
+func (f *failingClaimTx) Schedules() storage.ScheduleRepository {
+	return &failingClaimRepo{ScheduleRepository: f.Tx.Schedules(), failClaim: f.failClaim}
 }
 
 type failingClaimRepo struct {

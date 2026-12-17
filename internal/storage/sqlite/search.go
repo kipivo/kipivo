@@ -2,7 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 
 	"kipivo.local/kipivo/internal/tools"
@@ -15,8 +18,25 @@ type SearchSettings struct {
 }
 
 func (s *Store) SearchSettings(ctx context.Context) (SearchSettings, error) {
+	return (&providerRepo{q: s.db}).searchSettings(ctx)
+}
+
+func (r *providerRepo) SearchVersion(ctx context.Context) (string, error) {
+	p, err := r.searchSettings(ctx)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (r *providerRepo) searchSettings(ctx context.Context) (SearchSettings, error) {
 	var p SearchSettings
-	err := s.db.QueryRowContext(ctx, "SELECT primary_engine,fallback_engine,searx_url,brave_ref,tavily_ref FROM search_settings WHERE id=1").Scan(&p.Primary, &p.Fallback, &p.SearxURL, &p.BraveRef, &p.TavilyRef)
+	err := r.q.QueryRowContext(ctx, "SELECT primary_engine,fallback_engine,searx_url,brave_ref,tavily_ref FROM search_settings WHERE id=1").Scan(&p.Primary, &p.Fallback, &p.SearxURL, &p.BraveRef, &p.TavilyRef)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SearchSettings{SearchPlan: tools.DefaultSearchPlan()}, nil
 	}

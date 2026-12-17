@@ -25,6 +25,9 @@ type Service struct {
 	runs         agent.RunManager
 	missedWindow time.Duration
 	OnResult     func(string)
+	OnChanged    func(string)
+	wake         chan struct{}
+	now          func() time.Time
 
 	mu       sync.Mutex
 	cancel   context.CancelFunc
@@ -40,6 +43,8 @@ func NewService(store storage.Store, chats chat.Service, runs agent.RunManager) 
 		chats:        chats,
 		runs:         runs,
 		missedWindow: defaultMissedWindow,
+		wake:         make(chan struct{}, 1),
+		now:          time.Now,
 	}
 }
 
@@ -57,18 +62,43 @@ func (s *Service) Start(parent context.Context) {
 
 	go func() {
 		defer s.ticks.Done()
-		ticker := time.NewTicker(15 * time.Second)
-		defer ticker.Stop()
-		_ = s.Tick(ctx, time.Now().UTC())
+		timer := time.NewTimer(0)
+		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case now := <-ticker.C:
-				_ = s.Tick(ctx, now.UTC())
+			case <-s.wake:
+			case <-timer.C:
 			}
+			if ctx.Err() != nil {
+				return
+			}
+			// A lost hint or wall-clock jump is reconciled within 15 seconds.
+			delay := 15 * time.Second
+			if err := s.Tick(ctx, time.Now().UTC()); err == nil {
+				if due, err := s.store.Schedules().NextDue(ctx); err == nil && !due.IsZero() {
+					// Yield after a full batch and avoid a hot loop on failed writes.
+					delay = min(delay, max(100*time.Millisecond, time.Until(due)))
+				}
+			}
+			timer.Reset(delay)
 		}
 	}()
+}
+
+// Wake coalesces committed timing changes. The channel is never closed.
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+func (s *Service) changed(id string) {
+	s.Wake()
+	if s.OnChanged != nil {
+		s.OnChanged(id)
+	}
 }
 
 // Stop waits for producers only. Observers may be waiting for a run to be cancelled.
@@ -127,72 +157,10 @@ func (s *Service) Tick(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-func (s *Service) processDue(ctx context.Context, sched storage.Schedule, now time.Time) error {
-	cron, err := ParseCron(sched.CronExpr)
-	if err != nil {
-		return err
-	}
-	loc, err := time.LoadLocation(sched.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	nextAfter, err := cron.NextAfter(now, loc)
-	if err != nil {
-		return err
-	}
-
-	scheduledFor := sched.NextRunAt.UTC()
-	occID := "occ_" + uuid.NewString()
-
-	// Missed-run policy: when waking past missedWindow and policy is skip, record skipped without running.
-	if now.Sub(scheduledFor) > s.missedWindow && sched.MissedPolicy == storage.MissedSkip {
-		_, claimErr := s.store.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{
-			ID:           occID,
-			ScheduleID:   sched.ID,
-			ScheduledFor: scheduledFor,
-			Status:       storage.OccurrenceSkipped,
-			Reason:       "missed_window_skipped",
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		})
-		if claimErr != nil {
-			return claimErr
-		}
-		return s.store.Schedules().UpdateRunTimes(ctx, sched.ID, nextAfter, nil, nil)
-	}
-
-	// Atomically claim the unique (schedule_id, scheduled_for) occurrence slot.
-	created, err := s.store.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{
-		ID:           occID,
-		ScheduleID:   sched.ID,
-		ScheduledFor: scheduledFor,
-		Status:       storage.OccurrencePending,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	})
-	if err != nil {
-		// Preserve next_run_at on a failed storage claim so the due occurrence is retried (0.1.5 G7).
-		return err
-	}
-	if !created {
-		// Confirmed duplicate occurrence across tick/restart -> advance next_run_at without re-running.
-		_ = s.store.Schedules().UpdateRunTimes(ctx, sched.ID, nextAfter, nil, nil)
-		return nil
-	}
-
-	return s.dispatch(ctx, sched, occID, "sched:"+sched.ID+":"+scheduledFor.Format(time.RFC3339), now, nextAfter)
-}
-
-func (s *Service) dispatch(ctx context.Context, sched storage.Schedule, occID, clientReqID string, now, nextAfter time.Time) error {
-	var err error
-	advance := func(convID *string) error {
-		if nextAfter.IsZero() {
-			return nil
-		}
-		return s.store.Schedules().UpdateRunTimes(ctx, sched.ID, nextAfter, &now, convID)
-	}
+func (s *Service) dispatchLegacy(ctx context.Context, sched storage.Schedule, occID, clientReqID string, automatic bool) error {
 	// Ensure a target conversation exists under the schedule's Bot.
 	var conv storage.Conversation
+	var err error
 	if sched.ConversationID != nil && strings.TrimSpace(*sched.ConversationID) != "" {
 		conv, err = s.store.Conversations().Get(ctx, *sched.ConversationID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -209,13 +177,16 @@ func (s *Service) dispatch(ctx context.Context, sched storage.Schedule, occID, c
 	}
 	if err != nil {
 		code := apperr.CodeStorageUnavailable
-		_ = s.store.Schedules().UpdateOccurrence(ctx, occID, storage.OccurrenceFailed, nil, &code, "conversation_prepare_failed")
-		s.notify(occID)
-		return advance(nil)
+		return s.failStart(ctx, occID, code, "conversation_prepare_failed")
 	}
 
 	if conv.BotID != sched.BotID {
-		return apperr.New(apperr.CodeStorageUnavailable, "schedule.invalid_owner")
+		return s.failStart(ctx, occID, apperr.CodeStorageUnavailable, "invalid_owner")
+	}
+	if automatic && (sched.ConversationID == nil || *sched.ConversationID != conv.ID) {
+		if err := s.store.Schedules().LinkConversation(ctx, sched.ID, conv.ID); err != nil {
+			return s.failStart(ctx, occID, apperr.CodeStorageUnavailable, "conversation_prepare_failed")
+		}
 	}
 	runID, err := s.runs.StartRun(ctx, agent.StartRunInput{
 		ClientRequestID:  clientReqID,
@@ -233,110 +204,139 @@ func (s *Service) dispatch(ctx context.Context, sched storage.Schedule, occID, c
 		if errors.As(err, &ae) && ae.Code != "" {
 			code = ae.Code
 		}
-		_ = s.store.Schedules().UpdateOccurrence(ctx, occID, storage.OccurrenceFailed, nil, &code, "start_failed")
-		s.notify(occID)
-		return advance(&conv.ID)
+		return s.failStart(ctx, occID, code, "start_failed")
 	}
+	if err := s.store.Schedules().UpdateOccurrence(ctx, occID, storage.OccurrenceRunning, &runID, nil, ""); err != nil {
+		return err
+	}
+	return s.watch(occID, runID)
+}
 
-	_ = s.store.Schedules().UpdateOccurrence(ctx, occID, storage.OccurrenceRunning, &runID, nil, "")
-	_ = advance(&conv.ID)
+func (s *Service) failStart(ctx context.Context, id string, code apperr.Code, reason string) error {
+	if err := s.store.Schedules().UpdateOccurrence(ctx, id, storage.OccurrenceFailed, nil, &code, reason); err != nil {
+		return err
+	}
+	s.notify(id)
+	return nil
+}
 
-	// Watch the run to record its terminal occurrence outcome (completed / blocked / failed / cancelled).
+func (s *Service) watch(occID, runID string) error {
+	if s.OnChanged != nil {
+		s.OnChanged(occID)
+	}
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
 		bg := context.Background()
-		sub, err := s.runs.WatchRun(bg, runID, 0)
-		if err != nil {
-			return
-		}
-		defer sub.Close()
-		for range sub.Events() {
-			// Drain until terminal event closes the channel.
-		}
-		run, err := s.store.Runs().Get(bg, runID)
-		if err != nil {
-			return
-		}
-		var (
-			status storage.OccurrenceStatus
-			reason string
-		)
-		switch run.Status {
-		case storage.RunStatusCompleted:
-			status = storage.OccurrenceCompleted
-		case storage.RunStatusBlocked:
-			status = storage.OccurrenceBlocked
-			reason = "missing_scheduled_grant"
-		case storage.RunStatusCancelled:
-			status = storage.OccurrenceCancelled
-			reason = "run_cancelled"
-		default:
-			status = storage.OccurrenceFailed
-			reason = "run_failed"
-		}
-		if err := s.store.Schedules().UpdateOccurrence(bg, occID, status, &runID, run.ErrorCode, reason); err == nil {
-			s.notify(occID)
+		// A failed subscription or a broken replay can precede a perfectly
+		// valid terminal commit. Reattach to that same run only. Persistent
+		// storage failures leave the durable link for startup recovery.
+		var cursor int64
+		for _, delay := range []time.Duration{0, 50 * time.Millisecond, 250 * time.Millisecond} {
+			if delay > 0 {
+				time.Sleep(delay)
+			}
+			if sub, err := s.runs.WatchRun(bg, runID, cursor); err == nil {
+				for event := range sub.Events() {
+					cursor = event.Seq
+				}
+				sub.Close()
+			}
+			run, err := s.store.Runs().Get(bg, runID)
+			if err == nil && run.Status.IsTerminal() && s.settle(bg, occID, run) == nil {
+				s.notify(occID)
+				return
+			}
 		}
 	}()
-
 	return nil
 }
 
-// RecoverInterruptedOccurrences reconciles any occurrence left in pending/running across
-// a crash or restart to its run's final status without replaying uncertain external effects.
+func (s *Service) settle(ctx context.Context, id string, run storage.Run) error {
+	status, reason := storage.OccurrenceFailed, "run_failed"
+	switch run.Status {
+	case storage.RunStatusCompleted:
+		status, reason = storage.OccurrenceCompleted, ""
+	case storage.RunStatusBlocked:
+		status, reason = storage.OccurrenceBlocked, "missing_scheduled_grant"
+	case storage.RunStatusCancelled:
+		status, reason = storage.OccurrenceCancelled, "run_cancelled"
+	case storage.RunStatusInterrupted:
+		reason = "interrupted_on_restart"
+	}
+	if run.ErrorCode != nil && *run.ErrorCode == apperr.CodeEvidenceUnavailable {
+		reason = "missing_evidence"
+	}
+	return s.store.Schedules().UpdateOccurrence(ctx, id, status, &run.ID, run.ErrorCode, reason)
+}
+
+// RecoverInterruptedOccurrences follows committed links only. Never submit a
+// provider request or replay a notification during startup reconciliation.
 func (s *Service) RecoverInterruptedOccurrences(ctx context.Context) error {
-	schedules, err := s.store.Schedules().List(ctx)
+	var cursor string
+	for {
+		batch, err := s.store.Schedules().OpenOccurrences(ctx, cursor)
+		if err != nil {
+			return err
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, occ := range batch {
+			if err := s.recoverOne(ctx, occ); err != nil {
+				return err
+			}
+			cursor = occ.ID
+		}
+	}
+}
+func (s *Service) recoverOne(ctx context.Context, occ storage.ScheduleOccurrence) error {
+	repo := s.store.Schedules()
+	sched, err := repo.Definition(ctx, occ.ScheduleID, occ.Revision)
 	if err != nil {
 		return err
 	}
-	for _, sched := range schedules {
-		occs, err := s.store.Schedules().ListOccurrences(ctx, sched.ID, 50)
-		if err != nil {
-			continue
-		}
-		for _, occ := range occs {
-			if occ.Status != storage.OccurrenceRunning && occ.Status != storage.OccurrencePending {
-				continue
+	code := apperr.CodeRunInterrupted
+	if occ.RunID == nil {
+		// Legacy builds could die between StartRun and linking its result.
+		if sched.Action == storage.ActionLegacy {
+			key := "retry:" + occ.ID
+			if occ.Kind == "auto" {
+				key = legacyKey(sched.ID, occ.ScheduledFor)
 			}
-			if occ.RunID == nil || *occ.RunID == "" {
-				code := apperr.CodeRunInterrupted
-				_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, nil, &code, "interrupted_before_run_start")
-				continue
-			}
-			run, err := s.store.Runs().Get(ctx, *occ.RunID)
+			run, err := s.store.Runs().FindByClientRequest(ctx, key)
 			if err != nil {
-				code := apperr.CodeRunInterrupted
-				_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, occ.RunID, &code, "interrupted_run_missing")
-				continue
+				return err
 			}
-			if !run.Status.IsTerminal() {
-				continue
+			if run == nil && occ.Kind == "auto" {
+				run, err = s.store.Runs().FindByClientRequest(ctx, "retry:"+occ.ID)
+				if err != nil {
+					return err
+				}
 			}
-			var (
-				status storage.OccurrenceStatus
-				reason string
-			)
-			switch run.Status {
-			case storage.RunStatusCompleted:
-				status = storage.OccurrenceCompleted
-			case storage.RunStatusBlocked:
-				status = storage.OccurrenceBlocked
-				reason = "missing_scheduled_grant"
-			case storage.RunStatusCancelled:
-				status = storage.OccurrenceCancelled
-				reason = "run_cancelled"
-			case storage.RunStatusInterrupted:
-				status = storage.OccurrenceFailed
-				reason = "interrupted_on_restart"
-			default:
-				status = storage.OccurrenceFailed
-				reason = "run_failed"
+			if run != nil && run.Trigger == storage.TriggerScheduled && run.BotID == sched.BotID {
+				occ.RunID = &run.ID
 			}
-			_ = s.store.Schedules().UpdateOccurrence(ctx, occ.ID, status, occ.RunID, run.ErrorCode, reason)
+		}
+		if occ.RunID == nil {
+			reason := "interrupted_before_run_start"
+			if sched.Action == storage.ActionPrompt && occ.Status == storage.OccurrencePending {
+				reason = "not_admitted"
+			}
+			return repo.UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, nil, &code, reason)
 		}
 	}
-	return nil
+	run, err := s.store.Runs().Get(ctx, *occ.RunID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (run.Trigger != storage.TriggerScheduled || run.BotID != sched.BotID) {
+		return repo.UpdateOccurrence(ctx, occ.ID, storage.OccurrenceFailed, occ.RunID, &code, "interrupted_run_missing")
+	}
+	if err != nil {
+		return err
+	}
+	if !run.Status.IsTerminal() {
+		return nil
+	}
+	return s.settle(ctx, occ.ID, run)
 }
 
 // CancelOccurrenceRun cancels an active run associated with a scheduled occurrence.
@@ -389,10 +389,14 @@ func (s *Service) manual(ctx context.Context, scheduleID, originalID string) err
 		if err != nil {
 			return err
 		}
-		if !sched.Enabled {
+		if !sched.Enabled || sched.Action != storage.ActionLegacy {
 			return apperr.New(apperr.CodeStaleSelection, "schedule.paused")
 		}
-		created, err := tx.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{ID: id, ScheduleID: scheduleID, ScheduledFor: now, Status: storage.OccurrencePending})
+		kind := "manual"
+		if originalID != "" {
+			kind = "retry"
+		}
+		created, err := tx.Schedules().CreateOccurrence(ctx, storage.ScheduleOccurrence{ID: id, Revision: sched.Revision, Kind: kind, ScheduleID: scheduleID, ScheduledFor: now, Status: storage.OccurrencePending})
 		if err != nil {
 			return err
 		}
@@ -407,5 +411,5 @@ func (s *Service) manual(ctx context.Context, scheduleID, originalID string) err
 	if err != nil {
 		return err
 	}
-	return s.dispatch(ctx, sched, id, "retry:"+id, now, time.Time{})
+	return s.dispatchLegacy(ctx, sched, id, "retry:"+id, false)
 }

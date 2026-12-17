@@ -12,173 +12,9 @@ import (
 
 type scheduleRepo struct{ q querier }
 
-func (r *scheduleRepo) Create(ctx context.Context, s storage.Schedule) error {
-	now := time.Now().UTC()
-	if s.CreatedAt.IsZero() {
-		s.CreatedAt = now
-	}
-	if s.UpdatedAt.IsZero() {
-		s.UpdatedAt = s.CreatedAt
-	}
-	if s.Timezone == "" {
-		s.Timezone = "UTC"
-	}
-	if s.MissedPolicy == "" {
-		s.MissedPolicy = storage.MissedSkip
-	}
-	enabled := 0
-	if s.Enabled {
-		enabled = 1
-	}
-	_, err := r.q.ExecContext(ctx, `
-		INSERT INTO schedules (
-			id, bot_id, conversation_id, name, cron_expr, timezone, prompt,
-			provider_id, model_id, missed_policy, enabled, next_run_at, last_run_at,
-			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
-		s.ID, s.BotID, nullString(s.ConversationID), s.Name, s.CronExpr, s.Timezone, s.Prompt,
-		s.ProviderID, s.ModelID, string(s.MissedPolicy), enabled, formatTime(s.NextRunAt), formatNullTime(s.LastRunAt),
-		formatTime(s.CreatedAt), formatTime(s.UpdatedAt),
-	)
-	if err != nil {
-		return wrapStorageErr("storage.schedule_create_failed", err)
-	}
-	return nil
-}
-
-func scanSchedule(scanner interface{ Scan(dest ...any) error }) (storage.Schedule, error) {
-	var (
-		s          storage.Schedule
-		convID     sql.NullString
-		missedRaw  string
-		enabledInt int
-		nextRaw    string
-		lastRaw    sql.NullString
-		createdRaw string
-		updatedRaw string
-	)
-	if err := scanner.Scan(
-		&s.ID, &s.BotID, &convID, &s.Name, &s.CronExpr, &s.Timezone, &s.Prompt,
-		&s.ProviderID, &s.ModelID, &missedRaw, &enabledInt, &nextRaw, &lastRaw,
-		&createdRaw, &updatedRaw,
-	); err != nil {
-		return storage.Schedule{}, err
-	}
-	if convID.Valid {
-		v := convID.String
-		s.ConversationID = &v
-	}
-	s.MissedPolicy = storage.MissedRunPolicy(missedRaw)
-	s.Enabled = enabledInt == 1
-	var err error
-	if s.NextRunAt, err = parseTime(nextRaw); err != nil {
-		return storage.Schedule{}, err
-	}
-	if s.LastRunAt, err = parseNullTime(lastRaw); err != nil {
-		return storage.Schedule{}, err
-	}
-	if s.CreatedAt, err = parseTime(createdRaw); err != nil {
-		return storage.Schedule{}, err
-	}
-	if s.UpdatedAt, err = parseTime(updatedRaw); err != nil {
-		return storage.Schedule{}, err
-	}
-	return s, nil
-}
-
-func (r *scheduleRepo) Get(ctx context.Context, id string) (storage.Schedule, error) {
-	row := r.q.QueryRowContext(ctx, `
-		SELECT id, bot_id, conversation_id, name, cron_expr, timezone, prompt,
-		       provider_id, model_id, missed_policy, enabled, next_run_at, last_run_at,
-		       created_at, updated_at
-		FROM schedules WHERE id = ?
-	`, id)
-	return scanSchedule(row)
-}
-
-func (r *scheduleRepo) List(ctx context.Context) ([]storage.Schedule, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, bot_id, conversation_id, name, cron_expr, timezone, prompt,
-		       provider_id, model_id, missed_policy, enabled, next_run_at, last_run_at,
-		       created_at, updated_at
-		FROM schedules
-		ORDER BY created_at DESC, id DESC
-	`)
-	if err != nil {
-		return nil, wrapStorageErr("storage.schedule_list_failed", err)
-	}
-	defer rows.Close()
-
-	out := []storage.Schedule{}
-	for rows.Next() {
-		s, err := scanSchedule(rows)
-		if err != nil {
-			return nil, wrapStorageErr("storage.schedule_scan_failed", err)
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-func (r *scheduleRepo) ListDue(ctx context.Context, now time.Time) ([]storage.Schedule, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, bot_id, conversation_id, name, cron_expr, timezone, prompt,
-		       provider_id, model_id, missed_policy, enabled, next_run_at, last_run_at,
-		       created_at, updated_at
-		FROM schedules
-		WHERE enabled = 1 AND next_run_at <= ?
-		ORDER BY next_run_at ASC, id ASC
-	`, formatTime(now))
-	if err != nil {
-		return nil, wrapStorageErr("storage.schedule_due_failed", err)
-	}
-	defer rows.Close()
-
-	out := []storage.Schedule{}
-	for rows.Next() {
-		s, err := scanSchedule(rows)
-		if err != nil {
-			return nil, wrapStorageErr("storage.schedule_scan_failed", err)
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-func (r *scheduleRepo) SetEnabled(ctx context.Context, id string, enabled bool, nextRunAt time.Time) (storage.Schedule, error) {
-	en := 0
-	if enabled {
-		en = 1
-	}
-	res, err := r.q.ExecContext(ctx, `
-		UPDATE schedules SET enabled = ?, next_run_at = ?, updated_at = ?
-		WHERE id = ?
-	`, en, formatTime(nextRunAt), formatTime(time.Now().UTC()), id)
-	if err != nil {
-		return storage.Schedule{}, wrapStorageErr("storage.schedule_update_failed", err)
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return storage.Schedule{}, sql.ErrNoRows
-	}
-	return r.Get(ctx, id)
-}
-
-func (r *scheduleRepo) UpdateRunTimes(ctx context.Context, id string, nextRunAt time.Time, lastRunAt *time.Time, convID *string) error {
-	_, err := r.q.ExecContext(ctx, `
-		UPDATE schedules
-		SET next_run_at = ?, last_run_at = COALESCE(?, last_run_at), conversation_id = COALESCE(?, conversation_id), updated_at = ?
-		WHERE id = ?
-	`, formatTime(nextRunAt), formatNullTime(lastRunAt), nullString(convID), formatTime(time.Now().UTC()), id)
-	if err != nil {
-		return wrapStorageErr("storage.schedule_update_failed", err)
-	}
-	return nil
-}
-
 func (r *scheduleRepo) Delete(ctx context.Context, id string) error {
-	res, err := r.q.ExecContext(ctx, `DELETE FROM schedules WHERE id = ?`, id)
+	res, err := r.q.ExecContext(ctx, `DELETE FROM schedules WHERE id = ? AND NOT EXISTS (
+ SELECT 1 FROM schedule_occurrences WHERE schedule_id=schedules.id AND status IN ('running','pending'))`, id)
 	if err != nil {
 		return wrapStorageErr("storage.schedule_delete_failed", err)
 	}
@@ -201,19 +37,47 @@ func (r *scheduleRepo) CreateOccurrence(ctx context.Context, occ storage.Schedul
 	if occ.ErrorCode != nil && *occ.ErrorCode != "" {
 		errCode = sql.NullString{String: string(*occ.ErrorCode), Valid: true}
 	}
+	if occ.Kind == "" {
+		occ.Kind = "auto"
+	}
+	if occ.Revision == 0 {
+		occ.Revision = 1
+	}
+	if occ.ScheduledFor.IsZero() {
+		return false, apperr.New(apperr.CodeStorageUnavailable, "schedule.invalid_time")
+	}
+	if occ.Status != storage.OccurrenceRunning && occ.Status != storage.OccurrencePending && occ.FinishedAt == nil {
+		occ.FinishedAt = &occ.UpdatedAt
+	}
 	res, err := r.q.ExecContext(ctx, `
-		INSERT OR IGNORE INTO schedule_occurrences (
-			id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
+ INSERT INTO schedule_occurrences(id,schedule_id,scheduled_for,status,run_id,error_code,reason,created_at,updated_at,
+ revision,kind,due_ms,coalesced,result,started_at,finished_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(schedule_id,due_ms) WHERE kind='auto' DO NOTHING`,
 		occ.ID, occ.ScheduleID, formatTime(occ.ScheduledFor), string(occ.Status),
 		nullString(occ.RunID), errCode, occ.Reason, formatTime(occ.CreatedAt), formatTime(occ.UpdatedAt),
-	)
+		occ.Revision, occ.Kind, dueMillis(occ.ScheduledFor), occ.Coalesced, occ.Result, formatNullTime(occ.StartedAt), formatNullTime(occ.FinishedAt))
 	if err != nil {
 		return false, wrapStorageErr("storage.occurrence_create_failed", err)
 	}
-	affected, _ := res.RowsAffected()
-	return affected == 1, nil
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func (r *scheduleRepo) Busy(ctx context.Context, scheduleID string) (bool, error) {
+	var busy bool
+	err := r.q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM schedule_occurrences WHERE schedule_id=? AND status IN ('pending','running'))", scheduleID).Scan(&busy)
+	return busy, err
+}
+
+func (r *scheduleRepo) LinkExecution(ctx context.Context, occurrenceID, conversationID, runID string) error {
+	if err := requireScheduleChange(r.q.ExecContext(ctx, `UPDATE conversations SET scheduled_occurrence_id=? WHERE id=? AND scheduled_occurrence_id IS NULL
+ AND EXISTS(SELECT 1 FROM runs r JOIN schedule_occurrences o ON o.id=? JOIN schedules s ON s.id=o.schedule_id
+ WHERE r.id=? AND r.trigger='scheduled' AND r.conversation_id=conversations.id AND r.bot_id=s.bot_id AND conversations.bot_id=s.bot_id
+ AND o.status='pending' AND o.run_id IS NULL AND s.origin_conversation_id IS NOT conversations.id)`, occurrenceID, conversationID, occurrenceID, runID)); err != nil {
+		return err
+	}
+	return r.UpdateOccurrence(ctx, occurrenceID, storage.OccurrenceRunning, &runID, nil, "")
 }
 
 func (r *scheduleRepo) UpdateOccurrence(ctx context.Context, id string, status storage.OccurrenceStatus, runID *string, errCode *apperr.Code, reason string) error {
@@ -221,15 +85,13 @@ func (r *scheduleRepo) UpdateOccurrence(ctx context.Context, id string, status s
 	if errCode != nil && *errCode != "" {
 		codeNS = sql.NullString{String: string(*errCode), Valid: true}
 	}
-	_, err := r.q.ExecContext(ctx, `
-		UPDATE schedule_occurrences
-		SET status = ?, run_id = COALESCE(?, run_id), error_code = ?, reason = ?, updated_at = ?
-		WHERE id = ?
-	`, string(status), nullString(runID), codeNS, reason, formatTime(time.Now().UTC()), id)
-	if err != nil {
-		return wrapStorageErr("storage.occurrence_update_failed", err)
-	}
-	return nil
+	now := formatTime(time.Now())
+	return requireScheduleChange(r.q.ExecContext(ctx, `UPDATE schedule_occurrences
+ SET status=?, run_id=COALESCE(?, run_id), error_code=?, reason=CASE WHEN reason='late' AND ?='' THEN reason ELSE ? END, updated_at=?,
+ started_at=CASE WHEN ?='running' THEN coalesce(started_at,?) ELSE started_at END,
+ finished_at=CASE WHEN ? NOT IN ('running','pending') THEN ? END
+ WHERE id=? AND status IN ('pending','running') AND (run_id IS NULL OR run_id=?) AND (?<>'running' OR status='pending')`,
+		status, nullString(runID), codeNS, reason, reason, now, status, now, status, now, id, nullString(runID), status))
 }
 
 func (r *scheduleRepo) IsRunningOccurrence(ctx context.Context, occurrenceID, runID string) (bool, error) {
@@ -245,11 +107,11 @@ func (r *scheduleRepo) IsRunningOccurrence(ctx context.Context, occurrenceID, ru
 // Read both queries inside one transaction so the summary matches expanded rows.
 func (r *scheduleRepo) ListSummaries(ctx context.Context, expanded []string, focus string) ([]storage.ScheduleSummary, error) {
 	rows, err := r.q.QueryContext(ctx, `
- SELECT s.id, s.name, s.cron_expr, s.timezone, s.enabled, s.next_run_at,
+ SELECT s.id,d.name,d.cron_expr,d.timezone,s.enabled,coalesce(s.next_run_at,''),s.revision,s.state,d.action,d.rule,s.slots,
    coalesce((SELECT status FROM schedule_occurrences WHERE schedule_id=s.id
-             ORDER BY scheduled_for DESC, id DESC LIMIT 1), ''),
+             ORDER BY due_ms DESC, id DESC LIMIT 1), ''),
    s.id IS (SELECT schedule_id FROM schedule_occurrences WHERE id=? AND id<>'')
- FROM schedules s ORDER BY s.created_at DESC, s.id DESC`, focus)
+ FROM schedules s JOIN schedule_definitions d ON d.schedule_id=s.id AND d.revision=s.revision ORDER BY s.created_at DESC, s.id DESC`, focus)
 	if err != nil {
 		return nil, wrapStorageErr("storage.schedule_list_failed", err)
 	}
@@ -262,11 +124,17 @@ func (r *scheduleRepo) ListSummaries(ctx context.Context, expanded []string, foc
 	ids := make([]string, 0, len(expanded)+1)
 	for rows.Next() {
 		var item storage.ScheduleSummary
-		var next string
-		if err := rows.Scan(&item.ID, &item.Name, &item.CronExpr, &item.Timezone, &item.Enabled, &next, &item.LatestStatus, &item.Focused); err != nil {
+		var next, rule string
+		if err := rows.Scan(&item.ID, &item.Name, &item.CronExpr, &item.Timezone, &item.Enabled, &next, &item.Revision, &item.State, &item.Action, &rule, &item.Slots, &item.LatestStatus, &item.Focused); err != nil {
 			return nil, wrapStorageErr("storage.schedule_scan_failed", err)
 		}
-		if item.NextRunAt, err = parseTime(next); err != nil {
+		if err = json.Unmarshal([]byte(rule), &item.Rule); err != nil {
+			return nil, err
+		}
+		if next != "" {
+			item.NextRunAt, err = parseTime(next)
+		}
+		if err != nil {
 			return nil, err
 		}
 		if _, ok := visible[item.ID]; ok || item.Focused {
@@ -290,11 +158,11 @@ func (r *scheduleRepo) ListSummaries(ctx context.Context, expanded []string, foc
 	history, err := r.occurrences(ctx, `WITH recent AS (
  SELECT o.id FROM json_each(?) wanted CROSS JOIN schedule_occurrences o
  WHERE o.id IN (SELECT id FROM schedule_occurrences WHERE schedule_id=wanted.value
-                ORDER BY scheduled_for DESC, id DESC LIMIT 5)
+                ORDER BY due_ms DESC, id DESC LIMIT 5)
  UNION SELECT id FROM schedule_occurrences WHERE id=? AND id<>''
  ) `+occurrenceSelect+`
  WHERE o.id IN (SELECT id FROM recent)
- ORDER BY scheduled_for DESC, id DESC`, string(raw), focus)
+ ORDER BY due_ms DESC, id DESC`, string(raw), focus)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +176,8 @@ func (r *scheduleRepo) ListSummaries(ctx context.Context, expanded []string, foc
 
 const occurrenceSelect = `SELECT id, schedule_id, scheduled_for, status, run_id, error_code, reason, created_at, updated_at,
  COALESCE((SELECT original_id FROM schedule_retries WHERE attempt_id=o.id),''),
- EXISTS(SELECT 1 FROM schedule_retries WHERE original_id=o.id)
+ EXISTS(SELECT 1 FROM schedule_retries WHERE original_id=o.id),o.revision,o.kind,o.coalesced,o.result,
+ o.seen=0 AND o.status NOT IN ('pending','running'),o.started_at,o.finished_at
  FROM schedule_occurrences o
 `
 
@@ -317,7 +186,7 @@ func (r *scheduleRepo) ListOccurrences(ctx context.Context, scheduleID string, l
 		limit = 20
 	}
 	return r.occurrences(ctx, occurrenceSelect+`
- WHERE schedule_id = ? ORDER BY scheduled_for DESC, id DESC LIMIT ?`, scheduleID, limit)
+ WHERE schedule_id = ? ORDER BY due_ms DESC, id DESC LIMIT ?`, scheduleID, limit)
 }
 
 func (r *scheduleRepo) occurrences(ctx context.Context, query string, args ...any) ([]storage.ScheduleOccurrence, error) {
@@ -329,6 +198,7 @@ func (r *scheduleRepo) occurrences(ctx context.Context, query string, args ...an
 
 	out := []storage.ScheduleOccurrence{}
 	for rows.Next() {
+		var started, finished sql.NullString
 		var (
 			o          storage.ScheduleOccurrence
 			schedRaw   string
@@ -338,10 +208,16 @@ func (r *scheduleRepo) occurrences(ctx context.Context, query string, args ...an
 			createdRaw string
 			updatedRaw string
 		)
-		if err := rows.Scan(&o.ID, &o.ScheduleID, &schedRaw, &statusRaw, &runID, &errCode, &o.Reason, &createdRaw, &updatedRaw, &o.RetryOf, &o.Retried); err != nil {
+		if err := rows.Scan(&o.ID, &o.ScheduleID, &schedRaw, &statusRaw, &runID, &errCode, &o.Reason, &createdRaw, &updatedRaw, &o.RetryOf, &o.Retried, &o.Revision, &o.Kind, &o.Coalesced, &o.Result, &o.Unread, &started, &finished); err != nil {
 			return nil, wrapStorageErr("storage.occurrence_scan_failed", err)
 		}
 		o.Status = storage.OccurrenceStatus(statusRaw)
+		if o.StartedAt, err = parseNullTime(started); err != nil {
+			return nil, err
+		}
+		if o.FinishedAt, err = parseNullTime(finished); err != nil {
+			return nil, err
+		}
 		if runID.Valid {
 			v := runID.String
 			o.RunID = &v
@@ -367,9 +243,11 @@ func (r *scheduleRepo) occurrences(ctx context.Context, query string, args ...an
 // LinkRetry accepts only attempts known to have failed before a run was created.
 // The unique original ID prevents double-clicks and late clicks from replaying work.
 func (r *scheduleRepo) LinkRetry(ctx context.Context, scheduleID, originalID, attemptID string) error {
-	res, err := r.q.ExecContext(ctx, `INSERT OR IGNORE INTO schedule_retries(original_id,attempt_id)
+	res, err := r.q.ExecContext(ctx, `INSERT INTO schedule_retries(original_id,attempt_id)
  SELECT id,? FROM schedule_occurrences WHERE schedule_id=? AND id=? AND status='failed'
- AND run_id IS NULL AND reason IN ('start_failed','conversation_prepare_failed')`, attemptID, scheduleID, originalID)
+ AND run_id IS NULL AND reason IN ('start_failed','conversation_prepare_failed','not_admitted')
+ AND kind<>'retry' AND NOT EXISTS(SELECT 1 FROM schedule_retries WHERE attempt_id=schedule_occurrences.id)
+ ON CONFLICT(original_id) DO NOTHING`, attemptID, scheduleID, originalID)
 	if err != nil {
 		return err
 	}
@@ -377,4 +255,19 @@ func (r *scheduleRepo) LinkRetry(ctx context.Context, scheduleID, originalID, at
 		return apperr.New(apperr.CodeStaleSelection, "schedule.retry_unavailable")
 	}
 	return nil
+}
+
+func (r *scheduleRepo) Occurrence(ctx context.Context, id string) (storage.ScheduleOccurrence, error) {
+	rows, err := r.occurrences(ctx, occurrenceSelect+" WHERE o.id=?", id)
+	if err != nil {
+		return storage.ScheduleOccurrence{}, err
+	}
+	if len(rows) == 0 {
+		return storage.ScheduleOccurrence{}, sql.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func (r *scheduleRepo) OpenOccurrences(ctx context.Context, after string) ([]storage.ScheduleOccurrence, error) {
+	return r.occurrences(ctx, occurrenceSelect+" WHERE status IN ('pending','running') AND o.id>? ORDER BY o.id LIMIT 64", after)
 }

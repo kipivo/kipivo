@@ -67,6 +67,7 @@ type ConversationRepository interface {
 	ClearAcceptedDraft(ctx context.Context, id, content string) error
 	Create(ctx context.Context, conv Conversation) error
 	Get(ctx context.Context, id string) (Conversation, error)
+	GetForRun(ctx context.Context, id, runID string) (Conversation, error)
 	List(ctx context.Context, cursor string, limit int) (items []Conversation, nextCursor string, err error)
 	UpdateMetadata(ctx context.Context, id string, title *string, pinned *bool) (Conversation, error)
 	UpdateSelection(ctx context.Context, id string, activeLeafID *string, expectedRevision int64) (newRevision int64, err error)
@@ -104,16 +105,26 @@ type AttachmentRepository interface {
 	MarkCleanupFailed(ctx context.Context, id string, errMsg string) error
 }
 
-// ScheduleRepository manages local recurring schedules and deduplicated occurrences.
+// ScheduleRepository keeps versioned schedules, command receipts and their occurrences.
 type ScheduleRepository interface {
 	LinkRetry(ctx context.Context, scheduleID, originalID, attemptID string) error
 	Create(ctx context.Context, s Schedule) error
 	Get(ctx context.Context, id string) (Schedule, error)
+	Definition(ctx context.Context, id string, revision int64) (Schedule, error)
+	Replace(ctx context.Context, s Schedule) error
+	Receipt(ctx context.Context, requestID string) (ScheduleReceipt, error)
+	SaveReceipt(ctx context.Context, receipt ScheduleReceipt) error
 	List(ctx context.Context) ([]Schedule, error)
 	ListSummaries(ctx context.Context, expanded []string, focus string) ([]ScheduleSummary, error)
 	ListDue(ctx context.Context, now time.Time) ([]Schedule, error)
 	SetEnabled(ctx context.Context, id string, enabled bool, nextRunAt time.Time) (Schedule, error)
-	UpdateRunTimes(ctx context.Context, id string, nextRunAt time.Time, lastRunAt *time.Time, convID *string) error
+	NextDue(ctx context.Context) (time.Time, error)
+	Advance(ctx context.Context, current Schedule, state string, next time.Time, slots int64, last *time.Time) error
+	LinkConversation(ctx context.Context, id string, conversationID string) error
+	Busy(ctx context.Context, scheduleID string) (bool, error)
+	Occurrence(ctx context.Context, id string) (ScheduleOccurrence, error)
+	OpenOccurrences(ctx context.Context, after string) ([]ScheduleOccurrence, error)
+	LinkExecution(ctx context.Context, occurrenceID, conversationID, runID string) error
 	Delete(ctx context.Context, id string) error
 	CreateOccurrence(ctx context.Context, occ ScheduleOccurrence) (created bool, err error)
 	UpdateOccurrence(ctx context.Context, id string, status OccurrenceStatus, runID *string, errCode *apperr.Code, reason string) error
@@ -149,6 +160,7 @@ type ModelSettings struct {
 }
 
 type ProviderRepository interface {
+	SearchVersion(ctx context.Context) (string, error)
 	CacheToolModels(ctx context.Context, providerID, credentialRef string, models []string) error
 	AdvertisesTools(ctx context.Context, providerID, modelID string) (bool, error)
 	ModelSettings(ctx context.Context, providerID, modelID string) (ModelSettings, error)

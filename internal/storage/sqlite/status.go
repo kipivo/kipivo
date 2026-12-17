@@ -43,7 +43,11 @@ func CountConversationsReadOnly(ctx context.Context, dir string) (count int, err
 	if version < 1 || version > CurrentSchemaVersion {
 		return 0, fmt.Errorf("unsupported schema version %d", version)
 	}
-	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM conversations").Scan(&count)
+	query := "SELECT COUNT(*) FROM conversations"
+	if version >= 22 {
+		query += " WHERE scheduled_occurrence_id IS NULL"
+	}
+	err = db.QueryRowContext(ctx, query).Scan(&count)
 	return count, err
 }
 

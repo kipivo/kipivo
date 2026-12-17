@@ -82,11 +82,14 @@ func TestV16RetainsKnownPlanWithoutInventingOlderRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = old.Conversations().Create(ctx, storage.Conversation{ID: "c"}); err != nil {
+	// The current conversation reader also filters private executions (v22).
+	// Seed the v15 fixture without using a later schema's read projection.
+	bot, err := old.Bots().EnsureDefault(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := old.Conversations().Get(ctx, "c")
-	if err != nil {
+	c := storage.Conversation{ID: "c", BotID: bot.ID}
+	if err = old.Conversations().Create(ctx, c); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = old.db.ExecContext(ctx, `INSERT INTO task_plans VALUES ('c','',7,'existing',?)`, []byte(`[{"text":"first","done":true}]`)); err != nil {
