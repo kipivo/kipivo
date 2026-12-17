@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"kipivo.local/kipivo/internal/chat"
+	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
@@ -28,6 +29,56 @@ func testHost(t *testing.T) *Account {
 	return a
 }
 
+func TestFailedWorkspaceReplacementLocksPreviousMount(t *testing.T) {
+	a := testHost(t)
+	h := a.host
+	first := preferenceOwner("https://test.invalid", "first")
+	second := preferenceOwner("https://test.invalid", "second")
+	// These method values are bound once, before any profile is active.
+	list := h.methods()["Bots.ListBots"]
+	assertCount := func(want int) {
+		t.Helper()
+		result, err := list(t.Context(), nil)
+		bots, ok := result.([]storage.BotView)
+		if err != nil || !ok || len(bots) != want {
+			t.Fatalf("expected %d bots on current mount, got %d (%v)", want, len(bots), err)
+		}
+	}
+	if err := a.activate(a.windowContext(), first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.bots.SaveBot(SaveBotInput{Name: "Private"}); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(2)
+	feed := h.events
+	lock, err := sqlite.Open(t.Context(), filepath.Join(h.root, "profiles", second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.activate(a.windowContext(), second)
+	if closeErr := lock.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err == nil || a.active.Load() != nil || h.owner != "" || h.runtime != nil || a.queue != nil {
+		t.Fatal("failed replacement left a profile mounted or authorized")
+	}
+	if _, err := feed.next(t.Context(), first, wakeCursor{}); err != localrpc.ErrUnavailable {
+		t.Fatal("prior subscription survived replacement", err)
+	}
+	if _, err := list(t.Context(), nil); err == nil {
+		t.Fatal("route retained the previous profile")
+	}
+	if err := a.activate(a.windowContext(), first); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(2)
+	if err := a.activate(a.windowContext(), second); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(1)
+}
+
 func TestAccountWorkspaces(t *testing.T) {
 	a := testHost(t)
 	h := a.host
@@ -40,11 +91,11 @@ func TestAccountWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := h.chat.dataDir
-	db := h.store
+	db := h.runtime.Store
 	if h.tasks.runs == nil || h.tasks.runs != h.chat.runs || h.tasks.store != db {
 		t.Fatal("task bridge has a separate workspace")
 	}
-	if err := a.activate(a.windowContext(), first); err != nil || h.store != db {
+	if err := a.activate(a.windowContext(), first); err != nil || h.runtime.Store != db {
 		t.Fatal("refresh replaced the workspace")
 	}
 	initialConv, err := h.chat.createConversation(chat.CreateInput{})
@@ -81,7 +132,7 @@ func TestAccountWorkspaces(t *testing.T) {
 	}
 	h.schedules.notifications.Store(true)
 	a.deactivate()
-	if h.store != nil || h.schedules.service != nil || a.active.Load() != nil || a.queue != nil {
+	if h.runtime != nil || h.schedules.service != nil || a.active.Load() != nil || a.queue != nil {
 		t.Fatal("workspace still mounted")
 	}
 	if _, err := h.tasks.Query(t.Context(), state); err == nil || h.tasks.store != nil || h.tasks.runs != nil || h.tasks.changed != nil {
@@ -121,7 +172,7 @@ func TestAccountWorkspaces(t *testing.T) {
 		if _, err := h.chat.getConversation(t.Context(), conv.ID, false); err == nil {
 			t.Fatal("cross-profile lookup")
 		}
-		if _, err := h.tasks.Query(t.Context(), state); err == nil || h.tasks.runs != h.chat.runs || h.tasks.store != h.store {
+		if _, err := h.tasks.Query(t.Context(), state); err == nil || h.tasks.runs != h.chat.runs || h.tasks.store != h.runtime.Store {
 			t.Fatal("cross-profile task lookup")
 		}
 		if has, _ := h.providers.creds.Has(context.Background(), "test"); has {

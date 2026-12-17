@@ -68,7 +68,7 @@ func TestBackgroundRevocationClosesWorkspace(t *testing.T) {
 			}
 			mode.Store(2)
 			a.checkBackgroundSession(t.Context())
-			if a.host.schedules.service != nil || a.host.store != nil || a.host.owner != "" || a.active.Load() != nil {
+			if a.host.schedules.service != nil || a.host.runtime != nil || a.host.owner != "" || a.active.Load() != nil {
 				t.Fatal("revoked profile stayed mounted")
 			}
 			store, err := sqlite.Open(t.Context(), dir)

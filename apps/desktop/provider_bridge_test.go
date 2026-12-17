@@ -86,9 +86,6 @@ func TestG4ConfiguredProviderNeverReceivesFixtureToolResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := provBridge.loadSaved(ctx); err != nil {
-		t.Fatal(err)
-	}
 	verifiedSpec, err := provBridge.ResolveModelCapabilities(saved.ID, "gpt-4o-mini")
 	if err != nil || !verifiedSpec.Capabilities.ToolCalls || verifiedSpec.Capabilities.ContextWindow != 64000 || verifiedSpec.Capabilities.MaxOutputTokens != 2048 {
 		t.Fatalf("expected gpt-4o-mini ToolCalls=true, got %+v err=%v", verifiedSpec, err)

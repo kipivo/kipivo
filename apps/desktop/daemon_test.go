@@ -57,7 +57,7 @@ func TestDaemonAccountAndGUIReconnect(t *testing.T) {
 		if err := gui.activate(gui.windowContext(), owner); err != nil {
 			t.Fatal(err)
 		}
-		if gui.host.store != nil {
+		if gui.host.runtime != nil {
 			t.Fatal("GUI became writer")
 		}
 		return gui

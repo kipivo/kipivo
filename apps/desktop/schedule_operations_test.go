@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,34 @@ import (
 	"kipivo.local/kipivo/internal/scheduler"
 	"kipivo.local/kipivo/internal/storage"
 )
+
+func TestNotificationSettingMatchesLastCommittedWrite(t *testing.T) {
+	a := testHost(t)
+	a.host.headless = true
+	if err := a.activateBackground(t.Context(), preferenceOwner("https://example.invalid", "settings")); err != nil {
+		t.Fatal(err)
+	}
+	s := &a.host.schedules
+	var writes sync.WaitGroup
+	for i := range 16 {
+		writes.Go(func() {
+			enabled := i%2 == 0
+			if got, err := s.setNotifications(t.Context(), enabled); err != nil || got != enabled {
+				t.Error("preference not saved", err)
+			}
+		})
+	}
+	writes.Wait()
+	saved, err := s.store.Notifications(t.Context())
+	if err != nil || s.notifications.Load() != saved {
+		t.Fatal("published preference disagrees with SQLite", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.setNotifications(ctx, !saved); err == nil || s.notifications.Load() != saved {
+		t.Fatal("failed write changed notification delivery")
+	}
+}
 
 func TestScheduleBridgeRequiresSingleEligibleOperation(t *testing.T) {
 	ctx := t.Context()
@@ -33,7 +62,7 @@ func TestScheduleBridgeRequiresSingleEligibleOperation(t *testing.T) {
 			t.Fatal("malformed transport command accepted")
 		}
 	}
-	if rows, err := a.host.store.Schedules().List(ctx); err != nil || len(rows) != 0 {
+	if rows, err := a.host.runtime.Store.Schedules().List(ctx); err != nil || len(rows) != 0 {
 		t.Fatal("invalid command wrote a schedule", err)
 	}
 	result, err := s.Invoke(ctx, ScheduleCommand{Notifications: &off})

@@ -118,7 +118,7 @@ func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 	for _, id := range []string{"one", "two", "right"} {
 		seedBridgeRun(t, c, id, storage.TriggerInteractive)
 	}
-	host := workspaceHost{chat: *c}
+	host := workspaceHost{workspaceMount: workspaceMount{chat: *c}}
 	for _, raw := range []string{
 		`{"Tasks.SubmitAttempt":{}}`,
 		`{"run.cancel":{"runId":"one"},"other":{}}`,
@@ -230,7 +230,7 @@ func TestConversationListDefaultPageAcrossCodecs(t *testing.T) {
 	if err != nil || first.List == nil || len(first.List.Items) != 50 || first.List.NextCursor == "" {
 		t.Fatal("missing default conversation page", err)
 	}
-	host := workspaceHost{chat: *c}
+	host := workspaceHost{workspaceMount: workspaceMount{chat: *c}}
 	// An omitted limit and an explicit zero both mean the default page size.
 	for _, encode := range []func(any) ([]byte, error){json.Marshal, func(v any) ([]byte, error) { return jsonv2.Marshal(v) }} {
 		raw, err := encode(q)
@@ -330,7 +330,7 @@ func TestTaskOperationsRequireOneCommandAndExplicitDecisions(t *testing.T) {
 func TestReadContextComesFromTransport(t *testing.T) {
 	c, m, db := workspaceFixture(t, t.TempDir())
 	defer db.Close()
-	host := workspaceHost{chat: *c, tasks: Tasks{store: db, runs: m}}
+	host := workspaceHost{workspaceMount: workspaceMount{chat: *c, tasks: Tasks{store: db, runs: m}}}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, tc := range []struct{ method, query string }{

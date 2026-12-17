@@ -222,7 +222,7 @@ func TestLocalDevRestartAndSignOut(t *testing.T) {
 		t.Fatalf("restore provider metadata and key: %v", err)
 	}
 	service := second.workspace.credentials
-	record, err := second.workspace.store.Providers().Get(t.Context(), saved.ID)
+	record, err := second.workspace.runtime.Store.Providers().Get(t.Context(), saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

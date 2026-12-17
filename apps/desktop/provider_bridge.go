@@ -14,6 +14,7 @@ import (
 	"kipivo.local/kipivo/internal/apperr"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
+	"kipivo.local/kipivo/internal/workspace"
 )
 
 // ProviderView is the redacted provider summary returned across the MyGo bridge.
@@ -39,7 +40,7 @@ type SaveProviderInput struct {
 type Providers struct {
 	// Serialize metadata changes with credential rotation and adapter publication.
 	writeMu sync.Mutex
-	search  *webSearch
+	search  *workspace.Search
 	store   storage.Store
 	creds   provider.CredentialStore
 	runs    *agent.Manager
@@ -68,21 +69,6 @@ func validateProviderEndpoint(raw string) (string, error) {
 		return "", apperr.New(apperr.CodeProviderUnavailable, "provider.insecure_endpoint")
 	}
 	return strings.TrimRight(trimmed, "/"), nil
-}
-
-// loadSaved registers all persisted providers into the run manager on startup.
-func (p *Providers) loadSaved(ctx context.Context) error {
-	if err := p.ready(); err != nil {
-		return err
-	}
-	records, err := p.store.Providers().List(ctx)
-	if err != nil {
-		return err
-	}
-	for _, rec := range records {
-		p.runs.RegisterAdapter(provider.NewConfiguredAdapter(p.store.Providers(), p.creds, rec))
-	}
-	return nil
 }
 
 // An unreadable key must not be presented as missing or ready for replacement.

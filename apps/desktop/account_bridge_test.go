@@ -224,7 +224,7 @@ func TestE2EAccountBuiltAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.checkBackgroundSession(t.Context())
-	if b.host.store != nil || a.host.store == nil {
+	if b.host.runtime != nil || a.host.runtime == nil {
 		t.Fatal("background revocation did not release only the target workspace")
 	}
 	b.openWindow()

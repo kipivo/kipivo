@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"kipivo.local/kipivo/internal/provider"
+	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/tools"
 )
 
@@ -34,7 +35,7 @@ func TestSearchSettingsProfileAndKeyRotation(t *testing.T) {
 	if err != nil || !v.HasBraveKey || !v.HasTavilyKey {
 		t.Fatal("save", err)
 	}
-	refs, err := a.host.store.SearchSettings(ctx)
+	refs, err := a.host.runtime.Store.SearchSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +53,13 @@ func TestSearchSettingsProfileAndKeyRotation(t *testing.T) {
 	if current, err := p.GetSearchSettings(); err != nil || current.Primary != tools.DuckDuckGo || current.HasBraveKey || current.HasTavilyKey {
 		t.Fatal("leaked profile", err)
 	}
-	if ok, _ := p.search.creds.Has(ctx, refs.BraveRef); ok {
+	if ok, _ := a.host.credentials(storage.DesktopIdentifier+".search."+a.host.owner).Has(ctx, refs.BraveRef); ok {
 		t.Fatal("leaked profile credential")
 	}
 	if err := a.activate(a.windowContext(), first); err != nil {
 		t.Fatal(err)
 	}
-	plan, read, err := p.search.load(ctx)
+	plan, read, err := p.search.Load(ctx)
 	if err != nil || plan.Primary != tools.Brave || plan.Fallback != tools.Tavily {
 		t.Fatal("lost saved preferences")
 	}
@@ -70,14 +71,14 @@ func TestSearchSettingsProfileAndKeyRotation(t *testing.T) {
 		t.Fatal("rotation", err)
 	}
 	for _, ref := range []string{refs.BraveRef, refs.TavilyRef} {
-		if has, _ := p.search.creds.Has(ctx, ref); has {
+		if has, _ := a.host.credentials(storage.DesktopIdentifier+".search."+a.host.owner).Has(ctx, ref); has {
 			t.Fatal("retired key retained")
 		}
 	}
 	if _, err := p.SaveSearchSettings(SaveSearchSettingsInput{Primary: tools.Brave, Fallback: "none"}); err != nil {
 		t.Fatal(err)
 	}
-	_, read, err = p.search.load(ctx)
+	_, read, err = p.search.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,12 +102,18 @@ func (s *failingSearchStore) Put(ctx context.Context, ref, secret string) error 
 
 func TestSearchSettingsRollback(t *testing.T) {
 	a := testHost(t)
+	creds := &failingSearchStore{CredentialStore: provider.NewMemoryCredentialStore()}
+	factory := a.host.credentials
+	a.host.credentials = func(service string) provider.CredentialStore {
+		if strings.HasPrefix(service, storage.DesktopIdentifier+".search.") {
+			return creds
+		}
+		return factory(service)
+	}
 	if err := a.activate(a.windowContext(), preferenceOwner("https://test.invalid", "rollback")); err != nil {
 		t.Fatal(err)
 	}
 	p := &a.host.providers
-	creds := &failingSearchStore{CredentialStore: p.search.creds}
-	p.search.creds = creds
 	if _, err := p.SaveSearchSettings(SaveSearchSettingsInput{Primary: tools.Brave, Fallback: tools.Tavily, BraveKey: "first", TavilyKey: "second"}); err == nil {
 		t.Fatal("expected write failure")
 	}

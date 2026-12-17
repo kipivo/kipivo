@@ -121,7 +121,7 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 			t.Fatal("accepted invalid output cap", invalid)
 		}
 	}
-	if persisted, err := a.host.store.Providers().ModelSettings(t.Context(), rec.ID, settings.ModelID); err != nil || persisted != settings {
+	if persisted, err := a.host.runtime.Store.Providers().ModelSettings(t.Context(), rec.ID, settings.ModelID); err != nil || persisted != settings {
 		t.Fatal("automatic output setting not durable", err)
 	}
 	settings.TokenCounter = "unsupported"
@@ -132,7 +132,7 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 	if err != nil || peer.CounterOverride || peer.TokenCounter != "estimate" {
 		t.Fatal("tokenizer crossed model", err)
 	}
-	repo := a.host.store.Providers()
+	repo := a.host.runtime.Store.Providers()
 	old, err := repo.Get(t.Context(), rec.ID)
 	if err != nil {
 		t.Fatal(err)

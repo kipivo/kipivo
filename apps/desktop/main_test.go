@@ -18,6 +18,7 @@ import (
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
+	"kipivo.local/kipivo/internal/workspace"
 )
 
 func TestDesktopStorageMatchesBundle(t *testing.T) {
@@ -218,7 +219,7 @@ func TestShouldAllowQuitConfirmsActiveWork(t *testing.T) {
 		confirmReply bool
 	)
 	app := &desktopApp{
-		account: &Account{host: &workspaceHost{store: store}},
+		account: &Account{host: &workspaceHost{workspaceMount: workspaceMount{runtime: &workspace.Runtime{Store: store}}}},
 		confirmQuit: func(activeRuns, enabledSchedules int) bool {
 			prompted++
 			lastRuns = activeRuns
@@ -348,7 +349,7 @@ func TestQuitConfirmationWhenWorkspaceBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompts := 0
-	app := desktopApp{account: &Account{host: &workspaceHost{store: store}}, confirmQuit: func(runs, schedules int) bool {
+	app := desktopApp{account: &Account{host: &workspaceHost{workspaceMount: workspaceMount{runtime: &workspace.Runtime{Store: store}}}}, confirmQuit: func(runs, schedules int) bool {
 		prompts++
 		msg, _ := formatQuitPrompt(runs, schedules)
 		if !strings.Contains(msg, "无法确认") {

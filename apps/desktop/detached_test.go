@@ -86,7 +86,7 @@ func TestDetachedAdmission(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	h.chat.runs.Wait()
+	h.runtime.Runs.Wait()
 	first := replies[0]
 	for _, r := range replies {
 		if r != first || r.RequestID != req.RequestID || r.RunID == "" {
@@ -118,7 +118,7 @@ func TestDetachedAdmission(t *testing.T) {
 			}
 		}
 		result, e := h.chat.Query(t.Context(), ChatQuery{Calls: &CallListQuery{ConversationRef: ConversationRef{ConversationID: first.ConversationID}}})
-		run, err := h.store.Runs().Get(ctx, first.RunID)
+		run, err := h.runtime.Store.Runs().Get(ctx, first.RunID)
 		if e != nil || err != nil || result.Calls == nil || len(result.Calls.Items) != 1 || run.Trigger != storage.TriggerScheduled || run.Status != storage.RunStatusCompleted {
 			t.Fatal("expected one completed scheduled-scope dispatch", e, err, run.Status)
 		}
@@ -146,7 +146,7 @@ func TestDetachedAdmission(t *testing.T) {
 	next := req
 	next.RequestID = uuid.NewString()
 	call("run", next)
-	h.chat.runs.Wait()
+	h.runtime.Runs.Wait()
 	count(2)
 	call("Chat.BulkDeleteConversations", map[string][]string{"conversationIds": {first.ConversationID}})
 	reject("receipt", req.RequestID)

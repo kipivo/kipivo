@@ -190,7 +190,7 @@ func TestCatalogRejectsAmbiguousOperationsBeforeInstallation(t *testing.T) {
 	for _, transport := range []string{"native", "daemon", "forwarded"} {
 		t.Run(transport, func(t *testing.T) {
 			a, bot := openTestCatalog(t)
-			host := workspaceHost{automations: *a}
+			host := workspaceHost{workspaceMount: workspaceMount{automations: *a}}
 			pkg := skills.Package{Files: []skills.File{{Path: "SKILL.md", Content: "---\nname: catalog-test\ndescription: Test\n---\nFixture"}}}
 			review, err := a.InspectSkill(InspectSkillInput{Package: &pkg})
 			if err != nil {

@@ -33,14 +33,15 @@ type CreateScheduleInput struct {
 
 // Schedules exposes in-process local automation management over MyGo.
 type Schedules struct {
-	headless      bool
-	publish       func(id string, finished bool)
-	notifications atomic.Bool
-	focusMu       sync.Mutex
-	focusID       string
-	store         *sqlite.Store
-	service       *scheduler.Service
-	initErr       error
+	headless       bool
+	publish        func(id string, finished bool)
+	notificationMu sync.Mutex
+	notifications  atomic.Bool
+	focusMu        sync.Mutex
+	focusID        string
+	store          *sqlite.Store
+	service        *scheduler.Service
+	initErr        error
 }
 
 func (s *Schedules) ready() (*sqlite.Store, *scheduler.Service, error) {
@@ -163,18 +164,22 @@ var ScheduleChangedEvent = mygo.NewEvent[string]("schedule:changed")
 
 func (s *Schedules) setNotifications(ctx context.Context, enabled bool) (bool, error) {
 	supported := enabled && (s.headless || mygo.NotificationsSupported())
+	// Publish concurrent preference changes in the same order as their writes.
+	s.notificationMu.Lock()
+	defer s.notificationMu.Unlock()
 	if err := s.store.SaveNotifications(ctx, supported); err != nil {
 		return false, err
 	}
 	s.notifications.Store(supported)
 	return supported, nil
 }
-func showResult(id string) {
-	if mygo.NotificationsSupported() {
-		n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo", Body: "定时任务已结束，点击查看执行记录。"})
-		_ = n.Show()
-	}
+func showResult(ctx context.Context, id string) {
+	// Delivery can wait for OS authorization. A retiring workspace must
+	// be able to cancel that wait without blocking the UI thread.
+	n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Kipivo", Body: "定时任务已结束，点击查看执行记录。"})
+	_ = n.ShowContext(ctx)
 }
+
 func (s *Schedules) selectOccurrence(id string) {
 	s.focusMu.Lock()
 	s.focusID = id

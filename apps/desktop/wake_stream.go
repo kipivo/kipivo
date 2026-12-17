@@ -109,3 +109,9 @@ func (s *wakeStream) next(ctx context.Context, owner string, c wakeCursor) (wake
 		}
 	}
 }
+
+func (s *wakeStream) position() wakeCursor {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cursor
+}

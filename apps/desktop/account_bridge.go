@@ -395,8 +395,8 @@ func (a *Account) DeleteAccount(owner, confirmEmail, password string, wipeLocalW
 		return err
 	}
 	ownerHash := preferenceOwner(origin, owner)
-	if wipeLocalWorkspace && a.host != nil && a.host.store != nil && a.host.owner == ownerHash {
-		if recs, listErr := a.host.store.Providers().List(context.Background()); listErr == nil && a.host.providers.creds != nil {
+	if wipeLocalWorkspace && a.host != nil && a.host.runtime != nil && a.host.owner == ownerHash {
+		if recs, listErr := a.host.runtime.Store.Providers().List(context.Background()); listErr == nil && a.host.providers.creds != nil {
 			for _, rec := range recs {
 				_ = a.host.providers.creds.Delete(context.Background(), rec.CredentialRef)
 			}
