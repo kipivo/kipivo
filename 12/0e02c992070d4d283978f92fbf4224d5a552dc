@@ -1,0 +1,21 @@
+apps/cli/pi_schedules_test.go
+  s_5693907ac18d9b::t_1924192035b4c5 1-236
+package.json
+  s_5693907ac18d9b::t_9dd1f21e862a73 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "120e02c992070d4d283978f92fbf4224d5a552dc",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
