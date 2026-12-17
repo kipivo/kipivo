@@ -1,0 +1,74 @@
+apps/desktop/src/features/chat/run-submission.ts
+  s_9a443f81e961f2::t_9bfa77254065d8 5,11,15-16,18-25,49,54,58-59,61-66,70,72-74,78,80-81,83
+  s_9a443f81e961f2::t_b63f81aed89359 35-37
+  s_9a443f81e961f2::t_9de8ba6855ed54 1-4,6-10,12-14,17,26-34,38-48,50-53,55-57,60,67-69,71,75-77,79,82,84-93
+apps/desktop/src/features/chat/useDrafts.ts
+  s_9a443f81e961f2::t_9bfa77254065d8 6
+  s_9a443f81e961f2::t_b63f81aed89359 12-24
+  s_9a443f81e961f2::t_d3d1963149d067 2,8,10,25
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_9a443f81e961f2::t_495ca0440fb0ca 209
+apps/desktop/src/features/chat/useRunSubscription.ts
+  s_9a443f81e961f2::t_b63f81aed89359 2,57
+  s_9a443f81e961f2::t_495ca0440fb0ca 1,62,72-74,117,119,141-142
+e2e/desktop.spec.ts
+  s_9a443f81e961f2::t_89f93d302d4425 1261-1263,2444,2459,2486
+  s_9a443f81e961f2::t_aa89e466851cab 2445-2458,2460-2485
+  s_9a443f81e961f2::t_a43fee167fbc52 2487
+apps/desktop/src/features/chat/__tests__/conversation-selection.test.ts
+  s_9a443f81e961f2::t_74c003ac2deaa9 1-4,6-69,72-88,119-120,122-129,131-143,145-178,181-206,209-230,234-237,240-241,244-266,268-302,317
+  s_9a443f81e961f2::t_8bd72e0c42d528 89-118,303-316
+  s_9a443f81e961f2::t_1d452e04213740 70-71,121,130,144,179-180,207-208,233,267
+  s_9a443f81e961f2::t_9bfa77254065d8 5,231-232,238-239,242-243
+apps/desktop/src/features/chat/bridge.ts
+  s_9a443f81e961f2::t_d476cce3b81dde 45,48,137-148,154,162-168
+apps/desktop/src/features/chat/useAttachments.ts
+  s_9a443f81e961f2::t_d3d1963149d067 2,4,8,30,32,39,46,58,63,65,72
+apps/desktop/src/features/chat/useConversation.ts
+  s_9a443f81e961f2::t_2bb9f7b71e7b13 97-100
+  s_9a443f81e961f2::t_8bd72e0c42d528 66-67,293-295
+  s_9a443f81e961f2::t_d476cce3b81dde 406
+  s_9a443f81e961f2::t_b63f81aed89359 1,10,37-38,40-41,51,55,71-75,79,83-84,89-91,94-96,101-132,134,142,153,155,166,180,200,202-203,210,214-216,220-221,223,231,238-252,259,261-262,266,270,273,276,281-282,284,291,304-310,312-314,316-317,323-331,335,337,341-342,356
+  s_9a443f81e961f2::t_be2398c2f452dd 43-50
+  s_9a443f81e961f2::t_495ca0440fb0ca 65,361,402-405
+  s_9a443f81e961f2::t_9bfa77254065d8 11,186,190,211-213
+  s_9a443f81e961f2::t_14de6f510dda4e 42
+apps/desktop/src/features/conversations/__tests__/conversation-list.test.ts
+  s_9a443f81e961f2::t_1d452e04213740 1-143
+docs/adr/0022-event-delivery.md
+  s_9a443f81e961f2::t_0cf30834267616 37
+apps/desktop/src/features/chat/conversation-state.ts
+  s_9a443f81e961f2::t_9bfa77254065d8 1-2,38-126
+  s_9a443f81e961f2::t_fdf37a6d75892e 127
+apps/desktop/src/features/chat/workspace-header.tsx
+  s_9a443f81e961f2::t_2bb9f7b71e7b13 89
+apps/desktop/src/features/chat/conversation-selection.ts
+  s_9a443f81e961f2::t_b63f81aed89359 8-12,18-22
+  s_9a443f81e961f2::t_90d7869831f501 1-7,13-17,23-25,28-35,37-64,66-68,93-95,97-102,104-106,110-111,113-118
+  s_9a443f81e961f2::t_8bd72e0c42d528 26-27,36,65,69-92,96,103,107-109,112
+docs/conversations.md
+  s_9a443f81e961f2::t_2bb9f7b71e7b13 24
+  s_9a443f81e961f2::t_7dfd70f3412330 23,25
+  s_9a443f81e961f2::t_0cf30834267616 22
+apps/desktop/src/features/conversations/useConversationList.ts
+  s_9a443f81e961f2::t_be2398c2f452dd 55-62
+  s_9a443f81e961f2::t_d476cce3b81dde 4,14,20-23,27-30,32-33,35,37,48
+apps/desktop/src/features/conversations/conversation-list.ts
+  s_9a443f81e961f2::t_d476cce3b81dde 1-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ee06af775a1309ca6d545c0b9ef0bdadf9b20cd2",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
