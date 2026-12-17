@@ -1,0 +1,30 @@
+apps/desktop/catalog_bridge_test.go
+  s_5693907ac18d9b::t_5468b8dc761971 14,188-249
+  s_5693907ac18d9b::t_9577638ce7311f 250-251
+apps/desktop/src/mygo.gen.ts
+  s_5693907ac18d9b::t_b8f7d3df7f2763 200
+apps/desktop/daemon.go
+  s_5693907ac18d9b::t_2b6dca764977df 194
+apps/desktop/catalog_bridge.go
+  s_5693907ac18d9b::t_389ab398c8dac5 6,63-72,76
+apps/desktop/src/features/skills/useCatalog.ts
+  s_5693907ac18d9b::t_3bae64a1badae4 7-10
+docs/runtime.md
+  s_5693907ac18d9b::t_f493a5615177fa 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "89c13c30caac80c2306b2ea00e0a15159ee3fdf0",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
