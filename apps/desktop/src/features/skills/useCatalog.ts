@@ -4,8 +4,10 @@ import { readOnMount } from "../../lib/read-on-mount";
 import { Automations, type CatalogCommand, type CatalogUpdate } from "../../mygo.gen";
 
 type Catalog = Exclude<keyof CatalogUpdate, "refreshFailed">;
-type Command<K extends Catalog> = Extract<keyof CatalogCommand, `${K}.${string}`>;
-type Payload<C extends keyof CatalogCommand> = {
+// The native decoder captures unknown keys. Only declared operations are callable.
+type Commands = { [P in keyof CatalogCommand as string extends P ? never : P]: CatalogCommand[P] };
+type Command<K extends Catalog> = Extract<keyof Commands, `${K}.${string}`>;
+type Payload<C extends keyof Commands> = {
   [P in keyof Required<CatalogCommand>[C]]: NonNullable<Required<CatalogCommand>[C][P]>;
 };
 

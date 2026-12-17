@@ -197,6 +197,7 @@ export interface Capabilities {
  * travels over MyGo and the optional daemon. Inspection is always separate.
  */
 export interface CatalogCommand {
+  [key: string]: unknown;
   "skills.install"?: SkillInstall;
   "skills.bind"?: SkillBinding;
   "skills.remove"?: PackageVersion;

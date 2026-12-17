@@ -11,6 +11,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"kipivo.local/kipivo/internal/localrpc"
 	"kipivo.local/kipivo/internal/skills"
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
@@ -182,5 +183,69 @@ func TestCatalogInvokeReportsCommittedWriteWhenListFails(t *testing.T) {
 	var left int
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM plugins WHERE name='remove'`).Scan(&left); err != nil || left != 0 {
 		t.Fatal("missing commit", err)
+	}
+}
+
+func TestCatalogRejectsAmbiguousOperationsBeforeInstallation(t *testing.T) {
+	for _, transport := range []string{"native", "daemon", "forwarded"} {
+		t.Run(transport, func(t *testing.T) {
+			a, bot := openTestCatalog(t)
+			host := workspaceHost{automations: *a}
+			pkg := skills.Package{Files: []skills.File{{Path: "SKILL.md", Content: "---\nname: catalog-test\ndescription: Test\n---\nFixture"}}}
+			review, err := a.InspectSkill(InspectSkillInput{Package: &pkg})
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload, err := json.Marshal(SkillInstall{Package: pkg, Reviewed: review.Info.Version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			botJSON, err := json.Marshal(bot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			invoke := func(raw string) error {
+				var command CatalogCommand
+				if transport != "daemon" {
+					if err := jsonv2.Unmarshal([]byte(raw), &command); err != nil {
+						return err
+					}
+				}
+				if transport == "forwarded" {
+					// Session middleware forwards the typed MyGo argument over v1 JSON.
+					forwarded, err := json.Marshal(command)
+					if err != nil {
+						return err
+					}
+					raw = string(forwarded)
+				}
+				if transport != "native" {
+					_, err := host.invoke(t.Context(), localrpc.Request{Method: "Automations.Invoke", Args: []json.RawMessage{botJSON, json.RawMessage(raw)}})
+					return err
+				}
+				_, err := a.Invoke(bot, command)
+				return err
+			}
+			install := `"skills.install":` + string(payload)
+			for name, raw := range map[string]string{
+				"unknown":        `{` + install + `,"plugins.update":{}}`,
+				"unknown null":   `{` + install + `,"other":null}`,
+				"wrong case":     `{"Skills.Install":` + string(payload) + `}`,
+				"case collision": `{` + install + `,"SKILLS.INSTALL":{}}`,
+				"duplicate":      `{` + install + `,` + install + `}`,
+				"multiple":       `{` + install + `,"servers.remove":{}}`,
+			} {
+				if err := invoke(raw); err == nil {
+					t.Fatalf("accepted %s operation", name)
+				}
+			}
+			rows, err := a.ListSkills(bot)
+			if err != nil || slices.ContainsFunc(rows, func(info skills.Info) bool { return info.Name == review.Info.Name }) {
+				t.Fatal("rejected command changed the catalog", err)
+			}
+			if err := invoke(`{` + install + `}`); err != nil {
+				t.Fatal("valid install rejected", err)
+			}
+		})
 	}
 }

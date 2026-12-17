@@ -191,7 +191,7 @@ func (h *workspaceHost) invoke(ctx context.Context, r localrpc.Request) (any, er
 	for _, data := range r.Args {
 		arg := reflect.New(sig.In(len(args)))
 		switch arg.Interface().(type) {
-		case *ChatCommand, *ChatQuery, *TaskCommand, *TaskQuery:
+		case *ChatCommand, *ChatQuery, *TaskCommand, *TaskQuery, *CatalogCommand:
 			// Decode closed operation keys exactly as MyGo does. The v1
 			// decoder merges case variants and accepts duplicate keys.
 			if jsonv2.Unmarshal(data, arg.Interface()) != nil {

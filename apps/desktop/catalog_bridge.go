@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"kipivo.local/kipivo/internal/apperr"
@@ -59,19 +60,20 @@ type ServerRemoval struct {
 // CatalogCommand is a closed set of mutations. Exactly one named payload
 // travels over MyGo and the optional daemon. Inspection is always separate.
 type CatalogCommand struct {
-	InstallSkill   *SkillInstall    `json:"skills.install,omitempty"`
-	BindSkill      *SkillBinding    `json:"skills.bind,omitempty"`
-	RemoveSkill    *PackageVersion  `json:"skills.remove,omitempty"`
-	InstallPlugin  *PluginInstall   `json:"plugins.install,omitempty"`
-	BindPlugin     *PluginBinding   `json:"plugins.bind,omitempty"`
-	RemovePlugin   *PackageVersion  `json:"plugins.remove,omitempty"`
-	DiscoverServer *ServerDiscovery `json:"servers.discover,omitempty"`
-	EnableServer   *ServerBinding   `json:"servers.enable,omitempty"`
-	RemoveServer   *ServerRemoval   `json:"servers.remove,omitempty"`
+	Unknown        map[string]json.RawMessage `json:",embed"`
+	InstallSkill   *SkillInstall              `json:"skills.install,omitzero"`
+	BindSkill      *SkillBinding              `json:"skills.bind,omitzero"`
+	RemoveSkill    *PackageVersion            `json:"skills.remove,omitzero"`
+	InstallPlugin  *PluginInstall             `json:"plugins.install,omitzero"`
+	BindPlugin     *PluginBinding             `json:"plugins.bind,omitzero"`
+	RemovePlugin   *PackageVersion            `json:"plugins.remove,omitzero"`
+	DiscoverServer *ServerDiscovery           `json:"servers.discover,omitzero"`
+	EnableServer   *ServerBinding             `json:"servers.enable,omitzero"`
+	RemoveServer   *ServerRemoval             `json:"servers.remove,omitzero"`
 }
 
 func (c CatalogCommand) single() bool {
-	return exactlyOne(
+	return len(c.Unknown) == 0 && exactlyOne(
 		c.InstallSkill != nil, c.BindSkill != nil, c.RemoveSkill != nil,
 		c.InstallPlugin != nil, c.BindPlugin != nil, c.RemovePlugin != nil,
 		c.DiscoverServer != nil, c.EnableServer != nil, c.RemoveServer != nil,
