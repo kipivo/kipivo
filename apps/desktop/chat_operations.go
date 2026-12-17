@@ -161,16 +161,16 @@ type ChatCommand struct {
 type ChatCommandResult struct {
 	Create       *chat.Snapshot        `json:"conversation.create,omitzero"`
 	Select       *chat.Snapshot        `json:"branch.select,omitzero"`
-	Intent       string                `json:"conversation.intent,omitzero"`
+	Intent       *string               `json:"conversation.intent,omitzero"`
 	Update       *storage.Conversation `json:"conversation.update,omitzero"`
 	Edit         *chat.Snapshot        `json:"answer.edit,omitzero"`
-	Draft        bool                  `json:"draft.save,omitzero"`
+	Draft        *bool                 `json:"draft.save,omitzero"`
 	Add          *storage.Attachment   `json:"attachment.add,omitzero"`
 	Remove       *FileCleanupState     `json:"attachment.remove,omitzero"`
 	Cleanup      *int                  `json:"cleanup.retry,omitzero"`
-	Configure    bool                  `json:"model.configure,omitzero"`
-	CancelRun    storage.RunStatus     `json:"run.cancel,omitzero"`
-	CancelBranch bool                  `json:"branch.cancel,omitzero"`
+	Configure    *bool                 `json:"model.configure,omitzero"`
+	CancelRun    *storage.RunStatus    `json:"run.cancel,omitzero"`
+	CancelBranch *bool                 `json:"branch.cancel,omitzero"`
 }
 
 // Invoke never infers a broader cancellation from a missing call ID.
@@ -191,14 +191,13 @@ func (c *Chat) Invoke(cmd ChatCommand) (ChatCommandResult, error) {
 	case cmd.Select != nil:
 		out.Select, err = resultOf(c.selectBranch(*cmd.Select))
 	case cmd.Intent != nil:
-		out.Intent, err = c.suggestConversationIntent(*cmd.Intent)
+		out.Intent, err = resultOf(c.suggestConversationIntent(*cmd.Intent))
 	case cmd.Update != nil:
 		out.Update, err = resultOf(c.updateConversation(*cmd.Update))
 	case cmd.Edit != nil:
 		out.Edit, err = resultOf(c.saveLocalAnswerEdit(*cmd.Edit))
 	case cmd.Draft != nil && cmd.Draft.Content != nil:
-		err = c.saveDraft(cmd.Draft.ConversationID, *cmd.Draft.Content)
-		out.Draft = err == nil
+		out.Draft, err = resultOf(true, c.saveDraft(cmd.Draft.ConversationID, *cmd.Draft.Content))
 	case cmd.Add != nil:
 		out.Add, err = resultOf(c.addTextAttachment(*cmd.Add))
 	case cmd.Remove != nil:
@@ -206,7 +205,7 @@ func (c *Chat) Invoke(cmd ChatCommand) (ChatCommandResult, error) {
 	case cmd.Cleanup != nil:
 		out.Cleanup, err = resultOf(c.retryPendingFileCleanups())
 	case cmd.CancelRun != nil && len(cmd.CancelRun.Unknown) == 0 && cmd.CancelRun.RunID != "":
-		out.CancelRun, err = c.cancelRun(cmd.CancelRun.RunID)
+		out.CancelRun, err = resultOf(c.cancelRun(cmd.CancelRun.RunID))
 	case cmd.Configure != nil || cmd.CancelBranch != nil:
 		runs, _, e := c.readyRuns()
 		if e != nil {
@@ -220,11 +219,9 @@ func (c *Chat) Invoke(cmd ChatCommand) (ChatCommandResult, error) {
 			if len(in.Unknown) != 0 || in.RunID == "" || in.CallID == "" {
 				return ChatCommandResult{}, invalidOperation()
 			}
-			err = m.CancelBranch(in.RunID, in.CallID)
-			out.CancelBranch = err == nil
+			out.CancelBranch, err = resultOf(true, m.CancelBranch(in.RunID, in.CallID))
 		} else {
-			err = m.SetLimits(*cmd.Configure)
-			out.Configure = err == nil
+			out.Configure, err = resultOf(true, m.SetLimits(*cmd.Configure))
 		}
 	default:
 		return ChatCommandResult{}, invalidOperation()

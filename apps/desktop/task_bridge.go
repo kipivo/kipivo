@@ -72,25 +72,25 @@ type ArtifactQuery struct {
 // an explicit plan or artifact read, never as part of a workspace listing.
 type TaskQuery struct {
 	Unknown   map[string]json.RawMessage  `json:",embed"`
-	State     *PlanSelection              `json:"state,omitempty"`
-	Plans     *PlanLookup                 `json:"plans,omitempty"`
-	History   *agent.TaskHistoryQuery     `json:"history,omitempty"`
-	Workspace *storage.WorkspaceTaskQuery `json:"workspace,omitempty"`
-	Inspect   *AttemptRef                 `json:"inspect,omitempty"`
-	Trace     *TraceQuery                 `json:"trace,omitempty"`
-	Compare   *ComparisonQuery            `json:"compare,omitempty"`
-	Artifact  *ArtifactQuery              `json:"artifact,omitempty"`
+	State     *PlanSelection              `json:"state,omitzero"`
+	Plans     *PlanLookup                 `json:"plans,omitzero"`
+	History   *agent.TaskHistoryQuery     `json:"history,omitzero"`
+	Workspace *storage.WorkspaceTaskQuery `json:"workspace,omitzero"`
+	Inspect   *AttemptRef                 `json:"inspect,omitzero"`
+	Trace     *TraceQuery                 `json:"trace,omitzero"`
+	Compare   *ComparisonQuery            `json:"compare,omitzero"`
+	Artifact  *ArtifactQuery              `json:"artifact,omitzero"`
 }
 
 type TaskQueryResult struct {
-	State     *agent.TaskState         `json:"state,omitempty"`
-	Plans     []*storage.TaskPlan      `json:"plans,omitempty"`
-	History   *agent.TaskHistory       `json:"history,omitempty"`
-	Workspace *agent.WorkspaceTaskPage `json:"workspace,omitempty"`
-	Inspect   *agent.TaskInspection    `json:"inspect,omitempty"`
-	Trace     *agent.TaskTracePage     `json:"trace,omitempty"`
-	Compare   *agent.TaskComparison    `json:"compare,omitempty"`
-	Artifact  *agent.ArtifactPage      `json:"artifact,omitempty"`
+	State     *agent.TaskState         `json:"state,omitzero"`
+	Plans     []*storage.TaskPlan      `json:"plans,omitzero"`
+	History   *agent.TaskHistory       `json:"history,omitzero"`
+	Workspace *agent.WorkspaceTaskPage `json:"workspace,omitzero"`
+	Inspect   *agent.TaskInspection    `json:"inspect,omitzero"`
+	Trace     *agent.TaskTracePage     `json:"trace,omitzero"`
+	Compare   *agent.TaskComparison    `json:"compare,omitzero"`
+	Artifact  *agent.ArtifactPage      `json:"artifact,omitzero"`
 }
 
 // Query serves bounded, read-only views for the verified workspace.
@@ -186,17 +186,17 @@ type MemoryReview struct {
 
 type TaskCommand struct {
 	Unknown map[string]json.RawMessage `json:",embed"`
-	Save    *PlanSave                  `json:"plan.save,omitempty"`
-	Suggest *PlanSuggestion            `json:"plan.suggest,omitempty"`
-	Review  *MemoryReview              `json:"memory.review,omitempty"`
-	Cancel  *AttemptRef                `json:"cancel,omitempty"`
+	Save    *PlanSave                  `json:"plan.save,omitzero"`
+	Suggest *PlanSuggestion            `json:"plan.suggest,omitzero"`
+	Review  *MemoryReview              `json:"memory.review,omitzero"`
+	Cancel  *AttemptRef                `json:"cancel,omitzero"`
 }
 
 type TaskCommandResult struct {
-	Save    *storage.TaskPlan `json:"plan.save,omitempty"`
-	Suggest *agent.TaskState  `json:"plan.suggest,omitempty"`
-	Review  bool              `json:"memory.review,omitzero"`
-	Cancel  bool              `json:"cancel,omitzero"`
+	Save    *storage.TaskPlan `json:"plan.save,omitzero"`
+	Suggest *agent.TaskState  `json:"plan.suggest,omitzero"`
+	Review  *bool             `json:"memory.review,omitzero"`
+	Cancel  *bool             `json:"cancel,omitzero"`
 }
 
 // Invoke never admits an attempt or restores a plan. Those operations require
@@ -220,12 +220,10 @@ func (t *Tasks) Invoke(c TaskCommand) (TaskCommandResult, error) {
 		out.Suggest, err = resultOf(m.SuggestTask(ctx, in.ConversationID, in.Revision, in.ProviderID, in.ModelID))
 	case c.Review != nil && c.Review.Accept != nil:
 		in := c.Review
-		err = m.ReviewMemory(ctx, in.ConversationID, in.Revision, in.Candidate, *in.Accept)
-		out.Review = err == nil
+		out.Review, err = resultOf(true, m.ReviewMemory(ctx, in.ConversationID, in.Revision, in.Candidate, *in.Accept))
 	case c.Cancel != nil && len(c.Cancel.Unknown) == 0:
 		in := c.Cancel
-		err = m.CancelWorkspaceTask(ctx, in.ConversationID, in.TaskID, in.RunID)
-		out.Cancel = err == nil
+		out.Cancel, err = resultOf(true, m.CancelWorkspaceTask(ctx, in.ConversationID, in.TaskID, in.RunID))
 	default:
 		return TaskCommandResult{}, invalidOperation()
 	}

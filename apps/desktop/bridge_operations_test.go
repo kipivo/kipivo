@@ -43,7 +43,7 @@ func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
 	save := func(content string) ChatCommand {
 		return ChatCommand{Draft: &DraftSave{ConversationRef: ConversationRef{ConversationID: id}, Content: &content}}
 	}
-	if result, err := c.Invoke(save("preserve")); err != nil || !result.Draft {
+	if result, err := c.Invoke(save("preserve")); err != nil || result.Draft == nil || !*result.Draft {
 		t.Fatal(err)
 	}
 	mixed := save("")
@@ -66,7 +66,7 @@ func TestChatOperationsRejectMixedCommandsBeforeWrites(t *testing.T) {
 	if page, err := c.Query(ChatQuery{List: &chat.ListInput{}}); err != nil || page.List == nil || len(page.List.Items) != 1 {
 		t.Fatal("rejected command created a conversation", err)
 	}
-	if result, err := c.Invoke(save("")); err != nil || !result.Draft {
+	if result, err := c.Invoke(save("")); err != nil || result.Draft == nil || !*result.Draft {
 		t.Fatal(err)
 	}
 	if got, err := db.Conversations().Draft(t.Context(), id); err != nil || got != "" {
@@ -126,7 +126,7 @@ func TestNativeAndDaemonRejectUnknownAndNeverBroadenCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := c.Invoke(cmd)
-	if err != nil || out.CancelRun != storage.RunStatusCancelled || !slices.Equal(probe.calls, []string{"right"}) {
+	if err != nil || out.CancelRun == nil || *out.CancelRun != storage.RunStatusCancelled || !slices.Equal(probe.calls, []string{"right"}) {
 		t.Fatal("wrong cancellation scope", err)
 	}
 }
@@ -176,8 +176,16 @@ func TestBridgeZeroValuesRoundTrip(t *testing.T) {
 		{ChatCommandResult{Cleanup: new(0)}, `{"cleanup.retry":0}`},
 		{ChatCommandResult{Remove: &FileCleanupState{}}, `{"attachment.remove":{}}`},
 		{ChatQueryResult{Search: []storage.SearchHit{}}, `{"messages.search":[]}`},
+		{TaskQueryResult{Plans: []*storage.TaskPlan{}}, `{"plans":[]}`},
 		{TaskQueryResult{Plans: []*storage.TaskPlan{nil}}, `{"plans":[null]}`},
-		{TaskCommandResult{Review: true}, `{"memory.review":true}`},
+		{ChatCommandResult{Intent: new("")}, `{"conversation.intent":""}`},
+		{ChatCommandResult{Draft: new(false)}, `{"draft.save":false}`},
+		{ChatCommandResult{Configure: new(false)}, `{"model.configure":false}`},
+		{ChatCommandResult{CancelRun: new(storage.RunStatus(""))}, `{"run.cancel":""}`},
+		{ChatCommandResult{CancelBranch: new(false)}, `{"branch.cancel":false}`},
+		{TaskCommandResult{Cancel: new(false)}, `{"cancel":false}`},
+		{TaskCommandResult{Review: new(false)}, `{"memory.review":false}`},
+		{TaskCommandResult{Review: new(true)}, `{"memory.review":true}`},
 	} {
 		for _, encode := range []func(any) ([]byte, error){json.Marshal, func(v any) ([]byte, error) { return jsonv2.Marshal(v) }} {
 			raw, err := encode(test.reply)
