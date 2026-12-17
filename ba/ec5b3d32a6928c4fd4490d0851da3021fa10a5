@@ -1,0 +1,55 @@
+internal/apperr/apperr.go
+  s_5693907ac18d9b::t_545067ba34f971 22
+internal/scheduler/claim.go
+  s_5693907ac18d9b::t_d50a364b4aa1cc 1-146
+internal/scheduler/g7_test.go
+  s_5693907ac18d9b::t_55d1cecb32e85a 24-36
+internal/scheduler/scheduler.go
+  s_5693907ac18d9b::t_584127ef13b58b 28-30,46-47,65-66,71-72,74-85,90-103,160,163,180,184-189,207-210,212-213,215-221,223-226,231-249,255-268,270-278,280,282-287,289-305,307,309,311-315,317-318,320-326,329-339,392,395-399,414
+internal/scheduler/timing.go
+  s_5693907ac18d9b::t_5b82e9a1fa9d71 1-258
+internal/storage/records.go
+  s_5693907ac18d9b::t_2ae6e03ae9590d 319-344,346-369,374-378,392-398,411-422
+internal/storage/sqlite/context_test.go
+  s_5693907ac18d9b::t_2ac869b34b8f84 85-88,91-92
+internal/storage/sqlite/conversations.go
+  s_5693907ac18d9b::t_26aaf096b9a907 79,84-91,108,111,120,131,177,224-226
+internal/storage/sqlite/inbox.go
+  s_5693907ac18d9b::t_3894b3f3a5b14b 7,13-19,25-28,68,82-142,144,146-150,158-161
+internal/storage/sqlite/schedule_definitions.go
+  s_5693907ac18d9b::t_bb8e56572e94af 1-223
+internal/storage/sqlite/schedule_migration.go
+  s_5693907ac18d9b::t_eee36345facee4 1-182
+internal/storage/sqlite/schedule_migration_test.go
+  s_5693907ac18d9b::t_32aa58e6414a3f 1-163
+internal/storage/sqlite/schedules.go
+  s_5693907ac18d9b::t_77b46c01c79c2c 16-17,40-51,53-56,59,63-80,88-94,110,112,114,127-128,131-137,161,165,179-180,189,201,211,215-220,246,248-250,259-273
+internal/storage/sqlite/schedules_test.go
+  s_5693907ac18d9b::t_9a9cc216ba178b 56-77
+internal/storage/sqlite/schema.go
+  s_5693907ac18d9b::t_b5a5ca7d8112b3 12,632
+internal/storage/sqlite/search.go
+  s_5693907ac18d9b::t_69f9f25b5e1f3e 5,7-8,21-37,39
+internal/storage/sqlite/status.go
+  s_5693907ac18d9b::t_87e947fba98b28 46-50
+internal/storage/sqlite/workspace.go
+  s_5693907ac18d9b::t_8ddd0575257fdc 55,66,94,105
+internal/storage/store.go
+  s_5693907ac18d9b::t_24c5bd2354bb75 70,108,113-116,121-127,163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "baec5b3d32a6928c4fd4490d0851da3021fa10a5",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
