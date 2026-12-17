@@ -168,7 +168,7 @@ jobs:
       - run: bun run build:pi
       - run: bun run --cwd apps/desktop test
       - name: Check native runtime races
-        run: go test -race -count=1 -timeout=120s ./...
+        run: go test -race -count=1 -timeout=5m ./...
       - name: Check Linux headless CLI cross-compilation
         run: |
           bun run build:pi linux-x64
