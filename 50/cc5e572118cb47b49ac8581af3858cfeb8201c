@@ -1,0 +1,105 @@
+docs/providers.md
+  s_5693907ac18d9b::t_da1ff716db508c 22
+  s_5693907ac18d9b::t_9a2caa731fb65a 21,23-24
+internal/storage/context.go
+  s_5693907ac18d9b::t_120b1c22d72a35 109
+apps/cli/pi_output_limit_test.go
+  s_5693907ac18d9b::t_185b6c374246f2 16,51,59,65,67-68,70
+  s_5693907ac18d9b::t_bf47eb433453f1 33,62-64,66,69
+  s_5693907ac18d9b::t_f0de1cf67f602a 1-15,17-32,34-50,52-58,60-61,71-79
+internal/agent/preview.go
+  s_5693907ac18d9b::t_aaef3fce71904d 59-62
+internal/agent/model_calls.go
+  s_5693907ac18d9b::t_aaef3fce71904d 263-265
+internal/provider/openai_test.go
+  s_5693907ac18d9b::t_0dff8a7051216a 31-46
+internal/storage/sqlite/context.go
+  s_5693907ac18d9b::t_120b1c22d72a35 60-87,90-95
+  s_5693907ac18d9b::t_6828a3dc4f3345 88-89
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_5693907ac18d9b::t_78b5a12759d0cc 29,42,258
+docs/errors.md
+  s_5693907ac18d9b::t_9a2caa731fb65a 35
+  s_5693907ac18d9b::t_f66c953a23434e 21
+  s_5693907ac18d9b::t_72cb7eb99c54a8 36
+apps/desktop/src/mygo.gen.ts
+  s_5693907ac18d9b::t_23a81ba538d1f5 279,1025
+vitest.config.ts
+  s_5693907ac18d9b::t_135a93577bc2eb 8
+apps/desktop/src/features/chat/message-history.tsx
+  s_5693907ac18d9b::t_5c1c47115e0e8f 194-197
+  s_5693907ac18d9b::t_97e98df6da3fd6 138-139,323-324
+  s_5693907ac18d9b::t_7a03fd0a77743e 5,11,19,24,83,92-97,136-137,142,193,313-322,325-329
+  s_5693907ac18d9b::t_b60d368cf3c6be 198
+apps/desktop/src/features/chat/model-settings-panel.tsx
+  s_5693907ac18d9b::t_78b5a12759d0cc 10,14,16
+internal/agent/output_limit_test.go
+  s_5693907ac18d9b::t_a65e4b79adac61 5-10,13,145-159,162,164-226,228-230,232-236,240-264
+  s_5693907ac18d9b::t_2b773c2563787a 160
+  s_5693907ac18d9b::t_e0400a173b9694 161,163,238-239
+  s_5693907ac18d9b::t_11d3e0d3e956b8 144
+  s_5693907ac18d9b::t_0dff8a7051216a 227,231,237
+  s_5693907ac18d9b::t_ca345ee9088ac0 265-266
+apps/desktop/src/features/chat/types.ts
+  s_5693907ac18d9b::t_f887b3776dedb1 6,65,104
+apps/desktop/src/features/chat/__tests__/run-failure.test.tsx
+  s_5693907ac18d9b::t_dd91d90237e2cc 46-51
+  s_5693907ac18d9b::t_a0f5621d9a28e7 1-45,52-53
+internal/apperr/apperr.go
+  s_5693907ac18d9b::t_aaef3fce71904d 17
+internal/agent/context.go
+  s_5693907ac18d9b::t_aaef3fce71904d 5,71-94
+  s_5693907ac18d9b::t_1556296ab6fd9f 95-96
+apps/desktop/src/features/chat/retry-model.tsx
+  s_5693907ac18d9b::t_f057dd0fc75616 2,33,55-69,74
+apps/cli/pi_live_test.go
+  s_5693907ac18d9b::t_bf47eb433453f1 206
+  s_5693907ac18d9b::t_185b6c374246f2 230
+internal/chat/service_test.go
+  s_5693907ac18d9b::t_f0475dc95c38a3 31,50
+  s_5693907ac18d9b::t_de5f062a7bd289 17-30,32-49,51-68
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_5693907ac18d9b::t_78b5a12759d0cc 44,127,289,351-352,424,433
+  s_5693907ac18d9b::t_97e98df6da3fd6 437-439
+apps/desktop/src/features/chat/approval-picker.tsx
+  s_5693907ac18d9b::t_78b5a12759d0cc 26,34,39-53,76,79,82
+internal/provider/openai.go
+  s_5693907ac18d9b::t_aaef3fce71904d 375-379
+docs/context.md
+  s_5693907ac18d9b::t_da1ff716db508c 43-45
+internal/chat/service.go
+  s_5693907ac18d9b::t_120b1c22d72a35 72
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_a65645b4cc12ce 908-937,950-953,1063,1983-1990,1992-1996,2005,2010-2015,2017-2021,2028
+  s_5693907ac18d9b::t_97e98df6da3fd6 938-949,1061-1062,1982,1991,2022-2024
+  s_5693907ac18d9b::t_f66c953a23434e 2002-2003,2008-2009
+  s_5693907ac18d9b::t_dd91d90237e2cc 2006-2007
+  s_5693907ac18d9b::t_f057dd0fc75616 2016
+  s_5693907ac18d9b::t_74f31e91f89dd6 1997-2001,2004
+  s_5693907ac18d9b::t_ada59e3942bb7e 954-955,1064-1065,2025-2027
+apps/desktop/src/features/chat/run-failure.tsx
+  s_5693907ac18d9b::t_f66c953a23434e 27-30
+  s_5693907ac18d9b::t_97e98df6da3fd6 55-60
+  s_5693907ac18d9b::t_f887b3776dedb1 1-17,19-26,31-50,52,61-95
+  s_5693907ac18d9b::t_5c1c47115e0e8f 18,51,53-54
+apps/desktop/src/features/chat/bridge.ts
+  s_5693907ac18d9b::t_f887b3776dedb1 96,118
+internal/chat/impl.go
+  s_5693907ac18d9b::t_120b1c22d72a35 196,202-204,218-224,253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "50cc5e572118cb47b49ac8581af3858cfeb8201c",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
