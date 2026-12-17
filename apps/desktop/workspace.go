@@ -24,6 +24,7 @@ import (
 // MyGo binds these receivers once. The account gate leases them to each call
 // and takes exclusive ownership while replacing the underlying services.
 type workspaceHost struct {
+	routes           workspaceRoutes
 	headless, remote bool
 	events           *wakeStream
 	unsubscribe      context.CancelFunc

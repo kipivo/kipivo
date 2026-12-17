@@ -23,11 +23,18 @@ func (a *Account) requireSession(ctx context.Context, call mygo.CallInfo, next f
 		if session == nil || a.active.Load() != session {
 			return nil, apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 		}
-		if h := a.host; h != nil && h.remote && call.Method != "Schedules.TakeFocus" {
-			if *session != h.owner {
+		h := a.host
+		if h == nil || *session != h.owner {
+			return nil, localrpc.ErrUnavailable
+		}
+		// Notification focus belongs to the GUI even in daemon mode.
+		if call.Method != "Schedules.TakeFocus" {
+			if h.methods()[call.Method] == nil {
 				return nil, localrpc.ErrUnavailable
 			}
-			return localrpc.Call(ctx, h.root, h.owner, call.Method, call.Args...)
+			if h.remote {
+				return localrpc.Call(ctx, h.root, h.owner, call.Method, call.Args...)
+			}
 		}
 	}
 	return next(ctx)

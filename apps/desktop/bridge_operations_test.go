@@ -6,10 +6,13 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"kipivo.local/kipivo/internal/agent"
 	"kipivo.local/kipivo/internal/apperr"
@@ -18,8 +21,8 @@ import (
 	"kipivo.local/kipivo/internal/storage"
 )
 
-// Both MyGo and the daemon expose exported receiver methods. A helper made
-// public accidentally must not become an alternative to a reviewed command.
+// MyGo exposes exported receiver methods. A helper made public accidentally
+// must not become an alternative to a reviewed command.
 func TestBoundChatAndTasks(t *testing.T) {
 	for typ, want := range map[reflect.Type][]string{
 		reflect.TypeFor[*Chat]():  {"BulkDeleteConversations", "Invoke", "Query", "ReadRunPage", "ResolveToolApproval", "StartRun"},
@@ -32,6 +35,28 @@ func TestBoundChatAndTasks(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("unexpected %s bindings %v", typ, got)
 		}
+	}
+}
+
+func TestWorkspaceRoutesCoverBoundMethods(t *testing.T) {
+	h := &workspaceHost{}
+	remaining := maps.Clone(h.methods())
+	for _, receiver := range []any{&h.chat, &h.tasks, &h.providers, &h.bots, &h.schedules, &h.automations} {
+		typ := reflect.TypeOf(receiver)
+		for i := range typ.NumMethod() {
+			method := typ.Method(i)
+			name := typ.Elem().Name() + "." + method.Name
+			if name == "Schedules.TakeFocus" {
+				continue // The GUI handles notification focus even in daemon mode.
+			}
+			if remaining[name] == nil {
+				t.Errorf("missing workspace route %s", name)
+			}
+			delete(remaining, name)
+		}
+	}
+	for name := range remaining {
+		t.Errorf("unexpected workspace route %s", name)
 	}
 }
 
@@ -321,5 +346,42 @@ func TestReadContextComesFromTransport(t *testing.T) {
 		if _, err := host.invoke(t.Context(), req); !errors.Is(err, localrpc.ErrUnavailable) {
 			t.Errorf("%s accepted a page-supplied context", tc.method)
 		}
+	}
+}
+
+func TestWorkspaceGateRejectsNonWorkspaceMethodsAfterLogin(t *testing.T) {
+	a := testHost(t)
+	owner := preferenceOwner("https://fixture.invalid", "owner")
+	if err := a.activate(a.windowContext(), owner); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{"stop", "watch", "run", "lock", "Chat.SaveDraft", "Bots.Unknown", "NewService.Execute"} {
+		called := false
+		_, err := a.requireSession(t.Context(), mygo.CallInfo{Method: method}, func(context.Context) (any, error) {
+			called = true
+			return nil, nil
+		})
+		if err == nil || called {
+			t.Errorf("workspace call reached unregistered handler %q", method)
+		}
+	}
+}
+
+func TestDaemonRejectsAmbiguousArgumentsBeforeMutation(t *testing.T) {
+	a := testHost(t)
+	h := a.host
+	h.headless = true
+	owner := preferenceOwner("https://fixture.invalid", "owner")
+	if err := a.activateBackground(t.Context(), owner); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{"name":"one","name":"two"}`, `{"NAME":"one","name":"two"}`, `{"name":"one","unexpected":true}`} {
+		_, err := h.invoke(t.Context(), localrpc.Request{Method: "Bots.SaveBot", Args: []json.RawMessage{json.RawMessage(raw)}})
+		if err == nil {
+			t.Error("ambiguous RPC bot mutation was accepted")
+		}
+	}
+	if bots, err := h.bots.ListBots(); err != nil || len(bots) != 1 {
+		t.Fatal("invalid calls changed the workspace", err)
 	}
 }

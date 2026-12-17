@@ -5,12 +5,8 @@ package main
 import (
 	"context"
 	"encoding/json"
-	jsonv2 "encoding/json/v2"
-	"errors"
 	"os"
 	"os/signal"
-	"reflect"
-	"strings"
 	"syscall"
 	"time"
 
@@ -79,6 +75,12 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 		h := a.host
 		denied := apperr.New(apperr.CodeInvalidCredentials, "account.not_signed_in")
 		switch r.Method {
+		case "status", "stop", "activate", "lock":
+			if len(r.Args) != 0 {
+				return nil, localrpc.ErrUnavailable
+			}
+		}
+		switch r.Method {
 		case "status":
 			a.gate.RLock()
 			defer a.gate.RUnlock()
@@ -133,7 +135,7 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 			feed := h.events
 			a.gate.RUnlock()
 			var cursor wakeCursor
-			if feed == nil || len(r.Args) != 1 || json.Unmarshal(r.Args[0], &cursor) != nil {
+			if feed == nil || localrpc.Decode(r.Args, &cursor) != nil {
 				return nil, localrpc.ErrUnavailable
 			}
 			return feed.next(ctx, r.Owner, cursor)
@@ -147,75 +149,17 @@ func (a *Account) daemonHandler(stop func()) localrpc.Handler {
 			}
 			if r.Method == "receipt" {
 				var id string
-				if json.Unmarshal(r.Args[0], &id) != nil {
+				if localrpc.Decode(r.Args, &id) != nil {
 					return nil, localrpc.ErrUnavailable
 				}
 				return m.DetachedReceipt(ctx, id)
 			}
 			var in localrpc.Run
-			if json.Unmarshal(r.Args[0], &in) != nil {
+			if localrpc.Decode(r.Args, &in) != nil {
 				return nil, localrpc.ErrUnavailable
 			}
 			return m.StartDetached(ctx, agent.DetachedRequest{RequestID: in.RequestID, BotID: in.Bot, ProviderID: in.Provider, ModelID: in.Model, Prompt: in.Prompt, TokenLimit: in.TokenLimit}, r.Method == "retry")
 		}
 		return h.invoke(ctx, r)
 	}
-}
-
-func (h *workspaceHost) invoke(ctx context.Context, r localrpc.Request) (any, error) {
-	service, method, ok := strings.Cut(r.Method, ".")
-	receivers := map[string]any{
-		"Chat": &h.chat, "Tasks": &h.tasks, "Bots": &h.bots,
-		"Providers": &h.providers, "Schedules": &h.schedules, "Automations": &h.automations,
-	}
-	receiver := receivers[service]
-	if !ok || receiver == nil || r.Method == "Schedules.TakeFocus" {
-		return nil, localrpc.ErrUnavailable
-	}
-	// Only the exported methods of bound workspace receivers are eligible.
-	// Match MyGo's typed arguments before invoking a receiver.
-	fn := reflect.ValueOf(receiver).MethodByName(method)
-	if !fn.IsValid() {
-		return nil, localrpc.ErrUnavailable
-	}
-	// MyGo injects the per-call context before the page arguments. The
-	// socket request owns its lifetime and cannot supply it in JSON.
-	sig := fn.Type()
-	args := make([]reflect.Value, 0, sig.NumIn())
-	if sig.NumIn() > 0 && sig.In(0) == reflect.TypeFor[context.Context]() {
-		args = append(args, reflect.ValueOf(ctx))
-	}
-	if sig.NumIn() != len(args)+len(r.Args) {
-		return nil, localrpc.ErrUnavailable
-	}
-	for _, data := range r.Args {
-		arg := reflect.New(sig.In(len(args)))
-		switch arg.Interface().(type) {
-		case *ChatCommand, *ChatQuery, *TaskCommand, *TaskQuery, *CatalogCommand, *ScheduleQuery, *ScheduleCommand:
-			// Decode closed operation keys exactly as MyGo does. The v1
-			// decoder merges case variants and accepts duplicate keys.
-			if jsonv2.Unmarshal(data, arg.Interface()) != nil {
-				return nil, localrpc.ErrUnavailable
-			}
-		default:
-			if json.Unmarshal(data, arg.Interface()) != nil {
-				return nil, localrpc.ErrUnavailable
-			}
-		}
-		args = append(args, arg.Elem())
-	}
-	values := fn.Call(args)
-	if n := len(values); n > 0 && values[n-1].Type() == reflect.TypeFor[error]() {
-		if !values[n-1].IsNil() {
-			return nil, values[n-1].Interface().(error)
-		}
-		values = values[:n-1]
-	}
-	if len(values) == 1 {
-		return values[0].Interface(), nil
-	}
-	if len(values) == 0 {
-		return nil, nil
-	}
-	return nil, errors.New("unsupported bridge signature")
 }

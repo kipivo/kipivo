@@ -49,11 +49,15 @@ func TestPrivateSingleOwner(t *testing.T) {
 	if s, err := Inspect(ctx, root); err != nil || s.Version != "test" {
 		t.Fatal("handshake failed", err)
 	}
-	// A pre-split desktop must be rejected before it can dispatch an obsolete method.
+	// Reject obsolete and ambiguous requests before dispatch.
 	for _, request := range []string{
 		`{"Protocol":2,"Method":"Chat.CreateConversation"}`,
 		`{"Protocol":3,"Method":"Chat.SubmitTaskAttempt"}`,
 		`{"Protocol":4,"Method":"Schedules.CreateSchedule"}`,
+		`{"Protocol":5,"Method":"status","Method":"stop"}`,
+		`{"Protocol":5,"Method":"status","method":"stop"}`,
+		`{"Protocol":5,"Method":"status","extra":true}`,
+		`{"Protocol":5,"Method":"status"}{}`,
 	} {
 		conn, err := net.DialTimeout("unix", filepath.Join(dir, "daemon.sock"), time.Second)
 		if err != nil {
@@ -76,7 +80,7 @@ func TestPrivateSingleOwner(t *testing.T) {
 		res.Body.Close()
 		conn.Close()
 		if res.StatusCode != http.StatusBadRequest {
-			t.Fatal("obsolete desktop request accepted")
+			t.Errorf("invalid request accepted: %s", request)
 		}
 	}
 	if _, err := Call(ctx, root, "", "invalid"); err == nil || strings.Contains(err.Error(), "sensitive") {

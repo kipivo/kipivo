@@ -40,7 +40,9 @@ func TestWorkspaceSessionGate(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	a := &Account{client: account.NewClient(provider.NewMemoryCredentialStore(), srv.Client()), baseURL: srv.URL}
+	a := testHost(t)
+	a.client = account.NewClient(provider.NewMemoryCredentialStore(), srv.Client())
+	a.baseURL = srv.URL
 	check := func(method string, permitted bool) {
 		t.Helper()
 		called := false

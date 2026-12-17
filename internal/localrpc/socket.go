@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -71,7 +72,8 @@ func Serve(ctx context.Context, root string, handler Handler, ready func()) erro
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /rpc", func(w http.ResponseWriter, r *http.Request) {
 		var req Request
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSize)).Decode(&req) != nil || req.Protocol != Protocol || len(req.Args) > 16 {
+		body := http.MaxBytesReader(w, r.Body, maxSize)
+		if jsonv2.UnmarshalRead(body, &req, jsonv2.RejectUnknownMembers(true)) != nil || req.Protocol != Protocol || len(req.Args) > 16 {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
