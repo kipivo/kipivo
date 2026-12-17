@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"kipivo.local/kipivo/internal/apperr"
+	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 )
@@ -47,50 +48,12 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 		return "ask", err
 	}
 	defer w.Close()
-	type intentChoice struct {
-		Instructions string
-		MaxOutput    int
-	}
-	var q intentChoice
-	caps := spec.Capabilities
-	args := map[string]any{"window": caps.ContextWindow, "output": output, "margin": defaultSafetyMarginTokens}
-	err = decide(ctx, w, "intent", args, &q, func(probe intentChoice) (int, error) {
-		r := req
-		r.Instructions = probe.Instructions
-		return adapter.EstimateTokens(ctx, r)
-	})
-	if err != nil || !validText(q.Instructions, 8192) || q.MaxOutput < 1 || q.MaxOutput > output {
-		return "ask", unavailable
-	}
-	req.Instructions, req.MaxOutputTokens = q.Instructions, q.MaxOutput
-	var reply strings.Builder
-	result := m.record(adapter, conversationID, "", "intent", 0).Stream(ctx, req, func(ev provider.StreamEvent) error {
-		switch ev.Kind {
-		case provider.StreamEventTextDelta:
-			if reply.Len()+len(ev.TextDelta) > 32 {
-				return unavailable
-			}
-			reply.WriteString(ev.TextDelta)
-		case provider.StreamEventUsage:
-		default:
-			return unavailable
-		}
-		return nil
-	})
-	if ctx.Err() != nil {
-		return "ask", apperr.New(apperr.CodeProviderTimeout, "chat.intent_timeout")
-	}
-	if result.Err != nil {
-		return "ask", result.Err
-	}
-	if result.StopReason == "length" {
-		return "ask", apperr.New(apperr.CodeContextOverflow, "chat.intent_truncated")
-	}
-	if result.StopReason != "" && result.StopReason != "stop" {
-		return "ask", unavailable
+	reply, err := m.askIntent(ctx, w, adapter, conversationID, req, "intent")
+	if err != nil {
+		return "ask", err
 	}
 	var resultLabel struct{ Label string }
-	if err := decide(ctx, w, "label", map[string]any{"reply": reply.String()}, &resultLabel, nil); err != nil {
+	if err := decide(ctx, w, "label", map[string]any{"reply": reply}, &resultLabel, nil); err != nil {
 		return "ask", err
 	}
 	switch label := resultLabel.Label; label {
@@ -99,4 +62,81 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 	default:
 		return "ask", apperr.New(apperr.CodeProviderUnavailable, "chat.intent_invalid_label")
 	}
+}
+
+// Classification and draft extraction never enter the interactive run loop.
+// Only the second explicit scheduling request may propose a preview tool.
+func (m *Manager) askIntent(ctx context.Context, w *piworker.Session, adapter provider.Adapter, conversationID string, req provider.Request, op string) (string, error) {
+	unavailable := apperr.New(apperr.CodeProviderUnavailable, "chat.intent_unavailable")
+	type intentChoice struct {
+		Instructions string
+		MaxOutput    int
+	}
+	var q intentChoice
+	caps := req.Model.Capabilities
+	output := outputReserve(caps)
+	args := map[string]any{"window": caps.ContextWindow, "output": output, "margin": defaultSafetyMarginTokens}
+	native := op == "schedule_preview" && caps.ToolCalls
+	maxBytes := 32
+	if op == "schedule_preview" {
+		maxBytes = maxProposalBytes
+		if native {
+			req.Tools = []provider.ToolDefinition{{Name: previewTool, Description: "填写定时任务的审核草案。不会创建或执行任务。", SchemaJSON: []byte(previewSchema)}}
+		} else {
+			args["schema"] = previewSchema
+		}
+	}
+	err := decide(ctx, w, op, args, &q, func(probe intentChoice) (int, error) {
+		r := req
+		r.Instructions = probe.Instructions
+		return adapter.EstimateTokens(ctx, r)
+	})
+	if err != nil || !validText(q.Instructions, 8192) || q.MaxOutput < 1 || q.MaxOutput > output {
+		return "", unavailable
+	}
+	req.Instructions, req.MaxOutputTokens = q.Instructions, q.MaxOutput
+	var reply strings.Builder
+	var proposal []byte
+	var rejected bool
+	result := m.record(adapter, conversationID, "", op, 0).Stream(ctx, req, func(ev provider.StreamEvent) error {
+		switch ev.Kind {
+		case provider.StreamEventTextDelta:
+			if len(ev.TextDelta) <= maxBytes-reply.Len() {
+				reply.WriteString(ev.TextDelta)
+				return nil
+			}
+		case provider.StreamEventToolProposal:
+			p := ev.ToolProposal
+			if native && proposal == nil && p != nil && p.ToolName == previewTool && p.CallID != "" && len(p.ArgumentsJSON) > 0 && len(p.ArgumentsJSON) <= maxBytes {
+				proposal = append([]byte(nil), p.ArgumentsJSON...)
+				return nil
+			}
+		case provider.StreamEventUsage:
+			return nil
+		}
+		rejected = true
+		return unavailable
+	})
+	if ctx.Err() != nil {
+		return "", apperr.New(apperr.CodeProviderTimeout, "chat.intent_timeout")
+	}
+	if result.Err != nil {
+		return "", result.Err
+	}
+	if result.StopReason == "length" {
+		return "", apperr.New(apperr.CodeContextOverflow, "chat.intent_truncated")
+	}
+	if rejected {
+		return "", unavailable
+	}
+	if proposal != nil {
+		if strings.TrimSpace(reply.String()) != "" || result.StopReason != "tool_calls" {
+			return "", unavailable
+		}
+		return string(proposal), nil
+	}
+	if result.StopReason != "" && result.StopReason != "stop" || native && strings.TrimSpace(reply.String()) != "clarify" {
+		return "", unavailable
+	}
+	return reply.String(), nil
 }

@@ -83,7 +83,8 @@ func validateSource(ctx context.Context, tx storage.Tx, botID string, source Sch
 	return nil
 }
 
-// Resolve never contacts a provider.
+// Resolve never contacts a provider. Translate is a separate, explicitly
+// authorized Invoke operation, even if the provider only supports text.
 func (s *Service) Resolve(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
 	ref := s.now().UTC()
 	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 {
@@ -94,6 +95,33 @@ func (s *Service) Resolve(ctx context.Context, q ScheduleResolve) (SchedulePropo
 		return ScheduleProposal{Route: "chat", Operation: "create"}, nil
 	}
 	return s.propose(ctx, q, read, ref)
+}
+
+type scheduleTranslator interface {
+	SuggestSchedule(context.Context, string, string, string, string, time.Time) (string, []byte, error)
+}
+
+func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
+	if len(q.Unknown) != 0 || len(q.Source.Draft) > maxScheduleText || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
+		return ScheduleProposal{}, invalid("invalid_input")
+	}
+	if err := validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
+		return ScheduleProposal{}, err
+	}
+	translator, ok := s.runs.(scheduleTranslator)
+	if !ok {
+		return ScheduleProposal{}, invalid("translation_unavailable")
+	}
+	loc, err := loadZone(q.Timezone)
+	if err != nil {
+		return ScheduleProposal{}, err
+	}
+	ref := s.now().In(loc)
+	label, data, err := translator.SuggestSchedule(ctx, q.Source.ConversationID, q.ProviderID, q.ModelID, q.Source.Draft, ref)
+	if err != nil {
+		return ScheduleProposal{}, err
+	}
+	return s.propose(ctx, q, translation(label, data, q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref), s.now().UTC())
 }
 
 func (s *Service) propose(ctx context.Context, q ScheduleResolve, read parsedIntent, now time.Time) (ScheduleProposal, error) {

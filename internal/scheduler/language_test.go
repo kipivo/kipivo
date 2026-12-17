@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -67,5 +68,68 @@ func TestLocalInterpretation(t *testing.T) {
 				t.Errorf("%q: %v, search=%t", tc.raw, err, s.RequireSearch)
 			}
 		}
+	}
+}
+
+func TestModelTranslationDoesNotRequireLocalGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		when    string
+		seconds int
+	}{
+		{"1.5分钟后", 90},
+		{"一个半小时后", 5400},
+		{"1小时30分钟后", 5400},
+		{"等一刻钟", 900},
+	} {
+		input := fmt.Sprintf(`{"kind":"once","action":"reminder","text":"喝水","when":%q,"afterSeconds":%d}`, tc.when, tc.seconds)
+		p := translation("create", []byte(input), tc.when+"提醒我喝水", "UTC", "p", "m", reference())
+		if p.route != "review" || p.form.At != reference().Add(time.Duration(tc.seconds)*time.Second).Format(civilLayout) {
+			t.Errorf("%s: %s %s", tc.when, p.route, p.issue)
+		}
+	}
+}
+
+func TestTranslationOnlyAcceptsGroundedPreview(t *testing.T) {
+	draft := "把走动这件事交给你啦，隔上一个半钟头就叫我起来走走，来三回就够了"
+	valid := `{"when":"隔上一个半钟头","kind":"interval","intervalSeconds":5400,"action":"reminder","text":"起来走走","count":3,"endQuote":"来三回"}`
+	p := translation("create", []byte(valid), draft, "UTC", "p", "m", reference())
+	if p.route != "review" || p.form.At != "2026-12-17T02:30:05" || p.form.Count != 3 || p.form.Text != "起来走走" {
+		t.Fatal("free phrasing did not reach the validated editor")
+	}
+	for _, bad := range []string{
+		valid[:len(valid)-1] + `,"providerId":"evil"}`,
+		valid[:len(valid)-1] + `,"count":999}`,
+		valid[:len(valid)-1] + `,"zone":"Asia/Tokyo"}`,
+		`{"kind":"once","action":"reminder","text":"捏造动作","when":"隔上一个半钟头","afterSeconds":5400}`,
+		`{"kind":"once","action":"clock","when":"两秒后","afterSeconds":2}`,
+		`{"kind":"once","action":"clock","when":"隔上一个半钟头","afterSeconds":-2}`,
+		`{"kind":"once","action":"clock","when":"隔上一个半钟头","afterSeconds":1,"count":4}`,
+		valid + valid,
+	} {
+		if p := translation("create", []byte(bad), draft, "UTC", "p", "m", reference()); p.route == "review" {
+			t.Fatal("accepted unexpected arguments")
+		}
+	}
+}
+
+func TestTranslationKeepsExplicitIntervalsAndQuotePairs(t *testing.T) {
+	const draft = "每隔90分钟提醒我休息"
+	const base = `{"when":"每隔90分钟","kind":"interval","intervalSeconds":5400,"action":"reminder","text":"休息"`
+	for _, tc := range []struct {
+		name, args string
+		wantReview bool
+	}{
+		{"same interval", base + `}`, true},
+		{"duration changed", `{"when":"每隔90分钟","kind":"interval","intervalSeconds":90,"action":"reminder","text":"休息"}`, false},
+		{"recurrence lost", `{"when":"每隔90分钟","kind":"once","afterSeconds":5400,"action":"reminder","text":"休息"}`, false},
+		{"unpaired end", base + `,"endQuote":"not in the draft"}`, false},
+		{"unpaired zone", base + `,"zoneQuote":"not in the draft"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := translation("create", []byte(tc.args), draft, "UTC", "p", "m", reference())
+			if (p.route == "review") != tc.wantReview {
+				t.Fatalf("unexpected route %s", p.route)
+			}
+		})
 	}
 }

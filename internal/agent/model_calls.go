@@ -114,7 +114,7 @@ func (a recordedAdapter) prepare(ctx context.Context, req provider.Request) (pre
 	}
 	// Short classification requests use only the output room left after
 	// counting the full draft. Preserve that explicit bound on tiny models.
-	if a.kind == "intent" && estimate > s.InputCapacity {
+	if (a.kind == "intent" || a.kind == "schedule_intent" || a.kind == "schedule_preview") && estimate > s.InputCapacity {
 		s.InputCapacity = caps.ContextWindow - req.MaxOutputTokens
 	}
 	if caps.ContextWindow > 0 && estimate > s.InputCapacity {

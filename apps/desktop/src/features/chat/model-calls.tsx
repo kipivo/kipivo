@@ -17,6 +17,8 @@ const kinds: Record<string, string> = {
   summary: "摘要",
   plan: "任务整理",
   intent: "意图识别",
+  schedule_intent: "定时意图识别",
+  schedule_preview: "定时草案提取",
   tool_followup: "工具续调",
   delegation: "Bot 委派",
 };
