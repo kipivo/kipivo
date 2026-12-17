@@ -1,0 +1,127 @@
+apps/desktop/src/lib/__tests__/bridge-operation.test.ts
+  s_5693907ac18d9b::t_9a2caa731fb65a 6,8-9,11-14,17-19
+  s_5693907ac18d9b::t_f00e6703cdc58a 7
+  s_5693907ac18d9b::t_162b77d5ca23ac 10,15-16,20-21
+  s_5693907ac18d9b::t_f08b310c75c30f 1,4-5,22
+apps/desktop/src/features/chat/useConversationIntent.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 30,33,35,37,41
+apps/desktop/src/features/conversations/search-dialog.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 77-85
+  s_5693907ac18d9b::t_e89df0cdcf4462 1,40-41,58,61-62,75,88,94,104
+apps/desktop/src/features/chat/parallel-target-card.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 28
+  s_5693907ac18d9b::t_e37c688a4daea6 2,27,29-30
+apps/desktop/research_e2e_test.go
+  s_5693907ac18d9b::t_7379dba8c213b2 128,132,176,194
+apps/desktop/task_bridge.go
+  s_5693907ac18d9b::t_b8f7d3df7f2763 249,256,258,280,285
+  s_5693907ac18d9b::t_24d80f7e8b41b8 97,108-110,206,214-218
+apps/desktop/src/features/chat/task-run-dialog.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 60-70
+  s_5693907ac18d9b::t_e37c688a4daea6 59,335-336
+apps/desktop/src/features/chat/task-panel.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 2,57,212,215,226
+  s_5693907ac18d9b::t_9a2caa731fb65a 216-225
+apps/desktop/daemon.go
+  s_5693907ac18d9b::t_2b6dca764977df 161,165,178,181-192
+  s_5693907ac18d9b::t_ac20ad60840242 205
+apps/desktop/src/features/chat/parallel-limits-row.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 14
+apps/desktop/model_settings.go
+  s_5693907ac18d9b::t_7379dba8c213b2 103,108,152-153,173,181-182
+apps/desktop/src/features/chat/useConversationPreview.ts
+  s_5693907ac18d9b::t_9a2caa731fb65a 24-28
+  s_5693907ac18d9b::t_d105432e1f5464 17,30,32,38
+apps/desktop/src/features/chat/task-resume-dialog.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 69
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_9a2caa731fb65a 218-235,241-246,1860-1917,3121-3123
+apps/desktop/src/features/chat/useTaskRead.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 11,25-26,30,42,49-50,52,72
+apps/desktop/src/features/chat/model-settings-panel.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 4,35,37,41,58,61
+  s_5693907ac18d9b::t_9a2caa731fb65a 40
+docs/providers.md
+  s_5693907ac18d9b::t_0206a3f2045c31 21
+apps/desktop/model_settings_test.go
+  s_5693907ac18d9b::t_7379dba8c213b2 41,52-53,82,86,103
+apps/desktop/src/features/chat/context-preview.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 2,62,68,77,79,81
+  s_5693907ac18d9b::t_9a2caa731fb65a 72-76
+apps/desktop/src/lib/read-on-mount.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 4,8-9,11,14,16,19,21
+apps/desktop/src/features/chat/model-calls.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 59,169
+apps/desktop/src/lib/bridge-operation.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 10-11,13,18,20,23
+  s_5693907ac18d9b::t_9a2caa731fb65a 21
+apps/desktop/chat_operations.go
+  s_5693907ac18d9b::t_162b77d5ca23ac 72,84-86,90,92,94,102,105,179,196
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 368
+  s_5693907ac18d9b::t_e37c688a4daea6 4,362,364,369,378,389
+apps/desktop/src/features/chat/task-center.tsx
+  s_5693907ac18d9b::t_e89df0cdcf4462 63
+apps/desktop/src/features/chat/task-comparison.tsx
+  s_5693907ac18d9b::t_9a2caa731fb65a 135,256-265
+  s_5693907ac18d9b::t_e37c688a4daea6 71,255
+apps/desktop/task_bridge_test.go
+  s_5693907ac18d9b::t_b8f7d3df7f2763 70,76,99,111,137,148,153,158,172,243,246,254,275,283,289,307
+  s_5693907ac18d9b::t_86d01ba7e59a91 22,39,47,64,67,341
+apps/desktop/src/lib/useLatestRead.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 1-16
+apps/desktop/bridge_operations_test.go
+  s_5693907ac18d9b::t_162b77d5ca23ac 7,47,60,67,70,76,79,82,115,120,129,139,147,158,163,214,222,225,235,239,242,247-266
+  s_5693907ac18d9b::t_b8c5751fb59fbf 267-268
+apps/desktop/daemon_test.go
+  s_5693907ac18d9b::t_2b6dca764977df 11,381-454
+  s_5693907ac18d9b::t_1cd48fd286b2af 455
+apps/desktop/src/features/conversations/conversation-sidebar.tsx
+  s_5693907ac18d9b::t_e89df0cdcf4462 2-3,38,49,66,68,212
+  s_5693907ac18d9b::t_9a2caa731fb65a 57-65
+apps/desktop/src/features/chat/task-presentation.tsx
+  s_5693907ac18d9b::t_e37c688a4daea6 82
+  s_5693907ac18d9b::t_9a2caa731fb65a 83-93
+apps/desktop/src/features/chat/useTaskDetail.ts
+  s_5693907ac18d9b::t_e37c688a4daea6 15
+apps/desktop/chat_bridge.go
+  s_5693907ac18d9b::t_cc4a6b6c306507 97,102,106,112,114,357,362,370,375
+apps/desktop/conversation_intent.go
+  s_5693907ac18d9b::t_6442884642d44d 19,35
+apps/desktop/conversation_intent_test.go
+  s_5693907ac18d9b::t_46b6e59fcf30e8 4,52,57,74-88
+apps/desktop/conversation_preview.go
+  s_5693907ac18d9b::t_2c61b7f9c5037c 26,38
+apps/desktop/conversation_preview_test.go
+  s_5693907ac18d9b::t_b48f909a5ad7ac 21,47,55,78,84
+apps/desktop/detached_test.go
+  s_5693907ac18d9b::t_0b627eba7097e3 59,120
+apps/desktop/main_test.go
+  s_5693907ac18d9b::t_334234764fa153 93,104,109,115,119,127
+apps/desktop/provider_bridge_test.go
+  s_5693907ac18d9b::t_cb5ab07dbbf312 272
+apps/desktop/src/lib/__tests__/read-on-mount.test.ts
+  s_5693907ac18d9b::t_c338a71366b87e 22-23,25-26,28
+apps/desktop/workspace_host_test.go
+  s_5693907ac18d9b::t_3a47d1b5d99f25 57,87,118,121,124,144,170
+apps/desktop/workspace_test.go
+  s_5693907ac18d9b::t_99fa25570cb219 40,47,56,65,89,120,124
+docs/runtime.md
+  s_5693907ac18d9b::t_1a6a65057ae2ec 56-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "318eab887a475b1e224c6a2a05776d4c7390e5ba",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
