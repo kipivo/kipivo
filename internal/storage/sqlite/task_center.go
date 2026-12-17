@@ -45,7 +45,7 @@ func (r taskRepo) Workspace(ctx context.Context, f storage.WorkspaceTaskQuery, b
  (SELECT count(*) FROM task_saved_steps WHERE run_id=r.id) AS saved_steps,
  (SELECT count(*) FROM json_each(CAST(p.steps AS TEXT)) WHERE coalesce(json_extract(value,'$.done'),0)=0) AS total_steps,
  (SELECT count(*) FROM task_unknown_calls WHERE task_id=t.id),
- coalesce(a.id,'') AS report_id,t.conversation_id,c.bot_id,substr(b.name,1,100),substr(c.title,1,150),tr.kind,
+ coalesce(a.id,'') AS report_id,coalesce(a.message_id,''),t.conversation_id,c.bot_id,substr(b.name,1,100),substr(c.title,1,150),tr.kind,
  t.created_at,c.selection_revision,
  (SELECT coalesce(sum(charged_tokens),0) FROM task_checkpoints WHERE task_id=t.id),t.token_limit
  FROM tasks t JOIN conversations c ON c.id=t.conversation_id JOIN bots b ON b.id=c.bot_id
@@ -62,7 +62,7 @@ func (r taskRepo) Workspace(ctx context.Context, f storage.WorkspaceTaskQuery, b
 	for rows.Next() {
 		var v storage.WorkspaceTask
 		h := &v.Task
-		if err := rows.Scan(&h.TaskID, &h.RunID, &h.InputMessageID, &h.Goal, &h.PlanRevision, &h.AttemptNo, &h.Status, &h.Saved, &h.Total, &h.Uncertain, &h.ReportID,
+		if err := rows.Scan(&h.TaskID, &h.RunID, &h.InputMessageID, &h.Goal, &h.PlanRevision, &h.AttemptNo, &h.Status, &h.Saved, &h.Total, &h.Uncertain, &h.ReportID, &v.ReportMessageID,
 			&v.ConversationID, &v.BotID, &v.BotName, &v.Title, &v.Kind, &v.CreatedAt, &v.SelectionRevision, &v.Spent, &v.TokenLimit, &v.State); err != nil {
 			return nil, err
 		}

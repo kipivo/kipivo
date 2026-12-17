@@ -127,31 +127,36 @@ func (m *Manager) TaskTrace(ctx context.Context, conversation, task, run string,
 		if err != nil {
 			return err
 		}
-		if through == 0 {
-			through = r.LastSeq
-		}
-		if r.ConversationID != conversation || r.InputMessageID != a.InputMessageID || r.Trigger != storage.TriggerInteractive || through > r.LastSeq || after > through {
-			return taskChanged()
-		}
-		page.Through, page.LastSeq = through, r.LastSeq
-		page.Events, err = tx.Tasks().Trace(ctx, run, after, through)
-		if err != nil {
-			return err
-		}
-		seq := after
-		for _, event := range page.Events {
-			if event.Seq != seq+1 {
-				page.Gap = true
-			}
-			seq = event.Seq
-		}
-		if len(page.Events) < 64 && seq < through {
-			page.Gap = true
-		}
-		return nil
+		return readTrace(ctx, tx, a, r, after, through, &page)
 	})
 	if err != nil {
 		return TaskTracePage{}, taskError(err)
 	}
 	return page, nil
+}
+
+func readTrace(ctx context.Context, tx storage.Tx, a storage.TaskAttempt, r storage.Run, after, through int64, page *TaskTracePage) error {
+	if through == 0 {
+		through = r.LastSeq
+	}
+	if r.ConversationID != a.ConversationID || r.InputMessageID != a.InputMessageID || r.Trigger != storage.TriggerInteractive || through > r.LastSeq || after > through {
+		return taskChanged()
+	}
+	page.Through, page.LastSeq = through, r.LastSeq
+	events, err := tx.Tasks().Trace(ctx, r.ID, after, through)
+	if err != nil {
+		return err
+	}
+	page.Events = events
+	seq := after
+	for _, event := range page.Events {
+		if event.Seq != seq+1 {
+			page.Gap = true
+		}
+		seq = event.Seq
+	}
+	if len(page.Events) < 64 && seq < through {
+		page.Gap = true
+	}
+	return nil
 }

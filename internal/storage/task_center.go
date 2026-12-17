@@ -13,6 +13,7 @@ type WorkspaceTaskQuery struct {
 }
 
 type WorkspaceTask struct {
+	ReportMessageID   string     `json:"reportMessageId,omitempty"`
 	Task              TaskHeader `json:"task"`
 	ConversationID    string     `json:"conversationId"`
 	BotID             string     `json:"botId"`

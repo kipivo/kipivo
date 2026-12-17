@@ -159,23 +159,43 @@ func (data *taskAttemptData) inspect(ctx context.Context, tx storage.Tx) (TaskRu
 	return v, nil
 }
 
+type TaskInspection struct {
+	View  TaskRunView   `json:"view"`
+	Trace TaskTracePage `json:"trace"`
+}
+
+// InspectTask reads only the checkpoint evidence for non-UI consumers.
 func (m *Manager) InspectTask(ctx context.Context, conversation, task, run string) (TaskRunView, error) {
-	var view TaskRunView
+	out, err := m.inspectTask(ctx, conversation, task, run, false)
+	return out.View, err
+}
+
+// InspectTaskWithTrace pins the first event page to the same attempt and
+// cursor as the step evidence. Later pages keep this upper bound.
+func (m *Manager) InspectTaskWithTrace(ctx context.Context, conversation, task, run string) (TaskInspection, error) {
+	return m.inspectTask(ctx, conversation, task, run, true)
+}
+
+func (m *Manager) inspectTask(ctx context.Context, conversation, task, run string, trace bool) (TaskInspection, error) {
+	var out TaskInspection
 	if !validAttemptIDs(conversation, task, run) {
-		return view, taskChanged()
+		return out, taskChanged()
 	}
 	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		data, err := readTaskAttempt(ctx, tx, conversation, task, run)
 		if err != nil {
 			return err
 		}
-		view, err = data.inspect(ctx, tx)
-		return err
+		out.View, err = data.inspect(ctx, tx)
+		if err != nil || !trace {
+			return err
+		}
+		return readTrace(ctx, tx, data.attempt, data.run, 0, out.View.LastSeq, &out.Trace)
 	})
 	if err != nil {
-		return TaskRunView{}, taskError(err)
+		return TaskInspection{}, taskError(err)
 	}
-	return view, nil
+	return out, nil
 }
 
 // A pair of zeroes means the two most recent terminal attempts. Resolve both

@@ -65,13 +65,17 @@ func taskError(err error) error {
 }
 
 func (m *Manager) ListTasks(ctx context.Context, conversation, before string, limit int) (TaskPage, error) {
+	return taskPage(ctx, m.store.Tasks(), conversation, before, limit)
+}
+
+func taskPage(ctx context.Context, tasks storage.TaskRepository, conversation, before string, limit int) (TaskPage, error) {
 	if !validText(conversation, 256) || len(before) > 256 || limit < 0 || limit > 50 {
 		return TaskPage{}, taskChanged()
 	}
 	if limit == 0 {
 		limit = 20
 	}
-	rows, err := m.store.Tasks().List(ctx, conversation, before, limit+1)
+	rows, err := tasks.List(ctx, conversation, before, limit+1)
 	if err != nil {
 		return TaskPage{}, taskError(err)
 	}
@@ -189,39 +193,101 @@ func (m *Manager) GetTask(ctx context.Context, conversation, task, run string) (
 		return d, taskChanged()
 	}
 	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-		loaded, err := readTaskAttempt(ctx, tx, conversation, task, run)
-		if err != nil {
-			return err
-		}
-		a, r, p := loaded.attempt, loaded.run, loaded.plan
-		d.Steps = loaded.details
-		d.RunID, d.AttemptNo, d.Kind, d.Status, d.LastSeq, d.TokenLimit = a.RunID, a.Number, a.Kind, r.Status, r.LastSeq, a.TokenLimit
-		d.PlanAnchor, d.PlanRevision, d.PlanGoal = a.PlanAnchor, a.PlanRevision, p.plan.Goal
-		if r.ErrorCode != nil {
-			d.ErrorCode = string(*r.ErrorCode)
-		}
-		d.Previous, d.Next, err = tx.Tasks().Neighbors(ctx, task, a.Number)
-		if err != nil {
-			return err
-		}
-		d.ReportID, err = tx.Tasks().Report(ctx, a.RunID)
-		if err != nil {
-			return err
-		}
-		if d.ReportID != "" {
-			report, err := tx.Tasks().Artifact(ctx, conversation, task, d.ReportID)
-			if err != nil {
-				return err
-			}
-			d.ReportMessageID = report.MessageID
-		}
-		d.Spent, err = tx.Tasks().Spent(ctx, task)
-		return err
+		return readTaskDetail(ctx, tx, conversation, task, run, &d)
 	})
 	if err != nil {
 		return TaskDetail{}, taskError(err)
 	}
 	return d, nil
+}
+
+func readTaskDetail(ctx context.Context, tx storage.Tx, conversation, task, run string, d *TaskDetail) error {
+	loaded, err := readTaskAttempt(ctx, tx, conversation, task, run)
+	if err != nil {
+		return err
+	}
+	a, r, p := loaded.attempt, loaded.run, loaded.plan
+	d.Steps = loaded.details
+	d.RunID, d.AttemptNo, d.Kind, d.Status, d.LastSeq, d.TokenLimit = a.RunID, a.Number, a.Kind, r.Status, r.LastSeq, a.TokenLimit
+	d.PlanAnchor, d.PlanRevision, d.PlanGoal = a.PlanAnchor, a.PlanRevision, p.plan.Goal
+	if r.ErrorCode != nil {
+		d.ErrorCode = string(*r.ErrorCode)
+	}
+	d.Previous, d.Next, err = tx.Tasks().Neighbors(ctx, task, a.Number)
+	if err != nil {
+		return err
+	}
+	d.ReportID, err = tx.Tasks().Report(ctx, a.RunID)
+	if err != nil {
+		return err
+	}
+	if d.ReportID != "" {
+		report, err := tx.Tasks().Artifact(ctx, conversation, task, d.ReportID)
+		if err != nil {
+			return err
+		}
+		d.ReportMessageID = report.MessageID
+	}
+	d.Spent, err = tx.Tasks().Spent(ctx, task)
+	return err
+}
+
+type TaskHistoryQuery struct {
+	ConversationID string `json:"conversationId"`
+	Before         string `json:"before,omitempty"`
+	Limit          int    `json:"limit,omitempty"`
+	TaskID         string `json:"taskId,omitempty"`
+	RunID          string `json:"runId,omitempty"`
+}
+
+type TaskHistory struct {
+	Page       TaskPage    `json:"page"`
+	SelectedID string      `json:"selectedId"`
+	Detail     *TaskDetail `json:"detail,omitempty"`
+}
+
+// History reads the page and the selected attempt in one snapshot. If a new
+// task moves the selection off this page, never apply its run to another task.
+func (m *Manager) History(ctx context.Context, in TaskHistoryQuery) (TaskHistory, error) {
+	if len(in.TaskID) > 256 || len(in.RunID) > 256 || (in.RunID != "" && in.TaskID == "") {
+		return TaskHistory{}, taskChanged()
+	}
+	var out TaskHistory
+	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		page, err := taskPage(ctx, tx.Tasks(), in.ConversationID, in.Before, in.Limit)
+		if err != nil {
+			return err
+		}
+		out.Page = page
+		selected := -1
+		for i, row := range page.Items {
+			if row.TaskID == in.TaskID {
+				selected = i
+				break
+			}
+		}
+		if selected < 0 {
+			if in.RunID != "" {
+				return taskChanged()
+			}
+			if len(page.Items) == 0 {
+				return nil
+			}
+			selected = 0
+		}
+		header := page.Items[selected]
+		run := in.RunID
+		if run == "" {
+			run = header.RunID
+		}
+		out.SelectedID = header.TaskID
+		out.Detail = &TaskDetail{}
+		return readTaskDetail(ctx, tx, in.ConversationID, header.TaskID, run, out.Detail)
+	})
+	if err != nil {
+		return TaskHistory{}, taskError(err)
+	}
+	return out, nil
 }
 
 func verifiedArtifact(ctx context.Context, tx storage.Tx, conversation, task, id string) (storage.TaskArtifact, error) {

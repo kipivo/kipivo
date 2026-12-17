@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,18 @@ import (
 	"kipivo.local/kipivo/internal/storage"
 	"kipivo.local/kipivo/internal/storage/sqlite"
 )
+
+// Count only foreground reads after the run manager has drained. A composed
+// response must read its header and dependent data in a single transaction.
+type snapshotStore struct {
+	storage.Store
+	reads int
+}
+
+func (s *snapshotStore) WithinTx(ctx context.Context, fn func(context.Context, storage.Tx) error) error {
+	s.reads++
+	return s.Store.WithinTx(ctx, fn)
+}
 
 func TestWorkspaceTaskCursorFiltersAndRetention(t *testing.T) {
 	ctx := t.Context()
@@ -75,6 +88,32 @@ func TestWorkspaceTaskCursorFiltersAndRetention(t *testing.T) {
 	for _, q := range []storage.WorkspaceTaskQuery{{Limit: 51}, {Limit: -1}, {State: "oops"}, {From: "bad"}, {From: stamp, Until: stamp}, {Before: "wrong"}} {
 		if _, err = m.ListWorkspaceTasks(ctx, q); err == nil {
 			t.Fatal("invalid query accepted")
+		}
+	}
+	snapshots := &snapshotStore{Store: db}
+	reader := agent.NewManager(snapshots)
+	for _, row := range page.Items {
+		detail, err := m.GetTask(ctx, row.ConversationID, row.Task.TaskID, row.Task.RunID)
+		check(err)
+		snapshots.reads = 0
+		history, err := reader.History(ctx, agent.TaskHistoryQuery{ConversationID: row.ConversationID})
+		check(err)
+		if snapshots.reads != 1 || len(history.Page.Items) != 1 || history.SelectedID != row.Task.TaskID || !reflect.DeepEqual(history.Detail, &detail) {
+			t.Fatal("inconsistent history snapshot")
+		}
+		if row.ReportMessageID == "" || row.ReportMessageID != detail.ReportMessageID {
+			t.Fatal("workspace source link does not point to its report")
+		}
+	}
+	first, other := page.Items[0], page.Items[1]
+	for _, q := range []agent.TaskHistoryQuery{
+		{ConversationID: first.ConversationID, RunID: first.Task.RunID},
+		{ConversationID: first.ConversationID, TaskID: first.Task.TaskID, RunID: other.Task.RunID},
+		{ConversationID: first.ConversationID, TaskID: other.Task.TaskID, RunID: other.Task.RunID},
+		{ConversationID: first.ConversationID, TaskID: first.Task.TaskID, RunID: first.Task.RunID, Before: first.Task.TaskID},
+	} {
+		if got, err := reader.History(ctx, q); err == nil || got.Detail != nil || got.SelectedID != "" {
+			t.Fatal("history substituted an unrequested attempt")
 		}
 	}
 	var before string
@@ -148,6 +187,12 @@ func TestTaskInspectionAfterRestartAndTraceGap(t *testing.T) {
 		check(e)
 		if trace.Gap != (i == 1) || trace.LastSeq != view.LastSeq || trace.Through != view.LastSeq {
 			t.Fatal("bad gap or cursor")
+		}
+		snapshots := &snapshotStore{Store: db}
+		combined, e := agent.NewManager(snapshots).InspectTaskWithTrace(ctx, c.ID, task, run)
+		check(e)
+		if snapshots.reads != 1 || !reflect.DeepEqual(combined.View, view) || !reflect.DeepEqual(combined.Trace, trace) {
+			t.Fatal("inspection and first event page did not share a snapshot")
 		}
 		var finished int
 		for _, event := range trace.Events {
