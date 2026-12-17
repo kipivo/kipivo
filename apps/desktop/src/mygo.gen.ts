@@ -277,7 +277,7 @@ export interface ChatQueryResult {
 }
 
 /** Code identifies a stable failure category used for UI control flow. */
-export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "OUTPUT_LIMIT" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "EVIDENCE_UNAVAILABLE" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
+export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "TOKEN_BUDGET_EXCEEDED" | "OUTPUT_LIMIT" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "EVIDENCE_UNAVAILABLE" | "SEARCH_BLOCKED" | "SEARCH_UNAVAILABLE" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
 
 export interface ComparisonQuery {
   conversationId: string;
@@ -977,11 +977,14 @@ export interface ScheduleOverview {
 }
 
 export interface ScheduleProposal {
+  /** A UI hint for an immediate lookup. It grants no authority to run tools. */
+  needsWeb?: boolean;
   route: string;
   issue?: string;
   form?: ScheduleForm;
   operation: string;
   reviewId?: string;
+  botId?: string;
   botName?: string;
   providerName?: string;
   cronExpr?: string;
@@ -1428,10 +1431,12 @@ export interface TaskRestoreSource {
 }
 
 export interface TaskResult {
+  botId: string;
   action: string;
   result?: string;
   dueMs: number;
   coalesced: number;
+  tokenLimit?: number;
   inputTokens?: number;
   outputTokens?: number;
   estimated?: boolean;
@@ -1663,11 +1668,18 @@ export const Tasks = {
 
 /** Providers exposes provider configuration and credential management over MyGo. */
 export const Providers = {
+  /** CheckSearchSource runs a fixed public query against the saved primary only. */
+  checkSearchSource: bind<[string], number>("Providers.CheckSearchSource", (primary: string) => [primary]),
   /**
    * DeleteProvider removes the provider's credential from the configured store and deletes
    * its metadata while leaving historical conversations intact and readable.
    */
   deleteProvider: bind<[string], void>("Providers.DeleteProvider", (id: string) => [id]),
+  /**
+   * EnableModelTools is an explicit, potentially billable check. The caller may
+   * select a configured model, never the endpoint, test data or tools to run.
+   */
+  enableModelTools: bind<[string, string], ModelSpec>("Providers.EnableModelTools", (providerID: string, modelID: string) => [providerID, modelID]),
   getSearchSettings: bind<[], SearchSettingsView>("Providers.GetSearchSettings", () => []),
   /** InspectModel reads optional metadata on demand. The user reviews it before saving. */
   inspectModel: bind<[string, string], ModelHints>("Providers.InspectModel", (providerID: string, modelID: string) => [providerID, modelID]),

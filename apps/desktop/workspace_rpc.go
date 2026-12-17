@@ -51,8 +51,10 @@ func (h *workspaceHost) methods() map[string]localrpc.Method {
 			"Providers.DeleteProvider":           localrpc.BindVoid1(h.providers.DeleteProvider),
 			"Providers.ResolveModelCapabilities": localrpc.Bind2(h.providers.ResolveModelCapabilities),
 			"Providers.ListModels":               localrpc.BindContext1(h.providers.ListModels),
+			"Providers.EnableModelTools":         localrpc.BindContext2(h.providers.EnableModelTools),
 			"Providers.InspectModel":             localrpc.BindContext2(h.providers.InspectModel),
 			"Providers.SaveModelSettings":        localrpc.Bind1(h.providers.SaveModelSettings),
+			"Providers.CheckSearchSource":        localrpc.BindContext1(h.providers.CheckSearchSource),
 			"Providers.GetSearchSettings":        localrpc.Bind0(h.providers.GetSearchSettings),
 			"Providers.SaveSearchSettings":       localrpc.Bind1(h.providers.SaveSearchSettings),
 

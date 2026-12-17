@@ -23,3 +23,11 @@ func (p *Providers) SaveSearchSettings(in SaveSearchSettingsInput) (SearchSettin
 	}
 	return p.search.Save(context.Background(), in)
 }
+
+// CheckSearchSource runs a fixed public query against the saved primary only.
+func (p *Providers) CheckSearchSource(ctx context.Context, primary string) (int, error) {
+	if p.search == nil {
+		return 0, apperr.New(apperr.CodeStorageUnavailable, "search.settings_unavailable")
+	}
+	return p.search.Check(ctx, primary)
+}

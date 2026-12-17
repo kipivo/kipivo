@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -392,6 +393,7 @@ func TestDaemonCancelsInFlightProviderReads(t *testing.T) {
 	aborted := make(chan struct{}, 1)
 	release := make(chan struct{})
 	providerServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
 		started <- struct{}{}
 		select {
 		case <-r.Context().Done():
@@ -430,6 +432,7 @@ func TestDaemonCancelsInFlightProviderReads(t *testing.T) {
 	}{
 		{"Providers.ListModels", []any{rec.ID}},
 		{"Providers.InspectModel", []any{rec.ID, "model"}},
+		{"Providers.EnableModelTools", []any{rec.ID, "model"}},
 	} {
 		call, cancel := context.WithCancel(ctx)
 		result := make(chan error, 1)
