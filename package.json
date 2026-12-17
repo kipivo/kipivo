@@ -33,6 +33,7 @@
     "test:model:long": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=15m -run '^TestLiveLongContext$' ./apps/cli",
     "test:model:parallel": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=12m -run '^TestLiveParallel$' ./apps/cli",
     "test:model:tasks": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=6m -run '^TestLivePlanTasks$' ./apps/cli",
+    "test:model:schedules": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=6m -run '^TestLiveSchedules$' ./apps/cli",
     "test:model:multi": "bun run build:pi && bun --env-file=.env run go test -v -tags=model_live -count=1 -timeout=8m -run '^TestLiveModel$/^MultiTurn$' ./apps/cli",
     "test:email": "bun run --cwd packages/email test",
     "test:tools": "vitest run --project tools",
