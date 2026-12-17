@@ -506,9 +506,6 @@ func (m *Manager) launchRunWorker(launch runLaunch) (string, error) {
 
 	go func() {
 		defer m.wg.Done()
-		if launch.worker != nil {
-			defer launch.worker.Close()
-		}
 		if launch.job != nil {
 			defer close(launch.job.done)
 		}
@@ -520,10 +517,6 @@ func (m *Manager) launchRunWorker(launch runLaunch) (string, error) {
 			m.mu.Unlock()
 		}()
 		m.emitEvent(ar, launch.startEvent)
-		if !m.grantWebScope(launch) {
-			m.finishRun(context.Background(), ar, runID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeToolDenied, 2)
-			return
-		}
 		m.executeRun(launch, ar)
 	}()
 

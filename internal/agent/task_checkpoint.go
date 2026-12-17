@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"kipivo.local/kipivo/internal/apperr"
@@ -281,48 +280,13 @@ func (d *taskDispatch) uncertain(code apperr.Code) bool {
 	}
 }
 
-type taskEvent struct {
-	kind storage.RunEventKind
-	data map[string]any
-}
-
-func (m *Manager) commitTaskEvents(ctx context.Context, ar *activeRun, s *runExecutionState, write func(storage.Tx) error, events ...taskEvent) error {
-	saved := make([]storage.RunEvent, len(events))
-	for i, e := range events {
-		raw, err := json.Marshal(e.data)
-		if err != nil {
-			return err
-		}
-		saved[i] = storage.RunEvent{RunID: ar.team.run.ID, Seq: s.seq + int64(i) + 1, Kind: e.kind, Payload: raw, CreatedAt: time.Now().UTC()}
-	}
-	err := m.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
-		if err := write(tx); err != nil {
-			return err
-		}
-		for _, e := range saved {
-			if err := tx.Runs().AppendEvent(ctx, e); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return apperr.New(apperr.CodeStorageUnavailable, "task.commit_failed")
-	}
-	s.seq += int64(len(saved))
-	for _, e := range saved {
-		m.emitEvent(ar, e)
-	}
-	return nil
-}
-
 func (m *Manager) requestTaskWave(ctx context.Context, ar *activeRun, s *runExecutionState, wave []workJob, ids []string, events []map[string]any) error {
-	eventList := make([]taskEvent, len(wave))
+	eventList := make([]runEvent, len(wave))
 	for i, j := range wave {
 		events[i]["stepId"] = ar.work.plan.Steps[j.Step-1].ID
-		eventList[i] = taskEvent{storage.EventToolRequested, events[i]}
+		eventList[i] = runEvent{storage.EventToolRequested, events[i]}
 	}
-	return m.commitTaskEvents(ctx, ar, s, func(tx storage.Tx) error {
+	return m.commitRunEvents(ctx, ar, s, func(tx storage.Tx) error {
 		for i, j := range wave {
 			if err := tx.Tasks().Request(ctx, ar.team.run.ID, ar.work.plan.Steps[j.Step-1].ID, ids[i]); err != nil {
 				return err
@@ -335,7 +299,7 @@ func (m *Manager) requestTaskWave(ctx context.Context, ar *activeRun, s *runExec
 func (m *Manager) commitTaskAnswer(ctx context.Context, ar *activeRun, s *runExecutionState, j workJob, r workAnswer, event map[string]any) error {
 	a := ar.work.task.attempt
 	c := storage.TaskCheckpoint{StepID: ar.work.plan.Steps[j.Step-1].ID, State: "succeeded"}
-	var events []taskEvent
+	var events []runEvent
 	if r.err != nil {
 		c.State = event["status"].(string)
 		c.ErrorCode = string(errorCodeOr(r.err, apperr.CodeProviderUnavailable))
@@ -353,11 +317,11 @@ func (m *Manager) commitTaskAnswer(ctx context.Context, ar *activeRun, s *runExe
 			event["uncertain"] = true
 		}
 		if r.usage != nil {
-			events = append(events, taskEvent{storage.EventUsage, usagePayload(j.Step, r.usage)})
+			events = append(events, runEvent{storage.EventUsage, usagePayload(j.Step, r.usage)})
 		}
 	}
-	events = append(events, taskEvent{storage.EventToolFinished, event})
-	return m.commitTaskEvents(ctx, ar, s, func(tx storage.Tx) error {
+	events = append(events, runEvent{storage.EventToolFinished, event})
+	return m.commitRunEvents(ctx, ar, s, func(tx storage.Tx) error {
 		if c.CallID != "" {
 			if err := tx.Conversations().EndCall(ctx, d.call); err != nil {
 				return err

@@ -107,11 +107,7 @@ func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecu
 		return outcomes, nil
 	}
 	bg := context.Background()
-	id := ar.team.run.ID
-	if err := m.store.Runs().UpdateStatus(bg, id, state.currentStatus, storage.RunStatusWaitingApproval, nil); err != nil {
-		return nil, err
-	}
-	state.currentStatus = storage.RunStatusWaitingApproval
+	requests := make([]runEvent, len(calls))
 	timeout := m.getApprovalTimeout()
 	expires := m.currentTime().Add(timeout)
 	deadline, cancel := context.WithTimeout(ctx, timeout)
@@ -129,9 +125,12 @@ func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecu
 		byID[c.CallID] = i
 		ar.setPending(p)
 		defer ar.clearPending(c.CallID)
-		if err := m.appendRunEvent(bg, ar, id, &state.seq, storage.EventApprovalRequired, validatedToolPayload(c.CallID, c, map[string]any{"approvalId": p.approvalID, "expiresAt": expires.Format(time.RFC3339), "suggestedCapabilities": []tools.Capability{c.Capability}})); err != nil {
-			return nil, err
-		}
+		requests[i] = runEvent{storage.EventApprovalRequired, validatedToolPayload(c.CallID, c, map[string]any{
+			"approvalId": p.approvalID, "expiresAt": expires.Format(time.RFC3339), "suggestedCapabilities": []tools.Capability{c.Capability},
+		})}
+	}
+	if err := m.transitionRun(bg, ar, state, storage.RunStatusWaitingApproval, requests...); err != nil {
+		return nil, err
 	}
 	recordDecision := func(c tools.ValidatedCall, p *pendingApproval, res approvalResolution) error {
 		if res.choice == permissions.ChoiceAllowOnce {
@@ -143,7 +142,7 @@ func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecu
 			status, code = teamExpired, apperr.CodeApprovalExpired
 		}
 		outcomes[c.CallID] = status
-		return m.appendRunEvent(bg, ar, id, &state.seq, storage.EventToolFinished, validatedToolPayload(c.CallID, c, map[string]any{"approvalId": p.approvalID, "status": string(status), "errorCode": code}))
+		return m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(c.CallID, c, map[string]any{"approvalId": p.approvalID, "status": string(status), "errorCode": code}))
 	}
 	remaining := len(calls)
 	for remaining > 0 {
@@ -179,9 +178,8 @@ func (m *Manager) reviewTeam(ctx context.Context, ar *activeRun, state *runExecu
 			remaining = 0
 		}
 	}
-	if err := m.store.Runs().UpdateStatus(bg, id, state.currentStatus, storage.RunStatusRunning, nil); err != nil {
+	if err := m.transitionRun(bg, ar, state, storage.RunStatusRunning); err != nil {
 		return nil, err
 	}
-	state.currentStatus = storage.RunStatusRunning
 	return outcomes, nil
 }

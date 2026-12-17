@@ -316,7 +316,7 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 		}
 		c := addressCall(ar, plan, r)
 		calls[i] = c
-		if err := m.appendRunEvent(bg, ar, path.run.ID, &state.seq, storage.EventToolRequested, validatedToolPayload(c.CallID, c, nil)); err != nil {
+		if err := m.appendRunEvent(bg, ar, state, storage.EventToolRequested, validatedToolPayload(c.CallID, c, nil)); err != nil {
 			return false, err
 		}
 	}
@@ -382,7 +382,7 @@ func (m *Manager) executeAddress(ctx context.Context, ar *activeRun, state *runE
 		} else {
 			tasks[i].answer = r.text
 		}
-		if e := m.appendRunEvent(bg, ar, path.run.ID, &state.seq, storage.EventToolFinished, validatedToolPayload(c.CallID, c, extra)); e != nil {
+		if e := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(c.CallID, c, extra)); e != nil {
 			return e
 		}
 		if len(tasks) == 1 {

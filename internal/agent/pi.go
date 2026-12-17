@@ -162,8 +162,10 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 		switch ev.Kind {
 		case provider.StreamEventTextDelta:
 			if ev.TextDelta != "" {
+				if err := p.manager.appendAssistantDelta(bg, p.active, p.run, p.state, ev.TextDelta); err != nil {
+					return err
+				}
 				p.text.WriteString(ev.TextDelta)
-				return p.manager.appendAssistantDelta(bg, p.active, p.run, p.state, ev.TextDelta)
 			}
 		case provider.StreamEventToolProposal:
 			if j := p.state.scheduled; j != nil && (!j.def.RequireSearch || ev.ToolProposal == nil || ev.ToolProposal.ToolName != "web_search") {
@@ -200,7 +202,7 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 	})
 	if p.state.summaryAttempted || p.outcome.Usage != nil || p.step > 1 || p.outcome.StopReason == "tool_calls" {
 		usage := usagePayload(p.step, p.outcome.Usage)
-		if err := p.manager.appendRunEvent(bg, p.active, p.run.ID, &p.state.seq, storage.EventUsage, usage); err != nil && p.outcome.Err == nil {
+		if err := p.manager.appendRunEvent(bg, p.active, p.state, storage.EventUsage, usage); err != nil && p.outcome.Err == nil {
 			p.outcome.Err = apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")
 		}
 	}

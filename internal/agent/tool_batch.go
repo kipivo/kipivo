@@ -81,21 +81,21 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		// Keep committed tool results and follow-up pairs in proposal order.
 		for k, o := range outcomes {
 			i := indices[k]
-			text, e := p.manager.commitTool(bg, p.active, p.run, jobs[i].call, &s.seq, &s.sources, o.value, o.err)
+			text, e := p.manager.commitTool(bg, p.active, s, jobs[i].call, o.value, o.err)
+			if e != nil {
+				return e
+			}
 			if s.scheduled != nil && jobs[i].call.Capability == tools.CapWebSearch && o.err == nil && len(o.value.Sources) > 0 && strings.TrimSpace(o.value.Content) != "" {
 				s.hasSearchEvidence = true
 			}
 			values[i] = text
-			if e != nil {
-				return e
-			}
 		}
 		indices = nil
 		ids = nil
 		return nil
 	}
 	for i, x := range slots {
-		v, blocked, err := p.manager.handleToolProposal(ctx, bg, p.active, p.run, &s.sources, &x.proposal, &jobs[i], flush, &s.seq, &s.currentStatus)
+		v, blocked, err := p.manager.handleToolProposal(ctx, bg, p.active, s, &x.proposal, &jobs[i], flush)
 		if blocked {
 			s.runBlocked = true
 			return nil, nil

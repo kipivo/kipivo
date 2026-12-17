@@ -2,9 +2,7 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -39,37 +37,41 @@ type runExecutionState struct {
 	summaryAttempted  bool
 }
 
+// Admission has already committed the first event. Every exit from execution
+// goes through the same terminal transaction, including a failed queue claim.
 func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
-	runCtx, worker, run, bot := launch.ctx, launch.worker, launch.run, launch.bot
+	state := &runExecutionState{
+		scheduled: launch.scheduled, worker: launch.worker,
+		seq: launch.startEvent.Seq, currentStatus: launch.run.Status,
+	}
+	defer func() {
+		if state.worker != nil {
+			state.worker.Close()
+		}
+	}()
+	outcome := m.runTurn(launch, ar, state)
+	m.finishRun(context.Background(), ar, state, outcome)
+}
+
+func (m *Manager) runTurn(launch runLaunch, ar *activeRun, state *runExecutionState) provider.Outcome {
+	runCtx, run, bot := launch.ctx, launch.run, launch.bot
 	adapter, modelSpec, resolvedInput, address := launch.adapter, launch.modelSpec, launch.resolvedInput, launch.address
 	bg := context.Background()
-	if !CanTransition(storage.RunStatusQueued, storage.RunStatusRunning) {
-		return
+	if !m.grantWebScope(launch) {
+		return provider.Outcome{Err: apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")}
 	}
-	if err := m.store.Runs().UpdateStatus(bg, run.ID, storage.RunStatusQueued, storage.RunStatusRunning, nil); err != nil {
-		// A failed write can also leave the run queued. The status CAS
-		// preserves an earlier cancellation if it won the race.
-		if launch.scheduled != nil || ar.work != nil && ar.work.task != nil {
-			m.finishRun(bg, ar, run.ID, "", storage.RunStatusQueued, storage.RunStatusFailed, storage.EventRunFailed, apperr.CodeStorageUnavailable, 2)
-		}
-		return
+	if err := m.transitionRun(bg, ar, state, storage.RunStatusRunning); err != nil {
+		return provider.Outcome{Err: apperr.New(apperr.CodeStorageUnavailable, "run.claim_failed")}
 	}
-
-	state := &runExecutionState{scheduled: launch.scheduled, seq: 1, currentStatus: storage.RunStatusRunning}
-	if worker == nil && (address == nil || address.quote != nil) {
+	if state.worker == nil && (address == nil || address.quote != nil) {
 		var err error
-		worker, err = m.openRunWorker(runCtx)
+		state.worker, err = m.openRunWorker(runCtx)
 		if err != nil {
-			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "pi.runtime_failed")})
-			return
+			return provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeProviderUnavailable), "pi.runtime_failed")}
 		}
-		defer worker.Close()
 	}
-	state.worker = worker
 	if ar.work != nil {
-		outcome := m.executeWork(runCtx, ar, state)
-		m.settleRunOutcome(bg, ar, run.ID, state, outcome)
-		return
+		return m.executeWork(runCtx, ar, state)
 	}
 	if address != nil {
 		runHere, err := m.executeAddress(runCtx, ar, state, address)
@@ -80,8 +82,7 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 			} else if err != nil {
 				outcome.Err = apperr.New(errorCodeOr(err, apperr.CodeToolDenied), "bot.delivery_failed")
 			}
-			m.settleRunOutcome(bg, ar, run.ID, state, outcome)
-			return
+			return outcome
 		}
 		resolvedInput = address.quote.withTask(address.task)
 	}
@@ -90,15 +91,13 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 	if launch.scheduled != nil {
 		plan, err = m.scheduledPlan(launch)
 	} else {
-		plan, err = m.prepareInitialRequest(runCtx, bg, worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
+		plan, err = m.prepareInitialRequest(runCtx, bg, state.worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
 	}
 	if runCtx.Err() != nil {
-		m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")})
-		return
+		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
 	}
 	if err != nil {
-		m.finishRun(bg, ar, run.ID, "", storage.RunStatusRunning, storage.RunStatusFailed, storage.EventRunFailed, errorCodeOr(err, apperr.CodeStorageUnavailable), state.seq+1)
-		return
+		return provider.Outcome{Err: apperr.New(errorCodeOr(err, apperr.CodeStorageUnavailable), "run.prepare_failed")}
 	}
 
 	req := plan.Request
@@ -112,14 +111,12 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 		payload := usagePayload(0, usage)
 		payload["summary"] = true
 		payload["applied"] = ok
-		err := m.appendRunEvent(bg, ar, run.ID, &state.seq, storage.EventUsage, payload)
+		err := m.appendRunEvent(bg, ar, state, storage.EventUsage, payload)
 		if runCtx.Err() != nil {
-			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")})
-			return
+			return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
 		}
 		if err != nil {
-			m.settleRunOutcome(bg, ar, run.ID, state, provider.Outcome{Err: apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")})
-			return
+			return provider.Outcome{Err: apperr.New(apperr.CodeStorageUnavailable, "usage.save_failed")}
 		}
 		if ok {
 			req = compact
@@ -129,8 +126,7 @@ func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 	}
 	req.Snapshot.SkillName, req.Snapshot.SkillVersion = ar.skillName, ar.skillVersion
 	_, _, _, maxToolSteps := m.getToolRuntime()
-	outcome := m.executePi(runCtx, ar, run, adapter, req, state, maxToolSteps)
-	m.settleRunOutcome(bg, ar, run.ID, state, outcome)
+	return m.executePi(runCtx, ar, run, adapter, req, state, maxToolSteps)
 }
 
 func (m *Manager) prepareInitialRequest(
@@ -159,88 +155,61 @@ func (m *Manager) prepareInitialRequest(
 }
 
 func (m *Manager) appendAssistantDelta(
-	bg context.Context,
+	ctx context.Context,
 	ar *activeRun,
 	run storage.Run,
 	state *runExecutionState,
 	delta string,
 ) error {
-	currentSeq := state.seq + 1
-	previousID, previousPart := state.assistantMsgID, state.nextPartOrd
-	var committedEvent storage.RunEvent
-	err := m.store.WithinTx(bg, func(ctx context.Context, tx storage.Tx) error {
-		if state.assistantMsgID == "" {
-			allMsgs, err := tx.Messages().ListByConversation(ctx, run.ConversationID)
-			if err != nil {
-				return err
-			}
-			var maxPos int64
-			for _, existing := range allMsgs {
-				if existing.Position > maxPos {
-					maxPos = existing.Position
-				}
-			}
-			conv, err := tx.Conversations().GetForRun(ctx, run.ConversationID, run.ID)
-			if err != nil {
-				return err
-			}
-			state.assistantMsgID = "msg_" + uuid.NewString()
-			msg := storage.Message{
-				ID:              state.assistantMsgID,
-				ConversationID:  run.ConversationID,
-				ParentMessageID: &run.InputMessageID,
-				Role:            storage.RoleAssistant,
-				Position:        maxPos + 1,
-				ProducingRunID:  &run.ID,
-				CompletionState: storage.CompletionPending,
-				Parts: []storage.MessagePart{
-					{MessageID: state.assistantMsgID, Ordinal: 0, Kind: storage.PartKindText, Content: delta},
-				},
-				CreatedAt: time.Now().UTC(),
-			}
-			state.nextPartOrd = 1
-			if err := tx.Messages().Create(ctx, msg); err != nil {
-				return err
-			}
-			if ar.work == nil || ar.work.task == nil || conv.SelectionRevision == ar.work.task.attempt.SelectionRevision {
-				if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, state.assistantMsgID); err != nil {
-					return err
-				}
-				if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &state.assistantMsgID, conv.SelectionRevision); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := tx.Messages().AppendPart(ctx, storage.MessagePart{
-				MessageID: state.assistantMsgID,
-				Ordinal:   state.nextPartOrd,
-				Kind:      storage.PartKindText,
-				Content:   delta,
-			}); err != nil {
-				return err
-			}
-			state.nextPartOrd++
+	id := state.assistantMsgID
+	if id == "" {
+		id = "msg_" + uuid.NewString()
+	}
+	err := m.commitRunEvents(ctx, ar, state, func(tx storage.Tx) error {
+		if state.assistantMsgID != "" {
+			return tx.Messages().AppendPart(ctx, storage.MessagePart{
+				MessageID: id, Ordinal: state.nextPartOrd, Kind: storage.PartKindText, Content: delta,
+			})
 		}
-
-		payload, _ := json.Marshal(map[string]any{
-			"messageId": state.assistantMsgID,
-			"delta":     delta,
-		})
-		committedEvent = storage.RunEvent{
-			RunID:     run.ID,
-			Seq:       currentSeq,
-			Kind:      storage.EventMessageAppended,
-			Payload:   payload,
+		conv, err := tx.Conversations().GetForRun(ctx, run.ConversationID, run.ID)
+		if err != nil {
+			return err
+		}
+		position, err := tx.Messages().NextPosition(ctx, conv.ID)
+		if err != nil {
+			return err
+		}
+		msg := storage.Message{
+			ID:              id,
+			ConversationID:  run.ConversationID,
+			ParentMessageID: &run.InputMessageID,
+			Role:            storage.RoleAssistant,
+			Position:        position,
+			ProducingRunID:  &run.ID,
+			CompletionState: storage.CompletionPending,
+			Parts: []storage.MessagePart{
+				{MessageID: id, Ordinal: 0, Kind: storage.PartKindText, Content: delta},
+			},
 			CreatedAt: time.Now().UTC(),
 		}
-		return tx.Runs().AppendEvent(ctx, committedEvent)
-	})
+		if err := tx.Messages().Create(ctx, msg); err != nil {
+			return err
+		}
+		if ar.work == nil || ar.work.task == nil || conv.SelectionRevision == ar.work.task.attempt.SelectionRevision {
+			if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, id); err != nil {
+				return err
+			}
+			if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &id, conv.SelectionRevision); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, runEvent{storage.EventMessageAppended, map[string]any{"messageId": id, "delta": delta}})
 	if err != nil {
-		state.assistantMsgID, state.nextPartOrd = previousID, previousPart
 		return err
 	}
-	state.seq = currentSeq
-	m.emitEvent(ar, committedEvent)
+	state.assistantMsgID = id
+	state.nextPartOrd++
 	return nil
 }
 
@@ -280,50 +249,6 @@ func nextToolRequest(worker *piworker.Session,
 	return fitContext(runCtx, worker, nextReq, adapter.EstimateTokens, inputCap, views)
 }
 
-func (m *Manager) settleRunOutcome(
-	bg context.Context,
-	ar *activeRun,
-	runID string,
-	state *runExecutionState,
-	outcome provider.Outcome,
-) {
-	nextSeq := state.seq + 1
-	if state.runBlocked {
-		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusBlocked, storage.EventRunFailed, apperr.CodeToolDenied, nextSeq)
-		return
-	}
-	if outcome.Err == nil {
-		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusCompleted, storage.EventRunCompleted, "", nextSeq)
-		return
-	}
-	if outcome.Err.Code == apperr.CodeRunCancelled {
-		m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled, nextSeq)
-		return
-	}
-	code := outcome.Err.Code
-	if code == "" {
-		code = apperr.CodeProviderUnavailable
-	}
-	m.finishRun(bg, ar, runID, state.assistantMsgID, state.currentStatus, storage.RunStatusFailed, storage.EventRunFailed, code, nextSeq)
-}
-
-func (m *Manager) appendRunEvent(ctx context.Context, ar *activeRun, runID string, seq *int64, kind storage.RunEventKind, payload map[string]any) error {
-	*seq++
-	raw, _ := json.Marshal(payload)
-	ev := storage.RunEvent{
-		RunID:     runID,
-		Seq:       *seq,
-		Kind:      kind,
-		Payload:   raw,
-		CreatedAt: time.Now().UTC(),
-	}
-	if err := m.store.Runs().AppendEvent(ctx, ev); err != nil {
-		return err
-	}
-	m.emitEvent(ar, ev)
-	return nil
-}
-
 func errorCodeOr(err error, fallback apperr.Code) apperr.Code {
 	var ae *apperr.Error
 	if errors.As(err, &ae) && ae.Code != "" {
@@ -350,14 +275,12 @@ func (m *Manager) handleToolProposal(
 	runCtx context.Context,
 	bg context.Context,
 	ar *activeRun,
-	run storage.Run,
-	sources *storage.ContextSnapshot,
+	state *runExecutionState,
 	prop *provider.ToolProposal,
 	dispatch *preparedTool,
 	flush func() error,
-	seq *int64,
-	currentStatus *storage.RunStatus,
 ) (resultText string, blocked bool, err error) {
+	run := ar.team.run
 	if runCtx.Err() != nil {
 		return "", false, apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
@@ -381,20 +304,16 @@ func (m *Manager) handleToolProposal(
 	validated, spec, valErr := reg.ValidateProposal(prop.ToolName, prop.ArgumentsJSON)
 	if valErr != nil {
 		code := errorCodeOr(valErr, apperr.CodeToolDenied)
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, map[string]any{
-			"callId":   callID,
-			"toolName": prop.ToolName,
-		})
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, map[string]any{
-			"callId":    callID,
-			"toolName":  prop.ToolName,
-			"status":    "denied",
-			"errorCode": code,
-		})
-		return `{"status":"denied","errorCode":"` + string(code) + `"}`, false, nil
+		err := m.commitRunEvents(bg, ar, state, nil,
+			runEvent{storage.EventToolRequested, map[string]any{"callId": callID, "toolName": prop.ToolName}},
+			runEvent{storage.EventToolFinished, map[string]any{
+				"callId": callID, "toolName": prop.ToolName, "status": "denied", "errorCode": code,
+			}},
+		)
+		return `{"status":"denied","errorCode":"` + string(code) + `"}`, false, err
 	}
 
-	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolRequested, validatedToolPayload(callID, validated, nil)); err != nil {
+	if err := m.appendRunEvent(bg, ar, state, storage.EventToolRequested, validatedToolPayload(callID, validated, nil)); err != nil {
 		return "", false, err
 	}
 
@@ -421,10 +340,12 @@ func (m *Manager) handleToolProposal(
 	}
 
 	if decision.Outcome == permissions.DecisionBlocked {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		if err := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"status":    "blocked",
 			"errorCode": apperr.CodeToolDenied,
-		}))
+		})); err != nil {
+			return "", false, err
+		}
 		return `{"status":"blocked","errorCode":"TOOL_DENIED"}`, true, apperr.New(apperr.CodeToolDenied, "permissions.scheduled_blocked")
 	}
 
@@ -435,22 +356,25 @@ func (m *Manager) handleToolProposal(
 		}
 		var err error
 		var shortCircuit string
-		decision, shortCircuit, err = m.awaitToolApproval(runCtx, bg, ar, run, eval, evalReq, callID, validated, seq, currentStatus)
+		decision, shortCircuit, err = m.awaitToolApproval(runCtx, bg, ar, state, eval, evalReq, validated)
 		if err != nil || shortCircuit != "" {
 			return shortCircuit, false, err
 		}
 	}
 
 	if decision.Outcome != permissions.DecisionAllow {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		err := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"status":    "denied",
 			"errorCode": apperr.CodeToolDenied,
 		}))
-		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, nil
+		return `{"status":"denied","errorCode":"TOOL_DENIED"}`, false, err
 	}
 
-	if err := m.store.Conversations().ValidateSources(runCtx, run.ConversationID, *sources); err != nil {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{"status": "blocked", "errorCode": errorCodeOr(err, apperr.CodeStorageUnavailable)}))
+	if err := m.store.Conversations().ValidateSources(runCtx, run.ConversationID, state.sources); err != nil {
+		payload := validatedToolPayload(callID, validated, map[string]any{"status": "blocked", "errorCode": errorCodeOr(err, apperr.CodeStorageUnavailable)})
+		if saveErr := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, payload); saveErr != nil {
+			return "", false, saveErr
+		}
 		return "", false, err
 	}
 	validated.CallID = callID
@@ -462,22 +386,12 @@ func (m *Manager) awaitToolApproval(
 	runCtx context.Context,
 	bg context.Context,
 	ar *activeRun,
-	run storage.Run,
+	state *runExecutionState,
 	eval *permissions.Evaluator,
 	evalReq permissions.EvalRequest,
-	callID string,
 	validated tools.ValidatedCall,
-	seq *int64,
-	currentStatus *storage.RunStatus,
 ) (permissions.Decision, string, error) {
-	if !CanTransition(*currentStatus, storage.RunStatusWaitingApproval) {
-		return permissions.Decision{}, "", apperr.New(apperr.CodeToolDenied, "run.invalid_transition")
-	}
-	if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusWaitingApproval, nil); err != nil {
-		return permissions.Decision{}, "", err
-	}
-	*currentStatus = storage.RunStatusWaitingApproval
-
+	run, callID := ar.team.run, evalReq.CallID
 	approvalID := "appr_" + uuid.NewString()
 	timeout := m.getApprovalTimeout()
 	expiresAt := m.currentTime().Add(timeout)
@@ -498,11 +412,12 @@ func (m *Manager) awaitToolApproval(
 	if validated.Capability != tools.CapWebSearch && validated.Capability != tools.CapFetchContent {
 		suggested = []tools.Capability{validated.Capability}
 	}
-	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventApprovalRequired, validatedToolPayload(callID, validated, map[string]any{
+	request := runEvent{storage.EventApprovalRequired, validatedToolPayload(callID, validated, map[string]any{
 		"approvalId":            approvalID,
 		"expiresAt":             expiresAt.Format(time.RFC3339),
 		"suggestedCapabilities": suggested,
-	})); err != nil {
+	})}
+	if err := m.transitionRun(bg, ar, state, storage.RunStatusWaitingApproval, request); err != nil {
 		return permissions.Decision{}, "", err
 	}
 
@@ -523,28 +438,28 @@ func (m *Manager) awaitToolApproval(
 		return permissions.Decision{}, "", apperr.New(apperr.CodeRunCancelled, "run.cancelled")
 	}
 
-	if err := m.store.Runs().UpdateStatus(bg, run.ID, *currentStatus, storage.RunStatusRunning, nil); err != nil {
-		return permissions.Decision{}, "", err
-	}
-	*currentStatus = storage.RunStatusRunning
-
 	if expired {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		event := runEvent{storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"approvalId": approvalID,
 			"status":     "expired",
 			"errorCode":  apperr.CodeApprovalExpired,
-		}))
-		return permissions.Decision{}, `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`, nil
+		})}
+		err := m.transitionRun(bg, ar, state, storage.RunStatusRunning, event)
+		return permissions.Decision{}, `{"status":"expired","errorCode":"APPROVAL_EXPIRED"}`, err
 	}
 
 	if res.choice == permissions.ChoiceDeny {
-		_ = m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		event := runEvent{storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"status":    "denied",
 			"errorCode": apperr.CodeToolDenied,
-		}))
-		return permissions.Decision{}, `{"status":"denied","errorCode":"TOOL_DENIED"}`, nil
+		})}
+		err := m.transitionRun(bg, ar, state, storage.RunStatusRunning, event)
+		return permissions.Decision{}, `{"status":"denied","errorCode":"TOOL_DENIED"}`, err
 	}
 
+	if err := m.transitionRun(bg, ar, state, storage.RunStatusRunning); err != nil {
+		return permissions.Decision{}, "", err
+	}
 	caps := res.capabilities
 	if len(caps) == 0 || validated.Capability != tools.CapWebSearch && validated.Capability != tools.CapFetchContent {
 		caps = []tools.Capability{validated.Capability}
@@ -567,7 +482,7 @@ func (m *Manager) awaitToolApproval(
 	return decision, "", err
 }
 
-func (m *Manager) commitTool(bg context.Context, ar *activeRun, run storage.Run, validated tools.ValidatedCall, seq *int64, sources *storage.ContextSnapshot, result tools.ToolResult, execErr error) (string, error) {
+func (m *Manager) commitTool(bg context.Context, ar *activeRun, state *runExecutionState, validated tools.ValidatedCall, result tools.ToolResult, execErr error) (string, error) {
 	callID := validated.CallID
 	if execErr != nil {
 		code := errorCodeOr(execErr, apperr.CodeProviderUnavailable)
@@ -575,119 +490,26 @@ func (m *Manager) commitTool(bg context.Context, ar *activeRun, run storage.Run,
 		if code == apperr.CodeRunCancelled {
 			status = "cancelled"
 		}
-		err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+		err := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 			"status":    status,
 			"errorCode": code,
 		}))
 		return `{"status":"` + status + `","errorCode":"` + string(code) + `"}`, err
 	}
 
-	if result.SkillActivation != "" && !slices.Contains(sources.SkillActivations, result.SkillActivation) {
-		sources.SkillActivations = append(sources.SkillActivations, result.SkillActivation)
-	}
 	logged := result.Content
 	if isDelegation(validated.ToolName) || strings.HasPrefix(validated.ToolName, "read_skill_") {
 		logged = ""
 	}
-	if err := m.appendRunEvent(bg, ar, run.ID, seq, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
+	if err := m.appendRunEvent(bg, ar, state, storage.EventToolFinished, validatedToolPayload(callID, validated, map[string]any{
 		"status":  "completed",
 		"content": logged,
 		"sources": result.Sources,
 	})); err != nil {
 		return "", err
 	}
+	if result.SkillActivation != "" && !slices.Contains(state.sources.SkillActivations, result.SkillActivation) {
+		state.sources.SkillActivations = append(state.sources.SkillActivations, result.SkillActivation)
+	}
 	return result.Content, nil
-}
-
-func (m *Manager) finishRun(
-	ctx context.Context,
-	ar *activeRun,
-	runID string,
-	assistantMsgID string,
-	fromStatus storage.RunStatus,
-	toStatus storage.RunStatus,
-	evKind storage.RunEventKind,
-	errCode apperr.Code,
-	seq int64,
-) {
-	ar.mu.Lock()
-	if ar.cancelRequested {
-		toStatus, evKind, errCode = storage.RunStatusCancelled, storage.EventRunCancelled, apperr.CodeRunCancelled
-	}
-	settling := make(chan struct{})
-	ar.settling = settling
-	ar.mu.Unlock()
-	if !CanTransition(fromStatus, toStatus) {
-		close(settling)
-		return
-	}
-	var errCodePtr *string
-	if errCode != "" {
-		s := string(errCode)
-		errCodePtr = &s
-	}
-
-	var committedEvent storage.RunEvent
-	commit := func(ctx context.Context, tx storage.Tx) error {
-		if err := tx.Runs().UpdateStatus(ctx, runID, fromStatus, toStatus, errCodePtr); err != nil {
-			return err
-		}
-		if assistantMsgID != "" {
-			var state storage.CompletionState
-			switch toStatus {
-			case storage.RunStatusCompleted:
-				state = storage.CompletionComplete
-			case storage.RunStatusCancelled:
-				state = storage.CompletionCancelled
-			default:
-				state = storage.CompletionFailed
-			}
-			if err := tx.Messages().UpdateCompletionState(ctx, assistantMsgID, state); err != nil {
-				return err
-			}
-		}
-		fields := map[string]any{"status": toStatus, "messageId": assistantMsgID, "errorCode": errCode}
-		if ar.work != nil && ar.work.task != nil {
-			if err := finishTask(ctx, tx, ar.work, assistantMsgID, toStatus == storage.RunStatusCompleted, fields); err != nil {
-				return err
-			}
-		}
-		payload, err := json.Marshal(fields)
-		if err != nil {
-			return err
-		}
-		committedEvent = storage.RunEvent{
-			RunID:     runID,
-			Seq:       seq,
-			Kind:      evKind,
-			Payload:   payload,
-			CreatedAt: time.Now().UTC(),
-		}
-		return tx.Runs().AppendEvent(ctx, committedEvent)
-	}
-	err := m.store.WithinTx(ctx, commit)
-	if err != nil && ar.work != nil && ar.work.task != nil {
-		// Retry only the local transaction. The status CAS prevents a second
-		// report or terminal event if a commit succeeded without a response.
-		err = m.store.WithinTx(ctx, commit)
-		if err != nil {
-			// A stale sequence or failed report write must not leave an
-			// ownerless active run. Deliver only the durable, unobserved tail.
-			if fallbackErr := m.settleAbandoned(ctx, runID, toStatus == storage.RunStatusCancelled); fallbackErr != nil {
-				slog.Warn("Run settlement failed, startup recovery required")
-			}
-			close(settling)
-			tail, readErr := m.store.Runs().ListEventsAfter(ctx, runID, seq-1)
-			if readErr == nil {
-				for _, event := range tail {
-					m.emitEvent(ar, event)
-				}
-			}
-			return
-		}
-	}
-	close(settling)
-	if err == nil {
-		m.emitEvent(ar, committedEvent)
-	}
 }

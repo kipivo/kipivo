@@ -304,12 +304,12 @@ func (m *Manager) commitWorkAnswer(
 	if p.task != nil {
 		fatalErr = m.commitTaskAnswer(bg, ar, s, j, r, event)
 	} else {
+		var events []runEvent
 		if r.usage != nil {
-			fatalErr = m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventUsage, usagePayload(j.Step, r.usage))
+			events = append(events, runEvent{storage.EventUsage, usagePayload(j.Step, r.usage)})
 		}
-		if fatalErr == nil {
-			fatalErr = m.appendRunEvent(bg, ar, ar.team.run.ID, &s.seq, storage.EventToolFinished, event)
-		}
+		events = append(events, runEvent{storage.EventToolFinished, event})
+		fatalErr = m.commitRunEvents(bg, ar, s, nil, events...)
 	}
 	if fatalErr == nil {
 		answers[j.Step] = r
@@ -391,10 +391,12 @@ func (m *Manager) runWork(ctx context.Context, ar *activeRun, s *runExecutionSta
 					return err
 				}
 			} else {
-				for _, event := range events {
-					if err := m.appendRunEvent(bg, ar, run.ID, &s.seq, storage.EventToolRequested, event); err != nil {
-						return err
-					}
+				requests := make([]runEvent, len(events))
+				for i, event := range events {
+					requests[i] = runEvent{storage.EventToolRequested, event}
+				}
+				if err := m.commitRunEvents(bg, ar, s, nil, requests...); err != nil {
+					return err
 				}
 			}
 			if ordered {

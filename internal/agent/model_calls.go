@@ -259,12 +259,18 @@ func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit 
 	// Only a committed delta owns a range of message parts. Tool proposals
 	// and summary calls may share the run without contributing any text.
 	var proposed bool
+	// A provider may return success even after the run owner rejected a
+	// callback. Preserve the first error and never apply later deltas.
+	var emitErr error
 	out := a.Adapter.Stream(ctx, req, func(ev provider.StreamEvent) error {
+		if emitErr != nil {
+			return emitErr
+		}
 		if idle != nil && (ev.TextDelta != "" || ev.ToolProposal != nil) && idle.Stop() {
 			idle.Reset(maxIdle)
 		}
-		if err := emit(ev); err != nil {
-			return err
+		if emitErr = emit(ev); emitErr != nil {
+			return emitErr
 		}
 		if a.state != nil && ev.Kind == provider.StreamEventTextDelta && ev.TextDelta != "" {
 			if c.PartCount == 0 {
@@ -281,6 +287,9 @@ func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit 
 		}
 		return nil
 	})
+	if emitErr != nil && out.Err == nil {
+		out.Err = &apperr.Error{Code: errorCodeOr(emitErr, apperr.CodeProviderUnavailable), DisplayKey: "model_call.emit_failed", Cause: emitErr}
+	}
 	if idle != nil && context.Cause(ctx) == context.DeadlineExceeded {
 		out.Err = apperr.New(apperr.CodeProviderTimeout, "provider.timeout")
 	}
