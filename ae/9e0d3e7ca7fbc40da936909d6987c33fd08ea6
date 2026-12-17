@@ -1,0 +1,61 @@
+docs/verification/task-execution.md
+  s_5693907ac18d9b::t_26dcb23c0edf61 96-101
+apps/desktop/model_settings.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 65
+internal/storage/sqlite/schema.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 12,608-630
+apps/desktop/src/mygo.gen.ts
+  s_5693907ac18d9b::t_b8f7d3df7f2763 588-590
+  s_5693907ac18d9b::t_d687403ad97a75 591
+apps/desktop/src/features/chat/model-settings-panel.tsx
+  s_5693907ac18d9b::t_5c1c47115e0e8f 20-22,31,37,43-45,106-110,112-115,138-150,159-164
+  s_5693907ac18d9b::t_78b5a12759d0cc 2-3,77-81,181
+  s_5693907ac18d9b::t_97e98df6da3fd6 91-105,111,116-137,151-158,165-176,178-180
+  s_5693907ac18d9b::t_05a116b7f8dc3d 14,47-49,64,82-84,182-184
+internal/provider/openai.go
+  s_5693907ac18d9b::t_e50b629f389e6c 98-100
+internal/storage/sqlite/providers_test.go
+  s_5693907ac18d9b::t_c5c084a69707f3 17-27,29-31,36-38,40-42,44,46-48,51-57
+  s_5693907ac18d9b::t_e0400a173b9694 1-16,28,32-35,39,43,45,49-50,58-59
+docs/providers.md
+  s_5693907ac18d9b::t_9a2caa731fb65a 15,17-19,34
+internal/storage/store.go
+  s_5693907ac18d9b::t_6828a3dc4f3345 140-141
+apps/cli/pi_tasks_test.go
+  s_5693907ac18d9b::t_39a65f6ec34cf9 103,158,177-181,328
+apps/desktop/src/features/chat/parallel-dialog.tsx
+  s_5693907ac18d9b::t_39a65f6ec34cf9 310-312
+e2e/desktop.spec.ts
+  s_5693907ac18d9b::t_dd91d90237e2cc 1518-1520,1523-1524,1529-1541,1543
+  s_5693907ac18d9b::t_b6ecf88297d9e3 752,1210,1225,1235,1542,2990
+apps/cli/pi_live_test.go
+  s_5693907ac18d9b::t_185b6c374246f2 156-157,159-161,183
+  s_5693907ac18d9b::t_bf47eb433453f1 158
+docs/storage.md
+  s_5693907ac18d9b::t_9a2caa731fb65a 80-84
+apps/desktop/model_settings_test.go
+  s_5693907ac18d9b::t_775187ab80d54a 94
+  s_5693907ac18d9b::t_212d3f38f55b7d 99,112-119,123,126
+  s_5693907ac18d9b::t_456f0d8e1a2576 95-98,120-122,124-125
+apps/desktop/research_e2e_test.go
+  s_5693907ac18d9b::t_c5c084a69707f3 62-63,65
+  s_5693907ac18d9b::t_e0400a173b9694 46,48,64,71-72
+apps/desktop/src/features/chat/model-calls.tsx
+  s_5693907ac18d9b::t_a605e34d185372 217-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ae9e0d3e7ca7fbc40da936909d6987c33fd08ea6",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
