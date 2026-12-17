@@ -1,0 +1,37 @@
+internal/agent/execute.go
+  s_5693907ac18d9b::t_b633c76eab9a86 29-39,52,58,88-94,183
+internal/agent/manager.go
+  s_5693907ac18d9b::t_9ef1d2601a3aa4 26-27
+internal/agent/model_calls.go
+  s_5693907ac18d9b::t_01a0225b979b93 165-170,222,247-258,263-265,284-286
+internal/agent/pi.go
+  s_5693907ac18d9b::t_87efde644541d7 45-51,169-172
+internal/agent/runner.go
+  s_5693907ac18d9b::t_1bfa447164d2ad 294-296,650-654,685-688,696-702,847,852
+internal/agent/scheduled_run.go
+  s_5693907ac18d9b::t_3dfc827f49c047 1-93
+internal/agent/scheduled_run_test.go
+  s_5693907ac18d9b::t_5ec8b19e1990e2 1-61
+internal/agent/tool_batch.go
+  s_5693907ac18d9b::t_07f53aae98d648 52-57,85-87
+internal/scheduler/recovery_test.go
+  s_5693907ac18d9b::t_a64da69fc3d544 1-158
+internal/scheduler/scheduled_run_test.go
+  s_5693907ac18d9b::t_6b8d90ce5a5e85 1-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2984f54c3adbae65c8f84e5fe6db9d1a3ed6351e",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
