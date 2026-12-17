@@ -2,10 +2,7 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -16,44 +13,6 @@ import (
 	"kipivo.local/kipivo/internal/provider"
 	"kipivo.local/kipivo/internal/storage"
 )
-
-// Resolve settings for interactive and scheduled runs through the same adapter.
-// Each accepted run retains its own copy even if settings change later.
-type configuredProvider struct {
-	*provider.OpenAIAdapter
-	models storage.ProviderRepository
-}
-
-func (p *configuredProvider) ResolveModel(ctx context.Context, id string) (provider.ModelSpec, error) {
-	spec, err := p.OpenAIAdapter.ResolveModel(ctx, id)
-	if err != nil {
-		return spec, err
-	}
-	m, err := p.models.ModelSettings(ctx, p.ID(), spec.ModelID)
-	if errors.Is(err, sql.ErrNoRows) {
-		enabled, err := p.models.AdvertisesTools(ctx, p.ID(), spec.ModelID)
-		if err != nil {
-			return provider.ModelSpec{}, apperr.New(apperr.CodeStorageUnavailable, "provider.settings_unavailable")
-		}
-		if enabled {
-			spec.Capabilities.ToolCalls = true
-			spec.CapabilityRevision = "catalog-tools"
-		}
-		return spec, nil
-	}
-	if err != nil {
-		return provider.ModelSpec{}, apperr.New(apperr.CodeStorageUnavailable, "provider.settings_unavailable")
-	}
-	if m.TokenCounter != "" {
-		spec.TokenCounter = m.TokenCounter
-		spec.CounterOverride = true
-	}
-	spec.Capabilities.ContextWindow = m.ContextWindow
-	spec.Capabilities.MaxOutputTokens = m.MaxOutputTokens
-	spec.Capabilities.ToolCalls = m.ToolCalls
-	spec.CapabilityRevision = fmt.Sprintf("configured:%d:%d:%t:%s", m.ContextWindow, m.MaxOutputTokens, m.ToolCalls, spec.TokenCounter)
-	return spec, nil
-}
 
 // SaveModelSettings stores the explicit capabilities of one configured model.
 func (p *Providers) SaveModelSettings(m storage.ModelSettings) (provider.ModelSpec, error) {

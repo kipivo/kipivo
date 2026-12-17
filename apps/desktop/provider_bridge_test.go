@@ -309,7 +309,7 @@ func (r *rejectingProviderRepo) Upsert(_ context.Context, rec storage.ProviderRe
 	return apperr.New(apperr.CodeStorageUnavailable, "storage.provider_upsert_failed")
 }
 
-func TestSaveProviderFailedDestinationChangeKeepsPreviousKey(t *testing.T) {
+func TestFailedProviderRotationKeepsPreviousKey(t *testing.T) {
 	ctx := t.Context()
 	store, err := sqlite.Open(ctx, t.TempDir())
 	if err != nil {
@@ -329,16 +329,19 @@ func TestSaveProviderFailedDestinationChangeKeepsPreviousKey(t *testing.T) {
 	}
 	failed := &rejectingProviderRepo{ProviderRepository: store.Providers()}
 	p.store = rejectingProviderStore{store, failed}
-	if _, err := p.SaveProvider(SaveProviderInput{ID: saved.ID, DisplayName: "demo", Endpoint: "https://new.invalid/v1", APIKey: rand.Text()}); err == nil {
-		t.Fatal("expected a metadata write error")
-	}
-	if failed.staged == "" || failed.staged == prev.CredentialRef {
-		t.Fatal("replacement was not isolated")
-	}
-	if has, err := creds.Has(ctx, failed.staged); err != nil || has {
-		t.Fatal("staged credential left behind")
-	}
-	if key, err := creds.Get(ctx, prev.CredentialRef); err != nil || key != input.APIKey {
-		t.Fatal("previous credential changed")
+	for _, endpoint := range []string{input.Endpoint, "https://new.invalid/v1"} {
+		failed.staged = ""
+		if _, err := p.SaveProvider(SaveProviderInput{ID: saved.ID, DisplayName: "demo", Endpoint: endpoint, APIKey: rand.Text()}); err == nil {
+			t.Error("expected a metadata write error")
+		}
+		if failed.staged == "" || failed.staged == prev.CredentialRef {
+			t.Error("replacement was not isolated")
+		}
+		if has, err := creds.Has(ctx, failed.staged); err != nil || has {
+			t.Error("staged credential left behind")
+		}
+		if key, err := creds.Get(ctx, prev.CredentialRef); err != nil || key != input.APIKey {
+			t.Error("previous credential changed")
+		}
 	}
 }

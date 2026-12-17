@@ -70,15 +70,6 @@ func validateProviderEndpoint(raw string) (string, error) {
 	return strings.TrimRight(trimmed, "/"), nil
 }
 
-func (p *Providers) registerRecord(rec storage.ProviderRecord) {
-	p.runs.RegisterAdapter(&configuredProvider{models: p.store.Providers(), OpenAIAdapter: provider.NewOpenAIAdapter(provider.OpenAIConfig{
-		ID:            rec.ID,
-		Endpoint:      rec.Endpoint,
-		CredentialRef: rec.CredentialRef,
-		Credentials:   p.creds,
-	})})
-}
-
 // loadSaved registers all persisted providers into the run manager on startup.
 func (p *Providers) loadSaved(ctx context.Context) error {
 	if err := p.ready(); err != nil {
@@ -89,7 +80,7 @@ func (p *Providers) loadSaved(ctx context.Context) error {
 		return err
 	}
 	for _, rec := range records {
-		p.registerRecord(rec)
+		p.runs.RegisterAdapter(provider.NewConfiguredAdapter(p.store.Providers(), p.creds, rec))
 	}
 	return nil
 }
@@ -145,7 +136,7 @@ func isValidProviderID(id string) bool {
 
 // SaveProvider stores the API key in the configured credential store.
 // The chat profile holds only the provider settings and credential reference.
-func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
+func (p *Providers) SaveProvider(in SaveProviderInput) (view ProviderView, err error) {
 	if err := p.ready(); err != nil {
 		return ProviderView{}, err
 	}
@@ -182,22 +173,28 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 		return ProviderView{}, apperr.New(apperr.CodeInvalidCredentials, "provider.endpoint_key_required")
 	}
 
-	// An old adapter can still be running. Never publish a new destination's
-	// key under its reference, even when a deleted provider ID is reused.
+	rotation := provider.NewCredentialRotation(p.creds)
+	defer func() {
+		if rotation.Rollback(ctx) != nil {
+			err = errors.Join(err, apperr.New(apperr.CodeStorageUnavailable, "provider.key_cleanup_failed"))
+		}
+	}()
+
+	// Changing a key at the same destination also needs a fresh reference.
+	// Otherwise a failed metadata write silently changes the live adapter.
 	credRef := previous.CredentialRef
-	if !exists || changed {
-		credRef = "provider/" + uuid.NewString()
-	}
-	wroteNewCred := false
 	if key != "" {
-		hadCred, err := p.creds.Has(ctx, credRef)
+		if exists {
+			if _, err := p.creds.Has(ctx, credRef); err != nil {
+				return ProviderView{}, err
+			}
+		}
+		credRef, err = rotation.Replace(ctx, "provider", credRef, key)
 		if err != nil {
 			return ProviderView{}, err
 		}
-		if err := p.creds.Put(ctx, credRef, key); err != nil {
-			return ProviderView{}, err
-		}
-		wroteNewCred = !hadCred
+	} else if !exists {
+		credRef = "provider/" + uuid.NewString()
 	}
 
 	now := time.Now().UTC()
@@ -210,20 +207,12 @@ func (p *Providers) SaveProvider(in SaveProviderInput) (ProviderView, error) {
 		UpdatedAt:     now,
 	}
 	if err := p.store.Providers().Upsert(ctx, rec); err != nil {
-		if wroteNewCred {
-			if cleanupErr := p.creds.Delete(ctx, credRef); cleanupErr != nil {
-				return ProviderView{}, errors.Join(err, cleanupErr)
-			}
-		}
 		return ProviderView{}, err
 	}
-	p.registerRecord(rec)
-	if changed {
-		if err := p.creds.Delete(ctx, previous.CredentialRef); err != nil {
-			return ProviderView{}, apperr.New(apperr.CodeStorageUnavailable, "provider.old_key_cleanup_failed")
-		}
+	p.runs.RegisterAdapter(provider.NewConfiguredAdapter(p.store.Providers(), p.creds, rec))
+	if err := rotation.Commit(ctx); err != nil {
+		return ProviderView{}, apperr.New(apperr.CodeStorageUnavailable, "provider.old_key_cleanup_failed")
 	}
-
 	return p.providerView(ctx, rec), nil
 }
 
