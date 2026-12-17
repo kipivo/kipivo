@@ -1,0 +1,42 @@
+apps/desktop/src/features/chat/model-calls.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 20
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 319,325
+apps/desktop/src/features/schedules/useChatSchedule.ts
+  s_9a443f81e961f2::t_16725bc413b1ed 4,18,61,87-88,148-155
+apps/desktop/src/features/providers/useModels.ts
+  s_9a443f81e961f2::t_16725bc413b1ed 3,14-21,34-40,109-110
+apps/desktop/src/features/chat/message-composer.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 16,21,40,56,75,152,155,305
+apps/desktop/src/features/providers/intent-model-settings.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 1-105
+apps/desktop/src/features/providers/model-picker.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 17,28,43,86,95,107,114,170
+apps/desktop/src/features/chat/conversation-preview.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 103
+apps/desktop/src/features/providers/provider-panel.tsx
+  s_9a443f81e961f2::t_16725bc413b1ed 4,11,29-30,45-46,234-240
+  s_9a443f81e961f2::t_b5089f9b3dcbb5 241-242
+README.md
+  s_9a443f81e961f2::t_d3a42b4a399dd5 80,84
+docs/bot-collaboration.md
+  s_9a443f81e961f2::t_ff45818fbc9375 13
+e2e/desktop.spec.ts
+  s_9a443f81e961f2::t_5c9e6efe8ddf12 582,1082,1980-2013,3944-3954
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "057a12086dd9e9dcfd6fee6263f71976aeebbc4a",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
