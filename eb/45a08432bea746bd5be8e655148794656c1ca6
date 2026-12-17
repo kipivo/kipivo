@@ -1,0 +1,25 @@
+internal/storage/sqlite/schedule_definitions.go
+  s_9a443f81e961f2::t_0bb4425dbdf6ba 27,90
+internal/storage/sqlite/store.go
+  s_9a443f81e961f2::t_0bb4425dbdf6ba 255-261
+internal/storage/sqlite/runs.go
+  s_9a443f81e961f2::t_0bb4425dbdf6ba 204-208
+internal/storage/sqlite/events_test.go
+  s_9a443f81e961f2::t_907986b9a11373 133-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "eb45a08432bea746bd5be8e655148794656c1ca6",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
