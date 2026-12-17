@@ -3049,6 +3049,30 @@ test("Pasted conversation preview handles stale lookups and unusable sources", a
   await expect(card).not.toContainText("过期请求");
 });
 
+test("Removing a conversation ID preserves the next text selection", async ({ page }) => {
+  await installBridge(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const box = page.getByLabel("消息输入框");
+  const card = page.getByRole("region", { name: "会话预览" });
+  await box.fill("@" + previewID + " 总结");
+  await expect(card).toContainText("迭代记录");
+
+  // Select the remaining text before the next frame, then replace it after paint.
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 10_000);
+  await card.getByLabel("移除会话 ID").click();
+  await expect(box).toHaveValue("总结");
+  await expect(box).toBeFocused();
+  await box.selectText();
+  await page.clock.runFor(32);
+  const next = previewID.slice(0, -1) + "4";
+  await page.keyboard.insertText(next);
+  await expect(box).toHaveValue(next);
+  await expect(card).toContainText("正在生成");
+});
+
 async function openIntentComposer(page: Page) {
   await installBridge(page);
   await page.addInitScript((id) => {

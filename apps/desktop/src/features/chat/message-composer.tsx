@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { AddressPicker } from "./address-picker";
 import {
   isAddressed,
@@ -49,6 +49,7 @@ export function MessageComposer({
   onDeleteAttachment,
 }: MessageComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const pendingCaret = useRef<string | null>(null);
   const address = useRef<CommandPicker>(null);
   const picker = useRef<CommandPicker>(null);
   // Don't submit a restored draft or reuse an edit after a model switch.
@@ -69,14 +70,20 @@ export function MessageComposer({
         !!result.preview &&
         !result.preview.busy &&
         (target.mode !== "#" || (!!result.preview.excerpt && !target.hasOtherQuote))));
-  function update(value: string) {
-    change(value);
+  // Place the caret when React commits an address edit. Waiting for the next
+  // frame can collapse a selection the user has already made in the new text.
+  useLayoutEffect(() => {
+    const value = pendingCaret.current;
+    if (value === null) return;
+    pendingCaret.current = null;
     const node = input.current;
-    node?.focus();
-    requestAnimationFrame(() => {
-      if (node && node === input.current && node.value === value && document.activeElement === node)
-        node.setSelectionRange(value.length, value.length);
-    });
+    if (node?.value === value && document.activeElement === node)
+      node.setSelectionRange(value.length, value.length);
+  });
+  function update(value: string) {
+    pendingCaret.current = value;
+    change(value);
+    input.current?.focus();
   }
   return (
     <>
