@@ -1,0 +1,41 @@
+apps/desktop/session_gate_test.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 43-45
+internal/localrpc/method.go
+  s_9a443f81e961f2::t_750f4b38051722 1-3,5-20,25-87
+  s_9a443f81e961f2::t_14e4775a142e59 4,21-24
+internal/localrpc/socket.go
+  s_9a443f81e961f2::t_14e4775a142e59 9,75-76
+apps/desktop/session_gate.go
+  s_9a443f81e961f2::t_5b3e570a7932ed 27,31
+  s_9a443f81e961f2::t_750f4b38051722 26,28-30,32,35-37
+apps/desktop/workspace_rpc.go
+  s_9a443f81e961f2::t_750f4b38051722 1-81
+internal/localrpc/method_test.go
+  s_9a443f81e961f2::t_6a08bab6460e64 1-58
+apps/desktop/bridge_operations_test.go
+  s_9a443f81e961f2::t_55dbae57fd7d41 9,24-25,41-59
+  s_9a443f81e961f2::t_5b3e570a7932ed 15-16,60-61,351-383,386-387
+  s_9a443f81e961f2::t_6f7fd74e8e6e6b 62,384-385
+internal/localrpc/socket_test.go
+  s_9a443f81e961f2::t_ffee2b8706e079 52,57-60,83
+apps/desktop/daemon.go
+  s_9a443f81e961f2::t_7b1489f8c7010f 78-83,138,152,158
+apps/desktop/workspace.go
+  s_9a443f81e961f2::t_b444052a75fd53 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "85bc9e4f367bc79372b51700ce2d67aa7a8c4110",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
