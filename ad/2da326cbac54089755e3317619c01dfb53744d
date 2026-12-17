@@ -1,0 +1,43 @@
+internal/agent/run_events.go
+  s_9a443f81e961f2::t_9cc59053d2efa1 1-71
+internal/agent/settlement.go
+  s_9a443f81e961f2::t_9cc59053d2efa1 1-112
+internal/agent/run_events_test.go
+  s_9a443f81e961f2::t_5fff7b14a765f6 185-231
+  s_9a443f81e961f2::t_09d2b482817946 1-184
+internal/agent/execute.go
+  s_9a443f81e961f2::t_84711935187106 174,178,187
+  s_9a443f81e961f2::t_9cc59053d2efa1 40-41,43-57,60-61,63-66,68,70,74,85,94,97,100,114,116,119,129,158,164-173,206-207,211-212
+  s_9a443f81e961f2::t_1ff94e19d80f97 175-177,179-186,188-199,202,278,283,307-313,316,343,346-348,359,366,370,373-377,389,394,415,419-420,442,446-448,452,455-457,460-462,485,493,504,511-512
+internal/agent/pi.go
+  s_9a443f81e961f2::t_1ff94e19d80f97 205
+  s_9a443f81e961f2::t_0e8798d9c05a67 165-167
+internal/agent/task_checkpoint.go
+  s_9a443f81e961f2::t_9cc59053d2efa1 284,287,289,302,320,323-324
+internal/agent/wave.go
+  s_9a443f81e961f2::t_1ff94e19d80f97 110,128-133,145,181
+internal/agent/tool_batch.go
+  s_9a443f81e961f2::t_1ff94e19d80f97 84-87,98
+internal/agent/work.go
+  s_9a443f81e961f2::t_1ff94e19d80f97 307,309,311-312,394-399
+internal/agent/address.go
+  s_9a443f81e961f2::t_1ff94e19d80f97 319,385
+internal/agent/model_calls.go
+  s_9a443f81e961f2::t_85416bb22dd583 262-264,266-268,272-273,290-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ad2da326cbac54089755e3317619c01dfb53744d",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
