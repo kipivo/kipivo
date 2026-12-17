@@ -41,7 +41,7 @@ export function LocalConversationsPanel({
 }) {
   const gateway = useMemo(() => client ?? createMyGoConversationClient(), [client]);
   const [panel, setPanel] = useState<
-    SettingsTab | "任务中心" | "对话" | "首次配置" | "搜索" | null
+    SettingsTab | "模型能力" | "任务中心" | "对话" | "首次配置" | "搜索" | null
   >(null);
   const [contextVersion, setContextVersion] = useState(0);
   const [exported, setExported] = useState(false);
@@ -124,6 +124,7 @@ export function LocalConversationsPanel({
     setPanel(null);
     setFocusId("");
   };
+  const openModelSettings = () => setPanel("模型能力");
   useEffect(() => {
     return () => {
       if (exportTimerRef.current !== null) {
@@ -285,6 +286,7 @@ export function LocalConversationsPanel({
             />
             <MessageHistory
               botName={currentBot?.name}
+              openModelSettings={openModelSettings}
               chat={chat}
               selected={selected}
               providers={model.providers}
@@ -346,9 +348,8 @@ export function LocalConversationsPanel({
                           autoSearch={!!currentBot?.webSearch}
                           autoFetch={!!currentBot?.fetchContent}
                           supported={!!model.currentModel?.capabilities.toolCalls}
-                          disabled={
-                            !!activeRunId || busy || !model.currentModel?.capabilities.toolCalls
-                          }
+                          disabled={!!activeRunId || busy || !model.currentModel}
+                          openModelSettings={openModelSettings}
                           setScope={chat.setWebScope}
                         />
                         <ContextPreview
@@ -420,6 +421,7 @@ export function LocalConversationsPanel({
       {(panel === "账号" ||
         panel === "偏好" ||
         panel === "模型" ||
+        panel === "模型能力" ||
         panel === "Bot" ||
         panel === "联网" ||
         panel === "技能" ||
@@ -428,11 +430,13 @@ export function LocalConversationsPanel({
         panel === "定时" ||
         panel === "关于") && (
         <WorkspaceSettingsDialog
-          tab={panel}
+          tab={panel === "模型能力" ? "模型" : panel}
           onSelectTab={(next) => setPanel(next)}
           onClose={close}
           renderAccount={() => <AuthView embedded onBack={close} />}
-          renderProviders={() => <ProviderPanel {...model} />}
+          renderProviders={() => (
+            <ProviderPanel {...model} showCapabilities={panel === "模型能力"} />
+          )}
           renderBots={() =>
             currentBot ? (
               <BotPanel

@@ -5,7 +5,7 @@ export default defineConfig({
     projects: [
       "apps/api",
       "packages/email",
-      { test: { name: "desktop", include: ["apps/desktop/**/__tests__/**/*.test.ts"] } },
+      { test: { name: "desktop", include: ["apps/desktop/**/__tests__/**/*.test.{ts,tsx}"] } },
       { test: { name: "tools", include: ["tools/**/*.test.ts"] } },
     ],
   },

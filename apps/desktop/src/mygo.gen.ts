@@ -276,7 +276,7 @@ export interface ChatQueryResult {
 }
 
 /** Code identifies a stable failure category used for UI control flow. */
-export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
+export type Code = "RUN_BUSY" | "REQUEST_CONFLICT" | "STALE_SELECTION" | "UNSUPPORTED_CAPABILITY" | "CONTEXT_CHANGED" | "CONTEXT_OVERFLOW" | "OUTPUT_LIMIT" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_TIMEOUT" | "TOOL_DENIED" | "APPROVAL_EXPIRED" | "STALE_APPROVAL" | "RUN_CANCELLED" | "RUN_INTERRUPTED" | "STORAGE_UNAVAILABLE";
 
 export interface ComparisonQuery {
   conversationId: string;
@@ -1022,6 +1022,7 @@ export interface Snapshot {
   siblings: SiblingInfo[];
   activeRun?: Run;
   unattachedTerminalRuns?: Run[];
+  outputLimits?: Record<string, number>;
   toolEvents?: RunEvent[];
   cursorSeq: number;
 }

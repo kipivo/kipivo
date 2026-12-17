@@ -18,6 +18,10 @@ Leave `最大输出` empty for automatic output. Ordinary OpenAI-compatible requ
 
 `保存模型设置` stores the choice per provider and model in SQLite. The [adapter](../apps/desktop/model_settings.go) applies it to subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with an estimated 32,768-token window. A name alone never enables tools. Local [context planning](context.md#budget) still reserves space for an answer.
 
+Select **工具未启用** in the composer to inspect tool support. An [output limit](errors.md#retry-semantics) notice also opens the selected model's settings. Opening the settings sends no model request.
+
+The optional [live recovery test](../apps/cli/pi_output_limit_test.go) uses the [model test environment](../README.md#pi-skills-plugins-and-background-tasks) and a temporary workspace. Run `bun run build:pi`, then `bun --env-file=.env run go test -tags=model_live -count=1 -run '^TestLiveOutputLimitRecovery$' ./apps/cli`. It makes three billable calls. It checks a manual length stop, automatic recovery without the failed prompt, a bounded turn and provider-reported usage.
+
 ## Responsibilities
 
 A **provider** stores a configured endpoint, display name and credential reference. A **model** identifies a specific offering on that endpoint. Resolve capabilities per provider and model. Store a revision with the run so later catalog changes do not reinterpret historical answers.

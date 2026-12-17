@@ -106,6 +106,7 @@ type ContextRepository interface {
 	PlanVersion(ctx context.Context, conversationID, anchor string, revision int64) (TaskPlan, error)
 	EndCall(ctx context.Context, call ModelCall) error
 	Calls(ctx context.Context, conversationID string, limit int) ([]ModelCall, error)
+	ChatOutputLimits(ctx context.Context, conversationID string, runIDs []string) (map[string]int, error)
 	Plans(ctx context.Context, conversationID string) ([]TaskPlan, error)
 	SavePlan(ctx context.Context, conversationID string, plan TaskPlan) error
 	MemorySources(ctx context.Context, conversationID string) (map[string]bool, error)

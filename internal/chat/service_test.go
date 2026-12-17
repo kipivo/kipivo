@@ -14,6 +14,58 @@ import (
 
 func ptr(s string) *string { return &s }
 
+func TestLegacyOutputLimitsAreScopedToFailedChatTurns(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	svc := chat.NewService(store)
+	conv, err := svc.CreateConversation(ctx, chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, input := range []string{"selected", "other"} {
+		if err := store.Messages().Create(ctx, storage.Message{ID: input, ConversationID: conv.ID,
+			Role: storage.RoleUser, Position: int64(i + 1), CompletionState: storage.CompletionComplete}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.Conversations().UpdateSelection(ctx, conv.ID, ptr("selected"), conv.SelectionRevision); err != nil {
+		t.Fatal(err)
+	}
+	legacy := apperr.CodeProviderUnavailable
+	for _, item := range []struct{ run, input, kind, status string }{
+		{"visible", "selected", "chat", "truncated"},
+		{"outage", "selected", "chat", "failed"},
+		{"compaction", "selected", "summary", "truncated"},
+		{"sibling", "other", "chat", "truncated"},
+	} {
+		run := storage.Run{ID: item.run, ConversationID: conv.ID, InputMessageID: item.input, BotID: conv.BotID,
+			ClientRequestID: item.run, Trigger: storage.TriggerInteractive, Status: storage.RunStatusFailed, ErrorCode: &legacy}
+		if err := store.Runs().Create(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		call := storage.ModelCall{ID: item.run + "-call", ConversationID: conv.ID, RunID: item.run, Kind: item.kind,
+			Status: item.status, ErrorCode: string(legacy), Snapshot: storage.ContextSnapshot{MaxOutput: 2048}}
+		if err := store.Conversations().StartCall(ctx, call); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Conversations().EndCall(ctx, call); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := svc.OpenConversation(ctx, conv.ID)
+	if err != nil || len(snap.UnattachedTerminalRuns) != 3 || len(snap.OutputLimits) != 1 || snap.OutputLimits["visible"] != 2048 {
+		t.Fatal("mismatched legacy output limits", err)
+	}
+	saved, err := store.Runs().Get(ctx, "visible")
+	if err != nil || saved.ErrorCode == nil || *saved.ErrorCode != legacy {
+		t.Fatal("reading the snapshot rewrote history", err)
+	}
+}
+
 func TestServiceCreateRestoreSelectBranchLocalEditAndDelete(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

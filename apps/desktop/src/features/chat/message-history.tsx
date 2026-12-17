@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Check, Copy, Pencil } from "@kipivo/ui/icons";
 import { AnswerActions } from "./answer-actions";
 import { RetryModel, type Selection } from "./retry-model";
+import { outputLimitLabel, RunFailure, unresolvedAttempts } from "./run-failure";
 import type { ProviderView } from "../../mygo.gen";
 import { AnswerText } from "./answer-text";
 import { ToolTimelineView } from "./tool-timeline-view";
 import { usageLabel } from "./usage";
 import type { ConversationController } from "./useConversation";
-import type { ConversationSnapshot } from "./types";
+import type { ConversationSnapshot, RunSummary } from "./types";
 
 export function MessageHistory({
   botName,
@@ -15,10 +16,12 @@ export function MessageHistory({
   selected,
   providers,
   selection,
+  openModelSettings,
 }: {
   botName?: string;
   providers: ProviderView[];
   selection: Selection;
+  openModelSettings: () => void;
   chat: ConversationController;
   selected: ConversationSnapshot;
 }) {
@@ -77,6 +80,7 @@ export function MessageHistory({
   function tools(runId: string) {
     return (
       <ToolTimelineView
+        key={runId}
         items={toolTimeline.filter((item) => item.runId === runId)}
         activeRunId={activeRunId}
         resolvingCallId={resolvingCallId}
@@ -84,6 +88,12 @@ export function MessageHistory({
         openConversation={(id) => void chat.handleOpen(id)}
       />
     );
+  }
+  const attempts = new Map<string, RunSummary[]>();
+  for (const run of selected.unattachedTerminalRuns ?? []) {
+    const group = attempts.get(run.inputMessageId);
+    if (group) group.push(run);
+    else attempts.set(run.inputMessageId, [run]);
   }
   return (
     <div className="relative min-h-0 flex-1">
@@ -123,11 +133,13 @@ export function MessageHistory({
               const copyLabel = isUser ? "复制消息" : "复制";
               const sibling = selected.siblings.find((s) => s.messageId === msg.id);
               const isEditingThis = editing?.messageId === msg.id;
-              const failedRuns = (selected.unattachedTerminalRuns ?? []).filter(
-                (run) => run.inputMessageId === msg.id,
-              );
+              const failedRuns = attempts.get(msg.id) ?? [];
+              const unresolved = unresolvedAttempts(failedRuns, selected.selectedPath[index + 1]);
+              const failed =
+                selected.activeRun?.inputMessageId === msg.id ? undefined : unresolved.at(-1);
 
               const rid = msg.producingRunId;
+              const limit = rid ? selected.outputLimits?.[rid] : undefined;
               const directReply =
                 rid &&
                 toolTimeline.some(
@@ -178,7 +190,12 @@ export function MessageHistory({
                       {msg.completionState === "interrupted" && (
                         <span>生成中断，已保留部分内容</span>
                       )}
-                      {msg.completionState === "failed" && <span>生成失败，已保留部分内容</span>}
+                      {msg.completionState === "failed" && (
+                        <span>
+                          {limit !== undefined ? outputLimitLabel(limit) : "生成失败"}
+                          ，已保留部分内容
+                        </span>
+                      )}
                       {msg.completionState === "cancelled" && <span>已停止</span>}
                       {msg.localEdit ? (
                         <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink">
@@ -293,26 +310,23 @@ export function MessageHistory({
                     </>
                   )}
 
-                  {failedRuns.map((run) => (
-                    <div key={run.id} className="mt-2 space-y-2">
-                      {tools(run.id)}
-                      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] text-secondary">
-                        <span>
-                          {run.errorCode === "CONTEXT_CHANGED"
-                            ? "记忆、附件或 Bot 配置已变更，已停止本轮。重新发送前请检查已执行的工具。"
-                            : `上次生成未完成（${run.errorCode ?? run.status}）`}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={busy || Boolean(activeRunId)}
-                          onClick={() => setRetry(msg.id)}
-                          className="font-medium text-accent hover:underline disabled:opacity-50"
-                        >
-                          重试
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                  {failedRuns.map((run) => tools(run.id))}
+                  {failed && (
+                    <RunFailure
+                      run={failed}
+                      count={unresolved.length}
+                      limit={selected.outputLimits?.[failed.id]}
+                      usage={usageLabel(selected.toolEvents ?? [], failed.id)}
+                      busy={busy || !!activeRunId}
+                      retry={() => setRetry(msg.id)}
+                      openSettings={
+                        failed.providerId === selection.providerId &&
+                        failed.modelId === selection.modelId
+                          ? openModelSettings
+                          : undefined
+                      }
+                    />
+                  )}
                 </li>
               );
             })}

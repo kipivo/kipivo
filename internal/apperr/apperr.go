@@ -14,6 +14,7 @@ const (
 	CodeUnsupportedCapability Code = "UNSUPPORTED_CAPABILITY"
 	CodeContextChanged        Code = "CONTEXT_CHANGED"
 	CodeContextOverflow       Code = "CONTEXT_OVERFLOW"
+	CodeOutputLimit           Code = "OUTPUT_LIMIT"
 	CodeInvalidCredentials    Code = "INVALID_CREDENTIALS"
 	CodeRateLimited           Code = "RATE_LIMITED"
 	CodeProviderUnavailable   Code = "PROVIDER_UNAVAILABLE"

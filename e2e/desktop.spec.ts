@@ -905,6 +905,54 @@ async function installBridge(page: Page) {
                   attachments: [...attachments],
                 }
               : undefined;
+            if (conversationId === "Alpha" && localStorage.getItem("limited-attempts")) {
+              const question = {
+                id: "q",
+                role: "user",
+                completionState: "complete",
+                parts: [{ kind: "text", content: "请整理这组示例数据" }],
+              };
+              const answer = {
+                id: "a",
+                role: "assistant",
+                producingRunId: "recovered",
+                completionState: "complete",
+                createdAt: "2026-12-17T01:04:00Z",
+                parts: [{ kind: "text", content: "整理完成" }],
+              };
+              const recovered = calls.includes("retry:demo:custom");
+              return {
+                composer,
+                conversation: threads[0],
+                cursorSeq: 0,
+                selectedPath: recovered ? [question, answer] : [question],
+                unattachedTerminalRuns: [1, 2, 3].map((n) => ({
+                  inputMessageId: "q",
+                  id: "r" + n,
+                  providerId: "demo",
+                  modelId: "custom",
+                  status: "failed",
+                  errorCode: "PROVIDER_UNAVAILABLE",
+                  createdAt: `2026-12-17T01:0${n}:00Z`,
+                })),
+                outputLimits: { r3: 4096 },
+                toolEvents: [
+                  {
+                    runId: "r1",
+                    seq: 2,
+                    kind: "tool.requested",
+                    payload: { callId: "s", toolName: "web_search", displaySummary: "历史搜索" },
+                  },
+                  {
+                    runId: "r1",
+                    seq: 3,
+                    kind: "tool.finished",
+                    payload: { callId: "s", toolName: "web_search", status: "completed" },
+                  },
+                  { runId: "r3", seq: 2, kind: "run.usage", payload: { input: 662, output: 4096 } },
+                ],
+              };
+            }
             if (conversationId === "Alpha" && localStorage.getItem("delta-seq")) {
               const seq = Number(localStorage.getItem("delta-seq"));
               return {
@@ -1010,6 +1058,11 @@ async function installBridge(page: Page) {
               intent: string;
             };
             if (cmd.intent === "regenerate") {
+              if (
+                localStorage.getItem("limited-attempts") &&
+                (first as { targetMessageId: string }).targetMessageId !== "q"
+              )
+                throw Error("wrong input message");
               calls.push("retry:" + cmd.providerId + ":" + cmd.modelId);
               return "done";
             }
@@ -1924,6 +1977,53 @@ test("E10/E13 lost acknowledgment resolves once with the selected web scope", as
   await expect(page.getByRole("button", { name: "本轮联网审批" })).toHaveText(/请求批准/);
   await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual(["web"]);
+});
+
+test("E12 group unanswered attempts, inspect model settings, and retire the notice on recovery", async ({
+  page,
+}) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("limited-attempts", "1");
+    localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const history = page.getByLabel("消息历史");
+  const retry = history.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toHaveCount(1);
+  await expect(history).toContainText("已达 4096 Token 输出上限");
+  await expect(history).toContainText("已尝试 3 次 · 上次 Token 662 入 / 4096 出");
+  await expect(history).not.toContainText("PROVIDER_UNAVAILABLE");
+  await expect(history.getByLabel("工具调用记录")).toContainText("历史搜索");
+  if (process.env.KIPIVO_CAPTURE) await page.screenshot({ path: "test-results/limited.png" });
+  await page.setViewportSize({ width: 480, height: 440 });
+  await retry.scrollIntoViewIfNeeded();
+  await expect(retry).toBeInViewport();
+  expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.KIPIVO_CAPTURE)
+    await page.screenshot({ path: "test-results/limited-narrow.png" });
+  await page.setViewportSize({ width: 980, height: 750 });
+  await history.getByRole("button", { name: "模型设置" }).click();
+  // The failed turn keeps the historical cap even after switching to automatic.
+  await expect(page.getByLabel("最大输出", { exact: true })).toHaveValue("");
+  if (process.env.KIPIVO_CAPTURE)
+    await page.screenshot({ path: "test-results/limit-settings.png" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "工具未启用，查看模型能力" }).click();
+  await expect(page.getByLabel("支持工具调用")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([]);
+  await retry.click();
+  await expect(page.getByText(/重试会再次调用模型/)).toBeVisible();
+  await page.getByText("生成新版本").click();
+  await expect(history).toContainText("整理完成");
+  await expect(history).not.toContainText("输出上限");
+  await expect(retry).toHaveCount(0);
+  await expect(history.getByLabel("工具调用记录")).toContainText("历史搜索");
+  expect(await page.evaluate(() => Reflect.get(window, "testCalls"))).toEqual([
+    "retry:demo:custom",
+  ]);
 });
 
 test("E12 dismissing a retry sends nothing and confirming uses only the chosen model", async ({

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { uiButton, uiField } from "@kipivo/ui";
 import { SettingsDialog } from "../settings/settings-dialog";
 import type { ProviderView } from "../../mygo.gen";
 
@@ -29,7 +30,7 @@ export function RetryModel({
           使用原问题生成另一个回答，保留现有版本。仅本次使用所选模型。
         </p>
         <select
-          className="rounded-lg border border-line bg-canvas p-2"
+          className={uiField}
           aria-label="重试服务"
           value={id}
           onChange={(e) => {
@@ -51,18 +52,26 @@ export function RetryModel({
           ))}
         </select>
         {!provider?.builtIn && (
-          <input
-            aria-label="重试模型"
-            placeholder="模型 ID"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="rounded-lg border border-line bg-canvas p-2"
-          />
+          <>
+            <input
+              aria-label="重试模型"
+              placeholder="模型 ID"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
+              className={uiField}
+            />
+            <p className="rounded-lg border border-accent/25 bg-accent/5 px-3 py-2 text-xs text-accent">
+              重试会再次调用模型，可能产生额外费用。
+            </p>
+          </>
         )}
         <button
           type="button"
           disabled={!ready || !model.trim()}
-          className="rounded-xl bg-ink p-2 text-canvas disabled:opacity-50"
+          className={uiButton.primary}
           onClick={() => confirm({ providerId: id, modelId: model.trim() })}
         >
           生成新版本

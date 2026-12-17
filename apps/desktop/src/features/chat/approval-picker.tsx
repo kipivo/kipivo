@@ -23,6 +23,7 @@ export function ApprovalPicker({
   autoFetch,
   supported,
   disabled,
+  openModelSettings,
   setScope,
 }: {
   scope: Scope;
@@ -30,10 +31,26 @@ export function ApprovalPicker({
   autoFetch: boolean;
   supported: boolean;
   disabled: boolean;
+  openModelSettings: () => void;
   setScope: (scope: Scope) => void;
 }) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
+  if (!supported) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={openModelSettings}
+        title="在模型能力中确认工具调用，才能使用联网搜索"
+        aria-label="工具未启用，查看模型能力"
+        className="flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-1 hover:text-ink disabled:opacity-60"
+      >
+        <Globe size={14} />
+        工具未启用
+      </button>
+    );
+  }
   const defaults =
     autoSearch && autoFetch
       ? "自动联网"
@@ -56,13 +73,13 @@ export function ApprovalPicker({
         type="button"
         disabled={disabled}
         popoverTarget={id}
-        title={disabled ? "模型暂不可用、未启用工具或正在执行" : "本轮联网审批"}
+        title={disabled ? "模型暂不可用或正在执行" : "本轮联网审批"}
         aria-label="本轮联网审批"
         className="flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-1 disabled:opacity-60 data-[granted=true]:text-accent"
-        data-granted={supported && (!!scope || autoSearch || autoFetch)}
+        data-granted={!!scope || autoSearch || autoFetch}
       >
         <current.icon size={14} />
-        {supported ? current.label : "工具未启用"}
+        {current.label}
         <ChevronDown size={12} />
       </button>
       <div

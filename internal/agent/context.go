@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"kipivo.local/kipivo/internal/apperr"
@@ -65,6 +66,32 @@ func eligibleHistory(branch []storage.Message) []*storage.Message {
 		}
 	}
 	return out
+}
+
+// A run can fail before the first assistant delta. Its user message is
+// complete on disk, but sending it again would silently retry an old task.
+// Only check unpaired inputs: a selected answer always wins over failures
+// on sibling attempts, and the current input (including a retry) is pinned.
+func requestHistory(ctx context.Context, runs storage.RunRepository, branch []storage.Message) ([]*storage.Message, error) {
+	history := eligibleHistory(branch)
+	var unpaired []string
+	for i, msg := range history {
+		if msg.Role == storage.RoleUser && (i+1 == len(history) || history[i+1].Role != storage.RoleAssistant) {
+			unpaired = append(unpaired, msg.ID)
+		}
+	}
+	if len(unpaired) == 0 {
+		return history, nil
+	}
+	failed, err := runs.ListUnattachedTerminalByInput(ctx, unpaired)
+	if err != nil {
+		return nil, err
+	}
+	skip := make(map[string]bool, len(failed))
+	for _, run := range failed {
+		skip[run.InputMessageID] = true
+	}
+	return slices.DeleteFunc(history, func(msg *storage.Message) bool { return skip[msg.ID] }), nil
 }
 
 // outputReserve is a local planning allowance, never an implicit request cap.

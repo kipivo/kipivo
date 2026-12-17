@@ -203,6 +203,7 @@ func logLiveCall(t *testing.T, c storage.ModelCall) {
 
 type liveTurn struct {
 	prompt, want                   string
+	tokenLimit                     int
 	edit                           string
 	tool, summary, review, exclude string
 	direct                         bool
@@ -226,7 +227,7 @@ func (p piSession) turn(t *testing.T, in liveTurn) (string, string) {
 	}
 	input := agent.StartRunInput{
 		ClientRequestID: uuid.NewString(), ConversationID: conv.ID, ExpectedRevision: conv.SelectionRevision,
-		Intent: agent.IntentSend, Content: in.prompt, ProviderID: "live", ModelID: p.model,
+		Intent: agent.IntentSend, Content: in.prompt, ProviderID: "live", ModelID: p.model, TokenLimit: in.tokenLimit,
 	}
 	if in.edit != "" {
 		input.Intent = agent.IntentEditSend

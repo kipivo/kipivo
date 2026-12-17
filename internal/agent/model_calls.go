@@ -260,6 +260,9 @@ func (a recordedAdapter) stream(ctx context.Context, req provider.Request, emit 
 		}
 		return nil
 	})
+	if out.Err == nil && out.StopReason == "length" && (a.state != nil || a.validateText != nil) {
+		out.Err = apperr.New(apperr.CodeOutputLimit, "provider.output_limit")
+	}
 	if a.validateText != nil && out.Err == nil && (out.StopReason != "stop" || !a.validateText()) {
 		out.Err = apperr.New(apperr.CodeProviderUnavailable, "work.incomplete")
 	}

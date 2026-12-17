@@ -93,6 +93,7 @@ function toRunSummary(run: Run): RunSummary {
     modelId: run.modelId,
     status: run.status,
     errorCode: run.errorCode ?? null,
+    createdAt: run.createdAt,
     lastSeq: run.lastSeq,
     previousRunId: run.previousRunId ?? null,
   };
@@ -114,6 +115,7 @@ export function normalizeSnapshot(snapshot: Snapshot): ConversationSnapshot {
     siblings: snapshot.siblings ?? [],
     activeRun: snapshot.activeRun ? toRunSummary(snapshot.activeRun) : null,
     unattachedTerminalRuns: snapshot.unattachedTerminalRuns?.map(toRunSummary),
+    outputLimits: snapshot.outputLimits,
     toolEvents: (snapshot.toolEvents ?? []).map((ev) => ({
       runId: ev.runId,
       seq: ev.seq,

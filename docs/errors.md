@@ -18,6 +18,7 @@ A client-visible failure contains `code`, a safe display key, a suggested action
 | `UNSUPPORTED_CAPABILITY` | The model cannot handle a selected feature     | Change model or explicitly remove the feature                |
 | `CONTEXT_CHANGED`        | A reference was removed or the Bot changed     | Check the sources and completed tool actions before retrying |
 | `CONTEXT_OVERFLOW`       | Required content cannot fit                    | Shorten the input or change the model                        |
+| `OUTPUT_LIMIT`           | Generation reached the output limit            | Narrow the request or adjust the maximum output              |
 | `INVALID_CREDENTIALS`    | The credential is missing or rejected          | Update the credential before retrying                        |
 | `RATE_LIMITED`           | The provider rejected demand                   | Show a retry time when supplied                              |
 | `PROVIDER_UNAVAILABLE`   | Connection or service failed                   | Preserve partial text and offer a user-directed retry        |
@@ -30,6 +31,8 @@ A client-visible failure contains `code`, a safe display key, a suggested action
 | `STORAGE_UNAVAILABLE`    | A read, commit or migration failed             | Stop new dispatch, preserve data and show recovery options   |
 
 ## Retry semantics
+
+A model can exhaust its output allowance before producing visible text. A recorded cap of zero means the service set the limit. Try a shorter response or a different model. For an explicit cap, review the model settings and any shared task budget. Keep any reported usage and partial text. A length stop ends the turn without dispatching partial tool calls. For older failed turns, the desktop uses the original truncated chat call and its recorded output limit to explain the failure. It leaves stored error codes intact. The conversation shows one retry action for the latest unresolved attempt per question and keeps prior tool activity available.
 
 A failure before accepting a send can leave the draft intact with no run. A lost acknowledgement is different. Resubmit exactly the same request ID and payload to discover whether the run already exists. Reconnection uses the last applied cursor. Neither operation should create a duplicate model call.
 

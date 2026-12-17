@@ -372,6 +372,11 @@ func consumeOpenAISSEStream(ctx context.Context, body io.Reader, emit func(Strea
 		}
 	}
 
+	// A length stop can cut through a tool's JSON. Its fragments must never
+	// become proposals or obscure the terminal reason and usage receipt.
+	if finishReason == "length" {
+		return Outcome{StopReason: finishReason, Usage: lastUsage}
+	}
 	if outcome, failed := emitAssembledToolCalls(ctx, toolFragments, lastUsage, emit); failed {
 		return outcome
 	}

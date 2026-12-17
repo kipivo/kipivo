@@ -57,6 +57,42 @@ func (r *conversationRepo) EndCall(ctx context.Context, c storage.ModelCall) err
 	return requireTaskWrite(res, err)
 }
 
+// Older runs used PROVIDER_UNAVAILABLE for a length stop. Use the recorded
+// limit of the failed chat turn, never today's settings or a token-count
+// heuristic. Optional summary calls can truncate without failing the run.
+func (r *conversationRepo) ChatOutputLimits(ctx context.Context, id string, runIDs []string) (map[string]int, error) {
+	if len(runIDs) == 0 {
+		return nil, nil
+	}
+	ids, err := json.Marshal(runIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.q.QueryContext(ctx, `SELECT c.run_id, json_extract(CAST(c.metadata AS TEXT),'$.snapshot.maxOutput')
+		FROM model_calls c JOIN runs r ON r.id=c.run_id AND r.conversation_id=c.conversation_id
+		WHERE c.conversation_id=? AND c.run_id IN (SELECT value FROM json_each(?))
+		AND r.status='failed' AND r.error_code IN (?,?)
+		AND c.status='truncated' AND json_extract(CAST(c.metadata AS TEXT),'$.kind') IN ('chat','tool_followup','delegation')`,
+		id, string(ids), apperr.CodeOutputLimit, apperr.CodeProviderUnavailable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	limits := make(map[string]int)
+	for rows.Next() {
+		var runID string
+		var limit *int
+		if err := rows.Scan(&runID, &limit); err != nil {
+			return nil, err
+		}
+		// Zero records a service-side truncation with no local cap.
+		if limit != nil && *limit >= 0 {
+			limits[runID] = *limit
+		}
+	}
+	return limits, rows.Err()
+}
+
 func (r *conversationRepo) Calls(ctx context.Context, id string, limit int) ([]storage.ModelCall, error) {
 	rows, err := r.q.QueryContext(ctx, `SELECT c.metadata,c.status,
 		COALESCE((SELECT id FROM messages WHERE producing_run_id=c.run_id AND conversation_id=c.conversation_id AND role='assistant' LIMIT 1),'')

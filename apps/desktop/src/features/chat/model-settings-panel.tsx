@@ -7,11 +7,13 @@ import { Providers, type ModelSpec } from "../../mygo.gen";
 export function ModelSettingsPanel({
   model,
   onSaved,
+  defaultExpanded = false,
 }: {
   model: ModelSpec;
   onSaved: (model: ModelSpec) => void;
+  defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const { providerId, modelId, capabilities } = model;
   const [tokenCounter, setCounter] = useState(
     model.counterOverride ? (model.tokenCounter ?? "") : "",

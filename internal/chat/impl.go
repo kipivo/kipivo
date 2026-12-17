@@ -193,11 +193,15 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 	// so reopening a completed turn or switching branches restores call IDs and sources offline.
 	seenRuns := make(map[string]struct{})
 	var runOrder []string
+	var failedRuns []string
 	for _, m := range selectedPath {
 		if m.ProducingRunID != nil && *m.ProducingRunID != "" {
 			if _, ok := seenRuns[*m.ProducingRunID]; !ok {
 				seenRuns[*m.ProducingRunID] = struct{}{}
 				runOrder = append(runOrder, *m.ProducingRunID)
+				if m.CompletionState == storage.CompletionFailed {
+					failedRuns = append(failedRuns, *m.ProducingRunID)
+				}
 			}
 		}
 	}
@@ -211,6 +215,13 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 	// assistant delta. Keep their tool cards reachable on the input message.
 	for _, r := range unattached {
 		runOrder = append(runOrder, r.ID)
+		if r.Status == storage.RunStatusFailed {
+			failedRuns = append(failedRuns, r.ID)
+		}
+	}
+	outputLimits, err := tx.Conversations().ChatOutputLimits(ctx, id, failedRuns)
+	if err != nil {
+		return Snapshot{}, err
 	}
 	var toolEvents []storage.RunEvent
 	for _, rid := range runOrder {
@@ -239,6 +250,7 @@ func readSnapshot(ctx context.Context, tx storage.Tx, id string) (Snapshot, erro
 		Siblings:               siblings,
 		ActiveRun:              activeRun,
 		UnattachedTerminalRuns: unattached,
+		OutputLimits:           outputLimits,
 		ToolEvents:             toolEvents,
 		CursorSeq:              cursorSeq,
 	}, nil

@@ -26,6 +26,7 @@ export function ProviderPanel({
   onDefault,
   onCatalogChange,
   onStart,
+  showCapabilities,
 }: {
   providers: ProviderView[];
   setProviders: Dispatch<SetStateAction<ProviderView[]>>;
@@ -38,6 +39,7 @@ export function ProviderPanel({
   onDefault: () => void;
   onCatalogChange: () => void;
   onStart?: () => void;
+  showCapabilities?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -253,6 +255,7 @@ export function ProviderPanel({
                   <ModelSettingsPanel
                     key={JSON.stringify([selectedProviderId, effectiveModel])}
                     model={currentModel}
+                    defaultExpanded={showCapabilities}
                     onSaved={(updated) =>
                       setResolvedModel((prev) =>
                         prev?.providerId === updated.providerId && prev.modelId === updated.modelId

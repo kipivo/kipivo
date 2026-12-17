@@ -56,7 +56,10 @@ func (m *Manager) planRequest(bg context.Context, w *piworker.Session, child boo
 	if err != nil {
 		return requestPlan{}, err
 	}
-	history := eligibleHistory(branch)
+	history, err := requestHistory(bg, m.store.Runs(), branch)
+	if err != nil {
+		return requestPlan{}, err
+	}
 	req, err := fitContext(bg, w, withHistory(core, history), adapter.EstimateTokens, core.Snapshot.InputCapacity, nil)
 	if err != nil {
 		return requestPlan{}, err

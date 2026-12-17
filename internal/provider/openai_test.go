@@ -28,6 +28,22 @@ func testOpenAIModel() ModelSpec {
 	}
 }
 
+func TestLengthStopDiscardsUnfinishedToolCall(t *testing.T) {
+	stream := strings.NewReader(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"partial","function":{"name":"web_search","arguments":"{"}}]},"finish_reason":"length"}]}
+data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":32}}
+data: [DONE]
+`)
+	out := consumeOpenAISSEStream(t.Context(), stream, func(e StreamEvent) error {
+		if e.Kind != StreamEventUsage {
+			t.Fatal("unfinished proposal reached the consumer")
+		}
+		return nil
+	})
+	if out.Err != nil || out.StopReason != "length" || out.Usage == nil || out.Usage.OutputTokens == nil || *out.Usage.OutputTokens != 32 {
+		t.Fatal("partial tool JSON hid length stop or lost billed usage")
+	}
+}
+
 func TestOpenAIAdapterStreamsTextInterleavedToolsAndDeduplicatesUsage(t *testing.T) {
 	ctx := context.Background()
 	creds := NewMemoryCredentialStore()
