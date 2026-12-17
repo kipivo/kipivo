@@ -1,0 +1,37 @@
+internal/agent/schedule_config.go
+  s_5693907ac18d9b::t_f4659d78eef884 1-88
+internal/scheduler/commands.go
+  s_5693907ac18d9b::t_5fe89313bacb1d 1-251
+internal/scheduler/form.go
+  s_5693907ac18d9b::t_240fbc67e86bac 1-164
+internal/scheduler/interpret.go
+  s_5693907ac18d9b::t_15f0e99a48792f 1-215
+internal/scheduler/language.go
+  s_5693907ac18d9b::t_ff4b9f36499162 1-235
+internal/scheduler/language_test.go
+  s_5693907ac18d9b::t_109b94190abae0 1-71
+internal/scheduler/review.go
+  s_5693907ac18d9b::t_2094b9e96c30cf 1-306
+internal/scheduler/review_test.go
+  s_5693907ac18d9b::t_3d1a44a2242ff8 1-300
+internal/scheduler/scheduler.go
+  s_5693907ac18d9b::t_0cfb5f6dffcb6f 31-32,50
+internal/scheduler/timing_test.go
+  s_5693907ac18d9b::t_fea20fc405e41d 1-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8879a113abe3f717ad57cc2fb4929e50785824c5",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
