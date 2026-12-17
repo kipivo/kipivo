@@ -201,6 +201,11 @@ func (r *runRepo) UpdateStatus(ctx context.Context, runID string, from storage.R
 }
 
 func (r *runRepo) AppendEvent(ctx context.Context, event storage.RunEvent) error {
+	if db, ok := r.q.(*sql.DB); ok {
+		return withinTx(ctx, db, func(ctx context.Context, tx storage.Tx) error {
+			return tx.Runs().AppendEvent(ctx, event)
+		})
+	}
 	if event.CreatedAt.IsZero() {
 		event.CreatedAt = time.Now().UTC()
 	}

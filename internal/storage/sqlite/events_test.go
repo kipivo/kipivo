@@ -130,3 +130,33 @@ func BenchmarkEventWrites(b *testing.B) {
 		})
 	}
 }
+
+func TestEventAndWatermarkCommitTogether(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	eventFixture(t, s, "r")
+	if _, err := s.db.ExecContext(ctx, `CREATE TEMP TRIGGER reject_watermark
+ BEFORE UPDATE OF last_seq ON runs BEGIN SELECT RAISE(ABORT, 'injected failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	event := storage.RunEvent{RunID: "r", Seq: 1, Kind: storage.EventRunStarted}
+	if err := s.Runs().AppendEvent(ctx, event); err == nil {
+		t.Fatal("lost watermark update was not reported")
+	}
+	if events, err := s.Runs().ReplayChunk(ctx, "r", 0); err != nil || len(events) != 0 {
+		t.Fatalf("event visible after watermark failure: count=%d err=%v", len(events), err)
+	}
+	if _, err := s.db.ExecContext(ctx, "DROP TRIGGER reject_watermark"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Runs().AppendEvent(ctx, event); err != nil {
+		t.Fatalf("retry failed: %v", err)
+	}
+	if page, err := s.Runs().EventPage(ctx, "r", 0); err != nil || page.LastSeq != 1 || len(page.Events) != 1 {
+		t.Fatal("event page and watermark disagree", err)
+	}
+}

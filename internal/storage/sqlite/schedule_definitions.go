@@ -24,7 +24,7 @@ func scheduleTimes(state string, t time.Time) (any, any) {
 // Create and Replace also serve legacy callers outside an admission transaction.
 func (r *scheduleRepo) Create(ctx context.Context, s storage.Schedule) error {
 	if db, ok := r.q.(*sql.DB); ok {
-		return (&Store{db: db}).WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error { return tx.Schedules().Create(ctx, s) })
+		return withinTx(ctx, db, func(ctx context.Context, tx storage.Tx) error { return tx.Schedules().Create(ctx, s) })
 	}
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = time.Now().UTC()
@@ -87,7 +87,7 @@ func requireScheduleChange(res sql.Result, err error) error {
 
 func (r *scheduleRepo) Replace(ctx context.Context, s storage.Schedule) error {
 	if db, ok := r.q.(*sql.DB); ok {
-		return (&Store{db: db}).WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error { return tx.Schedules().Replace(ctx, s) })
+		return withinTx(ctx, db, func(ctx context.Context, tx storage.Tx) error { return tx.Schedules().Replace(ctx, s) })
 	}
 	timestamp, ms := scheduleTimes(s.State, s.NextRunAt)
 	if err := requireScheduleChange(r.q.ExecContext(ctx, `UPDATE schedules SET state=?,revision=revision+1,next_run_at=?,next_due_ms=?,slots=?,updated_at=?,

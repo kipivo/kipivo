@@ -252,7 +252,13 @@ func (s *Store) Schedules() storage.ScheduleRepository { return &scheduleRepo{q:
 
 // WithinTx runs fn inside a single atomic SQLite transaction.
 func (s *Store) WithinTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx) error) error {
-	sqlTx, err := s.db.BeginTx(ctx, nil)
+	return withinTx(ctx, s.db, fn)
+}
+
+// Multi-statement repositories also use this boundary when called directly
+// on a database. A repository scoped to an existing transaction joins it.
+func withinTx(ctx context.Context, db *sql.DB, fn func(context.Context, storage.Tx) error) error {
+	sqlTx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		e := apperr.New(apperr.CodeStorageUnavailable, "storage.tx_begin_failed")
 		e.Cause = err
