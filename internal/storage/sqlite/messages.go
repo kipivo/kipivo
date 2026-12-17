@@ -10,6 +10,19 @@ import (
 
 type messageRepo struct{ q querier }
 
+// The stored floor may lag behind the last message. Use the covering
+// conversation/position index without reading any message bodies or parts.
+func (r *messageRepo) NextPosition(ctx context.Context, conversationID string) (int64, error) {
+	var next int64
+	err := r.q.QueryRowContext(ctx, `
+		SELECT max(1, next_position, coalesce((
+			SELECT max(position) FROM messages WHERE conversation_id = conversations.id
+		), 0) + 1)
+		FROM conversations WHERE id = ?
+	`, conversationID).Scan(&next)
+	return next, err
+}
+
 func (r *messageRepo) Create(ctx context.Context, msg storage.Message) error {
 	if msg.CreatedAt.IsZero() {
 		msg.CreatedAt = time.Now().UTC()

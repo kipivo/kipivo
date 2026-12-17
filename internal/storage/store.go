@@ -78,6 +78,8 @@ type ConversationRepository interface {
 type MessageRepository interface {
 	Create(ctx context.Context, msg Message) error
 	Get(ctx context.Context, id string) (Message, error)
+	// NextPosition is for use in the same transaction as Create.
+	NextPosition(ctx context.Context, conversationID string) (int64, error)
 	ListByConversation(ctx context.Context, conversationID string) ([]Message, error)
 	UpdateLastSelectedChild(ctx context.Context, messageID string, childID string) error
 	SetLocalEdit(ctx context.Context, conversationID string, messageID string, content *string) error

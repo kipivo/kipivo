@@ -19,6 +19,49 @@ import (
 
 func strPtr(s string) *string { return &s }
 
+func TestNextPositionUsesConversationFloorAndAllBranches(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, c := range []storage.Conversation{{ID: "thread", NextPosition: 9}, {ID: "other"}} {
+		if err := db.Conversations().Create(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Messages().NextPosition(ctx, "absent"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("absent conversation", err)
+	}
+	err = db.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		check := func(id string, want int64) {
+			t.Helper()
+			if got, err := tx.Messages().NextPosition(ctx, id); err != nil || got != want {
+				t.Errorf("next position for %s = %d, want %d (%v)", id, got, want, err)
+			}
+		}
+		check("thread", 9)
+		check("other", 1)
+		for _, m := range []storage.Message{
+			{ID: "elsewhere", ConversationID: "other", Position: 70},
+			{ID: "branch", ConversationID: "thread", Position: 12},
+			{ID: "older", ConversationID: "thread", Position: 8},
+		} {
+			m.Role, m.CompletionState = storage.RoleUser, storage.CompletionComplete
+			if err := tx.Messages().Create(ctx, m); err != nil {
+				return err
+			}
+		}
+		check("thread", 13)
+		check("other", 71)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func assertAppErrCode(t *testing.T, err error, want apperr.Code) {
 	t.Helper()
 	if err == nil {
