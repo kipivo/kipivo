@@ -16,6 +16,7 @@ type ScheduleList struct {
 	Focus    string                     `json:"focus"`
 }
 type ScheduleQuery struct {
+	Proposal     *scheduler.ScheduleSource  `json:"proposal,omitzero"`
 	Unknown      map[string]json.RawMessage `json:",embed"`
 	Overview     *ScheduleList              `json:"overview,omitzero"`
 	Resolve      *scheduler.ScheduleResolve `json:"resolve,omitzero"`
@@ -25,6 +26,7 @@ type ScheduleQuery struct {
 	Detail       *string                    `json:"detail,omitzero"`
 }
 type ScheduleQueryResult struct {
+	Proposal     *scheduler.ScheduleProposal   `json:"proposal,omitzero"`
 	Overview     *ScheduleOverview             `json:"overview,omitzero"`
 	Resolve      *scheduler.ScheduleProposal   `json:"resolve,omitzero"`
 	Review       *scheduler.ScheduleProposal   `json:"review,omitzero"`
@@ -36,7 +38,7 @@ type ScheduleQueryResult struct {
 // Query never contacts a provider or changes a durable schedule.
 func (s *Schedules) Query(ctx context.Context, q ScheduleQuery) (ScheduleQueryResult, error) {
 	var out ScheduleQueryResult
-	if len(q.Unknown) != 0 || !exactlyOne(q.Overview != nil, q.Resolve != nil, q.Review != nil, q.Receipt != nil, q.Conversation != nil, q.Detail != nil) {
+	if len(q.Unknown) != 0 || !exactlyOne(q.Proposal != nil, q.Overview != nil, q.Resolve != nil, q.Review != nil, q.Receipt != nil, q.Conversation != nil, q.Detail != nil) {
 		return out, invalidOperation()
 	}
 	if err := ctx.Err(); err != nil {
@@ -49,6 +51,8 @@ func (s *Schedules) Query(ctx context.Context, q ScheduleQuery) (ScheduleQueryRe
 	switch {
 	case q.Overview != nil && len(q.Overview.Unknown) == 0 && len(q.Overview.Expanded) <= 256:
 		out.Overview, err = resultOf(s.overview(ctx, q.Overview.Expanded, q.Overview.Focus))
+	case q.Proposal != nil:
+		out.Proposal, err = resultOf(svc.ChatProposal(ctx, *q.Proposal))
 	case q.Resolve != nil:
 		out.Resolve, err = resultOf(svc.Resolve(ctx, *q.Resolve))
 	case q.Review != nil:
@@ -77,6 +81,7 @@ type CronRetry struct {
 }
 
 type ScheduleCommand struct {
+	Dismiss       *scheduler.ScheduleSource  `json:"dismiss,omitzero"`
 	Unknown       map[string]json.RawMessage `json:",embed"`
 	Translate     *scheduler.ScheduleResolve `json:"translate,omitzero"`
 	Create        *scheduler.ScheduleConfirm `json:"create,omitzero"`
@@ -102,12 +107,15 @@ type ScheduleCommandResult struct {
 
 func (s *Schedules) Invoke(ctx context.Context, c ScheduleCommand) (ScheduleCommandResult, error) {
 	var out ScheduleCommandResult
-	if len(c.Unknown) != 0 || !exactlyOne(c.Translate != nil, c.Create != nil, c.Replace != nil, c.Resume != nil, c.Retry != nil, c.Stop != nil, c.Pause != nil, c.Cancel != nil, c.Delete != nil, c.Cron != nil, c.RunCron != nil, c.RetryCron != nil, c.Notifications != nil) {
+	if len(c.Unknown) != 0 || !exactlyOne(c.Dismiss != nil, c.Translate != nil, c.Create != nil, c.Replace != nil, c.Resume != nil, c.Retry != nil, c.Stop != nil, c.Pause != nil, c.Cancel != nil, c.Delete != nil, c.Cron != nil, c.RunCron != nil, c.RetryCron != nil, c.Notifications != nil) {
 		return out, invalidOperation()
 	}
 	_, svc, err := s.ready()
 	if err != nil {
 		return out, err
+	}
+	if c.Dismiss != nil {
+		return out, svc.DismissProposal(*c.Dismiss)
 	}
 	if c.Translate != nil {
 		out.Translate, err = resultOf(svc.Translate(ctx, *c.Translate))

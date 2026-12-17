@@ -203,6 +203,7 @@ func logLiveCall(t *testing.T, c storage.ModelCall) {
 
 type liveTurn struct {
 	prompt, want                   string
+	scheduleTimezone               string
 	tokenLimit                     int
 	edit                           string
 	tool, summary, review, exclude string
@@ -228,6 +229,7 @@ func (p piSession) turn(t *testing.T, in liveTurn) (string, string) {
 	input := agent.StartRunInput{
 		ClientRequestID: uuid.NewString(), ConversationID: conv.ID, ExpectedRevision: conv.SelectionRevision,
 		Intent: agent.IntentSend, Content: in.prompt, ProviderID: "live", ModelID: p.model, TokenLimit: in.tokenLimit,
+		ScheduleTimezone: in.scheduleTimezone,
 	}
 	if in.edit != "" {
 		input.Intent = agent.IntentEditSend

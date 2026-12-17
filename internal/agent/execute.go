@@ -24,6 +24,10 @@ type toolExchange struct {
 }
 
 type runExecutionState struct {
+	clock             time.Time
+	proposal          *ScheduleDraft
+	inputRevision     int64
+	assistantRevision int64
 	scheduled         *scheduledJob
 	hasSearchEvidence bool
 	searchFailure     apperr.Code
@@ -42,8 +46,9 @@ type runExecutionState struct {
 // goes through the same terminal transaction, including a failed queue claim.
 func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 	state := &runExecutionState{
-		scheduled: launch.scheduled, worker: launch.worker,
-		seq: launch.startEvent.Seq, currentStatus: launch.run.Status,
+		scheduled: launch.scheduled, worker: launch.worker, clock: launch.clock,
+		inputRevision: launch.inputRevision,
+		seq:           launch.startEvent.Seq, currentStatus: launch.run.Status,
 	}
 	defer func() {
 		if state.worker != nil {
@@ -92,7 +97,7 @@ func (m *Manager) runTurn(launch runLaunch, ar *activeRun, state *runExecutionSt
 	if launch.scheduled != nil {
 		plan, err = m.scheduledPlan(launch)
 	} else {
-		plan, err = m.prepareInitialRequest(runCtx, bg, state.worker, ar.team != nil && ar.team.job != nil, run, bot, modelSpec, adapter, resolvedInput)
+		plan, err = m.prepareInitialRequest(runCtx, bg, state.worker, requestScope{child: ar.team != nil && ar.team.job != nil, clock: launch.clock}, run, bot, modelSpec, adapter, resolvedInput)
 	}
 	if runCtx.Err() != nil {
 		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
@@ -133,7 +138,7 @@ func (m *Manager) runTurn(launch runLaunch, ar *activeRun, state *runExecutionSt
 func (m *Manager) prepareInitialRequest(
 	runCtx context.Context,
 	bg context.Context,
-	worker *piworker.Session, child bool,
+	worker *piworker.Session, scope requestScope,
 	run storage.Run,
 	bot storage.Bot,
 	modelSpec provider.ModelSpec,
@@ -152,7 +157,7 @@ func (m *Manager) prepareInitialRequest(
 	if resolvedInput != "" && len(branch) > 0 {
 		branch[len(branch)-1].Parts = []storage.MessagePart{{Kind: storage.PartKindText, Content: resolvedInput}}
 	}
-	return m.planRequest(runCtx, worker, child, run.ID, run.ConversationID, bot, modelSpec, adapter, branch, run.Trigger)
+	return m.planRequest(runCtx, worker, scope, run.ID, run.ConversationID, bot, modelSpec, adapter, branch, run.Trigger)
 }
 
 func (m *Manager) appendAssistantDelta(
@@ -196,11 +201,16 @@ func (m *Manager) appendAssistantDelta(
 		if err := tx.Messages().Create(ctx, msg); err != nil {
 			return err
 		}
+		// A model can return its first delta long after the user switched
+		// branches. Save the answer under its input without taking focus back.
+		if !state.clock.IsZero() && conv.SelectionRevision != state.inputRevision {
+			return nil
+		}
 		if ar.work == nil || ar.work.task == nil || conv.SelectionRevision == ar.work.task.attempt.SelectionRevision {
 			if err := tx.Messages().UpdateLastSelectedChild(ctx, run.InputMessageID, id); err != nil {
 				return err
 			}
-			if _, err := tx.Conversations().UpdateSelection(ctx, run.ConversationID, &id, conv.SelectionRevision); err != nil {
+			if state.assistantRevision, err = tx.Conversations().UpdateSelection(ctx, run.ConversationID, &id, conv.SelectionRevision); err != nil {
 				return err
 			}
 		}
@@ -244,6 +254,8 @@ func nextToolRequest(worker *piworker.Session,
 
 	nextReq := req
 	nextReq.Messages = nextMessages
+	// A public lookup or any other first action closes the proposal path.
+	nextReq.Tools = slices.DeleteFunc(slices.Clone(req.Tools), func(t provider.ToolDefinition) bool { return t.Name == proposalTool })
 	if inputCap <= 0 {
 		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")
 	}

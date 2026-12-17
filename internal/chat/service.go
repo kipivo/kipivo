@@ -62,6 +62,7 @@ type ComposerState struct {
 
 // Snapshot is the atomic view of a conversation's selected path and active state.
 type Snapshot struct {
+	ScheduleProposalID     string               `json:"scheduleProposalId,omitempty"`
 	Composer               *ComposerState       `json:"composer,omitempty"`
 	DelegatedFrom          string               `json:"delegatedFrom,omitempty"`
 	Conversation           storage.Conversation `json:"conversation"`

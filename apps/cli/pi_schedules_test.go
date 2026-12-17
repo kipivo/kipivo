@@ -54,18 +54,28 @@ func TestLiveSchedules(t *testing.T) {
 		if err != nil || proposal.Route != "review" || proposal.Form == nil || proposal.Form.Action != storage.ActionReminder || !strings.Contains(proposal.Form.Text, "浇水") || len(proposal.PreviewMS) != 1 || !withinSecond(proposal.PreviewMS[0], start.Add(15*time.Minute)) {
 			t.Fatalf("translation did not preserve relative timing and action: %s %s %v", proposal.Route, proposal.Issue, err)
 		}
-		p.checkSchedulePreview(t, false)
+		p.checkSchedulePreview(t, "schedule_intent")
 	})
-	t.Run("NativeToolTranslation", func(t *testing.T) {
+	t.Run("NativeChatProposal", func(t *testing.T) {
 		p := cfg.session(t)
 		s := p.scheduleService(t)
 		q := p.scheduleQuery("给久坐的自己定个约定吧，隔上一个半钟头就叫我起来走走，一共三回。")
 		ctx := t.Context()
-		proposal, err := s.Translate(ctx, q)
+		runID, _ := p.turn(t, liveTurn{prompt: q.Source.Draft, scheduleTimezone: q.Timezone, want: "已生成定时草案。确认后才会创建任务。"})
+		conv, err := p.db.Conversations().Get(ctx, p.conv.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, ok := p.mgr.PendingSchedule(conv.ID, conv.SelectionRevision)
+		if !ok || d.RunID != runID {
+			t.Fatal("missing chat proposal")
+		}
+		q.Source = scheduler.ScheduleSource{ConversationID: conv.ID, SelectionRevision: conv.SelectionRevision, ProposalID: d.ID}
+		proposal, err := s.ChatProposal(ctx, q.Source)
 		if err != nil || proposal.Route != "review" || proposal.Form == nil || proposal.Form.Action != storage.ActionReminder || !strings.Contains(proposal.Form.Text, "走走") || proposal.Form.IntervalSeconds != 5400 || proposal.Form.Count != 3 || len(proposal.PreviewMS) != 3 {
 			t.Fatalf("tool translation did not preserve interval and count: %s %s %v", proposal.Route, proposal.Issue, err)
 		}
-		p.checkSchedulePreview(t, true)
+		p.checkSchedulePreview(t, "chat")
 		p.confirmAndTick(t, s, q, proposal)
 		results, err := p.db.InboxPage(ctx, "", "", 0)
 		if err != nil || len(results.Items) != 1 || results.Items[0].Result != proposal.Form.Text || p.adapter.calls.Load() != 1 {
@@ -183,7 +193,7 @@ func (p piSession) scheduleService(t *testing.T) *scheduler.Service {
 		s.Stop()
 		s.Wait()
 		if t.Failed() {
-			// Distinguish a failed classifier from a failed second request.
+			// Inspect metering for the last turn and any search follow-up.
 			// Never log the provider response or the submitted text.
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -198,11 +208,11 @@ func (p piSession) scheduleService(t *testing.T) *scheduler.Service {
 func (p piSession) scheduleQuery(draft string) scheduler.ScheduleResolve {
 	return scheduler.ScheduleResolve{Source: scheduler.ScheduleSource{ConversationID: p.conv.ID, SelectionRevision: p.conv.SelectionRevision, Draft: draft}, BotID: p.conv.BotID, ProviderID: "live", ModelID: p.model, Timezone: "Asia/Shanghai"}
 }
-func (p piSession) checkSchedulePreview(t *testing.T, native bool) {
+func (p piSession) checkSchedulePreview(t *testing.T, kind string) {
 	t.Helper()
 	records, err := p.db.Conversations().Calls(t.Context(), p.conv.ID, 8)
-	if err != nil || len(records) != 1 || p.adapter.calls.Load() != 1 || records[0].Kind != "schedule_intent" {
-		t.Fatal("expected exactly one routing call")
+	if err != nil || len(records) != 1 || p.adapter.calls.Load() != 1 || records[0].Kind != kind {
+		t.Fatal("expected one metered request of kind", kind)
 	}
 	for _, call := range records {
 		logLiveCall(t, call)
@@ -211,7 +221,7 @@ func (p piSession) checkSchedulePreview(t *testing.T, native bool) {
 		}
 	}
 	req := p.adapter.last.Load()
-	if req == nil || len(req.Messages) != 1 || native != (len(req.Tools) == 1 && req.Tools[0].Name == "route_message") || !native && len(req.Tools) != 0 {
+	if req == nil || len(req.Messages) != 1 || kind == "chat" && (len(req.Tools) != 1 || req.Tools[0].Name != "propose_schedule") || kind == "schedule_intent" && len(req.Tools) != 0 {
 		t.Fatal("incorrect preview scope")
 	}
 	if rows, err := p.db.Schedules().List(t.Context()); err != nil || len(rows) != 0 {
@@ -221,8 +231,10 @@ func (p piSession) checkSchedulePreview(t *testing.T, native bool) {
 func (p piSession) confirmAndTick(t *testing.T, s *scheduler.Service, q scheduler.ScheduleResolve, v scheduler.ScheduleProposal) storage.ScheduleReceipt {
 	t.Helper()
 	ctx := t.Context()
-	if err := p.db.Conversations().SaveDraft(ctx, p.conv.ID, q.Source.Draft); err != nil {
-		t.Fatal(err)
+	if q.Source.ProposalID == "" {
+		if err := p.db.Conversations().SaveDraft(ctx, p.conv.ID, q.Source.Draft); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r, err := s.Confirm(ctx, "create", scheduler.ScheduleConfirm{RequestID: uuid.NewString(), ReviewID: v.ReviewID})
 	if err != nil || r.DueMS != v.PreviewMS[0] {

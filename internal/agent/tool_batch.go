@@ -39,6 +39,11 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		slots[i] = &p.exchanges[idx]
 		delete(p.waiting, r.ID)
 	}
+	if p.isScheduleTurn() {
+		// This is a format acknowledgement. No tool executor, permissions
+		// change, model follow-up or durable schedule can result from it.
+		return []string{`{"status":"review_required"}`}, nil
+	}
 	s := p.state
 	jobs := make([]preparedTool, len(refs))
 	var reviews []tools.ValidatedCall

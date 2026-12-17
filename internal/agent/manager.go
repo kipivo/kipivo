@@ -23,6 +23,7 @@ const (
 // StartRunInput captures a user-initiated run request after bridge validation.
 // Trigger is always assigned by the caller boundary, never trusted from UI.
 type StartRunInput struct {
+	ScheduleTimezone string `json:"scheduleTimezone,omitempty"`
 	scheduled        *scheduledJob
 	detachedBot      string             // Only set by isolated owner-side admissions.
 	TokenLimit       int                `json:"tokenLimit,omitempty"`

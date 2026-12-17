@@ -17,6 +17,7 @@ import (
 )
 
 type ScheduleSource struct {
+	ProposalID        string                     `json:"proposalId,omitempty"`
 	Unknown           map[string]json.RawMessage `json:",embed"`
 	ConversationID    string                     `json:"conversationId"`
 	SelectionRevision int64                      `json:"selectionRevision"`
@@ -86,12 +87,23 @@ type pendingReview struct {
 	sourceRevision          int64
 	draftHash               [32]byte
 	fromChat                bool
+	proposalID              string
 	expires                 time.Time
 }
 
 func stale() error { return apperr.New(apperr.CodeStaleSelection, "schedule.changed") }
 
-func validateSource(ctx context.Context, tx storage.Tx, botID string, source ScheduleSource) error {
+func (s *Service) validateSource(ctx context.Context, tx storage.Tx, botID string, source ScheduleSource) error {
+	if source.ProposalID != "" {
+		d, err := s.chatDraft(ctx, tx, source)
+		if err != nil {
+			return err
+		}
+		if d.BotID != botID {
+			return stale()
+		}
+		return nil
+	}
 	if len(source.Unknown) != 0 || source.ConversationID == "" || source.SelectionRevision < 0 || !utf8.ValidString(source.Draft) || strings.ContainsRune(source.Draft, 0) {
 		return invalid("invalid_input")
 	}
@@ -109,7 +121,7 @@ func (q ScheduleResolve) local(ref time.Time) parsedIntent {
 // Resolve is the offline query. Only a submitted message may invoke Translate.
 func (s *Service) Resolve(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
 	ref := s.now().UTC()
-	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 || !q.Router.valid() {
+	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 || q.Source.ProposalID != "" || !q.Router.valid() {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
 	read := q.local(ref)
@@ -126,10 +138,10 @@ type scheduleTranslator interface {
 // Translate classifies a normal send with the selected model. Keep the original
 // clock for local recovery so a timeout cannot shift relative reminders.
 func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
-	if len(q.Unknown) != 0 || !q.Router.valid() || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
+	if len(q.Unknown) != 0 || q.Source.ProposalID != "" || !q.Router.valid() || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
-	if err := validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
+	if err := s.validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
 		return ScheduleProposal{}, err
 	}
 	ref := s.now().UTC()
@@ -162,7 +174,7 @@ func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (SchedulePro
 }
 
 func (s *Service) propose(ctx context.Context, q ScheduleResolve, read parsedIntent, now time.Time) (ScheduleProposal, error) {
-	if err := validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
+	if err := s.validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
 		return ScheduleProposal{}, err
 	}
 	if read.route != "review" {
@@ -208,10 +220,14 @@ func (s *Service) review(ctx context.Context, q ScheduleReview, now time.Time) (
 			if len(q.Source.Draft) > maxScheduleText {
 				return out, invalid("too_long")
 			}
-			if err := validateSource(ctx, s.store, q.BotID, *q.Source); err != nil {
+			if err := s.validateSource(ctx, s.store, q.BotID, *q.Source); err != nil {
 				return out, err
 			}
-			r.fromChat, r.sourceRevision, r.draftHash = true, q.Source.SelectionRevision, sha256.Sum256([]byte(q.Source.Draft))
+			r.fromChat, r.sourceRevision = true, q.Source.SelectionRevision
+			r.proposalID = q.Source.ProposalID
+			if r.proposalID == "" {
+				r.draftHash = sha256.Sum256([]byte(q.Source.Draft))
+			}
 		}
 	case "replace", "resume", "occurrence.retry":
 		if q.ScheduleID == "" || q.Revision < 1 || q.Source != nil || q.BotID != "" || (q.Operation == "replace") != (q.Form != nil) || (q.Operation == "occurrence.retry") != (q.OccurrenceID != "") {
@@ -237,7 +253,13 @@ func (s *Service) review(ctx context.Context, q ScheduleReview, now time.Time) (
 		}
 		r.schedule.BotID = q.BotID
 		if q.Operation == "create" {
-			r.schedule.ID, r.schedule.Revision = "sched_"+uuid.NewString(), 1
+			// All edits of an accepted chat turn share a single possible
+			// schedule ID, including concurrent confirmations from two windows.
+			id := r.proposalID
+			if id == "" {
+				id = uuid.NewString()
+			}
+			r.schedule.ID, r.schedule.Revision = "sched_"+id, 1
 			if q.Source != nil {
 				r.schedule.OriginConversationID = q.Source.ConversationID
 			}

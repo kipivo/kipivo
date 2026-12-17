@@ -19,10 +19,10 @@ func (m *Manager) buildRequest(bg context.Context, requestID, conversationID str
 		return requestPlan{}, err
 	}
 	defer w.Close()
-	return m.planRequest(bg, w, false, requestID, conversationID, bot, modelSpec, adapter, branch, trigger)
+	return m.planRequest(bg, w, requestScope{}, requestID, conversationID, bot, modelSpec, adapter, branch, trigger)
 }
 
-func (m *Manager) planRequest(bg context.Context, w *piworker.Session, child bool, requestID, conversationID string, bot storage.Bot, modelSpec provider.ModelSpec, adapter provider.Adapter, branch []storage.Message, trigger storage.RunTrigger) (requestPlan, error) {
+func (m *Manager) planRequest(bg context.Context, w *piworker.Session, scope requestScope, requestID, conversationID string, bot storage.Bot, modelSpec provider.ModelSpec, adapter provider.Adapter, branch []storage.Message, trigger storage.RunTrigger) (requestPlan, error) {
 	reg, _, _, _ := m.getToolRuntime()
 	var allowedTools []provider.ToolDefinition
 	if reg != nil && modelSpec.Capabilities.ToolCalls {
@@ -30,7 +30,7 @@ func (m *Manager) planRequest(bg context.Context, w *piworker.Session, child boo
 		if err != nil {
 			return requestPlan{}, err
 		}
-		allowedTools = available.Definitions()
+		allowedTools = slices.DeleteFunc(available.Definitions(), func(t provider.ToolDefinition) bool { return t.Name == proposalTool })
 	}
 
 	plan, err := planForBranch(bg, m.store.Conversations(), conversationID, branch)
@@ -52,7 +52,7 @@ func (m *Manager) planRequest(bg context.Context, w *piworker.Session, child boo
 		return requestPlan{}, err
 	}
 	core.Snapshot.BotRevision = bot.Revision
-	core, views, err := selectLayers(bg, w, adapter.EstimateTokens, core, plan, mems, files, trigger == storage.TriggerInteractive, child)
+	core, views, err := selectLayers(bg, w, adapter.EstimateTokens, core, plan, mems, files, trigger == storage.TriggerInteractive, scope)
 	if err != nil {
 		return requestPlan{}, err
 	}
@@ -90,6 +90,10 @@ type ContextPreview struct {
 }
 
 func (m *Manager) Preview(ctx context.Context, id, providerID, modelID, draft string) (ContextPreview, error) {
+	return m.PreviewChat(ctx, id, providerID, modelID, draft, "")
+}
+
+func (m *Manager) PreviewChat(ctx context.Context, id, providerID, modelID, draft, zone string) (ContextPreview, error) {
 	var out ContextPreview
 	adapter, ok := m.getAdapter(providerID)
 	if !ok {
@@ -129,7 +133,14 @@ func (m *Manager) Preview(ctx context.Context, id, providerID, modelID, draft st
 		draft = skill.Request
 	}
 	branch := append(snap.SelectedPath, storage.Message{Role: storage.RoleUser, Parts: []storage.MessagePart{{Kind: storage.PartKindText, Content: strings.TrimSpace(draft)}}})
-	plan, err := m.planRequest(ctx, w, false, "preview", id, bot, spec, adapter, branch, storage.TriggerInteractive)
+	scope := requestScope{}
+	if spec.Capabilities.ToolCalls && providerID != provider.FixtureProviderID && skill.Name == "" && eligibleForProposal(draft) {
+		scope.clock, err = scheduleClock(m.currentTime(), zone)
+		if err != nil {
+			return out, err
+		}
+	}
+	plan, err := m.planRequest(ctx, w, scope, "preview", id, bot, spec, adapter, branch, storage.TriggerInteractive)
 	if err != nil {
 		return out, err
 	}

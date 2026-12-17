@@ -313,6 +313,7 @@ export interface ContextPreview {
 }
 
 export interface ContextQuery {
+  scheduleTimezone?: string;
   conversationId: string;
   providerId: string;
   modelId: string;
@@ -895,6 +896,7 @@ export interface Schedule {
 }
 
 export interface ScheduleCommand {
+  dismiss?: ScheduleSource;
   [key: string]: unknown;
   translate?: ScheduleResolve;
   create?: ScheduleConfirm;
@@ -1006,6 +1008,7 @@ export interface ScheduleProposal {
 }
 
 export interface ScheduleQuery {
+  proposal?: ScheduleSource;
   [key: string]: unknown;
   overview?: ScheduleList;
   resolve?: ScheduleResolve;
@@ -1016,6 +1019,7 @@ export interface ScheduleQuery {
 }
 
 export interface ScheduleQueryResult {
+  proposal?: ScheduleProposal;
   overview?: ScheduleOverview;
   resolve?: ScheduleProposal;
   review?: ScheduleProposal;
@@ -1073,6 +1077,7 @@ export interface ScheduleRule {
 }
 
 export interface ScheduleSource {
+  proposalId?: string;
   [key: string]: unknown;
   conversationId: string;
   selectionRevision: number;
@@ -1229,6 +1234,7 @@ export type SkillMode = "disabled" | "manual" | "automatic";
 
 /** Snapshot is the atomic view of a conversation's selected path and active state. */
 export interface Snapshot {
+  scheduleProposalId?: string;
   composer?: ComposerState;
   delegatedFrom?: string;
   conversation: Conversation;
@@ -1246,6 +1252,7 @@ export interface Snapshot {
  * Trigger is always assigned by the caller boundary, never trusted from UI.
  */
 export interface StartRunInput {
+  scheduleTimezone?: string;
   tokenLimit?: number;
   work?: WorkOptions;
   webScope?: string;

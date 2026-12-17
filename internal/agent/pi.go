@@ -88,6 +88,9 @@ func (p *piRun) loop(ctx context.Context) error {
 		}
 		switch frame.Type {
 		case "complete":
+			if frame.Step == p.step && p.outcome.StopReason == "tool_calls" && p.isScheduleTurn() {
+				return p.finishProposal(ctx)
+			}
 			if frame.Step != p.step || p.outcome.StopReason == "tool_calls" {
 				return invalid
 			}
@@ -108,7 +111,7 @@ func (p *piRun) loop(ctx context.Context) error {
 				return invalid
 			}
 			if p.step > 0 {
-				if len(p.exchanges) == 0 || p.outcome.StopReason != "tool_calls" {
+				if len(p.exchanges) == 0 || p.isScheduleTurn() || p.outcome.StopReason != "tool_calls" {
 					return invalid
 				}
 				if !p.advance(ctx) {
@@ -183,6 +186,9 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 				return nil
 			}
 			prop := *ev.ToolProposal
+			if prop.ToolName == proposalTool && (p.step != 1 || p.state.clock.IsZero() || len(p.exchanges) > 0 || len(prop.ArgumentsJSON) > maxProposalBytes || strings.TrimSpace(prop.CallID) == "") || p.isScheduleTurn() {
+				return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
+			}
 			prop.CallID = strings.TrimSpace(prop.CallID)
 			if prop.CallID == "" {
 				prop.CallID = "call_" + uuid.NewString()
@@ -204,6 +210,9 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 		}
 		return nil
 	})
+	if p.isScheduleTurn() && p.outcome.Err == nil && p.outcome.StopReason != "tool_calls" {
+		p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "provider.incomplete_stream")
+	}
 	if p.state.summaryAttempted || p.outcome.Usage != nil || p.step > 1 || p.outcome.StopReason == "tool_calls" {
 		usage := usagePayload(p.step, p.outcome.Usage)
 		if err := p.manager.appendRunEvent(bg, p.active, p.state, storage.EventUsage, usage); err != nil && p.outcome.Err == nil {

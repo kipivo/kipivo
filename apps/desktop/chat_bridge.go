@@ -108,10 +108,18 @@ func (c *Chat) getConversation(ctx context.Context, conversationID string, withC
 	if err != nil {
 		return chat.Snapshot{}, err
 	}
+	var snap chat.Snapshot
 	if withComposer {
-		return svc.OpenConversation(ctx, conversationID)
+		snap, err = svc.OpenConversation(ctx, conversationID)
+	} else {
+		snap, err = svc.GetConversation(ctx, conversationID)
 	}
-	return svc.GetConversation(ctx, conversationID)
+	if err == nil && snap.ActiveRun == nil && c.runs != nil && snap.Conversation.ActiveLeafMessageID != nil {
+		if d, ok := c.runs.PendingSchedule(conversationID, snap.Conversation.SelectionRevision); ok && d.LeafID == *snap.Conversation.ActiveLeafMessageID {
+			snap.ScheduleProposalID = d.ID
+		}
+	}
+	return snap, err
 }
 
 // selectBranch switches the selected branch with optimistic revision checks.
@@ -366,11 +374,11 @@ func (c *Chat) saveDraft(id, content string) error {
 	return svc.SaveDraft(context.Background(), id, content)
 }
 
-func (c *Chat) previewContext(ctx context.Context, id, providerID, modelID, draft string) (agent.ContextPreview, error) {
+func (c *Chat) previewContext(ctx context.Context, id, providerID, modelID, draft, zone string) (agent.ContextPreview, error) {
 	if c == nil || c.runs == nil || len(draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
 	}
-	preview, err := c.runs.Preview(ctx, id, providerID, modelID, draft)
+	preview, err := c.runs.PreviewChat(ctx, id, providerID, modelID, draft, zone)
 	if err == nil && strings.TrimSpace(draft) != "" {
 		c.runs.WarmWorker()
 	}

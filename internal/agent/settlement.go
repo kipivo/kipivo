@@ -44,6 +44,12 @@ func (m *Manager) finishRun(ctx context.Context, ar *activeRun, s *runExecutionS
 		errCodePtr = &code
 	}
 
+	// The selected snapshot hides proposals until the run has committed.
+	// Publish the in-memory handle before observers can see that transition.
+	publish := s.proposal != nil && toStatus == storage.RunStatusCompleted
+	if publish {
+		m.rememberDraft(*s.proposal)
+	}
 	var committedEvent storage.RunEvent
 	commit := func(ctx context.Context, tx storage.Tx) error {
 		if !CanTransition(fromStatus, toStatus) {
@@ -95,6 +101,9 @@ func (m *Manager) finishRun(ctx context.Context, ar *activeRun, s *runExecutionS
 		}
 	}
 
+	if publish {
+		m.DismissSchedule(s.proposal.ConversationID, s.proposal.ID)
+	}
 	// A stale sequence or failed report write must not leave an ownerless
 	// active run. Read back only the tail the worker hasn't published.
 	if err := m.settleAbandoned(ctx, runID, toStatus == storage.RunStatusCancelled); err != nil {

@@ -44,8 +44,15 @@ func translation(label string, raw []byte, draft, zone, provider, model string, 
 	default:
 		return unclear
 	}
+	return translateProposal(raw, draft, "", zone, provider, model, ref)
+}
+
+func translateProposal(raw []byte, draft, previous, zone, provider, model string, ref time.Time) parsedIntent {
+	unclear := parsedIntent{route: "clarify", issue: "translation_unclear"}
 	var v previewArguments
-	quoted := func(span string) bool { return strings.TrimSpace(span) != "" && strings.Contains(draft, span) }
+	quoted := func(span string) bool {
+		return strings.TrimSpace(span) != "" && (strings.Contains(draft, span) || strings.Contains(previous, span))
+	}
 	evidence := func(present bool, span string) bool {
 		if !present {
 			return span == ""

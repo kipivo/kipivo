@@ -51,6 +51,9 @@ func requestFingerprint(in StartRunInput) (string, error) {
 	if in.WebScope != "" {
 		parts = append(parts, in.WebScope)
 	}
+	if in.ScheduleTimezone != "" {
+		parts = append(parts, "schedule-zone="+in.ScheduleTimezone)
+	}
 	for _, p := range parts {
 		h.Write([]byte(p))
 		h.Write([]byte{0})
@@ -78,6 +81,9 @@ func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
 	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
 		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
 	}
+	if in.ScheduleTimezone != "" && (in.Trigger != storage.TriggerInteractive || in.Work != nil || in.Intent != IntentSend || in.detachedBot != "" || in.scheduled != nil || !eligibleForProposal(in.Content)) {
+		return in, apperr.New(apperr.CodeUnsupportedCapability, "schedule.invalid_input")
+	}
 	if in.TokenLimit < 0 || in.TokenLimit > 100000000 || (in.Work != nil && (in.Trigger != storage.TriggerInteractive || in.WebScope != "" || in.Intent != IntentSend || !in.Work.valid(in))) {
 		return in, apperr.New(apperr.CodeUnsupportedCapability, "work.invalid")
 	}
@@ -96,13 +102,14 @@ type runAdmitter struct {
 	catalog   skills.Catalog
 	skill     skills.Selection
 
-	runID      string
-	reused     bool
-	runRecord  storage.Run
-	startEvent storage.RunEvent
-	botRecord  storage.Bot
-	address    *addressPlan
-	work       *workPlan
+	runID         string
+	reused        bool
+	runRecord     storage.Run
+	inputRevision int64
+	startEvent    storage.RunEvent
+	botRecord     storage.Bot
+	address       *addressPlan
+	work          *workPlan
 }
 
 func (a *runAdmitter) checkIdempotency(ctx context.Context, tx storage.Tx) (bool, error) {
@@ -286,6 +293,7 @@ func (a *runAdmitter) persistRun(ctx context.Context, tx storage.Tx, inputMsgID 
 		a.botRecord.Instructions = strings.TrimSpace(a.botRecord.Instructions + "\n\n" + a.skill.Instructions)
 	}
 	a.runID = "run_" + uuid.NewString()
+	a.inputRevision = convRevision
 	now := time.Now().UTC()
 	a.runRecord = storage.Run{
 		ID:                 a.runID,

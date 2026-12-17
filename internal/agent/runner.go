@@ -27,6 +27,7 @@ type Manager struct {
 	disableTaskResume bool
 	openRunWorker     func(context.Context) (*piworker.Session, error)
 	standby           piworker.Standby
+	drafts            scheduleDrafts
 	pool              *callPool
 	extraTools        func(context.Context, string) ([]tools.ToolSpec, error)
 	store             storage.Store
@@ -157,6 +158,9 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	go func() {
 		m.standby.Close()
 		m.wg.Wait()
+		m.drafts.mu.Lock()
+		clear(m.drafts.byConversation)
+		m.drafts.mu.Unlock()
 		close(done)
 	}()
 
@@ -364,6 +368,16 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	if err != nil {
 		return "", err
 	}
+	var clock time.Time
+	if in.ScheduleTimezone != "" {
+		if job != nil || !modelSpec.Capabilities.ToolCalls || in.ProviderID == provider.FixtureProviderID {
+			return "", apperr.New(apperr.CodeUnsupportedCapability, "schedule.tools_required")
+		}
+		clock, err = scheduleClock(m.currentTime(), in.ScheduleTimezone)
+		if err != nil {
+			return "", err
+		}
+	}
 	var task *planExecution
 	if isPlan {
 		task, err = m.resolveTaskTargets(ctx, in.Work.Targets)
@@ -409,6 +423,9 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		return admitter.runID, nil
 	}
 
+	if admitter.skill.Name != "" || admitter.address != nil {
+		clock = time.Time{}
+	}
 	resolvedInput := admitter.skill.Request
 	if job != nil && job.quote != nil {
 		resolvedInput = job.quote.withTask(in.Content)
@@ -424,6 +441,8 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		adapter:       adapter,
 		modelSpec:     modelSpec,
 		webScope:      admitter.in.WebScope,
+		clock:         clock,
+		inputRevision: admitter.inputRevision,
 		resolvedInput: resolvedInput,
 		skill:         admitter.skill,
 		job:           job,
@@ -435,6 +454,8 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 }
 
 type runLaunch struct {
+	inputRevision int64
+	clock         time.Time
 	scheduled     *scheduledJob
 	startEvent    storage.RunEvent
 	ctx           context.Context

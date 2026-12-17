@@ -24,6 +24,7 @@ type RunReceiptQuery struct {
 }
 
 type ContextQuery struct {
+	ScheduleTimezone string `json:"scheduleTimezone,omitempty"`
 	ConversationRef
 	ProviderID string `json:"providerId"`
 	ModelID    string `json:"modelId"`
@@ -102,7 +103,7 @@ func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) 
 		out.Preview, err = resultOf(c.previewConversation(ctx, q.Preview.ConversationID))
 	case q.Context != nil:
 		in := q.Context
-		out.Context, err = resultOf(c.previewContext(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft))
+		out.Context, err = resultOf(c.previewContext(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft, in.ScheduleTimezone))
 	case q.Calls != nil:
 		in := q.Calls
 		if _, err = store.Conversations().Get(ctx, in.ConversationID); err == nil {

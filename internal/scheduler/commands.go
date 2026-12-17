@@ -62,6 +62,7 @@ func (s *Service) Confirm(ctx context.Context, op string, in ScheduleConfirm) (s
 	digest := sha256.Sum256([]byte("schedule-v1\x00" + op + "\x00" + in.ReviewID))
 	fingerprint := hex.EncodeToString(digest[:])
 	committed := false
+	var accepted *ScheduleSource
 	err := s.store.WithinTx(ctx, func(ctx context.Context, tx storage.Tx) error {
 		repo := tx.Schedules()
 		// A retry may arrive on a new mount or after the rule has fired.
@@ -97,7 +98,20 @@ func (s *Service) Confirm(ctx context.Context, op string, in ScheduleConfirm) (s
 				return stale()
 			}
 		}
-		if r.fromChat {
+		if r.proposalID != "" {
+			accepted = &ScheduleSource{ConversationID: sched.OriginConversationID, SelectionRevision: r.sourceRevision, ProposalID: r.proposalID}
+			if err := s.validateSource(ctx, tx, sched.BotID, *accepted); err != nil {
+				return err
+			}
+			// Another review of this same turn may have committed before
+			// its owner could discard the in-memory handle. The decision
+			// is stale, so the client need not wait for a missing receipt.
+			if _, err := repo.Get(ctx, sched.ID); err == nil {
+				return stale()
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		} else if r.fromChat {
 			text, err := tx.Conversations().Draft(ctx, sched.OriginConversationID)
 			if err != nil {
 				return err
@@ -105,7 +119,7 @@ func (s *Service) Confirm(ctx context.Context, op string, in ScheduleConfirm) (s
 			if sha256.Sum256([]byte(text)) != r.draftHash {
 				return stale()
 			}
-			if err := validateSource(ctx, tx, sched.BotID, ScheduleSource{ConversationID: sched.OriginConversationID, SelectionRevision: r.sourceRevision, Draft: text}); err != nil {
+			if err := s.validateSource(ctx, tx, sched.BotID, ScheduleSource{ConversationID: sched.OriginConversationID, SelectionRevision: r.sourceRevision, Draft: text}); err != nil {
 				return err
 			}
 			if err := tx.Conversations().SaveDraft(ctx, sched.OriginConversationID, ""); err != nil {
@@ -159,6 +173,9 @@ func (s *Service) Confirm(ctx context.Context, op string, in ScheduleConfirm) (s
 		return storage.ScheduleReceipt{}, err
 	}
 	if committed {
+		if accepted != nil {
+			_ = s.DismissProposal(*accepted)
+		}
 		s.reviewMu.Lock()
 		delete(s.reviews, in.ReviewID)
 		s.reviewMu.Unlock()

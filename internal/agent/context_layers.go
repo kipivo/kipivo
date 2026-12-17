@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"kipivo.local/kipivo/internal/piworker"
 	"kipivo.local/kipivo/internal/provider"
@@ -68,15 +69,27 @@ func (f *managedFile) section(limit int) (string, bool) {
 	return section, len(excerpt) < f.total
 }
 
-func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstimator, core provider.Request, plan storage.TaskPlan, mems []storage.BotMemory, files []storage.Attachment, interactive, child bool) (provider.Request, []planView, error) {
+func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstimator, core provider.Request, plan storage.TaskPlan, mems []storage.BotMemory, files []storage.Attachment, interactive bool, scope requestScope) (provider.Request, []planView, error) {
 	var web, delegate bool
 	for _, def := range core.Tools {
 		web = web || (interactive && def.Name == "web_search")
 		delegate = delegate || isDelegation(def.Name)
 	}
 	var guide layerGuide
-	if err := decide(ctx, w, "guidance", map[string]any{"web": web, "delegate": delegate, "child": child, "plan": policyPlan(plan)}, &guide, nil); err != nil {
+	args := map[string]any{"web": web, "delegate": delegate, "child": scope.child, "plan": policyPlan(plan)}
+	offer := interactive && !scope.child && !scope.clock.IsZero() && core.Model.Capabilities.ToolCalls
+	if offer {
+		args["schedule"] = map[string]string{"reference": scope.clock.Format(time.RFC3339), "weekday": scope.clock.Weekday().String(), "timezone": scope.clock.Location().String()}
+	}
+	if err := decide(ctx, w, "guidance", args, &guide, nil); err != nil {
 		return core, nil, err
+	}
+	if offer {
+		tool, ok := guide.Schedule.definition(proposalTool)
+		if !ok {
+			return core, nil, policyError(ctx, piworker.ErrProtocol)
+		}
+		core.Tools = append(core.Tools, tool)
 	}
 	if !validText(guide.SkillHint, 1024) || !validText(guide.DelegateHint, 1024) {
 		return core, nil, policyError(ctx, piworker.ErrProtocol)
@@ -141,6 +154,7 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 }
 
 type layerGuide struct {
+	Schedule                           *policyTool
 	SkillHint, DelegateHint            string
 	Instructions, FileLabel, NoteLabel string
 	Views                              []planView
