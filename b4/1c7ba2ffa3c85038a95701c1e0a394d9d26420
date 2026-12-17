@@ -1,0 +1,28 @@
+docs/bot-collaboration.md
+  s_9a443f81e961f2::t_3bc48915f4bf91 11,13,15
+apps/desktop/src/features/chat/__tests__/conversation-address.test.ts
+  s_9a443f81e961f2::t_5a54a215fb6765 62-64
+docs/context.md
+  s_9a443f81e961f2::t_3bc48915f4bf91 55
+apps/desktop/src/features/chat/conversation-address.ts
+  s_9a443f81e961f2::t_5a54a215fb6765 97-98
+apps/desktop/src/features/chat/conversation-preview.tsx
+  s_9a443f81e961f2::t_5a54a215fb6765 30-31,34,92,104
+  s_9a443f81e961f2::t_2f3282e953278d 28,32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b41c7ba2ffa3c85038a95701c1e0a394d9d26420",
+  "prompts": {},
+  "sessions": {
+    "s_9a443f81e961f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283fa-d8b7-71a2-aeee-a40fa7c88b3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
