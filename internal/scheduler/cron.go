@@ -97,6 +97,9 @@ func parseCronField(raw string, min, max int) (map[int]bool, error) {
 		}
 		for v := start; v <= end; v += step {
 			out[v] = true
+			if step > end-v {
+				break
+			}
 		}
 	}
 	if len(out) == 0 {
@@ -111,26 +114,32 @@ func (c *CronSpec) NextAfter(from time.Time, loc *time.Location) (time.Time, err
 		loc = time.UTC
 	}
 	t := from.In(loc).Truncate(time.Minute).Add(time.Minute)
-	// Search up to 4 years ahead to cover leap years safely.
-	limit := t.AddDate(4, 0, 0)
+	// Step along the absolute timeline. Reconstructing the next wall hour
+	// with time.Date can rewind to the same instant in a spring gap.
+	limit := t.AddDate(8, 0, 0)
 	for t.Before(limit) {
-		if !c.months[int(t.Month())] {
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, loc)
-			continue
-		}
-		if !c.doms[t.Day()] || !c.dows[int(t.Weekday())] {
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc)
-			continue
-		}
-		if !c.hours[t.Hour()] {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc)
-			continue
-		}
-		if !c.minutes[t.Minute()] {
+		dateMatches := c.months[int(t.Month())] && c.doms[t.Day()] && c.dows[int(t.Weekday())]
+		if dateMatches && c.hours[t.Hour()] {
+			if c.minutes[t.Minute()] {
+				return t.UTC(), nil
+			}
 			t = t.Add(time.Minute)
 			continue
 		}
-		return t.UTC(), nil
+		minutes := 60 - t.Minute()
+		if !dateMatches {
+			minutes += (23 - t.Hour()) * 60
+		}
+		next := t.Add(time.Duration(minutes) * time.Minute)
+		// Never jump over a transition, including a repeated hour or a
+		// non-hour offset change. Both sides can contain a matching minute.
+		if _, end := t.ZoneBounds(); end.After(t) && end.Before(next) {
+			next = end.Truncate(time.Minute)
+			if next.Before(end) {
+				next = next.Add(time.Minute)
+			}
+		}
+		t = next
 	}
 	return time.Time{}, apperr.New(apperr.CodeUnsupportedCapability, "schedule.no_next_occurrence")
 }
