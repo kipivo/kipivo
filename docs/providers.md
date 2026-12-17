@@ -12,9 +12,11 @@ Model discovery and generation stop before contacting the provider if the key ca
 
 ## Model settings
 
-In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the input window, reserved output and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. This inspection leaves settings unchanged. **测试连接并获取模型** caches the models that explicitly advertise tool support. A saved model configuration always takes precedence over discovery, including an explicit choice to disable tools. The next successful catalog request replaces this cache. Replacing an endpoint clears it. Web permissions remain separate from model capabilities.
+In the desktop model panel select a saved provider and enter its exact model ID. Expand `模型能力` to review the context window, optional output limit and tool support. `从服务读取` makes an authenticated, bounded request to the configured endpoint's `/models` path. It reads `context_length` or `context_window`, `max_output_tokens` and `capabilities.tool_calls` or `supported_parameters` when advertised. Review missing fields manually. This inspection leaves settings unchanged. **测试连接并获取模型** caches the models that explicitly advertise tool support. A saved model configuration always takes precedence over discovery, including an explicit choice to disable tools. The next successful catalog request replaces this cache. Replacing an endpoint clears it. Web permissions remain separate from model capabilities.
 
-`保存模型设置` stores limits per provider and model in SQLite. The [adapter](../apps/desktop/model_settings.go) uses the same settings for subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with a 32,768-token window and 4,096 reserved output tokens. These defaults are estimates. A name alone never enables tools.
+Leave `最大输出` empty for automatic output. Ordinary OpenAI-compatible requests then omit `max_tokens` and the provider chooses its own limit. The advertised maximum is a hint. Reading metadata leaves the entered limit unchanged. To enforce a cap, enter a positive integer. Choose `恢复自动` and save to clear it. Reasoning tokens can consume part or all of the allowance. An explicit [task budget](task-execution.md#budget-and-capacity) can further limit individual requests.
+
+`保存模型设置` stores the choice per provider and model in SQLite. The [adapter](../apps/desktop/model_settings.go) applies it to subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with an estimated 32,768-token window. A name alone never enables tools. Local [context planning](context.md#budget) still reserves space for an answer.
 
 ## Responsibilities
 
@@ -29,7 +31,7 @@ The Go adapter describes capabilities, estimates serialized input cost, translat
 | Vision                    | Enable supported image input       | Check accepted media types, count and size before upload                                                 |
 | Reasoning controls        | Offer only supported settings      | Translate allowed values. Keep hidden reasoning out of messages and diagnostics.                         |
 | Structured output         | Enable compatible formats          | Validate the requested format and returned structure                                                     |
-| Context and output limits | Show available capacity            | Provide positive limits and a counting method to the [context builder](context.md)                       |
+| Context and output limits | Show available capacity            | Provide a context window, optional cap and counting method to the [context builder](context.md)          |
 | Usage reporting           | Label reported or estimated totals | Keep unknown values absent. Deduplicate cumulative usage events.                                         |
 | Cancellation              | Keep Stop available                | Honor local cancellation and disclose whether remote cancellation was confirmed                          |
 

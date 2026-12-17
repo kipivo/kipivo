@@ -100,7 +100,7 @@ func (cfg piTestConfig) interruptPlan(t *testing.T, dir string) {
 	if os.Mkdir(dir, 0700) != nil {
 		t.Fatal("expected a fresh workspace")
 	}
-	p := cfg.openSession(t, filepath.Join(dir, "workspace"), "")
+	p := cfg.openSessionWithModels(t, filepath.Join(dir, "workspace"), "", nil)
 	a := observePlan(p, 4, filepath.Join(dir, "trace.json"))
 	if p.mgr.SetLimits(agent.Limits{Global: 3, Provider: 3, Model: 3}) != nil {
 		t.Fatal("set concurrency limits")
@@ -155,7 +155,7 @@ func TestLivePlanTasks(t *testing.T) {
 		t.Fatalf("expected interruption after parallel calls with provider usage, peak=%d reported=%d code=%s", initial.Peak, len(initial.Calls), initial.Failure)
 	}
 
-	p := cfg.openSession(t, filepath.Join(dir, "workspace"), initial.Conversation)
+	p := cfg.openSessionWithModels(t, filepath.Join(dir, "workspace"), initial.Conversation, nil)
 	m := p.mgr
 	probe := observePlan(p, 3, "")
 	for range 2 {
@@ -174,6 +174,11 @@ func TestLivePlanTasks(t *testing.T) {
 		t.Fatal("missing interrupted attempt")
 	}
 	lost := first.Steps[2].Checkpoint
+	// Use the ordinary automatic model. The merge must retain its charge
+	// while leaving room for a separately acknowledged recovery call.
+	if lost.Reserved <= 0 || lost.Reserved != (planLimit-first.Spent+lost.Reserved)/2 {
+		t.Fatal("automatic merge did not preserve recovery headroom")
+	}
 	preview, err := m.PreviewTaskResume(ctx, source)
 	if err != nil || preview.NewCalls != 1 || preview.Spent != first.Spent || len(preview.UnknownCalls) != 1 || preview.UnknownCalls[0] != lost.CallID {
 		t.Fatal("expected only C to require confirmation and another call")
@@ -320,7 +325,7 @@ func (p piSession) checkPlanLedger(t *testing.T, task string, attempts [3]agent.
 			}
 			row, r := calls[c.CallID], receipts[c.CallID]
 			if row.RunID != d.RunID || row.Step != j+1 || row.Kind != "plan_step" || r.Mask != masks[i][j] || r.Input <= 0 || r.Output <= 0 ||
-				c.Reserved != row.Snapshot.EstimatedInput+row.Snapshot.MaxOutput || row.Snapshot.MaxOutput <= 0 || row.Snapshot.MaxOutput > 1024 {
+				c.Reserved != row.Snapshot.EstimatedInput+row.Snapshot.MaxOutput || row.Snapshot.MaxOutput <= 0 || row.Snapshot.MaxOutput > planLimit/2 {
 				t.Fatalf("invalid dispatch, dependencies or reservation on attempt %d step %d", i+1, j+1)
 			}
 			input += r.Input

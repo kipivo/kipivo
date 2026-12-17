@@ -95,10 +95,9 @@ func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSp
 			DisplayName:        modelID,
 			CapabilityRevision: "text-fallback",
 			Capabilities: Capabilities{
-				Streaming:       true,
-				ToolCalls:       false,
-				ContextWindow:   32768,
-				MaxOutputTokens: 4096,
+				Streaming:     true,
+				ToolCalls:     false,
+				ContextWindow: 32768,
 			},
 		}, nil
 	}

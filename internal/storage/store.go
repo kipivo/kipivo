@@ -137,7 +137,8 @@ type RunRepository interface {
 	EventPage(ctx context.Context, runID string, after int64) (RunEventPage, error)
 }
 
-// ModelSettings holds explicit limits for one model on one provider.
+// ModelSettings holds settings for one model on one provider. A zero
+// MaxOutputTokens selects the provider default even with other overrides.
 type ModelSettings struct {
 	TokenCounter    string `json:"tokenCounter,omitempty"`
 	ProviderID      string `json:"providerId"`

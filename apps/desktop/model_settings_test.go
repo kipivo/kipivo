@@ -91,6 +91,12 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 	check("c", false)
 	check("d", false)
 	check("unknown", false)
+	for _, model := range []string{"a", "unknown"} {
+		spec, err := p.ResolveModelCapabilities(rec.ID, model)
+		if err != nil || spec.Capabilities.MaxOutputTokens != 0 {
+			t.Fatal("unexpected default output cap", model, err)
+		}
+	}
 	if _, err := p.SaveModelSettings(storage.ModelSettings{ProviderID: rec.ID, ModelID: "a", ContextWindow: 8192, MaxOutputTokens: 1024, ToolCalls: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +108,21 @@ func TestAdvertisedToolsRespectExplicitSettingsAndEndpointChange(t *testing.T) {
 	configured, err := p.SaveModelSettings(settings)
 	if err != nil || !configured.CounterOverride || configured.TokenCounter != "o200k_base" {
 		t.Fatal("custom tokenizer setting lost", err)
+	}
+	settings.MaxOutputTokens = 0
+	auto, err := p.SaveModelSettings(settings)
+	if err != nil || auto.Capabilities.MaxOutputTokens != 0 || auto.Capabilities.ToolCalls || auto.TokenCounter != settings.TokenCounter || auto.CapabilityRevision == configured.CapabilityRevision {
+		t.Fatal("automatic output did not preserve other settings", err)
+	}
+	for _, invalid := range []int{-1, settings.ContextWindow - 256} {
+		bad := settings
+		bad.MaxOutputTokens = invalid
+		if _, err := p.SaveModelSettings(bad); err == nil {
+			t.Fatal("accepted invalid output cap", invalid)
+		}
+	}
+	if persisted, err := a.host.store.Providers().ModelSettings(t.Context(), rec.ID, settings.ModelID); err != nil || persisted != settings {
+		t.Fatal("automatic output setting not durable", err)
 	}
 	settings.TokenCounter = "unsupported"
 	if _, err = p.SaveModelSettings(settings); err == nil {

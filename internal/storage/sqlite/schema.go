@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 20
+	CurrentSchemaVersion = 21
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -605,5 +605,28 @@ CREATE VIEW task_unknown_calls AS SELECT c.task_id,c.model_call_id FROM task_ste
  WHERE c.state='uncertain' AND NOT EXISTS(
  SELECT 1 FROM task_step_history later WHERE later.task_id=c.task_id AND later.attempt_no>c.attempt_no
  AND later.origin=c.origin AND later.model_call_id IS NOT NULL);
+`},
+	// Zero means automatic output. Preserve every explicit limit, including
+	// 4096, and retain the endpoint-change invalidation from version 6.
+	{version: 21, sql: `
+CREATE TABLE model_settings_v21 (
+ provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+ model_id TEXT NOT NULL,
+ context_window INTEGER NOT NULL CHECK(context_window > 0),
+ max_output_tokens INTEGER NOT NULL CHECK(max_output_tokens >= 0 AND max_output_tokens < context_window),
+ tool_calls INTEGER NOT NULL CHECK(tool_calls IN (0,1)),
+ token_counter TEXT NOT NULL DEFAULT '' CHECK(token_counter IN ('','estimate','cl100k_base','o200k_base')),
+ PRIMARY KEY(provider_id,model_id)
+);
+INSERT INTO model_settings_v21(provider_id,model_id,context_window,max_output_tokens,tool_calls,token_counter)
+ SELECT provider_id,model_id,context_window,max_output_tokens,tool_calls,token_counter FROM model_settings;
+DROP TRIGGER clear_model_settings_on_endpoint_change;
+DROP TABLE model_settings;
+ALTER TABLE model_settings_v21 RENAME TO model_settings;
+CREATE TRIGGER clear_model_settings_on_endpoint_change AFTER UPDATE OF endpoint ON providers
+WHEN OLD.endpoint != NEW.endpoint
+BEGIN
+ DELETE FROM model_settings WHERE provider_id = NEW.id;
+END;
 `},
 }

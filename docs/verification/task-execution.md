@@ -93,6 +93,12 @@ Repeating each continuation request returned the same run. Reused steps added ze
 
 The adapter reported **1,120 input + 146 output = 1,266 tokens**. The test saved counts separately before process exit so it could observe C's 200 tokens even though the host lost that result. The six committed calls matched their usage events and checkpoint charges for **1,066 tokens**. The interrupted call kept its **1,187-token reservation** with no fabricated usage. The task therefore consumed **2,253 of 20,000 budget tokens**. These are observations from one pass. The test checks the accounting relationships on each run. Provider invoices were outside this check.
 
+### Automatic output and recovery
+
+On 2026-12-17 the same seven-call check ran with automatic model output and a 20,000-token plan budget in the Next checkout. Before the fix, a lost merge retained all 19,472 tokens left after the three roots and blocked preview. The [updated allocator](../../internal/agent/capacity.go) leaves a recovery share available under an explicit plan budget.
+
+The rerun reached three concurrent calls and produced the same start, resume and replay counts shown above. The adapter reported 1,120 input and 246 output tokens. The disposable test process observed 213 of those tokens on the interrupted merge. The host recorded 1,153 tokens from six committed receipts and retained 9,736 tokens for the uncertain call. The task ledger charged 10,889 of 20,000 tokens. The retained amount is a budget precaution. It does not measure the provider's charge.
+
 ## P0 verification
 
 The P0 checks ran on 2026-12-16 and 2026-12-17 in the Next checkout on macOS arm64 with temporary profiles. The live model sample above predates these checks. The new tests use the offline adapter or a loopback streaming fixture. They exercise no billable provider.

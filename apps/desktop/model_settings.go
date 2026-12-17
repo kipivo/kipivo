@@ -62,7 +62,7 @@ func (p *Providers) SaveModelSettings(m storage.ModelSettings) (provider.ModelSp
 	}
 	m.ProviderID = strings.TrimSpace(m.ProviderID)
 	m.ModelID = strings.TrimSpace(m.ModelID)
-	if !slices.Contains([]string{"", "cl100k_base", "o200k_base", "estimate"}, m.TokenCounter) || m.ProviderID == "" || m.ProviderID == provider.FixtureProviderID || m.ModelID == "" || len(m.ModelID) > 512 || m.ContextWindow < 512 || m.ContextWindow > 100000000 || m.MaxOutputTokens < 1 || m.MaxOutputTokens >= m.ContextWindow-256 {
+	if !slices.Contains([]string{"", "cl100k_base", "o200k_base", "estimate"}, m.TokenCounter) || m.ProviderID == "" || m.ProviderID == provider.FixtureProviderID || m.ModelID == "" || len(m.ModelID) > 512 || m.ContextWindow < 512 || m.ContextWindow > 100000000 || m.MaxOutputTokens < 0 || m.MaxOutputTokens >= m.ContextWindow-256 {
 		return provider.ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.invalid_limits")
 	}
 	if err := p.store.Providers().SaveModelSettings(context.Background(), m); err != nil {

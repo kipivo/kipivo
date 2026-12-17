@@ -153,6 +153,12 @@ func (cfg piTestConfig) session(t *testing.T) piSession {
 }
 
 func (cfg piTestConfig) openSession(t *testing.T, dir, id string) piSession {
+	spec := provider.ModelSpec{ProviderID: "live", ModelID: cfg.model, CapabilityRevision: "live-test",
+		Capabilities: provider.Capabilities{Streaming: true, ToolCalls: true, ContextWindow: 32768, MaxOutputTokens: 1024}}
+	return cfg.openSessionWithModels(t, dir, id, []provider.ModelSpec{spec})
+}
+
+func (cfg piTestConfig) openSessionWithModels(t *testing.T, dir, id string, models []provider.ModelSpec) piSession {
 	t.Helper()
 	ctx := t.Context()
 	db, err := sqlite.Open(ctx, dir)
@@ -173,10 +179,8 @@ func (cfg piTestConfig) openSession(t *testing.T, dir, id string) piSession {
 	if keys.Put(ctx, "live", cfg.key) != nil {
 		t.Fatal("failed to store test credential in memory")
 	}
-	spec := provider.ModelSpec{ProviderID: "live", ModelID: cfg.model, CapabilityRevision: "live-test",
-		Capabilities: provider.Capabilities{Streaming: true, ToolCalls: true, ContextWindow: 32768, MaxOutputTokens: 1024}}
 	adapter := provider.NewOpenAIAdapter(provider.OpenAIConfig{
-		ID: spec.ProviderID, Endpoint: cfg.endpoint, CredentialRef: "live", Credentials: keys, Models: []provider.ModelSpec{spec},
+		ID: "live", Endpoint: cfg.endpoint, CredentialRef: "live", Credentials: keys, Models: models,
 	})
 	observed := &liveModel{Adapter: adapter}
 	mgr := agent.NewManager(db, observed)

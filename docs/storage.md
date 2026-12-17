@@ -77,6 +77,11 @@ Step origins keep unresolved calls visible after a deleted step returns
 with a new ID. The workspace list and trace project existing records.
 Deleting the conversation also removes restore provenance.
 
+Schema 21 allows `model_settings.max_output_tokens = 0` for [automatic output](providers.md#model-settings).
+It preserves every saved positive limit, including 4,096, along with tool settings,
+token counters and endpoint invalidation. A profile opened at version 21 requires
+a compatible owner on subsequent launches.
+
 Migration preserves historical messages and calls. Earlier runs have no
 checkpoints. The read-only CLI never upgrades a profile. Do not lower
 `user_version` to run an older binary. See [rollout and rollback](plans/task-execution.md#rollout-and-rollback).

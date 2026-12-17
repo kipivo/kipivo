@@ -214,7 +214,8 @@ export function CallDetail({ id, callId }: { id: string; callId: string }) {
           原文 {s.messageIds?.length ?? 0} 条 · 摘要 {s.summaryCount} 条 · 省略 {s.omitted} 条
         </p>
         <p className="text-secondary tabular-nums">
-          输入估算 {s.estimatedInput} · 输出上限 {s.maxOutput} · 窗口 {s.window}
+          输入估算 {s.estimatedInput} · 输出上限 {s.maxOutput || "自动（由服务决定）"} · 窗口{" "}
+          {s.window}
         </p>
         <p className="text-secondary tabular-nums">
           记忆 {s.memoryIds?.length ?? 0} 条 · 附件 {s.attachmentIds?.length ?? 0} 个 · 工具结果{" "}

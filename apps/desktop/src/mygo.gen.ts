@@ -585,7 +585,10 @@ export interface ModelHints {
   toolCalls?: boolean;
 }
 
-/** ModelSettings holds explicit limits for one model on one provider. */
+/**
+ * ModelSettings holds settings for one model on one provider. A zero
+ * MaxOutputTokens selects the provider default even with other overrides.
+ */
 export interface ModelSettings {
   tokenCounter?: string;
   providerId: string;

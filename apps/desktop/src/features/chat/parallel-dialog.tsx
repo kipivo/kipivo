@@ -307,7 +307,9 @@ export function ParallelDialog({
                   {isPlan ? "任务 Token 总预算（含续跑）" : "本次 Token 总预算"}
                 </label>
                 <p className="mt-0.5 text-[11px] text-secondary">
-                  按输入估算与最大输出预留额度，服务商实际计费可能不同
+                  {isPlan
+                    ? "设置预算后，自动输出按剩余额度分配，并为续跑预留一份。实际用量以服务商为准。"
+                    : "设置预算后，自动输出会按剩余额度分配。实际用量以服务商为准。"}
                 </p>
               </div>
               <input

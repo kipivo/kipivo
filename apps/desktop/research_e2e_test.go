@@ -43,9 +43,9 @@ func TestE2EResearch(t *testing.T) {
 func testResearch(t *testing.T, automatic bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	wantOutput := 2048
+	wantOutput := "2048"
 	if automatic {
-		wantOutput = 4096
+		wantOutput = "" // omit the field, including on the tool follow-up
 	}
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -59,16 +59,17 @@ func testResearch(t *testing.T, automatic bool) {
 			return
 		}
 		var body struct {
-			Tools     []json.RawMessage
-			MaxTokens int `json:"max_tokens"`
-			Messages  []struct {
+			Tools         []json.RawMessage
+			MaxTokens     json.RawMessage `json:"max_tokens"`
+			MaxCompletion json.RawMessage `json:"max_completion_tokens"`
+			Messages      []struct {
 				Role       string
 				ToolCallID string `json:"tool_call_id"`
 				Content    string
 			}
 		}
-		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Tools) != 2 || body.MaxTokens != wantOutput {
-			t.Error("unexpected provider request or missing limits")
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Tools) != 2 || string(body.MaxTokens) != wantOutput || body.MaxCompletion != nil {
+			t.Error("unexpected provider request or output limit")
 			w.WriteHeader(400)
 			return
 		}

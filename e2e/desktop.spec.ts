@@ -749,7 +749,7 @@ async function installBridge(page: Page) {
                 summaryCount: 4,
                 planRevision: 2,
                 estimatedInput: 50,
-                maxOutput: 500,
+                maxOutput: 0,
                 window: 4096,
                 toolResults: 0,
               },
@@ -1207,7 +1207,7 @@ async function installBridge(page: Page) {
               capabilityRevision: "text-fallback",
               capabilities: {
                 contextWindow: 32768,
-                maxOutputTokens: 4096,
+                maxOutputTokens: Number(localStorage.getItem("saved-output") ?? 0),
                 toolCalls: !!localStorage.getItem("tools"),
               },
             };
@@ -1222,6 +1222,7 @@ async function installBridge(page: Page) {
               toolCalls: boolean;
               tokenCounter?: string;
               contextWindow: number;
+              maxOutputTokens: number;
             };
             if (
               m.modelId !== "custom" ||
@@ -1231,6 +1232,7 @@ async function installBridge(page: Page) {
               !m.toolCalls
             )
               throw Error("wrong model");
+            localStorage.setItem("saved-output", String(m.maxOutputTokens));
             return { ...m, capabilities: m, capabilityRevision: "configured" };
           }
           case "Schedules.SetNotifications":
@@ -1513,12 +1515,32 @@ test("E09 review model metadata and persist the exact selection", async ({ page 
   await page.getByLabel("选择模型服务").selectOption("demo");
   await page.getByLabel("模型名称").fill("custom");
   await page.getByText(/模型能力 ·/).click();
+  const output = page.getByLabel("最大输出", { exact: true });
+  await expect(output).toHaveValue("");
+  await expect(output).toHaveAttribute("placeholder", "自动");
   await page.getByText("从服务读取").click();
   await expect(page.getByLabel("上下文窗口")).toHaveValue("65536");
+  await expect(page.getByText(/服务声明最大输出 8192/)).toBeVisible();
+  await expect(output).toHaveValue("");
   await expect(page.getByLabel("支持工具调用")).toBeChecked();
   await page.getByLabel("离线 Token 计数").selectOption("cl100k_base");
   await page.getByText("保存模型设置").click();
   await expect(page.getByText(/已保存，新对话/)).toBeVisible();
+  const saved = () => page.evaluate(() => localStorage.getItem("saved-output"));
+  expect(await saved()).toBe("0");
+  for (const invalid of ["0", "-1", "1.5", "65280"]) {
+    await output.fill(invalid);
+    await expect(page.getByText("保存模型设置")).toBeDisabled();
+  }
+  await output.fill("4096");
+  await page.getByText("从服务读取").click();
+  await expect(output).toHaveValue("4096");
+  await page.getByText("保存模型设置").click();
+  await expect.poll(saved).toBe("4096");
+  await page.getByRole("button", { name: "恢复自动" }).click();
+  await expect(output).toHaveValue("");
+  await page.getByText("保存模型设置").click();
+  await expect.poll(saved).toBe("0");
 });
 
 for (const [label, choice] of [
@@ -2965,6 +2987,7 @@ test("Task plan, memory review and model call snapshot", async ({ page }) => {
   await page.getByText("对话 · test-model · 完成").click();
   await expect(page.getByText(/reply-42/)).toBeVisible();
   await expect(page.getByText(/原文 1 条 · 摘要 4 条/)).toBeVisible();
+  await expect(page.getByText(/输出上限 自动（由服务决定）/)).toBeVisible();
 });
 
 test("Review a plan revision and explicitly replace a remembered preference", async ({ page }) => {
