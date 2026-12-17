@@ -1,0 +1,35 @@
+apps/desktop/src/features/chat/model-calls.tsx
+  s_5693907ac18d9b::t_8fe3e4d5db1c27 20-21
+internal/agent/conversation_intent.go
+  s_5693907ac18d9b::t_20ad19350a1076 11,51-70,76-77,79-89,95,99-101,104-112,115,117-118,121,124,127,129-130,132-136,138-139,141
+internal/agent/model_calls.go
+  s_5693907ac18d9b::t_c113d34872936e 117
+internal/agent/schedule_intent.go
+  s_5693907ac18d9b::t_614143ec0d364a 1-84
+internal/scheduler/language_test.go
+  s_5693907ac18d9b::t_5e6a168b7f5674 4,73-135
+internal/scheduler/review.go
+  s_5693907ac18d9b::t_b43647fb80ca2f 86-87,100-126
+internal/scheduler/translation.go
+  s_5693907ac18d9b::t_c3110478b832b9 1-109
+internal/scheduler/translation_test.go
+  s_5693907ac18d9b::t_de2a0483e46dc2 1-129
+tools/pi-advice.ts
+  s_5693907ac18d9b::t_f3f8d80466c88d 9-12,17-18,112-113,116-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ecc0741c7c6502f4ad24444601c33bfe4ba73ab5",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
