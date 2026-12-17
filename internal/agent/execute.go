@@ -24,7 +24,7 @@ type toolExchange struct {
 }
 
 type runExecutionState struct {
-	clock             time.Time
+	scope             requestScope
 	proposal          *turnDraft
 	inputRevision     int64
 	assistantRevision int64
@@ -46,7 +46,7 @@ type runExecutionState struct {
 // goes through the same terminal transaction, including a failed queue claim.
 func (m *Manager) executeRun(launch runLaunch, ar *activeRun) {
 	state := &runExecutionState{
-		scheduled: launch.scheduled, worker: launch.worker, clock: launch.clock,
+		scheduled: launch.scheduled, worker: launch.worker, scope: launch.scope,
 		inputRevision: launch.inputRevision,
 		seq:           launch.startEvent.Seq, currentStatus: launch.run.Status,
 	}
@@ -97,7 +97,7 @@ func (m *Manager) runTurn(launch runLaunch, ar *activeRun, state *runExecutionSt
 	if launch.scheduled != nil {
 		plan, err = m.scheduledPlan(launch)
 	} else {
-		plan, err = m.prepareInitialRequest(runCtx, bg, state.worker, requestScope{child: ar.team != nil && ar.team.job != nil, clock: launch.clock}, run, bot, modelSpec, adapter, resolvedInput)
+		plan, err = m.prepareInitialRequest(runCtx, bg, state.worker, launch.scope, run, bot, modelSpec, adapter, resolvedInput)
 	}
 	if runCtx.Err() != nil {
 		return provider.Outcome{Err: apperr.New(apperr.CodeRunCancelled, "run.cancelled")}
@@ -203,7 +203,7 @@ func (m *Manager) appendAssistantDelta(
 		}
 		// A model can return its first delta long after the user switched
 		// branches. Save the answer under its input without taking focus back.
-		if !state.clock.IsZero() && conv.SelectionRevision != state.inputRevision {
+		if state.scope.Proposals != (ProposalCapabilities{}) && conv.SelectionRevision != state.inputRevision {
 			return nil
 		}
 		if ar.work == nil || ar.work.task == nil || conv.SelectionRevision == ar.work.task.attempt.SelectionRevision {

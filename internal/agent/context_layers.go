@@ -69,28 +69,32 @@ func (f *managedFile) section(limit int) (string, bool) {
 	return section, len(excerpt) < f.total
 }
 
-func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstimator, core provider.Request, plan storage.TaskPlan, mems []storage.BotMemory, files []storage.Attachment, interactive bool, scope requestScope) (provider.Request, []planView, error) {
-	var web, delegate bool
-	for _, def := range core.Tools {
-		web = web || (interactive && def.Name == "web_search")
-		delegate = delegate || isDelegation(def.Name)
-	}
+func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstimator, core provider.Request, plan storage.TaskPlan, mems []storage.BotMemory, files []storage.Attachment, scope requestScope) (provider.Request, []planView, error) {
 	var guide layerGuide
-	args := map[string]any{"web": web, "delegate": delegate, "child": scope.child, "plan": policyPlan(plan)}
-	offer := interactive && !scope.child && !scope.clock.IsZero() && core.Model.Capabilities.ToolCalls
-	if offer {
+	args := map[string]any{
+		"web": scope.Tools.WebSearch.available(), "fetch": scope.Tools.WebFetch.available(),
+		"delegate": scope.Tools.Delegation.available(), "child": scope.child, "plan": policyPlan(plan),
+		"memory": scope.Proposals.Memory,
+	}
+	if scope.Proposals.Schedule {
 		args["schedule"] = map[string]string{"reference": scope.clock.Format(time.RFC3339), "weekday": scope.clock.Weekday().String(), "timezone": scope.clock.Location().String()}
 	}
 	if err := decide(ctx, w, "guidance", args, &guide, nil); err != nil {
 		return core, nil, err
 	}
-	if offer {
+	if scope.Proposals.Schedule {
 		tool, ok := guide.Schedule.definition(proposalTool)
-		memory, memoryOK := guide.Memory.definition(memoryTool)
-		if !ok || !memoryOK {
+		if !ok {
 			return core, nil, policyError(ctx, piworker.ErrProtocol)
 		}
-		core.Tools = append(core.Tools, tool, memory)
+		core.Tools = append(core.Tools, tool)
+	}
+	if scope.Proposals.Memory {
+		memory, ok := guide.Memory.definition(memoryTool)
+		if !ok {
+			return core, nil, policyError(ctx, piworker.ErrProtocol)
+		}
+		core.Tools = append(core.Tools, memory)
 	}
 	if !validText(guide.SkillHint, 1024) || !validText(guide.DelegateHint, 1024) {
 		return core, nil, policyError(ctx, piworker.ErrProtocol)

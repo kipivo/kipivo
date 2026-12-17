@@ -68,7 +68,7 @@ func TestFollowUpKeepsExchangeBeforeOptionalLayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	req, views, err := selectLayers(ctx, w, a.EstimateTokens, core, storage.TaskPlan{Goal: "goal"}, mems, files, false, requestScope{})
+	req, views, err := selectLayers(ctx, w, a.EstimateTokens, core, storage.TaskPlan{Goal: "goal"}, mems, files, requestScope{})
 	if err != nil || req.Snapshot.AttachmentTrimmed != 1 || len(req.Snapshot.MemoryIDs) != 2 || strings.Index(req.Instructions, "first") > strings.Index(req.Instructions, "second") {
 		t.Fatal("invalid initial budget", err)
 	}

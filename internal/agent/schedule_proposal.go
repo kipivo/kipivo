@@ -60,14 +60,14 @@ func (p *piRun) isScheduleTurn() bool {
 // exchange can pass arguments to the scheduler. Invalid fields stay editable
 // without another charged turn or a general tool dispatch.
 func (p *piRun) finishProposal(ctx context.Context) error {
-	if p.step != 1 || !p.isScheduleTurn() || p.state.clock.IsZero() || ctx.Err() != nil {
+	if p.step != 1 || !p.isScheduleTurn() || !p.state.scope.Proposals.Schedule || p.state.scope.clock.IsZero() || ctx.Err() != nil {
 		return piworker.ErrProtocol
 	}
 	messages := p.request.Messages
 	if len(messages) == 0 || messages[len(messages)-1].SourceID != p.run.InputMessageID {
 		return piworker.ErrProtocol
 	}
-	d := scheduleDetails{Reference: p.state.clock, ProviderID: p.run.ProviderID, ModelID: p.run.ModelID}
+	d := scheduleDetails{Reference: p.state.scope.clock, ProviderID: p.run.ProviderID, ModelID: p.run.ModelID}
 	if len(p.waiting) == 0 {
 		d.Arguments = string(p.exchanges[0].proposal.ArgumentsJSON)
 	}

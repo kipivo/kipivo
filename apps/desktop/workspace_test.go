@@ -86,7 +86,7 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		preview, err := bridge.previewContext(t.Context(), c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft", "")
+		preview, err := bridge.previewContext(t.Context(), ContextQuery{ConversationRef: ConversationRef{ConversationID: c.ID}, ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Draft: "draft"})
 		if err != nil || !strings.Contains(preview.Instructions, "workspace marker") || preview.EstimatedTokens == 0 {
 			t.Fatal("preview missing marker", err)
 		}
@@ -121,7 +121,7 @@ func TestCleanupRecoveryAndPreview(t *testing.T) {
 			t.Fatal("cleanup invisible", err)
 		}
 		if !whole {
-			p, err := bridge.previewContext(t.Context(), c.ID, provider.FixtureProviderID, provider.FixtureModelID, "draft", "")
+			p, err := bridge.previewContext(t.Context(), ContextQuery{ConversationRef: ConversationRef{ConversationID: c.ID}, ProviderID: provider.FixtureProviderID, ModelID: provider.FixtureModelID, Draft: "draft"})
 			if err != nil || strings.Contains(p.Instructions, "workspace marker") {
 				t.Fatal("deleted attachment still in context")
 			}

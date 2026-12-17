@@ -79,6 +79,7 @@ export function ContextPreview({
           providerId,
           modelId,
           draft,
+          editing,
           scheduleTimezone: editing ? undefined : localZone(),
         },
         signal,

@@ -4,6 +4,7 @@ import { Check, Globe } from "@kipivo/ui/icons";
 import { formatAppError } from "../../lib/app-error";
 import { useLatestRead } from "../../lib/useLatestRead";
 import { Providers, type BotView } from "../../mygo.gen";
+import { canRequestTool } from "../chat/run-capabilities";
 import { ModelPicker } from "../providers/model-picker";
 import type { useModels } from "../providers/useModels";
 import { WebPermissions } from "./web-permissions";
@@ -26,7 +27,7 @@ function ModelCheck({
   enabled: boolean;
   onEnabled: () => void;
 }) {
-  const { selectedProviderId, effectiveModel, setResolvedModel } = model;
+  const { selectedProviderId, effectiveModel } = model;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [verified, setVerified] = useState(false);
@@ -51,7 +52,6 @@ function ModelCheck({
         setError("模型配置已改变，请重新检测。");
         return;
       }
-      setResolvedModel(result);
       model.onCatalogChange();
       setVerified(true);
       onEnabled();
@@ -109,11 +109,11 @@ function ModelCheck({
 
 function ModelAccess({ model, configure }: { model: ModelSelection; configure: () => void }) {
   const [switching, setSwitching] = useState(false);
-  const { providers, selectedProviderId, effectiveModel, currentModel } = model;
+  const { providers, selectedProviderId, effectiveModel, runCapabilities } = model;
   const available = providers.filter((p) => !p.builtIn && p.hasCredential);
   const service = available.find((p) => p.id === selectedProviderId);
   const selected = !!service && !!effectiveModel;
-  const enabled = selected && !!currentModel?.capabilities.toolCalls;
+  const enabled = selected && canRequestTool(runCapabilities?.tools.webSearch);
   const picker = switching || !selected;
   return (
     <SettingsCard>
@@ -199,13 +199,14 @@ export function WebAccessPanel({
     <div className="space-y-5 text-xs text-ink">
       <ModelAccess model={model} configure={configure} />
       <WebSearchSettings />
-      {setScope && model.currentModel?.capabilities.toolCalls && (
+      {setScope && canRequestTool(model.runCapabilities?.tools.webSearch) && (
         <SettingsSection title="仅下一条消息">
           <div className="flex flex-wrap gap-1 rounded-lg border border-line bg-canvas p-1">
             {choices.map(([value, label]) => (
               <button
                 key={value}
                 type="button"
+                disabled={value === "web" && !canRequestTool(model.runCapabilities?.tools.webFetch)}
                 aria-pressed={scope === value}
                 className="flex-1 rounded-md px-2 py-1.5 whitespace-nowrap text-secondary hover:bg-hover aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-sm"
                 onClick={() => setScope(value)}

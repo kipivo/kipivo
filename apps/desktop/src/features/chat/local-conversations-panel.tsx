@@ -24,6 +24,7 @@ import {
   sanitizeExportFilename,
 } from "./export-markdown";
 import { useConversation } from "./useConversation";
+import { canRequestTool } from "./run-capabilities";
 import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ApprovalPicker } from "./approval-picker";
 import { TaskCenter } from "./task-center";
@@ -53,7 +54,8 @@ export function LocalConversationsPanel({
   const [bots, setBots] = useState<BotView[]>([]);
   const [botId, setBotId] = useState("");
   const currentBot = bots.find((b) => b.id === botId) ?? bots[0];
-  const model = useModels(currentBot?.defaultModelRef ?? "", workspaceId);
+  const model = useModels(currentBot, workspaceId);
+  const tools = model.runCapabilities?.tools;
   function chooseBot(id: string) {
     if (id !== currentBot?.id) model.reset();
     setBotId(id);
@@ -345,7 +347,7 @@ export function LocalConversationsPanel({
                   modelReady,
                   router: model.router,
                   proposalId: selected.scheduleProposalId,
-                  webReady: model.currentModel?.capabilities.toolCalls,
+                  capabilities: model.runCapabilities,
                   settings: setPanel,
                   flush: chat.flushForSchedule,
                   accepted: chat.scheduled,
@@ -379,7 +381,7 @@ export function LocalConversationsPanel({
                       <>
                         <PartnerPicker
                           partners={bots.filter((b) => currentBot?.partnerIds?.includes(b.id))}
-                          supported={!!model.currentModel?.capabilities.toolCalls}
+                          supported={canRequestTool(tools?.delegation)}
                           disabled={busy || !!activeRunId}
                           insert={(line) =>
                             chat.changeDraft(
@@ -389,9 +391,11 @@ export function LocalConversationsPanel({
                         />
                         <ApprovalPicker
                           scope={chat.webScope}
-                          autoSearch={!!currentBot?.webSearch}
-                          autoFetch={!!currentBot?.fetchContent}
-                          supported={!!model.currentModel?.capabilities.toolCalls}
+                          autoSearch={tools?.webSearch === "granted"}
+                          autoFetch={tools?.webFetch === "granted"}
+                          supported={
+                            canRequestTool(tools?.webSearch) || canRequestTool(tools?.webFetch)
+                          }
                           disabled={!!activeRunId || busy}
                           openWeb={openWeb}
                         />
@@ -403,6 +407,7 @@ export function LocalConversationsPanel({
                             model.effectiveModel,
                             chat.attachments.length,
                             chat.draftVersion,
+                            !!chat.editing,
                             contextVersion,
                             currentBot?.revision,
                             panel,

@@ -1610,19 +1610,48 @@ async function installBridge(page: Page) {
               capabilities: { toolCalls: true, contextWindow: 32768, maxOutputTokens: 0 },
               capabilityRevision: "configured",
             };
-          case "Providers.ResolveModelCapabilities":
+          case "Chat.Query.run.capabilities": {
             if (localStorage.getItem("capabilities-unavailable"))
               throw Error("PROVIDER_UNAVAILABLE: provider.not_configured");
+            const { botId, providerId, modelId, scheduleTimezone } = first as {
+              botId: string;
+              providerId: string;
+              modelId: string;
+              scheduleTimezone?: string;
+            };
+            if (!members().some((member) => member.id === botId) || "draft" in (first as object))
+              throw Error("invalid capability lookup");
+            Reflect.set(window, "capabilityBot", botId);
+            const toolCalls = !!localStorage.getItem("tools") || modelId === "search-model";
+            const web = toolCalls && !localStorage.getItem("no-web-tools");
+            const proposals = toolCalls && providerId !== "fixture";
+            const access = (granted: boolean) =>
+              !web ? "unavailable" : granted ? "granted" : "requires_approval";
             return {
-              providerId: first,
-              modelId: args[1],
-              capabilityRevision: "text-fallback",
+              model: {
+                providerId,
+                modelId,
+                capabilityRevision: "text-fallback",
+                capabilities: {
+                  contextWindow: 32768,
+                  maxOutputTokens: Number(localStorage.getItem("saved-output") ?? 0),
+                  toolCalls,
+                },
+              },
               capabilities: {
-                contextWindow: 32768,
-                maxOutputTokens: Number(localStorage.getItem("saved-output") ?? 0),
-                toolCalls: !!localStorage.getItem("tools") || args[1] === "search-model",
+                proposals: {
+                  schedule:
+                    proposals && !!scheduleTimezone && !localStorage.getItem("no-schedule-tool"),
+                  memory: proposals,
+                },
+                tools: {
+                  webSearch: access(bot.webSearch),
+                  webFetch: access(bot.fetchContent),
+                  delegation: toolCalls && paired ? "requires_approval" : "unavailable",
+                },
               },
             };
+          }
           case "Providers.InspectModel":
             if (localStorage.getItem("key-locked"))
               throw Error("STORAGE_UNAVAILABLE: provider.keychain_locked");
@@ -2255,6 +2284,54 @@ test("An unavailable capability catalog leaves local reminders usable without co
   await expect(card).toContainText("本机报时");
   await expect(input).toHaveValue(scheduleText);
   expect(await actions()).toEqual(["Schedules.Query.resolve"]);
+});
+
+test("A fast send accepts schedule proposals without any web tools", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tools", "1");
+    localStorage.setItem("no-web-tools", "1");
+    localStorage.setItem("hold-read", "Chat.Query.run.capabilities");
+  });
+  const { input, card, actions } = await scheduleChat(page, true);
+  await expect
+    .poll(() => page.evaluate<string[]>(() => Reflect.get(window, "testCalls")))
+    .toContain("started:Chat.Query.run.capabilities");
+  await input.fill("两分钟后告诉我200日元是多少人民币");
+  await input.press("Enter");
+  await expect(card).toBeVisible();
+  expect(await actions()).toEqual(["Chat.StartRun", "Schedules.Query.proposal"]);
+});
+
+test("A search grant cannot enable a missing schedule proposal tool", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tools", "1");
+    localStorage.setItem("autoWeb", "1");
+    localStorage.setItem("no-schedule-tool", "1");
+  });
+  const { input, actions } = await scheduleChat(page, true);
+  await expect(page.getByRole("button", { name: "联网设置" })).toHaveText("自动联网");
+  await input.fill("北京天气如何");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Chat.StartRun"]);
+  expect(await page.evaluate(() => Reflect.get(window, "chatZone"))).toBeUndefined();
+});
+
+test("Changing Bots cancels the old capabilities read even for the same model", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("team", "1");
+    localStorage.setItem("hold-read", "Chat.Query.run.capabilities");
+  });
+  const { actions } = await scheduleChat(page, true);
+  const calls = () => page.evaluate<string[]>(() => Reflect.get(window, "testCalls"));
+  await expect.poll(calls).toContain("started:Chat.Query.run.capabilities");
+  await page.getByRole("button", { name: "Bot · Test" }).click();
+  await page.getByLabel("选择当前 Bot").selectOption("peer");
+  await expect.poll(calls).toContain("aborted:Chat.Query.run.capabilities");
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "capabilityBot"))).toBe("peer");
+  expect(await actions()).toEqual([]);
 });
 
 test("Pi chat keeps the next draft while reviewing and dismissing a schedule", async ({ page }) => {

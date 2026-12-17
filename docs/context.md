@@ -6,6 +6,10 @@
 
 Use the accepted run's input message, Bot revision, selected model capabilities, settings, allowed tool definitions and authorized attachment or memory references. The [message tree](conversations.md) determines ancestry. A run keeps its original path even when another view browses history. Recheck permissions and data availability before each outbound request.
 
+The desktop reads the model and [run capabilities](../internal/agent/run_capabilities.go) in one local `run.capabilities` query. It sends the Bot and model IDs and optional schedule zone. The draft stays in the composer. The reply describes a new plain chat message. Search and page reads reflect the registered tools and the Bot's interactive grants. Delegation requires a partner and explicit review for each task. The desktop shows any one-turn choice separately. Go checks permissions again before dispatch.
+
+The host narrows proposal availability when it resolves the actual message. A scheduling proposal needs a valid timezone. A memory proposal needs a client that can review it and works without a timezone. Edits, regeneration, skill invocations, explicit addresses, delegated runs and scheduled work cannot offer these chat proposals.
+
 ## Budget
 
 Calculate a capacity in the selected model's token units.

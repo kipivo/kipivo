@@ -130,20 +130,20 @@ export function MessageComposer({
           className="flex min-w-0 flex-wrap items-center gap-2 border-b border-line py-2 text-xs"
         >
           <p className="min-w-0 flex-1 basis-44 text-secondary">
-            {schedule.webReady
+            {timing.webReady
               ? "联网已开启，可以继续发送。"
               : "这个问题需要最新资料。请先开启联网或切换模型。"}
           </p>
           <button type="button" className={uiButton.secondary} onClick={closeTiming}>
             取消
           </button>
-          {!schedule.webReady && schedule.modelReady && (
+          {!timing.webReady && schedule.modelReady && (
             <button type="button" className={uiButton.secondary} onClick={timing.chat}>
               仍然发送
             </button>
           )}
           <button type="button" className={uiButton.primary} onClick={() => void timing.send()}>
-            {schedule.webReady ? "继续发送" : "设置联网"}
+            {timing.webReady ? "继续发送" : "设置联网"}
           </button>
         </fieldset>
       )}

@@ -16,13 +16,14 @@ const noMeasure: Measure = async () => {
 };
 
 test("guidance only includes available capabilities and projects the active step", async () => {
-  const args = { plan, web: false, delegate: false, child: false };
+  const args = { plan, web: false, fetch: false, delegate: false, child: false, memory: false };
   const plain = await decide({ ...frame, op: "guidance", args }, noMeasure);
   expect(plain).toMatchObject({ instructions: "" });
   const enabled = await decide(
     { ...frame, op: "guidance", args: { ...args, web: true, delegate: true, child: true } },
     noMeasure,
   );
+  expect(enabled).toMatchObject({ instructions: expect.not.stringContaining("fetch_content") });
   for (const cue of [
     "web_search",
     "delegated task",
@@ -46,20 +47,43 @@ test("only an eligible main turn gets the same proposal schema as the isolated r
     weekday: "Friday",
     timezone: "Asia/Tokyo",
   };
-  const args = { plan, web: true, delegate: false, child: false };
+  const args = { plan, web: true, fetch: true, delegate: false, child: false, memory: false };
   const tool = scheduleTool(schedule);
   expect(tool.schema).toEqual(routeAdvice(true).tool?.schema.properties.preview);
   expect(tool.description).toContain(schedule.timezone);
   expect(tool.description).toContain(schedule.reference);
   expect(tool.description.length).toBeLessThan(1024);
-  const result = await decide({ ...frame, op: "guidance", args: { ...args, schedule } }, noMeasure);
+  const result = await decide(
+    { ...frame, op: "guidance", args: { ...args, schedule, memory: true } },
+    noMeasure,
+  );
   expect(result).toMatchObject({
     schedule: tool,
     memory: { schema: { required: ["quote"], additionalProperties: false } },
     instructions: expect.stringContaining("propose_schedule"),
   });
   expect(result).toMatchObject({ instructions: expect.stringContaining("propose_memory") });
-  for (const input of [args, { ...args, child: true, schedule }]) {
+  const memoryOnly = await decide(
+    { ...frame, op: "guidance", args: { ...args, memory: true } },
+    noMeasure,
+  );
+  expect(memoryOnly).toMatchObject({
+    instructions: expect.stringContaining("propose_memory"),
+    schedule: undefined,
+  });
+  expect(memoryOnly).toMatchObject({
+    instructions: expect.not.stringContaining("propose_schedule"),
+  });
+  const scheduleOnly = await decide(
+    { ...frame, op: "guidance", args: { ...args, schedule } },
+    noMeasure,
+  );
+  expect(scheduleOnly).toMatchObject({
+    schedule: tool,
+    memory: undefined,
+    instructions: expect.not.stringContaining("propose_memory"),
+  });
+  for (const input of [args, { ...args, child: true, schedule, memory: true }]) {
     const other = await decide({ ...frame, op: "guidance", args: input }, noMeasure);
     expect(other).toMatchObject({ instructions: expect.not.stringContaining("propose_schedule") });
     expect(other).not.toHaveProperty("schedule", tool);

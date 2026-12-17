@@ -368,15 +368,15 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	if err != nil {
 		return "", err
 	}
-	var clock time.Time
-	if in.ScheduleTimezone != "" {
-		if job != nil || !modelSpec.Capabilities.ToolCalls || in.ProviderID == provider.FixtureProviderID {
-			return "", apperr.New(apperr.CodeUnsupportedCapability, "schedule.tools_required")
-		}
-		clock, err = scheduleClock(m.currentTime(), in.ScheduleTimezone)
+	scope := requestScope{child: job != nil}
+	if !scope.child && (in.Composer || in.ScheduleTimezone != "") && in.plainSend() {
+		scope, err = m.proposalScope(modelSpec, in.Composer, in.ScheduleTimezone)
 		if err != nil {
 			return "", err
 		}
+	}
+	if in.ScheduleTimezone != "" && !scope.Proposals.Schedule {
+		return "", apperr.New(apperr.CodeUnsupportedCapability, "schedule.tools_required")
 	}
 	var task *planExecution
 	if isPlan {
@@ -424,7 +424,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 	}
 
 	if admitter.skill.Name != "" || admitter.address != nil {
-		clock = time.Time{}
+		scope = requestScope{child: job != nil}
 	}
 	resolvedInput := admitter.skill.Request
 	if job != nil && job.quote != nil {
@@ -441,7 +441,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 		adapter:       adapter,
 		modelSpec:     modelSpec,
 		webScope:      admitter.in.WebScope,
-		clock:         clock,
+		scope:         scope,
 		inputRevision: admitter.inputRevision,
 		resolvedInput: resolvedInput,
 		skill:         admitter.skill,
@@ -455,7 +455,7 @@ func (m *Manager) startRun(ctx context.Context, in StartRunInput, job *delegated
 
 type runLaunch struct {
 	inputRevision int64
-	clock         time.Time
+	scope         requestScope
 	scheduled     *scheduledJob
 	startEvent    storage.RunEvent
 	ctx           context.Context

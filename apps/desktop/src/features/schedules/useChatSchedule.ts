@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isMyGo } from "mygo-runtime";
 import { formatAppError } from "../../lib/app-error";
-import { Providers, type IntentModel, type ScheduleForm } from "../../mygo.gen";
+import type { IntentModel, RunCapabilities, ScheduleForm } from "../../mygo.gen";
 import { isAddressed } from "../chat/conversation-address";
+import { canRequestTool, readRunCapabilities } from "../chat/run-capabilities";
 import { pendingKey, resolveSchedule } from "./bridge";
 import { emptySchedule, localZone, type ScheduleModel } from "./schedule";
 import type { ScheduleEdit, ScheduleSettings } from "./schedule-editor";
@@ -15,7 +16,7 @@ export interface ChatScheduleContext {
   draftVersion: number;
   editing: boolean;
   modelReady: boolean;
-  webReady?: boolean;
+  capabilities?: RunCapabilities;
   proposalId?: string;
   router?: IntentModel;
   isSendRetry: () => boolean;
@@ -119,6 +120,7 @@ export function useChatSchedule(
   const plain = !editing && !isAddressed(draft) && !draft.trimStart().startsWith("/");
   const submitted = draft.trim();
   const canPropose = plain && model && !submitted.includes("conv_") && fitsProposal(submitted);
+  const webReady = !!model && canRequestTool(context.capabilities?.tools.webSearch);
   function dismiss() {
     acceptedTurn.dismiss();
     pending.current?.abort();
@@ -156,7 +158,7 @@ export function useChatSchedule(
     )
       return;
     if (current?.web) {
-      if (context.webReady) chat();
+      if (webReady) chat();
       else settings("联网");
       return;
     }
@@ -169,7 +171,7 @@ export function useChatSchedule(
     const request = draftRequest();
     const timezone = request.form.timezone;
     // A capable chat model makes the decision in its ordinary Pi turn.
-    if (canPropose && context.webReady && timezone) {
+    if (canPropose && context.capabilities?.proposals.schedule && timezone) {
       chat(timezone);
       return;
     }
@@ -181,20 +183,23 @@ export function useChatSchedule(
     });
     try {
       let routeModel = model;
+      let capabilities = context.capabilities;
       // A fast Enter can beat the debounced capability read. Resolve it
       // locally before deciding whether to contact a separate intent model.
-      if (canPropose && timezone && context.webReady === undefined) {
-        const spec = await Providers.resolveModelCapabilities
-          .with({ signal: controller.signal })(model.providerId, model.modelId)
-          .catch(() => undefined);
+      if (model && !capabilities) {
+        const result = await readRunCapabilities(
+          { botId, ...model, scheduleTimezone: timezone },
+          controller.signal,
+        ).catch(() => undefined);
         if (controller.signal.aborted) return;
-        if (spec?.capabilities.toolCalls) {
+        capabilities = result?.capabilities;
+        if (canPropose && capabilities?.proposals.schedule && timezone) {
           chat(timezone);
           return;
         }
         // A failed read grants no authority to send a draft to a router.
         // Keep offline reminders usable while the catalog is unavailable.
-        if (!spec) routeModel = undefined;
+        if (!capabilities) routeModel = undefined;
       }
       const proposal = await resolveSchedule(
         {
@@ -206,7 +211,11 @@ export function useChatSchedule(
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      if (proposal.route === "chat" && proposal.needsWeb && !context.webReady) {
+      if (
+        proposal.route === "chat" &&
+        proposal.needsWeb &&
+        !(model && canRequestTool(capabilities?.tools.webSearch))
+      ) {
         setDecision({ key: sourceKey, web: true });
       } else if (proposal.route === "chat") chat();
       else setDecision({ key, edit: { request, proposal } });
@@ -226,11 +235,12 @@ export function useChatSchedule(
     openEditor,
     switchModel,
     web: current?.web,
+    webReady,
     error: current?.error,
     loading: acceptedTurn.loading ? "正在核对定时草案…" : current?.loading,
     edit: acceptedTurn.edit ?? current?.edit,
     native: !!acceptedTurn.edit,
-    canPropose: canPropose && context.webReady,
+    canPropose: canPropose && context.capabilities?.proposals.schedule,
     dismiss,
     chat: () => chat(),
     send,

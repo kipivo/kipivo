@@ -256,6 +256,7 @@ export interface ChatQuery {
   "conversation.list"?: ListInput;
   "conversation.get"?: ConversationLookup;
   "run.receipt"?: RunReceiptQuery;
+  "run.capabilities"?: RunCapabilitiesQuery;
   "messages.search"?: SearchMessagesInput;
   "conversation.preview"?: ConversationRef;
   "context.preview"?: ContextQuery;
@@ -268,6 +269,7 @@ export interface ChatQueryResult {
   "conversation.list"?: ListResult;
   "conversation.get"?: Snapshot;
   "run.receipt"?: string;
+  "run.capabilities"?: ComposerCapabilities;
   "messages.search"?: SearchHit[];
   "conversation.preview"?: ConversationPreview;
   "context.preview"?: ContextPreview;
@@ -288,6 +290,16 @@ export interface ComparisonQuery {
 
 /** CompletionState tracks whether a message finished cleanly or stopped early. */
 export type CompletionState = "pending" | "complete" | "cancelled" | "failed" | "interrupted";
+
+/**
+ * ComposerCapabilities is a local upper bound for a fresh plain send. Reading
+ * it neither opens Pi nor consumes a call grant. Only persistent interactive
+ * Bot grants apply here. A one-turn choice belongs to the submitted request.
+ */
+export interface ComposerCapabilities {
+  model: ModelSpec;
+  capabilities: RunCapabilities;
+}
 
 /** ComposerState is restored once on open. Run refreshes omit drafts and attachments. */
 export interface ComposerState {
@@ -313,6 +325,7 @@ export interface ContextPreview {
 }
 
 export interface ContextQuery {
+  editing?: boolean;
   scheduleTimezone?: string;
   conversationId: string;
   providerId: string;
@@ -731,6 +744,11 @@ export interface PreferenceResult {
   signedOut: boolean;
 }
 
+export interface ProposalCapabilities {
+  schedule: boolean;
+  memory: boolean;
+}
+
 /** ProviderView is the redacted provider summary returned across the MyGo bridge. */
 export interface ProviderView {
   id: string;
@@ -793,6 +811,22 @@ export interface Run {
 export interface RunCancellation {
   [key: string]: unknown;
   runId: string;
+}
+
+/**
+ * RunCapabilities describes what a turn can offer. No value here authorizes
+ * dispatch. The executor checks the current grant for each validated call.
+ */
+export interface RunCapabilities {
+  proposals: ProposalCapabilities;
+  tools: ToolCapabilities;
+}
+
+export interface RunCapabilitiesQuery {
+  botId: string;
+  providerId: string;
+  modelId: string;
+  scheduleTimezone?: string;
 }
 
 /** RunEvent is one durable, monotonically sequenced update scoped to a run. */
@@ -1557,6 +1591,14 @@ export interface TaskTracePage {
   through: number;
   lastSeq: number;
   gap: boolean;
+}
+
+export type ToolAccess = "unavailable" | "requires_approval" | "granted";
+
+export interface ToolCapabilities {
+  webSearch: ToolAccess;
+  webFetch: ToolAccess;
+  delegation: ToolAccess;
 }
 
 export interface TraceQuery {

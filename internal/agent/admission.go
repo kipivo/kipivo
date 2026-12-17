@@ -81,7 +81,7 @@ func normalizeStartRunInput(in StartRunInput) (StartRunInput, error) {
 	if in.WebScope != "" && (in.Trigger != storage.TriggerInteractive || (in.WebScope != "search" && in.WebScope != "web")) {
 		return StartRunInput{}, apperr.New(apperr.CodeToolDenied, "permissions.invalid_scope")
 	}
-	if in.ScheduleTimezone != "" && (in.Trigger != storage.TriggerInteractive || in.Work != nil || in.Intent != IntentSend || in.detachedBot != "" || in.scheduled != nil || !eligibleForProposal(in.Content)) {
+	if in.ScheduleTimezone != "" && !in.plainSend() {
 		return in, apperr.New(apperr.CodeUnsupportedCapability, "schedule.invalid_input")
 	}
 	if in.TokenLimit < 0 || in.TokenLimit > 100000000 || (in.Work != nil && (in.Trigger != storage.TriggerInteractive || in.WebScope != "" || in.Intent != IntentSend || !in.Work.valid(in))) {

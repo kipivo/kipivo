@@ -24,11 +24,19 @@ type RunReceiptQuery struct {
 }
 
 type ContextQuery struct {
+	Editing          bool   `json:"editing,omitempty"`
 	ScheduleTimezone string `json:"scheduleTimezone,omitempty"`
 	ConversationRef
 	ProviderID string `json:"providerId"`
 	ModelID    string `json:"modelId"`
 	Draft      string `json:"draft"`
+}
+
+type RunCapabilitiesQuery struct {
+	BotID            string `json:"botId"`
+	ProviderID       string `json:"providerId"`
+	ModelID          string `json:"modelId"`
+	ScheduleTimezone string `json:"scheduleTimezone,omitempty"`
 }
 
 type CallListQuery struct {
@@ -44,28 +52,30 @@ type CallQuery struct {
 type NoArguments struct{}
 
 type ChatQuery struct {
-	Unknown map[string]json.RawMessage `json:",embed"`
-	List    *chat.ListInput            `json:"conversation.list,omitzero"`
-	Get     *ConversationLookup        `json:"conversation.get,omitzero"`
-	Receipt *RunReceiptQuery           `json:"run.receipt,omitzero"`
-	Search  *SearchMessagesInput       `json:"messages.search,omitzero"`
-	Preview *ConversationRef           `json:"conversation.preview,omitzero"`
-	Context *ContextQuery              `json:"context.preview,omitzero"`
-	Calls   *CallListQuery             `json:"model.calls,omitzero"`
-	Call    *CallQuery                 `json:"model.call,omitzero"`
-	Limits  *NoArguments               `json:"model.limits,omitzero"`
+	Unknown      map[string]json.RawMessage `json:",embed"`
+	List         *chat.ListInput            `json:"conversation.list,omitzero"`
+	Get          *ConversationLookup        `json:"conversation.get,omitzero"`
+	Receipt      *RunReceiptQuery           `json:"run.receipt,omitzero"`
+	Capabilities *RunCapabilitiesQuery      `json:"run.capabilities,omitzero"`
+	Search       *SearchMessagesInput       `json:"messages.search,omitzero"`
+	Preview      *ConversationRef           `json:"conversation.preview,omitzero"`
+	Context      *ContextQuery              `json:"context.preview,omitzero"`
+	Calls        *CallListQuery             `json:"model.calls,omitzero"`
+	Call         *CallQuery                 `json:"model.call,omitzero"`
+	Limits       *NoArguments               `json:"model.limits,omitzero"`
 }
 
 type ChatQueryResult struct {
-	List    *chat.ListResult      `json:"conversation.list,omitzero"`
-	Get     *chat.Snapshot        `json:"conversation.get,omitzero"`
-	Receipt *string               `json:"run.receipt,omitzero"`
-	Search  []storage.SearchHit   `json:"messages.search,omitzero"`
-	Preview *ConversationPreview  `json:"conversation.preview,omitzero"`
-	Context *agent.ContextPreview `json:"context.preview,omitzero"`
-	Calls   *storage.CallPage     `json:"model.calls,omitzero"`
-	Call    *storage.ModelCall    `json:"model.call,omitzero"`
-	Limits  *agent.Limits         `json:"model.limits,omitzero"`
+	List         *chat.ListResult            `json:"conversation.list,omitzero"`
+	Get          *chat.Snapshot              `json:"conversation.get,omitzero"`
+	Receipt      *string                     `json:"run.receipt,omitzero"`
+	Capabilities *agent.ComposerCapabilities `json:"run.capabilities,omitzero"`
+	Search       []storage.SearchHit         `json:"messages.search,omitzero"`
+	Preview      *ConversationPreview        `json:"conversation.preview,omitzero"`
+	Context      *agent.ContextPreview       `json:"context.preview,omitzero"`
+	Calls        *storage.CallPage           `json:"model.calls,omitzero"`
+	Call         *storage.ModelCall          `json:"model.call,omitzero"`
+	Limits       *agent.Limits               `json:"model.limits,omitzero"`
 }
 
 // Query performs one local lookup. Only a model.call request includes the
@@ -76,7 +86,7 @@ func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) 
 		return ChatQueryResult{}, err
 	}
 	if len(q.Unknown) != 0 || !exactlyOne(
-		q.List != nil, q.Get != nil, q.Receipt != nil,
+		q.List != nil, q.Get != nil, q.Receipt != nil, q.Capabilities != nil,
 		q.Search != nil, q.Preview != nil, q.Context != nil,
 		q.Calls != nil, q.Call != nil, q.Limits != nil,
 	) {
@@ -93,6 +103,13 @@ func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) 
 		out.Get, err = resultOf(c.getConversation(ctx, q.Get.ConversationID, q.Get.WithComposer))
 	case q.Receipt != nil:
 		out.Receipt, err = resultOf(c.acceptedRun(ctx, q.Receipt.ConversationID, q.Receipt.ClientRequestID))
+	case q.Capabilities != nil:
+		in := q.Capabilities
+		bot, e := botView(ctx, store.Bots(), in.BotID)
+		if e != nil {
+			return out, e
+		}
+		out.Capabilities, err = resultOf(runs.ResolveRunCapabilities(ctx, bot, in.ProviderID, in.ModelID, in.ScheduleTimezone))
 	case q.Search != nil:
 		in := q.Search
 		out.Search, err = store.Messages().Search(ctx, in.Query, in.BotID, in.Limit)
@@ -102,8 +119,7 @@ func (c *Chat) Query(ctx context.Context, q ChatQuery) (ChatQueryResult, error) 
 	case q.Preview != nil:
 		out.Preview, err = resultOf(c.previewConversation(ctx, q.Preview.ConversationID))
 	case q.Context != nil:
-		in := q.Context
-		out.Context, err = resultOf(c.previewContext(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft, in.ScheduleTimezone))
+		out.Context, err = resultOf(c.previewContext(ctx, *q.Context))
 	case q.Calls != nil:
 		in := q.Calls
 		if _, err = store.Conversations().Get(ctx, in.ConversationID); err == nil {

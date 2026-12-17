@@ -24,7 +24,6 @@ export function ProviderPanel({
   modelId,
   setModelId,
   currentModel,
-  setResolvedModel,
   onDefault,
   router,
   saveRouter,
@@ -40,7 +39,6 @@ export function ProviderPanel({
   modelId: string;
   setModelId: (id: string) => void;
   currentModel: ModelSpec | null;
-  setResolvedModel: Dispatch<SetStateAction<ModelSpec | null>>;
   onDefault: () => void;
   router?: IntentModel;
   saveRouter: (model?: IntentModel) => void;
@@ -107,7 +105,6 @@ export function ProviderPanel({
     try {
       await Providers.deleteProvider(id);
       setProviders((prev) => prev.filter((provider) => provider.id !== id));
-      if (selectedProviderId === id) setResolvedModel(null);
       toast.success("模型服务已移除", { id: "provider" });
     } catch (error) {
       setErrorMessage(formatAppError(error, "删除模型配置失败"));
@@ -216,13 +213,7 @@ export function ProviderPanel({
                     model={currentModel}
                     defaultExpanded={showCapabilities}
                     openWeb={openWeb}
-                    onSaved={(updated) =>
-                      setResolvedModel((prev) =>
-                        prev?.providerId === updated.providerId && prev.modelId === updated.modelId
-                          ? updated
-                          : prev,
-                      )
-                    }
+                    onSaved={onCatalogChange}
                   />
                 </div>
               )}

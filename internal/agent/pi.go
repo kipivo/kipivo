@@ -200,12 +200,12 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 				return nil
 			}
 			prop := *ev.ToolProposal
-			if prop.ToolName == proposalTool && (p.step != 1 || p.state.clock.IsZero() || len(p.exchanges) > 0 || len(prop.ArgumentsJSON) > maxProposalBytes || strings.TrimSpace(prop.CallID) == "") || p.isScheduleTurn() {
+			if prop.ToolName == proposalTool && (p.step != 1 || !p.state.scope.Proposals.Schedule || len(p.exchanges) > 0 || len(prop.ArgumentsJSON) > maxProposalBytes || strings.TrimSpace(prop.CallID) == "") || p.isScheduleTurn() {
 				return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
 			}
 			prop.CallID = strings.TrimSpace(prop.CallID)
 			if prop.ToolName == memoryTool {
-				if p.memoryStep != 0 || p.state.clock.IsZero() || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes {
+				if p.memoryStep != 0 || !p.state.scope.Proposals.Memory || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes {
 					return apperr.New(apperr.CodeToolDenied, "tools.invalid_arguments")
 				}
 				p.memoryStep = p.step

@@ -178,6 +178,7 @@ func (c *Chat) StartRun(in agent.StartRunInput) (string, error) {
 	}
 	// Trigger is always owned by the Go boundary, never trusted from UI input.
 	in.Trigger = storage.TriggerInteractive
+	in.Composer = true
 	return runs.StartRun(context.Background(), in)
 }
 
@@ -374,12 +375,18 @@ func (c *Chat) saveDraft(id, content string) error {
 	return svc.SaveDraft(context.Background(), id, content)
 }
 
-func (c *Chat) previewContext(ctx context.Context, id, providerID, modelID, draft, zone string) (agent.ContextPreview, error) {
-	if c == nil || c.runs == nil || len(draft) > 1<<20 {
+func (c *Chat) previewContext(ctx context.Context, in ContextQuery) (agent.ContextPreview, error) {
+	if c == nil || c.runs == nil || len(in.Draft) > 1<<20 {
 		return agent.ContextPreview{}, apperr.New(apperr.CodeStorageUnavailable, "context.unavailable")
 	}
-	preview, err := c.runs.PreviewChat(ctx, id, providerID, modelID, draft, zone)
-	if err == nil && strings.TrimSpace(draft) != "" {
+	var preview agent.ContextPreview
+	var err error
+	if in.Editing {
+		preview, err = c.runs.Preview(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft)
+	} else {
+		preview, err = c.runs.PreviewChat(ctx, in.ConversationID, in.ProviderID, in.ModelID, in.Draft, in.ScheduleTimezone)
+	}
+	if err == nil && strings.TrimSpace(in.Draft) != "" {
 		c.runs.WarmWorker()
 	}
 	return preview, err

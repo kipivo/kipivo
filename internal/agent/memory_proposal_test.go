@@ -44,7 +44,7 @@ func (a *memoryAdapter) Stream(_ context.Context, req provider.Request, emit fun
 	return provider.Outcome{StopReason: turn.stop}
 }
 
-func runMemoryChat(t *testing.T, input, zone string, turns ...memoryTurn) (*Manager, chat.Snapshot, []provider.Request, int) {
+func runMemoryChat(t *testing.T, input string, composer bool, turns ...memoryTurn) (*Manager, chat.Snapshot, []provider.Request, int) {
 	t.Helper()
 	ctx := t.Context()
 	db, m, c := openTaskTest(t)
@@ -52,7 +52,7 @@ func runMemoryChat(t *testing.T, input, zone string, turns ...memoryTurn) (*Mana
 	m.RegisterAdapter(a)
 	exec := tools.NewFixtureWebExecutor()
 	m.SetToolRuntime(tools.NewDefaultRegistry(nil), permissions.NewEvaluator(db.GrantStore()), exec)
-	_, err := m.StartRun(ctx, StartRunInput{ClientRequestID: "new", ConversationID: c.ID, ExpectedRevision: c.SelectionRevision, Content: input, ProviderID: a.ID(), ModelID: provider.FixtureModelID, ScheduleTimezone: zone})
+	_, err := m.StartRun(ctx, StartRunInput{ClientRequestID: "new", ConversationID: c.ID, ExpectedRevision: c.SelectionRevision, Content: input, ProviderID: a.ID(), ModelID: provider.FixtureModelID, Composer: composer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestMemoryProposalLoop(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			m, snap, reqs, dispatches := runMemoryChat(t, "请记住：报告用中文。", "UTC", tc.turns...)
+			m, snap, reqs, dispatches := runMemoryChat(t, "请记住：报告用中文。", true, tc.turns...)
 			if len(reqs) != len(tc.turns) || dispatches != tc.searches || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != storage.CompletionComplete || !strings.HasSuffix(joinTextParts(snap.SelectedPath[1].Parts), answer.text) {
 				t.Fatalf("unexpected reply, model calls=%d tool dispatches=%d", len(reqs), dispatches)
 			}
@@ -184,20 +184,24 @@ func TestMemoryProposalLoop(t *testing.T) {
 }
 
 func TestMemoryProposalSourcesAndScope(t *testing.T) {
-	for _, tc := range []struct{ name, input, raw, zone, stop string }{
-		{"not in user text", "another", noteArgs, "UTC", "tool_calls"},
-		{"sensitive source", preference + " 密码", noteArgs, "UTC", "tool_calls"},
-		{"extra key", preference, `{"quote":"报告用中文","botId":"other"}`, "UTC", "tool_calls"},
-		{"duplicate key", preference, `{"quote":"other","quote":"报告用中文"}`, "UTC", "tool_calls"},
-		{"no composer scope", preference, noteArgs, "", "tool_calls"},
-		{"incomplete", preference, noteArgs, "UTC", "stop"},
+	for _, tc := range []struct {
+		name, input, raw string
+		composer         bool
+		stop             string
+	}{
+		{"not in user text", "another", noteArgs, true, "tool_calls"},
+		{"sensitive source", preference + " 密码", noteArgs, true, "tool_calls"},
+		{"extra key", preference, `{"quote":"报告用中文","botId":"other"}`, true, "tool_calls"},
+		{"duplicate key", preference, `{"quote":"other","quote":"报告用中文"}`, true, "tool_calls"},
+		{"no composer scope", preference, noteArgs, false, "tool_calls"},
+		{"incomplete", preference, noteArgs, true, "stop"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, snap, reqs, dispatches := runMemoryChat(t, tc.input, tc.zone, memoryTurn{preference, []provider.ToolProposal{memoryCall(tc.raw)}, tc.stop})
+			m, snap, reqs, dispatches := runMemoryChat(t, tc.input, tc.composer, memoryTurn{preference, []provider.ToolProposal{memoryCall(tc.raw)}, tc.stop})
 			if len(reqs) != 1 || dispatches != 0 {
 				t.Fatal("unexpected follow-up or execution")
 			}
-			if tc.zone == "" && slices.ContainsFunc(reqs[0].Tools, func(d provider.ToolDefinition) bool { return d.Name == memoryTool }) {
+			if !tc.composer && slices.ContainsFunc(reqs[0].Tools, func(d provider.ToolDefinition) bool { return d.Name == memoryTool }) {
 				t.Fatal("memory offered outside composer")
 			}
 			s, err := m.TaskState(t.Context(), snap.Conversation.ID, snap.Conversation.SelectionRevision)
@@ -212,7 +216,7 @@ func TestMemoryProposalLifetime(t *testing.T) {
 	for _, name := range []string{"dismiss", "expire", "switch branch"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			m, snap, _, _ := runMemoryChat(t, preference, "UTC", memoryTurn{"正文", []provider.ToolProposal{memoryCall(noteArgs)}, "tool_calls"})
+			m, snap, _, _ := runMemoryChat(t, preference, true, memoryTurn{"正文", []provider.ToolProposal{memoryCall(noteArgs)}, "tool_calls"})
 			id, rev := snap.Conversation.ID, snap.Conversation.SelectionRevision
 			s, err := m.TaskState(ctx, id, rev)
 			if err != nil || len(s.Candidates) != 1 {
@@ -260,7 +264,7 @@ func TestMemoryProposalRequiresCompletedAnswer(t *testing.T) {
 		{"empty final answer", []memoryTurn{noAnswer, {" ", nil, "stop"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, snap, requests, dispatches := runMemoryChat(t, preference, "UTC", tc.turns...)
+			m, snap, requests, dispatches := runMemoryChat(t, preference, true, tc.turns...)
 			if len(requests) != len(tc.turns) || dispatches != 0 || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != storage.CompletionFailed {
 				t.Fatal("expected a failed turn without extra requests")
 			}

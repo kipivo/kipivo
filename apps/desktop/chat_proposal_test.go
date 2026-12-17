@@ -99,6 +99,19 @@ data: [DONE]
 	}
 	c := snap.Conversation
 	ref := ConversationRef{ConversationID: c.ID}
+	capabilityQuery := ChatQuery{Capabilities: &RunCapabilitiesQuery{
+		BotID: c.BotID, ProviderID: saved.ID, ModelID: "chat-test", ScheduleTimezone: "Europe/Madrid",
+	}}
+	caps := invoke("Chat.Query", capabilityQuery).(ChatQueryResult).Capabilities
+	if caps == nil || caps.Model.ModelID != "chat-test" || !caps.Capabilities.Proposals.Schedule || !caps.Capabilities.Proposals.Memory ||
+		caps.Capabilities.Tools.WebSearch != agent.ToolGranted || caps.Capabilities.Tools.Delegation != agent.ToolUnavailable {
+		t.Fatal("missing composer capabilities")
+	}
+	invoke("Bots.SetBotWebPermission", SetBotScopedWebPermissionInput{BotID: c.BotID, Capability: "web_search", Enabled: false})
+	caps = invoke("Chat.Query", capabilityQuery).(ChatQueryResult).Capabilities
+	if caps == nil || caps.Capabilities.Tools.WebSearch != agent.ToolRequiresApproval || caps.Capabilities.Tools.WebFetch != agent.ToolGranted || !caps.Capabilities.Proposals.Schedule {
+		t.Fatal("search revocation changed unrelated capabilities")
+	}
 	query := ChatQuery{Context: &ContextQuery{ConversationRef: ref, ProviderID: saved.ID, ModelID: "chat-test", Draft: draft, ScheduleTimezone: "Europe/Madrid"}}
 	preview := invoke("Chat.Query", query).(ChatQueryResult).Context
 	if preview == nil || !strings.Contains(preview.Instructions, "propose_schedule") || calls.Load() != 0 {
@@ -170,6 +183,9 @@ func TestNativeChatMemoryOverBridge(t *testing.T) {
 		}
 		var count int
 		for _, tool := range request.Tools {
+			if tool.Function.Name == "propose_schedule" {
+				t.Error("schedule offered without a timezone")
+			}
 			if tool.Function.Name == "propose_memory" {
 				count++
 			}
@@ -201,7 +217,17 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	c := created.Conversation
-	_, err = h.chat.StartRun(agent.StartRunInput{ConversationID: c.ID, ClientRequestID: uuid.NewString(), ExpectedRevision: c.SelectionRevision, Content: "Prefiero respuestas cortas.", ProviderID: saved.ID, ModelID: "chat-test", ScheduleTimezone: "Europe/Madrid"})
+	const input = "Prefiero respuestas cortas."
+	for _, editing := range []bool{false, true} {
+		preview, err := h.chat.Query(ctx, ChatQuery{Context: &ContextQuery{
+			ConversationRef: ConversationRef{ConversationID: c.ID}, ProviderID: saved.ID, ModelID: "chat-test", Draft: input, Editing: editing,
+		}})
+		if err != nil || preview.Context == nil || strings.Contains(preview.Context.Instructions, "propose_memory") == editing ||
+			strings.Contains(preview.Context.Instructions, "propose_schedule") || calls.Load() != 0 {
+			t.Fatal("unexpected memory preview", err)
+		}
+	}
+	_, err = h.chat.StartRun(agent.StartRunInput{ConversationID: c.ID, ClientRequestID: uuid.NewString(), ExpectedRevision: c.SelectionRevision, Content: input, ProviderID: saved.ID, ModelID: "chat-test"})
 	if err != nil {
 		t.Fatal(err)
 	}

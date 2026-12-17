@@ -8,13 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// This scope is internal to request construction. Only the interactive
-// composer can supply a clock. Delegated work and schedules never inherit it.
-type requestScope struct {
-	child bool
-	clock time.Time
-}
-
 func eligibleForProposal(text string) bool {
 	text = strings.TrimSpace(text)
 	return text != "" && len(text) <= 16384 && !addressed(text) && !strings.HasPrefix(text, "/") && !strings.Contains(text, "conv_")
