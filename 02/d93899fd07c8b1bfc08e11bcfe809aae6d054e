@@ -1,0 +1,28 @@
+docs/runtime.md
+  s_5693907ac18d9b::t_9a2caa731fb65a 39
+apps/desktop/src/lib/__tests__/bridge-operation.test.ts
+  s_5693907ac18d9b::t_9a2caa731fb65a 5-6
+  s_5693907ac18d9b::t_313b45f3803b21 1-4,7-9
+apps/desktop/bridge_operations_test.go
+  s_5693907ac18d9b::t_e1a8fb80245679 46,69,129,179,181-188
+apps/desktop/chat_operations.go
+  s_5693907ac18d9b::t_7d5d04523fee6b 164,167,171-173,194,200,208,222,224
+apps/desktop/task_bridge.go
+  s_5693907ac18d9b::t_de0467e41c0ded 75-82,86-93,189-192,196-199,223,226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "02d93899fd07c8b1bfc08e11bcfe809aae6d054e",
+  "prompts": {},
+  "sessions": {
+    "s_5693907ac18d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ea8-c21d-7431-bf43-df0f935ea402",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
