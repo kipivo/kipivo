@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check, Copy, Pencil } from "@kipivo/ui/icons";
+import { ScheduleCards } from "../schedules/schedule-cards";
 import { AnswerActions } from "./answer-actions";
 import { RetryModel, type Selection } from "./retry-model";
 import { outputLimitLabel, RunFailure, unresolvedAttempts } from "./run-failure";
@@ -17,11 +18,13 @@ export function MessageHistory({
   providers,
   selection,
   openModelSettings,
+  openSchedules,
 }: {
   botName?: string;
   providers: ProviderView[];
   selection: Selection;
   openModelSettings: () => void;
+  openSchedules: () => void;
   chat: ConversationController;
   selected: ConversationSnapshot;
 }) {
@@ -338,6 +341,7 @@ export function MessageHistory({
               <output className="mt-3 text-xs text-secondary">等待回复…</output>
             </div>
           )}
+          <ScheduleCards key={selected.id} conversation={selected.id} manage={openSchedules} />
         </div>
       </section>
       {!following && (

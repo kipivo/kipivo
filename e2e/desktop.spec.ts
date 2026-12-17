@@ -1868,6 +1868,226 @@ test("E19 sign out hides account data immediately and waits for cleanup before l
   expect(await page.evaluate(() => Reflect.get(window, "workspaceCalls"))).toEqual([]);
 });
 
+const scheduleText = "2分钟后发我下当前的时间";
+async function scheduleChat(page: Page, model = false) {
+  await installBridge(page);
+  if (model)
+    await page.addInitScript(() =>
+      localStorage.setItem("com.kipivo.desktop.default-model.one", "demo:custom"),
+    );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const input = page.getByLabel("消息输入框");
+  const card = page.getByRole("region", { name: "定时任务预览" });
+  const start = page.getByRole("button", { name: "定时预览" });
+  const actions = async () =>
+    (await page.evaluate<string[]>(() => Reflect.get(window, "workspaceCalls"))).filter(
+      (name) =>
+        name === "Chat.StartRun" ||
+        name.startsWith("Schedules.Invoke.") ||
+        name === "Schedules.Query.resolve" ||
+        name === "Schedules.Query.review" ||
+        name === "Schedules.Query.receipt",
+    );
+  return { input, card, start, actions };
+}
+
+test("S01/S04/S16 confirm one local review, recover a lost receipt and share one literal result", async ({
+  page,
+}) => {
+  const { input, card, actions } = await scheduleChat(page);
+  await page.evaluate(() => localStorage.setItem("drop-schedule", "1"));
+  await input.fill(scheduleText);
+  await input.press("Enter");
+  await expect(card).toContainText("本机报时");
+  await expect(card).toContainText("执行时不调用模型");
+  await expect(card).toContainText("UTC");
+  await input.press("Enter");
+  await expect(input).toHaveValue(scheduleText);
+  expect(await actions()).toEqual(["Schedules.Query.resolve"]);
+  await card.getByRole("button", { name: "确认定时" }).click();
+  await expect(input).toHaveValue("");
+  const results = page.getByRole("region", { name: "对话定时任务" });
+  await expect(results).toContainText("下次执行");
+  expect(await actions()).toEqual([
+    "Schedules.Query.resolve",
+    "Schedules.Invoke.create",
+    "Schedules.Query.receipt",
+  ]);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((k) => k.startsWith("kipivo.schedule.pending.")),
+    ),
+  ).toEqual([]);
+  await input.fill("another draft");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("fire-schedule"));
+    window.dispatchEvent(new Event("fire-schedule"));
+  });
+  await expect(results.getByText(/example\.invalid/)).toHaveCount(1);
+  await expect(results).toContainText("结束于");
+  await expect(results.getByRole("link")).toHaveCount(0);
+  await expect(results.getByRole("button", { name: "标为已读" })).toBeVisible();
+  await results.getByRole("button", { name: "管理定时任务" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("任务中心 · 1 未读");
+  await dialog.getByRole("button", { name: "标为已读" }).click();
+  await expect(dialog).toContainText("任务中心 · 0 未读");
+  await dialog.getByRole("button", { name: "关闭设置" }).click();
+  await expect(results.getByText("标为已读")).toHaveCount(0);
+  await expect(input).toHaveValue("another draft");
+});
+
+test("S03 IME does not submit and an explicit chat bypass only sends once", async ({ page }) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill("line 1\nline 2");
+  await input.dispatchEvent("compositionstart");
+  // The input method consumes the key. Playwright's press would insert
+  // a literal newline because there is no OS composition session here.
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true, keyCode: 229 });
+  await input.dispatchEvent("compositionend");
+  expect(await actions()).toEqual([]);
+  await page.evaluate(() => localStorage.setItem("force-review", "1"));
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await card.getByText("取消", { exact: true }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("line 1\nline 2");
+  await input.press("Enter");
+  await card.getByRole("button", { name: "作为普通消息发送" }).click();
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual([
+    "Schedules.Query.resolve",
+    "Schedules.Query.resolve",
+    "Chat.StartRun",
+  ]);
+});
+
+test("S03 plain chat does not ask for model intent even with a provider", async ({ page }) => {
+  const { input, actions } = await scheduleChat(page, true);
+  await input.fill("line 1\nline 2");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  expect(await actions()).toEqual(["Schedules.Query.resolve", "Chat.StartRun"]);
+});
+
+test("S03/S05 explicit model translation cancels on edit and a changed draft invalidates review", async ({
+  page,
+}) => {
+  const { input, card, start, actions } = await scheduleChat(page, true);
+  await input.fill("等一刻钟喊我喝水");
+  await expect(start).toContainText("AI");
+  expect(await actions()).toEqual([]);
+  await page.evaluate(() => localStorage.setItem("hold-read", "Schedules.Invoke.translate"));
+  await start.click();
+  await expect(page.getByText(/正在用模型识别/)).toBeVisible();
+  await input.fill("过一会叫我喝水");
+  await expect
+    .poll(() => page.evaluate<string[]>(() => Reflect.get(window, "testCalls")))
+    .toContain("aborted:Schedules.Invoke.translate");
+  await start.click();
+  await expect(card).toContainText("喝水");
+  await input.fill("修改后的新文字");
+  await expect(card).toHaveCount(0);
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+});
+
+test("S03 an unclear local interval offers explicit translation of the original draft", async ({
+  page,
+}) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  await input.fill("一个半小时后提醒我喝水");
+  await input.press("Enter");
+  await expect(card).toContainText("最多调用两次");
+  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  expect(await actions()).toEqual(["Schedules.Query.resolve"]);
+  await card.getByRole("button", { name: "用 AI 识别原文" }).click();
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
+  await expect(input).toHaveValue("一个半小时后提醒我喝水");
+  expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Invoke.translate"]);
+});
+
+test("S03 a model timeout preserves the draft and waits for an explicit retry", async ({
+  page,
+}) => {
+  const { input, card, start, actions } = await scheduleChat(page, true);
+  await page.evaluate(() => localStorage.setItem("schedule-timeout", "1"));
+  const draft = "等一刻钟叫我喝水";
+  await input.fill(draft);
+  await start.click();
+  await expect(card.getByRole("alert")).toContainText("模型未能完成识别");
+  await expect(input).toHaveValue(draft);
+  await expect(card.getByLabel("提醒内容")).toHaveValue(draft);
+  await expect(start).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+  await card.getByRole("button", { name: "重试 AI 识别" }).click();
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
+  expect(await actions()).toEqual(["Schedules.Invoke.translate", "Schedules.Invoke.translate"]);
+  await expect(input).toHaveValue(draft);
+});
+
+test("S03 editing an unclear translation never retries or overwrites the original", async ({
+  page,
+}) => {
+  const { input, card, start, actions } = await scheduleChat(page, true);
+  await page.evaluate(() => localStorage.setItem("schedule-unclear", "1"));
+  const draft = "有空的时候提醒我休息";
+  await input.fill(draft);
+  await start.click();
+  await expect(card.getByLabel("提醒内容")).toHaveValue(draft);
+  await expect(card.getByRole("button", { name: /AI 识别/ })).toHaveCount(0);
+  await card.getByLabel("提醒内容").fill("休息");
+  await expect(start).toHaveCount(0);
+  await card.getByRole("button", { name: "取消" }).click();
+  await expect(input).toHaveValue(draft);
+  await expect(start).toBeVisible();
+  expect(await actions()).toEqual(["Schedules.Invoke.translate"]);
+});
+
+test("S05 expired review requires a new preview and never silently shifts its deadline", async ({
+  page,
+}) => {
+  const { input, card, actions } = await scheduleChat(page);
+  await page.evaluate(() => localStorage.setItem("expire-review", "1"));
+  await input.fill(scheduleText);
+  await input.press("Enter");
+  await expect(card.getByRole("button", { name: "重新预览" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "确认定时" })).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("expire-review"));
+  await card.getByRole("button", { name: "重新预览" }).click();
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeVisible();
+  expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Query.review"]);
+});
+
+test("S07/S13 review a bounded weekly model job in a narrow window", async ({ page }) => {
+  const { input, card, actions } = await scheduleChat(page, true);
+  await page.setViewportSize({ width: 480, height: 440 });
+  await input.fill(scheduleText);
+  await input.press("Enter");
+  await card.getByRole("button", { name: "编辑", exact: true }).click();
+  await card.getByLabel("执行方式").selectOption("agent.prompt");
+  await card.getByLabel("发给模型的指令").fill("写一道练习题");
+  await card.getByLabel("重复规则").selectOption("weekly");
+  await card.getByRole("button", { name: "周四" }).click();
+  await card.getByLabel("当地时间").fill("09:30");
+  await card.getByLabel("结束条件").selectOption("until");
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("请检查结束时间");
+  await card.getByLabel("结束条件").selectOption("count");
+  await card.getByLabel("计划执行次数").fill("3");
+  await card.getByLabel("每次 Token 预算").fill("3000");
+  await card.getByRole("button", { name: "预览定时任务" }).click();
+  await expect(card).toContainText("每周一、四 09:30");
+  await expect(card).toContainText("剩余 3 次");
+  await expect(card).toContainText("每次预算 3000 Token");
+  await expect(card).toContainText("每次运行可能产生费用");
+  await expect(card.getByText(/每次运行可能产生费用/)).toBeInViewport();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "确认定时" })).toBeInViewport();
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await actions()).toEqual(["Schedules.Query.resolve", "Schedules.Query.review"]);
+});
+
 test("S02 settings use the same two-step editor without a provider or chat", async ({ page }) => {
   await installBridge(page);
   await page.goto("/");

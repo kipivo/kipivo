@@ -1,4 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { cn, uiButton } from "@kipivo/ui";
+import { CalendarClock } from "@kipivo/ui/icons";
+import { PendingSchedule, ScheduleEditor } from "../schedules/schedule-editor";
+import { useChatSchedule, type ChatScheduleContext } from "../schedules/useChatSchedule";
 import { AddressPicker } from "./address-picker";
 import {
   isAddressed,
@@ -14,6 +18,7 @@ import { SkillPicker, type CommandPicker } from "../skills/skill-picker";
 type IntentModel = { providerId: string; modelId: string };
 
 interface MessageComposerProps {
+  schedule: ChatScheduleContext;
   intentModel?: IntentModel;
   bot: string;
   bots: BotView[];
@@ -32,6 +37,7 @@ interface MessageComposerProps {
 }
 
 export function MessageComposer({
+  schedule,
   intentModel,
   bot,
   bots,
@@ -61,8 +67,25 @@ export function MessageComposer({
   }
   const target = conversationAddress(draft);
   const result = useConversationPreview(current, target?.id);
+  const timing = useChatSchedule(
+    schedule,
+    bot,
+    current,
+    draft,
+    intentModel,
+    busy || !!activeRunId,
+    attachments.map((a) => a.id).join(","),
+    onSend,
+  );
+  function closeTiming() {
+    timing.dismiss();
+    input.current?.focus();
+  }
   const canSend =
     !busy &&
+    !composing &&
+    !timing.loading &&
+    !timing.edit &&
     !!draft.trim() &&
     (!target ||
       (!!target.task &&
@@ -87,49 +110,98 @@ export function MessageComposer({
   }
   return (
     <>
+      <PendingSchedule receipt={timing.receipt} inspect={() => schedule.settings("定时")} />
+      {timing.loading && (
+        <div className="flex items-center justify-between gap-2 py-2 text-xs text-secondary">
+          <output>{timing.loading}</output>
+          <button type="button" className={uiButton.secondary} onClick={closeTiming}>
+            取消
+          </button>
+        </div>
+      )}
+      {timing.edit && (
+        <ScheduleEditor
+          initial={timing.edit}
+          scope={timing.scope}
+          model={intentModel}
+          settings={schedule.settings}
+          beforeConfirm={timing.beforeConfirm}
+          accepted={() => {
+            timing.accepted();
+            input.current?.focus();
+          }}
+          close={closeTiming}
+          sendChat={draft.trim() ? timing.chat : undefined}
+          translateDraft={composing ? undefined : timing.translateDraft}
+          attachments={!!attachments.length}
+          unknown={timing.receipt.refresh}
+        />
+      )}
       {!isAddressed(draft) && (
         <SkillPicker ref={picker} key={bot} draft={draft} bot={bot} select={onDraftChange} />
       )}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        <label className="cursor-pointer rounded-lg border border-line px-2 py-0.5 text-[11px] text-secondary hover:text-ink">
-          ＋ 附件
-          <input
-            type="file"
-            accept=".txt,.md,.json,.csv,.ts,.tsx,.go,.py,.js"
-            disabled={busy}
-            onChange={onAttachFile}
-            className="hidden"
+      {!timing.edit && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <label className="cursor-pointer rounded-lg border border-line px-2 py-0.5 text-[11px] text-secondary hover:text-ink">
+            ＋ 附件
+            <input
+              type="file"
+              accept=".txt,.md,.json,.csv,.ts,.tsx,.go,.py,.js"
+              disabled={busy}
+              onChange={onAttachFile}
+              className="hidden"
+            />
+          </label>
+          <AddressPicker
+            ref={address}
+            key={current}
+            bot={bot}
+            bots={bots}
+            conversations={conversations}
+            current={current}
+            draft={draft}
+            disabled={busy || !!activeRunId}
+            select={update}
           />
-        </label>
-        <AddressPicker
-          ref={address}
-          key={current}
-          bot={bot}
-          bots={bots}
-          conversations={conversations}
-          current={current}
-          draft={draft}
-          disabled={busy || !!activeRunId}
-          select={update}
-        />
-        {attachments.map((att) => (
-          <span
-            key={att.id}
-            className="inline-flex items-center gap-1 rounded-lg border border-line bg-hover px-2 py-0.5 text-[11px] text-ink"
-          >
-            <span className="max-w-32 truncate">{att.name}</span>
+          {timing.plain && !timing.loading && !timing.edit && (
             <button
               type="button"
-              disabled={busy}
-              aria-label={`移除附件 ${att.name}`}
-              onClick={() => onDeleteAttachment(att.id)}
-              className="text-secondary hover:text-ink"
+              aria-label="定时预览"
+              title={
+                timing.translate
+                  ? "模型将读取当前文字、时间和时区，最多调用两次，可能产生费用。确认后才会创建。"
+                  : "在本机预览或填写定时任务"
+              }
+              disabled={busy || composing || !!activeRunId || !!timing.receipt.unknown}
+              className={cn(
+                uiButton.secondary,
+                "gap-1 px-2 py-0.5 text-[11px] text-secondary hover:text-ink",
+              )}
+              onClick={() => void timing.start(true)}
             >
-              ×
+              <CalendarClock size={13} />
+              {timing.translate ? "定时 · AI" : "定时"}
             </button>
-          </span>
-        ))}
-      </div>
+          )}
+          {attachments.map((att) => (
+            <span
+              key={att.id}
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-hover px-2 py-0.5 text-[11px] text-ink"
+            >
+              <span className="max-w-32 truncate">{att.name}</span>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`移除附件 ${att.name}`}
+                onClick={() => onDeleteAttachment(att.id)}
+                className="text-secondary hover:text-ink"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {target && (
         <ConversationPreviewCard
           address={target}
@@ -150,7 +222,7 @@ export function MessageComposer({
       <div className="flex items-end gap-2 pt-1">
         <textarea
           ref={input}
-          rows={2}
+          rows={timing.edit ? 1 : 2}
           value={draft}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
@@ -168,53 +240,49 @@ export function MessageComposer({
             update(value);
           }}
           onKeyDown={(event) => {
+            if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+              return;
             if (
               !event.shiftKey &&
               !event.altKey &&
               !event.ctrlKey &&
               !event.metaKey &&
-              !event.nativeEvent.isComposing &&
               (address.current?.handle(event.key) || picker.current?.handle(event.key))
             ) {
               event.preventDefault();
               return;
             }
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing &&
-              !busy &&
-              !activeRunId
-            ) {
+            if (event.key === "Enter" && !event.shiftKey && !busy && !activeRunId) {
               event.preventDefault();
-              if (canSend) onSend();
+              if (canSend) void timing.start();
             }
           }}
           placeholder="输入消息，@ 发给 Bot 或会话，# 引用会话"
           aria-label="消息输入框"
           className="min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-sm leading-6 text-ink outline-none"
         />
-        {activeRunId ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="shrink-0 rounded-xl border border-line bg-hover px-3 py-2 text-xs font-medium text-ink hover:border-accent disabled:opacity-50"
-          >
-            停止
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!canSend}
-            onClick={onSend}
-            className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
-          >
-            发送
-          </button>
-        )}
+        {!timing.edit &&
+          (activeRunId ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onCancel}
+              className="shrink-0 rounded-xl border border-line bg-hover px-3 py-2 text-xs font-medium text-ink hover:border-accent disabled:opacity-50"
+            >
+              停止
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canSend}
+              onClick={() => void timing.start()}
+              className="shrink-0 rounded-xl bg-ink px-3 py-2 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+            >
+              发送
+            </button>
+          ))}
       </div>
-      {controls}
+      {!timing.edit && controls}
     </>
   );
 }

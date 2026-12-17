@@ -286,6 +286,7 @@ export function LocalConversationsPanel({
             />
             <MessageHistory
               botName={currentBot?.name}
+              openSchedules={() => setPanel("定时")}
               openModelSettings={openModelSettings}
               chat={chat}
               selected={selected}
@@ -306,6 +307,16 @@ export function LocalConversationsPanel({
               )}
               <MessageComposer
                 key={selected.id}
+                schedule={{
+                  workspaceId,
+                  selectionRevision: selected.selectionRevision,
+                  draftVersion: chat.draftVersion,
+                  editing: !!chat.editing,
+                  modelReady,
+                  settings: setPanel,
+                  flush: chat.flushForSchedule,
+                  accepted: chat.scheduled,
+                }}
                 intentModel={
                   modelReady && selectedProvider && !selectedProvider.builtIn
                     ? {
@@ -319,7 +330,7 @@ export function LocalConversationsPanel({
                 current={selected.id}
                 bot={currentBot?.id ?? ""}
                 draft={chat.currentDraft}
-                busy={busy || (!activeRunId && !modelReady)}
+                busy={busy}
                 activeRunId={activeRunId}
                 attachments={chat.attachments}
                 onDraftChange={chat.changeDraft}

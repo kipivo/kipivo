@@ -401,7 +401,9 @@ export function useConversation(
       if (
         !item ||
         !window.confirm(
-          "删除「" + item.title + "」的全部分支、草稿和不再使用的附件？导入的原始文件会保留。",
+          "删除「" +
+            item.title +
+            "」的全部分支、草稿和不再使用的附件？关联的定时任务、执行记录和结果也会删除。导入的原始文件会保留。",
         )
       )
         return;
@@ -455,7 +457,7 @@ export function useConversation(
     if (ids.length === 0) return null;
     if (
       !window.confirm(
-        `批量删除选中的 ${ids.length} 条对话及其分支、草稿和不再使用的附件？导入的原始文件会保留，运行中的对话将自动跳过。`,
+        `批量删除选中的 ${ids.length} 条对话及其分支、草稿和不再使用的附件？关联的定时任务、执行记录和结果也会删除。导入的原始文件会保留，运行中的对话将自动跳过。`,
       )
     ) {
       return null;
@@ -491,6 +493,8 @@ export function useConversation(
     setWebScope,
     currentDraft,
     draftVersion,
+    flushForSchedule: drafts.flushForSchedule,
+    scheduled: drafts.scheduled,
     leave,
     handleCreate,
     handleOpen,
