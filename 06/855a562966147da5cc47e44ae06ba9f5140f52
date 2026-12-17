@@ -1,0 +1,33 @@
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_516579f4a71ecc::t_e18b258cafe0f2 289,310-319,333
+apps/desktop/src/features/chat/message-composer.tsx
+  s_516579f4a71ecc::t_a192e5b65fa1a0 2-5,21,40,70-83,86-88,113-139,143-164,166,169-180,182-183,185-204,225,243-244,255,257,264-283,285
+apps/desktop/src/features/chat/message-history.tsx
+  s_516579f4a71ecc::t_b556ab91aa1f3a 3,21,27,344
+apps/desktop/src/features/chat/useConversation.ts
+  s_516579f4a71ecc::t_df73fe7b7639e0 404-406,460,496-497
+apps/desktop/src/features/chat/useDrafts.ts
+  s_516579f4a71ecc::t_a4761c2a0b0da4 13,25,27-30,38-51,54,61-70
+apps/desktop/src/features/schedules/schedule-cards.tsx
+  s_516579f4a71ecc::t_e06e9d3b74f4aa 1-110
+apps/desktop/src/features/schedules/useChatSchedule.ts
+  s_516579f4a71ecc::t_017b6d040bff8f 1-170
+e2e/desktop.spec.ts
+  s_516579f4a71ecc::t_f1a93be9265d1a 1871-2090
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "06855a562966147da5cc47e44ae06ba9f5140f52",
+  "prompts": {},
+  "sessions": {
+    "s_516579f4a71ecc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1cfc4-eba6-79b2-b378-d0561ffce483",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
