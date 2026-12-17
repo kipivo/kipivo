@@ -1,6 +1,7 @@
 import contract from "../internal/piworker/protocol.json";
 import { expect, test } from "vitest";
 import { compact, decide, fit, layers, planViews, type Measure, type Plan } from "./pi-policy";
+import { routeAdvice, scheduleTool } from "./pi-schedule";
 
 const plan: Plan = {
   goal: "ship",
@@ -37,6 +38,30 @@ test("guidance only includes available capabilities and projects the active step
   expect(planViews({ goal: "done", steps: [{ text: "finished", done: true }] })[1]?.text).toContain(
     '"allCompleted":true',
   );
+});
+
+test("only an eligible main turn gets the same proposal schema as the isolated router", async () => {
+  const schedule = {
+    reference: "2026-12-18T09:00:05+09:00",
+    weekday: "Friday",
+    timezone: "Asia/Tokyo",
+  };
+  const args = { plan, web: true, delegate: false, child: false };
+  const tool = scheduleTool(schedule);
+  expect(tool.schema).toEqual(routeAdvice(true).tool?.schema.properties.preview);
+  expect(tool.description).toContain(schedule.timezone);
+  expect(tool.description).toContain(schedule.reference);
+  expect(tool.description.length).toBeLessThan(1024);
+  const result = await decide({ ...frame, op: "guidance", args: { ...args, schedule } }, noMeasure);
+  expect(result).toMatchObject({
+    schedule: tool,
+    instructions: expect.stringContaining("propose_schedule"),
+  });
+  for (const input of [args, { ...args, child: true, schedule }]) {
+    const other = await decide({ ...frame, op: "guidance", args: input }, noMeasure);
+    expect(other).toMatchObject({ instructions: expect.not.stringContaining("propose_schedule") });
+    expect(other).not.toHaveProperty("schedule", tool);
+  }
 });
 
 test("layers share headroom across files and preserve whole chronological notes", async () => {

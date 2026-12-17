@@ -1,6 +1,7 @@
 // One isolated Pi loop per Run. Only Go can call providers, grant permissions
 // or dispatch a tool. No extensions from the host filesystem are loaded.
 import { decide } from "./pi-policy";
+import { proposalTool } from "./pi-schedule";
 import { parseRequest, encodeReply } from "./pi-protocol";
 import { createInterface } from "node:readline";
 import { toolGroups } from "./pi-parallel";
@@ -141,7 +142,18 @@ async function main() {
     send({ type: "model", step: ++step, limit });
     const turn = await next();
     if (turn.type !== "turn" || turn.step !== step) throw Error("invalid turn");
-    finished = turn.reason !== "tool_calls";
+    // A draft ends this turn after Pi validates the tool. Go already has
+    // the original arguments. Never retry a malformed draft via the model.
+    const proposal = turn.calls.some((c) => c.name === proposalTool);
+    if (
+      proposal &&
+      (step !== 1 ||
+        turn.calls.length !== 1 ||
+        turn.reason !== "tool_calls" ||
+        !setup.tools.some((t) => t.name === proposalTool))
+    )
+      throw Error("invalid schedule proposal");
+    finished = proposal || turn.reason !== "tool_calls";
     const message = answer(turn.text, turn.calls);
     const events = createAssistantMessageEventStream();
     events.push({ type: "done", reason: turn.calls.length ? "toolUse" : "stop", message });

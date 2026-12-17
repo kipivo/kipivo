@@ -4,11 +4,18 @@
 import { schedule, type Work } from "./pi-parallel";
 import { resource, type ResourceRequest } from "./pi-resources";
 import { advise, type Advice } from "./pi-advice";
+import { scheduleTool, type ScheduleClock } from "./pi-schedule";
 
 export type Measure = (query: object) => Promise<number>;
 export type Step = { dependsOn?: number[]; text: string; done: boolean; inProgress?: boolean };
 export type Plan = { goal: string; steps: Step[] };
-type Guidance = { plan: Plan; web: boolean; delegate: boolean; child: boolean };
+type Guidance = {
+  schedule?: ScheduleClock;
+  plan: Plan;
+  web: boolean;
+  delegate: boolean;
+  child: boolean;
+};
 type Layers = {
   capacity: number;
   views: string[];
@@ -76,9 +83,17 @@ export function planViews({ goal, steps }: Plan) {
   return views;
 }
 
-function guidance({ plan, web, delegate, child }: Guidance) {
+function guidance({ plan, web, delegate, child, schedule }: Guidance) {
+  const proposal = schedule && !child ? scheduleTool(schedule) : undefined;
   return {
-    instructions: [child && delegated, delegate && collaboration, web && webSearch]
+    schedule: proposal,
+    instructions: [
+      child && delegated,
+      delegate && collaboration,
+      web && webSearch,
+      proposal &&
+        "For future or recurring delivery call propose_schedule once, alone on the first turn. Never claim the work is scheduled. For weather, news and currency questions, distinguish the subject date from a request for later delivery.",
+    ]
       .filter(Boolean)
       .join("\n\n"),
     skillHint:
