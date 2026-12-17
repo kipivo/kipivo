@@ -33,14 +33,14 @@ type SaveSearchSettingsInput struct {
 // Search owns one profile's provider selection and credential rotation.
 // The executor receives a snapshot and a scoped resolver, never the vault.
 type Search struct {
-	writeMu        sync.Mutex
-	store          *sqlite.Store
-	creds          provider.CredentialStore
-	customEndpoint bool
+	writeMu  sync.Mutex
+	store    *sqlite.Store
+	creds    provider.CredentialStore
+	endpoint string
 }
 
 func (s *Search) view(v sqlite.SearchSettings) SearchSettingsView {
-	return SearchSettingsView{Primary: v.Primary, Fallback: v.Fallback, SearxURL: v.SearxURL, HasBraveKey: v.BraveRef != "", HasTavilyKey: v.TavilyRef != "", CustomDuckDuckGo: s.customEndpoint}
+	return SearchSettingsView{Primary: v.Primary, Fallback: v.Fallback, SearxURL: v.SearxURL, HasBraveKey: v.BraveRef != "", HasTavilyKey: v.TavilyRef != "", CustomDuckDuckGo: s.endpoint != ""}
 }
 
 func (s *Search) Load(ctx context.Context) (tools.SearchPlan, tools.SearchKeyFunc, error) {
@@ -117,4 +117,32 @@ func (s *Search) Save(ctx context.Context, in SaveSearchSettingsInput) (view Sea
 		return SearchSettingsView{}, apperr.New(apperr.CodeInvalidCredentials, "search.key_cleanup_failed")
 	}
 	return s.view(v), nil
+}
+
+// Check tests only the saved primary source. Never accept arbitrary search
+// terms or let a working fallback hide a broken primary.
+func (s *Search) Check(ctx context.Context, primary string) (int, error) {
+	plan, key, err := s.Load(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if plan.Primary != primary {
+		return 0, apperr.New(apperr.CodeRequestConflict, "search.settings_changed")
+	}
+	plan.Fallback = "none"
+	exec := tools.NewConfiguredWebExecutor(s.endpoint, func(context.Context) (tools.SearchPlan, tools.SearchKeyFunc, error) {
+		return plan, key, nil
+	})
+	call, spec, err := tools.NewDefaultRegistry(nil).ValidateProposal("web_search", []byte(`{"query":"RFC 9110","limit":5}`))
+	if err != nil {
+		return 0, err
+	}
+	result, err := exec.Execute(ctx, call, spec)
+	if err != nil {
+		return 0, err
+	}
+	if len(result.Sources) == 0 {
+		return 0, apperr.New(apperr.CodeEvidenceUnavailable, "search.no_results")
+	}
+	return len(result.Sources), nil
 }

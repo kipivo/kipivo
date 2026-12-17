@@ -2,6 +2,8 @@ package workspace_test
 
 import (
 	"context"
+	"errors"
+	"kipivo.local/kipivo/internal/apperr"
 	"testing"
 
 	"kipivo.local/kipivo/internal/provider"
@@ -51,5 +53,30 @@ func TestSearchRotationRollsBackAfterCancellation(t *testing.T) {
 	}
 	if v, err := rt.Search.Settings(t.Context()); err != nil || v.HasBraveKey || v.Primary != tools.DuckDuckGo {
 		t.Error("cancelled settings were published", err)
+	}
+}
+
+func TestSearchCheckUsesOnlySavedPrimary(t *testing.T) {
+	ctx := t.Context()
+	cfg := testConfig()
+	// A non-public test endpoint is rejected before a connection is made.
+	cfg.SearchEndpoint = "http://127.0.0.1/search"
+	rt, err := workspace.Open(ctx, t.TempDir(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	settings, err := rt.Search.Save(ctx, workspace.SaveSearchSettingsInput{Primary: tools.DuckDuckGo, Fallback: tools.Bing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for engine, want := range map[string]string{tools.Bing: "search.settings_changed", tools.DuckDuckGo: "tools.disallowed_destination"} {
+		count, err := rt.Search.Check(ctx, engine)
+		if app, ok := errors.AsType[*apperr.Error](err); !ok || app.DisplayKey != want || count != 0 {
+			t.Fatal("primary check changed destination or used a fallback", err)
+		}
+	}
+	if after, err := rt.Search.Settings(ctx); err != nil || after != settings {
+		t.Fatal("probe mutated search settings")
 	}
 }

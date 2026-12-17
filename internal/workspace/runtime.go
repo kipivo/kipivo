@@ -55,7 +55,7 @@ func Open(ctx context.Context, dir string, cfg Config) (*Runtime, error) {
 		Chat:        chat.NewService(store),
 		Runs:        agent.NewManager(store, provider.NewFixtureAdapter(provider.FixtureProviderID)),
 		Permissions: permissions.NewEvaluator(store.GrantStore()),
-		Search:      &Search{store: store, creds: cfg.SearchKeys, customEndpoint: endpoint != ""},
+		Search:      &Search{store: store, creds: cfg.SearchKeys, endpoint: endpoint},
 	}
 	w.Schedules = scheduler.NewService(store, w.Chat, w.Runs)
 	w.Runs.SetBotTools(w.botTools)

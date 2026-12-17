@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"html"
@@ -20,6 +21,7 @@ import (
 
 const (
 	DuckDuckGo = "duckduckgo"
+	Bing       = "bing"
 	Brave      = "brave"
 	Tavily     = "tavily"
 	SearxNG    = "searxng"
@@ -46,7 +48,7 @@ func DefaultSearchPlan() SearchPlan { return SearchPlan{Primary: DuckDuckGo, Fal
 func (p SearchPlan) Normalize() (SearchPlan, error) {
 	invalid := apperr.New(apperr.CodeUnsupportedCapability, "search.invalid_settings")
 	valid := func(engine string) bool {
-		return engine == DuckDuckGo || engine == Brave || engine == Tavily || engine == SearxNG
+		return engine == DuckDuckGo || engine == Bing || engine == Brave || engine == Tavily || engine == SearxNG
 	}
 	if !valid(p.Primary) || p.Primary == p.Fallback || (p.Fallback != "none" && p.Fallback != "auto" && !valid(p.Fallback)) {
 		return SearchPlan{}, invalid
@@ -121,6 +123,9 @@ func (l *LiveWebExecutor) searchOnce(ctx context.Context, args webSearchArgs, sp
 	switch engine {
 	case lite:
 		endpoint = "https://lite.duckduckgo.com/lite/"
+	case Bing:
+		endpoint = "https://www.bing.com/search"
+		params.Set("format", "rss")
 	case Brave:
 		endpoint = "https://api.search.brave.com/res/v1/web/search"
 		params.Set("count", strconv.Itoa(args.Limit))
@@ -165,7 +170,23 @@ func (l *LiveWebExecutor) searchOnce(ctx context.Context, args webSearchArgs, sp
 		}
 	}
 	client := *l.clientFor(spec)
-	if engine != DuckDuckGo && engine != lite {
+	if engine == Bing {
+		req.Header.Set("Accept", "application/rss+xml, application/xml")
+		// Bing may select a regional host. Retain the bounded client's
+		// per-hop validation and never forward a query to another service.
+		validate := client.CheckRedirect
+		client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			host := strings.ToLower(next.URL.Hostname())
+			if next.URL.Scheme != "https" || next.URL.User != nil || next.URL.Port() != "" ||
+				(host != "bing.com" && !strings.HasSuffix(host, ".bing.com")) || len(via) > 3 {
+				return http.ErrUseLastResponse
+			}
+			if validate != nil {
+				return validate(next, via)
+			}
+			return nil
+		}
+	} else if engine != DuckDuckGo && engine != lite {
 		req.Header.Set("Accept", "application/json")
 		// Never forward authentication headers or a POST body across redirects.
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -187,7 +208,7 @@ func (l *LiveWebExecutor) searchOnce(ctx context.Context, args webSearchArgs, sp
 	if engine == DuckDuckGo || engine == lite {
 		sources = parseSearchResults(string(raw), args.Limit, l.lookupIP)
 	} else {
-		sources, err = l.jsonResults(raw, engine, args.Limit)
+		sources, err = l.structuredResults(raw, engine, args.Limit)
 		if err != nil {
 			return ToolResult{}, err
 		}
@@ -213,22 +234,42 @@ func (l *LiveWebExecutor) searchOnce(ctx context.Context, args webSearchArgs, sp
 	return ToolResult{Content: content, Sources: sources}, nil
 }
 
-type searchHit struct{ Title, URL, Description, Content string }
+type searchHit struct {
+	Title       string `xml:"title"`
+	URL         string `xml:"link"`
+	Description string `xml:"description"`
+	Content     string
+}
 
-func (l *LiveWebExecutor) jsonResults(raw []byte, engine string, limit int) ([]SourceRef, error) {
-	var payload struct {
-		Results []searchHit
-		Web     struct{ Results []searchHit }
-	}
-	if json.Unmarshal(raw, &payload) != nil {
-		return nil, apperr.New(apperr.CodeProviderUnavailable, "tools.search_read_failed")
-	}
-	hits := payload.Results
-	if engine == Brave {
-		hits = payload.Web.Results
-	}
-	if hits == nil {
-		return nil, apperr.New(apperr.CodeProviderUnavailable, "tools.search_read_failed")
+func (l *LiveWebExecutor) structuredResults(raw []byte, engine string, limit int) ([]SourceRef, error) {
+	unreadable := apperr.New(apperr.CodeProviderUnavailable, "tools.search_read_failed")
+	var hits []searchHit
+	if engine == Bing {
+		var feed struct {
+			XMLName xml.Name `xml:"rss"`
+			Channel *struct {
+				Items []searchHit `xml:"item"`
+			} `xml:"channel"`
+		}
+		if xml.Unmarshal(raw, &feed) != nil || feed.Channel == nil {
+			return nil, unreadable
+		}
+		hits = feed.Channel.Items
+	} else {
+		var payload struct {
+			Results []searchHit
+			Web     struct{ Results []searchHit }
+		}
+		if json.Unmarshal(raw, &payload) != nil {
+			return nil, unreadable
+		}
+		hits = payload.Results
+		if engine == Brave {
+			hits = payload.Web.Results
+		}
+		if hits == nil {
+			return nil, unreadable
+		}
 	}
 	seen := map[string]bool{}
 	var out []SourceRef
@@ -243,7 +284,7 @@ func (l *LiveWebExecutor) jsonResults(raw []byte, engine string, limit int) ([]S
 			title = u.Host
 		}
 		snippet := h.Content
-		if engine == Brave {
+		if engine == Brave || engine == Bing {
 			snippet = h.Description
 		}
 		snippet, _, _ = storage.TruncateUTF8(strings.TrimSpace(html.UnescapeString(stripHTML(snippet))), 768)

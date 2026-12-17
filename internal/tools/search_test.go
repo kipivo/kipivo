@@ -158,3 +158,43 @@ func TestAutomaticSearchFallback(t *testing.T) {
 		t.Fatal("lite fallback", err)
 	}
 }
+
+func TestBingSearch(t *testing.T) {
+	const item = `<item><title>One &amp; Two</title><link>https://example.org/one</link><description>&lt;b&gt;Evidence&lt;/b&gt;</description></item>`
+	const feed = `<?xml version="1.0"?><rss version="2.0"><channel><item><link>https://127.0.0.1/</link></item>` + item + item + `<item><link>https://example.org/two</link></item><item><link>https://example.org/three</link></item></channel></rss>`
+	n := 0
+	out, err := searchProbe(t, t.Context(), SearchPlan{Primary: Bing, Fallback: "none"}, func(r *http.Request) *http.Response {
+		n++
+		if r.Method != "GET" || r.URL.Host != "www.bing.com" || r.URL.Path != "/search" || r.URL.Query().Get("q") != "one & 二" || r.URL.Query().Get("format") != "rss" || len(r.URL.Query()) != 2 || r.Header.Get("Authorization") != "" || r.Header.Get("X-Subscription-Token") != "" || r.Header.Get("Cookie") != "" {
+			t.Fatal("unexpected search request")
+		}
+		return reply(200, feed)
+	})
+	if err != nil || n != 1 || len(out.Sources) != 2 || out.Sources[0].Title != "One & Two" || out.Sources[0].Snippet != "Evidence" || out.Sources[1].URL != "https://example.org/two" {
+		t.Fatal("bad RSS search results", err)
+	}
+	for _, location := range []string{"https://cn.bing.com/search", "https://bing.com.example.org/search", "http://www.bing.com/search", "https://example.org/", "https://www.bing.com:443/", "https://user@www.bing.com/"} {
+		n = 0
+		_, err := searchProbe(t, t.Context(), SearchPlan{Primary: Bing, Fallback: "none"}, func(r *http.Request) *http.Response {
+			n++
+			if n == 2 {
+				return reply(200, feed)
+			}
+			resp := reply(302, "")
+			resp.Header.Set("Location", location)
+			return resp
+		})
+		if location == "https://cn.bing.com/search" {
+			if n != 2 || err != nil {
+				t.Fatal("regional redirect rejected", err)
+			}
+		} else if err == nil || n != 1 {
+			t.Fatal("unexpected redirect")
+		}
+	}
+	for _, body := range []string{"", "<html>challenge</html>", "<rss></rss>", `<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///nonexistent">]><rss><channel><item><title>&x;</title></item></channel></rss>`} {
+		if _, err := searchProbe(t, t.Context(), SearchPlan{Primary: Bing, Fallback: "none"}, func(*http.Request) *http.Response { return reply(200, body) }); err == nil {
+			t.Fatal("accepted malformed RSS")
+		}
+	}
+}
