@@ -31,7 +31,7 @@ The first six work packages below record the original scope against `5e42152`. T
 ### PR 2 · Persist task identity
 
 - Append the [four task tables](../task-execution.md#sqlite-schema) to [schema.go](../../internal/storage/sqlite/schema.go). Advance `CurrentSchemaVersion`. Add `internal/storage/tasks.go` and `internal/storage/sqlite/tasks.go`. Expose the repository on both [Store and Tx](../../internal/storage/store.go) and update test doubles.
-- Create tasks only for interactive sends with `Work.Mode == "plan"`. Use [`runAdmitter.admit`](../../internal/agent/runner.go) and `loadWork`. Write the task and first attempt after the user message and run in the same transaction. Roll back everything on failure. Preserve request deduplication.
+- Create tasks only for interactive sends with `Work.Mode == "plan"`. Use [`runAdmitter.admit`](../../internal/agent/admission.go) and `loadWork`. Write the task and first attempt after the user message and run in the same transaction. Roll back everything on failure. Preserve request deduplication.
 - Implement list, attempt detail and paged artifact reads. Validate conversation ownership. Keep historical runs without task rows. Make the active-run check and conversation deletion atomic, including bulk deletion.
 - Exercise an empty store, a populated v16 profile, failed migration, second open, a newer unsupported version, read-only CLI status and deletion. Delete a referenced model call alone and verify rejection with the checkpoint and charge intact. Delete the conversation in a single statement and verify both cascades. Require zero rows from `PRAGMA foreign_key_check`.
 - Enable task writes only in internal tests until PR 3 lands. Ship the migration with its recovery logic.
@@ -40,8 +40,8 @@ The first six work packages below record the original scope against `5e42152`. T
 
 - Strengthen [`workPlan.validate`](../../internal/agent/work.go) for plans. Require all effective dependencies and a one-to-one mapping between positions and stable step IDs. Persist the validated graph and pending rows together. Keep [Pi scheduling](../../tools/pi-parallel.ts) and the existing `policyPlan` projection.
 - Split dispatch from completion in [model_calls.go](../../internal/agent/model_calls.go) and the [SQLite call repository](../../internal/storage/sqlite/context.go). Commit each reservation with `StartCall`. Commit `EndCall` with its step result. Map each `work_…` branch to at most one model call.
-- Commit T3 in the [wave owner](../../internal/agent/wave.go). A failed commit must stop dependent dispatch and suppress success notifications. Preserve output order and unrelated execution modes. Separate [transactional event writes](../../internal/agent/execute.go) from notifications.
-- Reconcile leftover steps in [run recovery](../../internal/agent/lifecycle.go). Exercise the [workspace startup order](../../apps/desktop/workspace.go) twice. Assert zero outbound calls and one terminal event per interrupted run.
+- Commit T3 in the [wave owner](../../internal/agent/wave.go). A failed commit must stop dependent dispatch and suppress success notifications. Preserve output order and unrelated execution modes. Separate [transactional event writes](../../internal/agent/run_events.go) from notifications.
+- Reconcile leftover steps in [run recovery](../../internal/agent/lifecycle.go). Exercise the [workspace startup order](../../internal/workspace/runtime.go) twice. Assert zero outbound calls and one terminal event per interrupted run.
 - Demonstrate a crash immediately after A commits. Reopen and read A's exact text. Keep the resume action hidden.
 
 ### PR 4 · Resume the pinned plan

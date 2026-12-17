@@ -29,6 +29,7 @@ An **adopted** record describes a boundary in the current code. A **proposed** r
 | [0023](0023-workspace-recovery.md)        | Verify local backups before replacing a workspace                    | Proposed |
 | [0024](0024-resource-governance.md)       | Persist workspace limits and bound queued model calls                | Proposed |
 | [0025](0025-scheduling-in-chat.md)        | Review one-time and recurring schedules in chat                      | Adopted  |
+| [0026](0026-profile-runtime.md)           | Share one profile runtime across embedded and daemon modes           | Adopted  |
 
 The [P0 decisions](0012-workspace-task-center.md#delivery-order) include [plan lineage and explicit restore](0011-plan-replay.md#plan-lineage-and-explicit-restore). See [local P0 verification](../verification/task-execution.md#p0-verification) for coverage and limits. [Native provider adapters](0005-provider-contract.md#native-provider-adapters) remain a proposed extension to ADR 0005.
 
