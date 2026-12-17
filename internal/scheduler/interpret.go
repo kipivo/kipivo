@@ -8,11 +8,20 @@ import (
 	"kipivo.local/kipivo/internal/storage"
 )
 
-const defaultTokenLimit = 8000
-
 type parsedIntent struct {
+	needsWeb     bool
 	route, issue string
 	form         ScheduleForm
+}
+
+func (f *ScheduleForm) setPrompt(text, provider, model string, live bool) {
+	f.Action, f.Name, f.Text = storage.ActionPrompt, "定时生成", text
+	f.ProviderID, f.ModelID = provider, model
+	f.MissedPolicy = storage.MissedSkip
+	f.RequireSearch = live || requiresSearch(text)
+	if f.RequireSearch {
+		f.Name = "定时查询"
+	}
 }
 
 var (
@@ -20,7 +29,7 @@ var (
 	recurring      = regexp.MustCompile(`每(?:隔|天|日|周|月|星期|工作日|礼拜|年)|\bevery |\bdaily\b`)
 	relativeMarker = regexp.MustCompile(`(?:再过|过|in\s+)` + durationText + `|` + durationText + `\s*(?:以后|之后|后|later)`)
 	// A match inside a compound duration is not an independent time. Leave
-	// these to explicit translation or manual review, never guess a suffix.
+	// these for manual review when the model is unavailable.
 	compoundDuration = regexp.MustCompile(`(?:` + number + `\s*个?\s*半|` + number + `[.点]` + number + `)\s*(?:个?小时|分钟|分|天|秒|hours?|minutes?|days?|seconds?)|` + durationText + `\s*(?:又|和|and)?\s*` + durationText)
 	endZone          = regexp.MustCompile(`北京时间|上海时间|中国时间|纽约时间|东京时间|伦敦时间`)
 	vagueZone        = regexp.MustCompile(`(?i)\b(?:cst|est|pst|edt|pdt|gmt|utc[+-][0-9]+)\b`)
@@ -63,7 +72,7 @@ func interpret(raw, zone, provider, model string, ref time.Time) parsedIntent {
 	first := firstTiming(text)
 	verb := requestVerb.FindStringIndex(text[first:])
 	if intent == nil && verb == nil && !external.MatchString(text[first:]) {
-		return parsedIntent{route: "chat"}
+		return parsedIntent{route: "chat", needsWeb: !negated.MatchString(text) && requiresSearch(text)}
 	}
 	// A negative instruction in the payload can constrain the task. Only
 	// negation before the request itself cancels scheduling.
@@ -190,13 +199,7 @@ func interpret(raw, zone, provider, model string, ref time.Time) parsedIntent {
 		if prohibitedPrompt(body) {
 			return parsedIntent{route: "unsupported", issue: "unsupported_action"}
 		}
-		f.Action, f.Name, f.Text = storage.ActionPrompt, "定时生成", body
-		f.ProviderID, f.ModelID, f.TokenLimit = provider, model, defaultTokenLimit
-		f.MissedPolicy = storage.MissedSkip
-		f.RequireSearch = requiresSearch(body)
-		if f.RequireSearch {
-			f.Name = "定时查询"
-		}
+		f.setPrompt(body, provider, model, false)
 	}
 	if f.Action != storage.ActionClock && f.Text == "" && issue == "" {
 		issue = "missing_action"

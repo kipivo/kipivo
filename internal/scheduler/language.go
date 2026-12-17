@@ -14,6 +14,7 @@ const durationText = `(半|` + number + `)\s*(个?小时|分钟|分|天|秒钟?|
 const dayText = `今天|明天|后天|大后天|今晚|明早|明晚|today|tomorrow|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|(?:` + number + `年)?` + number + `月` + number + `[日号]`
 const dayPart = `凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|晚间`
 const weekday = `[一二三四五六日天1-7]`
+const currency = `(?:人民币|日元|日币|美元|美金|港币|港元|欧元|英镑|韩元|韩币|澳元|加元|台币|新台币|泰铢|新加坡元|新币|cny|rmb|jpy|usd|eur|hkd|gbp|krw|aud|cad|twd|thb|sgd|yen|yuan|dollars?|euros?)`
 
 var (
 	quoted       = regexp.MustCompile("“[^”]*”|「[^」]*」|‘[^’]*’|\"[^\"]*\"|\x60[^\x60]*\x60")
@@ -36,10 +37,26 @@ var (
 	reminder     = regexp.MustCompile(`^(?:(?:请|帮我|麻烦|给我|定时|记得|要|请你|please)\s*)*(?:提醒我|通知我|叫我|喊我|给我发(?:个|一条)?提醒|remind me(?: to)?|notify me)\s*[,，:：]?\s*`)
 	clockRequest = regexp.MustCompile(`^(?:(?:请|帮我|麻烦|给我|告诉我|通知我|发给我|发我|发送|发|一下|下|报|播报|提醒我|此时|当前|现在|当时|到时|那时|的|本地|准确|具体|最新|当地|北京时间|查|是|时间是|几点|点|了|[ ,，:：])*(?:时间|几点(?:钟)?(?:了)?|报时)|(?:please )?(?:send me|tell me|show me) (?:the )?(?:current )?time)[。？?！! ]*$`)
 	liveData     = regexp.MustCompile(`天气|气温|降雨|汇率|能换|兑换|股价|实时|新闻|路况|联网|搜索|上网|查一下|最新|weather|exchange rate|stock price|search (?:the )?web|latest news`)
-	ianaZone     = regexp.MustCompile(`(?i)(?:Asia|Europe|America|Australia|Africa|Pacific|Atlantic|Indian|Antarctica|Arctic|Etc)/[A-Za-z_+0-9-]+(?:/[A-Za-z_+-]+)?|\bUTC\b`)
+	// Asking for a conversion can imply a live rate without naming it.
+	// Merely mentioning two currencies in a writing task is insufficient.
+	conversion = regexp.MustCompile(currency + `\s*(?:(?:兑|换|成|算|折合|折算|相当于|等于|约|是|值|多少|钱|几|对|现在|能买|[=/]|to|in|into)\s*)+(?:[0-9.,]+\s*)?` + currency)
+	ianaZone   = regexp.MustCompile(`(?i)(?:Asia|Europe|America|Australia|Africa|Pacific|Atlantic|Indian|Antarctica|Arctic|Etc)/[A-Za-z_+0-9-]+(?:/[A-Za-z_+-]+)?|\bUTC\b`)
 )
 
-func requiresSearch(s string) bool { return liveData.MatchString(strings.ToLower(s)) }
+func requiresSearch(s string) bool {
+	text := strings.Map(foldRune, s)
+	return liveData.MatchString(text) || conversion.MatchString(text)
+}
+
+func foldRune(r rune) rune {
+	if r >= 0xff01 && r <= 0xff5e {
+		r -= 0xfee0
+	}
+	if r >= 'A' && r <= 'Z' {
+		return r + 'a' - 'A'
+	}
+	return r
+}
 func prohibitedPrompt(s string) bool {
 	s = strings.ToLower(strings.TrimSpace(s))
 	return strings.HasPrefix(s, "/") || strings.HasPrefix(s, "@") || strings.HasPrefix(s, "conv_") || strings.HasPrefix(s, "#conv_") || external.MatchString(s)
@@ -57,12 +74,7 @@ func normalized(raw string) *sentence {
 	s := &sentence{original: raw, removed: make([]bool, len(raw))}
 	var b strings.Builder
 	for i, r := range raw {
-		if r >= 0xff01 && r <= 0xff5e {
-			r -= 0xfee0
-		}
-		if r >= 'A' && r <= 'Z' {
-			r += 'a' - 'A'
-		}
+		r = foldRune(r)
 		for range utf8.RuneLen(r) {
 			s.offsets = append(s.offsets, i)
 		}

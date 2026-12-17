@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +24,7 @@ type reportingAdapter struct {
 	*provider.FixtureAdapter
 	mu        sync.Mutex
 	calls     []provider.Request
+	textOnly  bool
 	noSearch  bool
 	wrongTool bool
 	onRequest func(context.Context)
@@ -29,7 +32,7 @@ type reportingAdapter struct {
 
 func (a *reportingAdapter) ResolveModel(ctx context.Context, id string) (provider.ModelSpec, error) {
 	spec, err := a.FixtureAdapter.ResolveModel(ctx, id)
-	spec.Capabilities.ToolCalls = true
+	spec.Capabilities.ToolCalls = !a.textOnly
 	spec.Capabilities.MaxOutputTokens = 0
 	return spec, err
 }
@@ -98,12 +101,120 @@ func (f *scheduleFixture) history(t *testing.T, id string, want int) []storage.S
 	}
 	return v
 }
+
+// Two pairs of searches add their results to subsequent requests. Keep the
+// estimates separate from the provider's receipts, just as in a real lookup.
+type multiRoundLookup struct {
+	*provider.FixtureAdapter
+	window, output int
+	limits         []int
+}
+
+func (a *multiRoundLookup) ResolveModel(ctx context.Context, id string) (provider.ModelSpec, error) {
+	spec, err := a.FixtureAdapter.ResolveModel(ctx, id)
+	spec.Capabilities.ToolCalls = true
+	spec.Capabilities.ContextWindow, spec.Capabilities.MaxOutputTokens = a.window, a.output
+	return spec, err
+}
+
+func (a *multiRoundLookup) EstimateTokens(_ context.Context, req provider.Request) (int, error) {
+	switch len(req.Messages) {
+	case 1:
+		return 183, nil
+	case 4:
+		return 3480, nil
+	default:
+		return 5300, nil
+	}
+}
+
+func (a *multiRoundLookup) Stream(_ context.Context, req provider.Request, emit func(provider.StreamEvent) error) provider.Outcome {
+	a.limits = append(a.limits, req.MaxOutputTokens)
+	step := len(a.limits)
+	in, out := 414, 135
+	result := provider.Outcome{StopReason: "tool_calls", Usage: &provider.Usage{InputTokens: &in, OutputTokens: &out}}
+	if step == 2 {
+		in, out = 3673, 142
+	}
+	if step >= 3 {
+		in, out = 5300, 80
+		result.StopReason = "stop"
+		if err := emit(provider.StreamEvent{Kind: provider.StreamEventTextDelta, TextDelta: "verified answer"}); err != nil {
+			result.Err = apperr.New(apperr.CodeRunCancelled, "test.stopped")
+		}
+		return result
+	}
+	for i := range 2 {
+		id := fmt.Sprintf("lookup-%d-%d", step, i)
+		call := &provider.ToolProposal{ToolName: "web_search", CallID: id, ArgumentsJSON: []byte(fmt.Sprintf(`{"query":%q}`, id))}
+		if err := emit(provider.StreamEvent{Kind: provider.StreamEventToolProposal, ToolProposal: call}); err != nil {
+			result.Err = apperr.New(apperr.CodeToolDenied, "test.denied")
+			break
+		}
+	}
+	return result
+}
+
+func TestScheduledLookupBudgetAcrossToolRounds(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		window, output, limit int
+		want                  []int
+		code                  apperr.Code
+	}{
+		{"provider automatic", 32000, 0, 0, []int{0, 0, 0}, ""},
+		{"configured model output", 32000, 1024, 0, []int{1024, 1024, 1024}, ""},
+		{"explicit budget", 32000, 0, 8000, []int{7817, 3971}, apperr.CodeTokenBudgetExceeded},
+		{"model and budget", 32000, 1024, 10000, []int{1024, 1024, 336}, ""},
+		{"model context", 4800, 0, 0, []int{0, 0}, apperr.CodeContextOverflow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newSchedules(t)
+			a := &multiRoundLookup{FixtureAdapter: f.adapter, window: tc.window, output: tc.output}
+			mgr := agent.NewManager(f.db, a)
+			eval := permissions.NewEvaluator(f.db.GrantStore())
+			exec := tools.NewFixtureWebExecutor()
+			mgr.SetToolRuntime(tools.NewDefaultRegistry(nil), eval, exec)
+			f.runs = mgr
+			f.grant(t, eval, storage.TriggerScheduled)
+			form := interpret("2分钟后告诉我北京天气", "UTC", a.ID(), provider.FixtureModelID, reference()).form
+			if tc.limit > 0 {
+				form.TokenLimit = tc.limit
+			}
+			p, err := f.Review(ctx, ScheduleReview{Operation: "create", BotID: f.conv.BotID, Form: &form})
+			if err != nil || p.Form == nil || p.ReviewID == "" || p.Form.TokenLimit != tc.limit {
+				t.Fatal("budget review", p.Issue, err)
+			}
+			v, err := f.Confirm(ctx, "create", ScheduleConfirm{RequestID: uuid.NewString(), ReviewID: p.ReviewID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.tickAndWait(t, time.UnixMilli(v.DueMS))
+			h := f.history(t, v.ScheduleID, 1)[0]
+			if !slices.Equal(a.limits, tc.want) || exec.TotalDispatches() != 4 {
+				t.Fatalf("output caps %v, want %v, searches %d, status %s", a.limits, tc.want, exec.TotalDispatches(), h.Status)
+			}
+			if tc.code == "" {
+				if h.Status != storage.OccurrenceCompleted {
+					t.Fatal("lookup failed", h.Reason)
+				}
+			} else if h.Status != storage.OccurrenceFailed || h.ErrorCode == nil || *h.ErrorCode != tc.code {
+				t.Fatal("incorrect failure", h.Status, h.Reason, h.ErrorCode)
+			}
+			if tc.code == apperr.CodeContextOverflow && h.Reason != "context_overflow" {
+				t.Fatal("ambiguous context failure", h.Reason)
+			}
+		})
+	}
+}
+
 func TestScheduledReportsRequireCurrentEvidenceAndIsolatedUsage(t *testing.T) {
 	ctx := t.Context()
 	f, a, exec, eval := setupReports(t)
 	f.grant(t, eval, storage.TriggerInteractive)
-	const exchange = "2 分钟后查一下 200 日元能换多少人民币"
-	if p, err := f.Resolve(ctx, f.query(exchange)); err != nil || p.Issue != "grant_required" || p.ReviewID != "" {
+	const exchange = "2 分钟后告诉我 200 日元是多少人民币"
+	if p, err := f.Resolve(ctx, f.query(exchange)); err != nil || p.Issue != "grant_required" || p.BotID != f.conv.BotID || p.ReviewID != "" {
 		t.Fatal("interactive grant reached a scheduled search", p.Issue, err)
 	}
 	f.grant(t, eval, storage.TriggerScheduled)
@@ -149,8 +260,8 @@ func TestScheduledReportsRequireCurrentEvidenceAndIsolatedUsage(t *testing.T) {
 		t.Fatal("wrong result projection")
 	}
 	for i, req := range a.calls {
-		if len(req.Tools) != 1 || req.Tools[0].Name != "web_search" || len(req.Messages) != 1+2*i || req.Messages[0].Content != "查一下 200 日元能换多少人民币" || strings.Contains(req.Instructions, "private-fact") || !strings.Contains(req.Instructions, "09:02:05") || req.MaxOutputTokens <= 0 || req.MaxOutputTokens >= defaultTokenLimit-70*i {
-			t.Fatal("unreviewed context, missing time, tool or budget")
+		if len(req.Tools) != 1 || req.Tools[0].Name != "web_search" || len(req.Messages) != 1+2*i || req.Messages[0].Content != "告诉我 200 日元是多少人民币" || strings.Contains(req.Instructions, "private-fact") || !strings.Contains(req.Instructions, "09:02:05") || req.MaxOutputTokens != 0 {
+			t.Fatal("unreviewed context, missing time, tool or unexpected output cap")
 		}
 	}
 	f.tickAndWait(t, time.UnixMilli(weather.DueMS))
@@ -189,8 +300,60 @@ func TestScheduledReportsRequireCurrentEvidenceAndIsolatedUsage(t *testing.T) {
 	}
 }
 
+func TestLiveScheduleRequiresToolCallingModelAtReviewAndDispatch(t *testing.T) {
+	f, a, exec, eval := setupReports(t)
+	f.grant(t, eval, storage.TriggerScheduled)
+	const request = "两分钟后告诉我200日元是多少人民币"
+	a.textOnly = true
+	p, err := f.Resolve(t.Context(), f.query(request))
+	if err != nil || p.Issue != "tools_required" || p.ReviewID != "" || p.Form == nil || !p.Form.RequireSearch {
+		t.Fatal("a live report was available without tool calls", p.Issue, err)
+	}
+	a.textOnly = false
+	rec := f.create(t, request)
+	a.textOnly = true
+	f.tickAndWait(t, time.UnixMilli(rec.DueMS))
+	h := f.history(t, rec.ScheduleID, 1)[0]
+	if h.Status != storage.OccurrenceBlocked || h.Reason != "tools_required" || h.RunID != nil || exec.TotalDispatches() != 0 || a.count() != 0 {
+		t.Fatal("unavailable tools must prompt for a new model without spending", h.Status, h.Reason)
+	}
+}
+
+func TestPreviouslyOfflineConversionCannotRunOrGainSearchSilently(t *testing.T) {
+	f, a, exec, eval := setupReports(t)
+	f.grant(t, eval, storage.TriggerScheduled)
+	ctx := t.Context()
+	form := interpret("每天早上十点写一道练习题", "UTC", a.ID(), provider.FixtureModelID, reference()).form
+	s, _, err := form.definition(reference())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a saved revision that predates conversion detection.
+	s.ID, s.BotID, s.Prompt = "saved", f.conv.BotID, "告诉我200日元是多少人民币"
+	spec, err := a.ResolveModel(ctx, s.ModelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ConfigHash, err = agent.ScheduleConfig(ctx, f.db, s, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.db.Schedules().Create(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	f.tickAndWait(t, s.NextRunAt)
+	h := f.history(t, s.ID, 1)[0]
+	if h.Status != storage.OccurrenceBlocked || h.Reason != "search_required" || h.RunID != nil || exec.TotalDispatches() != 0 || a.count() != 0 {
+		t.Fatal("previous revision was silently run or granted access", h.Status, h.Reason)
+	}
+	current, err := f.db.Schedules().Get(ctx, s.ID)
+	if err != nil || current.RequireSearch || current.Revision != 1 || !current.Enabled {
+		t.Fatal("previous definition changed", err)
+	}
+}
+
 func TestNoSuccessfulReportWithoutSearch(t *testing.T) {
-	for _, name := range []string{"model skipped lookup", "executor failed", "wrong tool", "revoked before follow-up"} {
+	for _, name := range []string{"model skipped lookup", "executor failed", "private search address", "wrong tool", "revoked before follow-up"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			f, a, exec, eval := setupReports(t)
@@ -200,6 +363,10 @@ func TestNoSuccessfulReportWithoutSearch(t *testing.T) {
 				a.noSearch = true
 			case "wrong tool":
 				a.wrongTool = true
+			case "private search address":
+				exec.SetOnExecute(func(context.Context, tools.ValidatedCall) error {
+					return apperr.New(apperr.CodeToolDenied, "tools.disallowed_destination")
+				})
 			case "executor failed":
 				exec.SetOnExecute(func(context.Context, tools.ValidatedCall) error { return errors.New("unavailable") })
 			default:
@@ -213,11 +380,14 @@ func TestNoSuccessfulReportWithoutSearch(t *testing.T) {
 			if h.Status != storage.OccurrenceBlocked && h.Status != storage.OccurrenceFailed {
 				t.Fatal("missing evidence marked successful", h.Status)
 			}
+			if name == "private search address" && h.Reason != "search_blocked" || name == "executor failed" && h.Reason != "search_unavailable" {
+				t.Fatal("search failure was obscured", h.Reason)
+			}
 			if a.wrongTool && exec.TotalDispatches() != 0 || name == "revoked before follow-up" && a.count() != 1 {
 				t.Fatal("unauthorized dispatch")
 			}
 			page, err := f.db.InboxPage(ctx, "", "", 0)
-			if err != nil || len(page.Items) != 1 || page.Items[0].Result != "" {
+			if err != nil || len(page.Items) != 1 || page.Items[0].BotID != f.conv.BotID || page.Items[0].Result != "" {
 				t.Fatal("unverified content published", err)
 			}
 		})

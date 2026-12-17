@@ -188,6 +188,44 @@ func TestLocalClockTwoMinutesOneReceiptAndResult(t *testing.T) {
 	}
 }
 
+func TestReviewOptionalModelBudget(t *testing.T) {
+	ctx := t.Context()
+	f := newSchedules(t)
+	q := f.query("2分钟后给我出一道题")
+	p, err := f.Resolve(ctx, q)
+	if err != nil || p.ReviewID == "" || p.Form == nil || p.Form.Action != storage.ActionPrompt || p.Form.TokenLimit != 0 {
+		t.Fatal("expected an uncapped model proposal", p.Issue, err)
+	}
+	form := *p.Form
+	for _, limit := range []int{-1, 100_000_001} {
+		form.TokenLimit = limit
+		bad, err := f.Review(ctx, ScheduleReview{Operation: "create", BotID: q.BotID, Form: &form})
+		if err != nil || bad.Issue != "invalid_budget" || bad.ReviewID != "" {
+			t.Fatalf("invalid limit %d reached review: %s %v", limit, bad.Issue, err)
+		}
+	}
+	var saved storage.ScheduleReceipt
+	for _, limit := range []int{8000, 0, 100_000_000} {
+		form.TokenLimit = limit
+		req := ScheduleReview{Operation: "create", BotID: q.BotID, Form: &form}
+		if saved.ScheduleID != "" {
+			req = ScheduleReview{Operation: "replace", ScheduleID: saved.ScheduleID, Revision: saved.Revision, Form: &form}
+		}
+		preview, err := f.Review(ctx, req)
+		if err != nil || preview.ReviewID == "" || preview.Form == nil || preview.Form.TokenLimit != limit {
+			t.Fatal("review changed the budget", limit, preview.Issue, err)
+		}
+		saved, err = f.Confirm(ctx, req.Operation, ScheduleConfirm{ReviewID: preview.ReviewID, RequestID: uuid.NewString()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.db.Schedules().Get(ctx, saved.ScheduleID)
+		if err != nil || got.Revision != saved.Revision || got.TokenLimit != limit {
+			t.Fatal("confirmation changed the budget", limit, err)
+		}
+	}
+}
+
 func TestReviewOriginAndExpiry(t *testing.T) {
 	f := newSchedules(t)
 	ctx := t.Context()

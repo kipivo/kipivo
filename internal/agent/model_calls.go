@@ -123,6 +123,9 @@ func (a recordedAdapter) prepare(ctx context.Context, req provider.Request) (pre
 	contextRoom := budget.ContextWindow - budget.SafetyMargin - estimate
 	clampedOutput, reservation, ok := a.budget.reserveBounded(estimate, req.MaxOutputTokens, contextRoom, a.budgetShares)
 	if !ok {
+		if a.state != nil && a.state.scheduled != nil {
+			return preparedCall{}, apperr.New(apperr.CodeTokenBudgetExceeded, "schedule.token_limit")
+		}
 		return preparedCall{}, apperr.New(apperr.CodeContextOverflow, "work.token_limit")
 	}
 	req.MaxOutputTokens = clampedOutput

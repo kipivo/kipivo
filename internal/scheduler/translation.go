@@ -34,6 +34,8 @@ type previewArguments struct {
 func translation(label string, raw []byte, draft, zone, provider, model string, ref time.Time) parsedIntent {
 	unclear := parsedIntent{route: "clarify", issue: "translation_unclear"}
 	switch label {
+	case "chat", "web":
+		return parsedIntent{route: "chat", needsWeb: label == "web"}
 	case "manage":
 		return parsedIntent{route: "manage"}
 	case "unsupported":
@@ -85,9 +87,7 @@ func translation(label string, raw []byte, draft, zone, provider, model string, 
 		if prohibitedPrompt(v.Text) {
 			return parsedIntent{route: "unsupported", issue: "unsupported_action"}
 		}
-		f.Action, f.Name, f.Text = storage.ActionPrompt, "定时生成", v.Text
-		f.RequireSearch = v.Live || requiresSearch(f.Text)
-		f.ProviderID, f.ModelID, f.TokenLimit, f.MissedPolicy = provider, model, defaultTokenLimit, storage.MissedSkip
+		f.setPrompt(v.Text, provider, model, v.Live)
 	default:
 		return unclear
 	}

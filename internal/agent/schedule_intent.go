@@ -33,9 +33,9 @@ const previewSchema = `{
   }
 }`
 
-// SuggestSchedule is opt-in. A closed classification controls whether the
-// model receives the one read-only tool. The caller validates its arguments
-// before building a preview. No model response can invoke a command.
+// SuggestSchedule runs on submission. Only a create decision may request a
+// preview. Preserve that label if extraction fails so the caller can recover
+// without treating the draft as ordinary chat.
 func (m *Manager) SuggestSchedule(parent context.Context, conversationID, providerID, modelID, draft string, ref time.Time) (string, []byte, error) {
 	unavailable := apperr.New(apperr.CodeProviderUnavailable, "schedule.translation_unavailable")
 	if conversationID == "" || providerID == "" || providerID == provider.FixtureProviderID || modelID == "" || len(modelID) > 256 || strings.TrimSpace(draft) == "" || !utf8.ValidString(draft) || len(draft) > 16384 || strings.ContainsRune(draft, 0) || addressed(strings.TrimSpace(draft)) || strings.Contains(draft, "conv_") {
@@ -58,12 +58,14 @@ func (m *Manager) SuggestSchedule(parent context.Context, conversationID, provid
 	defer w.Close()
 	data, _ := json.Marshal(map[string]string{"draft": draft, "reference": ref.Format(time.RFC3339), "weekday": ref.Weekday().String(), "timezone": ref.Location().String()})
 	req := provider.Request{Model: spec, Messages: []provider.TurnMessage{{Role: storage.RoleUser, Content: string(data)}}}
-	label, err := m.askIntent(ctx, w, adapter, conversationID, req, "schedule_intent")
+	classify, stop := context.WithTimeout(ctx, intentTimeout)
+	label, err := m.askIntent(classify, w, adapter, conversationID, req, "schedule_intent")
+	stop()
 	if err != nil {
 		return "", nil, err
 	}
 	switch label = strings.TrimSpace(label); label {
-	case "chat", "manage", "clarify", "unsupported":
+	case "chat", "web", "manage", "clarify", "unsupported":
 		return label, nil, nil
 	case "create":
 	default:
@@ -71,7 +73,7 @@ func (m *Manager) SuggestSchedule(parent context.Context, conversationID, provid
 	}
 	reply, err := m.askIntent(ctx, w, adapter, conversationID, req, "schedule_preview")
 	if err != nil {
-		return "", nil, err
+		return label, nil, err
 	}
 	reply = strings.TrimSpace(reply)
 	if reply == "clarify" {

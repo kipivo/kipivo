@@ -27,10 +27,10 @@ func TestLiveSchedules(t *testing.T) {
 		ctx := t.Context()
 		q := p.scheduleQuery("明天北京天气怎么样？")
 		if v, err := s.Resolve(ctx, q); err != nil || v.Route != "chat" || p.adapter.calls.Load() != 0 {
-			t.Fatal("ordinary send incorrectly routed", err)
+			t.Fatal("offline query incorrectly routed", err)
 		}
 		v, err := s.Translate(ctx, q)
-		if err != nil || v.ReviewID != "" || v.Route != "clarify" || p.adapter.calls.Load() != 1 {
+		if err != nil || v.ReviewID != "" || v.Route != "chat" || p.adapter.calls.Load() != 1 {
 			t.Fatalf("non-creation intent must stop after classification: %s %s %v", v.Route, v.Issue, err)
 		}
 		calls, err := p.db.Conversations().Calls(ctx, p.conv.ID, 5)
@@ -116,8 +116,8 @@ func TestLiveSchedules(t *testing.T) {
 			}
 		}
 		req := p.adapter.last.Load()
-		if req == nil || len(req.Messages) != 1 || len(req.Tools) != 0 || req.MaxOutputTokens <= 0 || req.MaxOutputTokens >= plan.Form.TokenLimit {
-			t.Fatal("unbounded request or inherited context")
+		if req == nil || len(req.Messages) != 1 || len(req.Tools) != 0 || plan.Form == nil || plan.Form.TokenLimit != 0 || req.MaxOutputTokens != req.Model.Capabilities.MaxOutputTokens {
+			t.Fatal("unexpected schedule cap or inherited context")
 		}
 		if msgs, err := p.db.Messages().ListByConversation(ctx, p.conv.ID); err != nil || len(msgs) != 0 {
 			t.Fatal("changed the origin", err)

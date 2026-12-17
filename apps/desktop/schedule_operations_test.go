@@ -3,7 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,4 +152,136 @@ func testRemoteSchedules(t *testing.T, ctx context.Context, h *workspaceHost, ow
 	}
 	call("Automations.MarkRead", result.Conversation.Results[0].ID, nil)
 	call("Schedules.Invoke", ScheduleCommand{Delete: &scheduler.ScheduleTarget{ScheduleID: result.Receipt.ScheduleID, Revision: 1}}, nil)
+}
+
+// Exercise the same Go binding as the composer through the typed daemon route,
+// including a configured OpenAI-compatible adapter, streaming and the call log.
+func TestScheduleIntentWithConfiguredModel(t *testing.T) {
+	ctx := t.Context()
+	a := testHost(t)
+	if err := a.activate(a.windowContext(), preferenceOwner("https://example.invalid", "intent")); err != nil {
+		t.Fatal(err)
+	}
+	h := a.host
+	snap, err := h.chat.createConversation(chat.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := snap.Conversation
+	const question = "明天北京天气怎么样"
+	const unusual = "等一刻钟，戳我一下去浇花"
+	const fallback = "两分钟后提醒我喝水"
+	const conversion = "两分钟后告诉我200日元是多少人民币"
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model    string
+			Messages []struct{ Role, Content string }
+			Tools    []json.RawMessage
+		}
+		var source map[string]string
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "intent-test" || len(req.Tools) != 0 ||
+			len(req.Messages) != 2 || req.Messages[0].Role != "system" || req.Messages[1].Role != "user" ||
+			json.Unmarshal([]byte(req.Messages[1].Content), &source) != nil || len(source) != 4 || source["timezone"] != "UTC" {
+			t.Error("unexpected model input")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		calls.Add(1)
+		id := r.Header.Get("X-Client-Request-Id")
+		var reply string
+		switch {
+		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == question:
+			reply = "chat"
+		case strings.HasPrefix(id, "schedule_intent_") && (source["draft"] == unusual || source["draft"] == conversion):
+			reply = "create"
+		case strings.HasPrefix(id, "schedule_preview_") && source["draft"] == unusual:
+			reply = `{"kind":"once","when":"等一刻钟","afterSeconds":900,"action":"reminder","text":"浇花"}`
+		case strings.HasPrefix(id, "schedule_preview_") && source["draft"] == conversion:
+			reply = `{"kind":"once","when":"两分钟后","afterSeconds":120,"action":"prompt","text":"告诉我200日元是多少人民币","live":false}`
+		case strings.HasPrefix(id, "schedule_intent_") && source["draft"] == fallback:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		default:
+			t.Error("unexpected classifier call")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		data, _ := json.Marshal(reply)
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", data)
+	}))
+	defer server.Close()
+	saved, err := h.providers.SaveProvider(SaveProviderInput{DisplayName: "Local Intent", Endpoint: server.URL, APIKey: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		draft, route, text string
+		calls              int32
+	}{
+		{question, "chat", "", 1},
+		{unusual, "review", "浇花", 3},
+		{fallback, "review", "喝水", 4},
+		{conversion, "clarify", "", 6},
+	} {
+		in := scheduler.ScheduleResolve{
+			BotID: c.BotID, ProviderID: saved.ID, ModelID: "intent-test", Timezone: "UTC",
+			Source: scheduler.ScheduleSource{ConversationID: c.ID, SelectionRevision: c.SelectionRevision, Draft: tc.draft},
+		}
+		raw, err := json.Marshal(ScheduleCommand{Translate: &in})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply, err := h.invoke(ctx, localrpc.Request{Method: "Schedules.Invoke", Args: []json.RawMessage{raw}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := reply.(ScheduleCommandResult)
+		p := out.Translate
+		if p == nil || p.Route != tc.route || out.Changed || out.Receipt != nil || calls.Load() != tc.calls {
+			t.Fatalf("unexpected schedule decision after %d requests", calls.Load())
+		}
+		if tc.text != "" && (p.Form == nil || p.Form.Text != tc.text || p.ReviewID == "") {
+			t.Fatal("missing review or incorrect reminder")
+		}
+		if tc.draft == conversion {
+			if p.Issue != "tools_required" || p.ReviewID != "" || p.Form == nil || !p.Form.RequireSearch {
+				t.Fatal("a live query on a text-only model must prompt for a model switch")
+			}
+			if p.Form.TokenLimit != 0 {
+				t.Fatal("a translated lookup supplied an unrequested token budget")
+			}
+			// A model switch reuses the editable fields without a second
+			// classification. A tool-capable model still needs its own grant.
+			model, err := h.providers.SaveModelSettings(storage.ModelSettings{
+				ProviderID: saved.ID, ModelID: "search-model", ToolCalls: true, ContextWindow: 32768,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			form := *p.Form
+			form.ModelID = model.ModelID
+			q := ScheduleQuery{Review: &scheduler.ScheduleReview{Operation: "create", Source: &in.Source, BotID: c.BotID, Form: &form}}
+			before, err := h.schedules.Query(ctx, q)
+			if err != nil || before.Review == nil || before.Review.Issue != "grant_required" || before.Review.ReviewID != "" {
+				t.Fatal("switching models bypassed scheduled access", err)
+			}
+			if _, err = h.bots.SetBotScheduledWebPermission(SetBotScopedWebPermissionInput{BotID: c.BotID, Capability: "web_search", Enabled: true}); err != nil {
+				t.Fatal(err)
+			}
+			after, err := h.schedules.Query(ctx, q)
+			if err != nil || after.Review == nil || after.Review.ReviewID == "" || after.Review.Form == nil ||
+				after.Review.Form.ModelID != model.ModelID || !after.Review.Form.RequireSearch || after.Review.Form.TokenLimit != 0 || calls.Load() != tc.calls {
+				t.Fatal("model switch did not produce a new local review", err)
+			}
+		}
+	}
+	db := h.runtime.Store
+	if saved, err := db.Schedules().List(ctx); err != nil || len(saved) != 0 {
+		t.Fatal("classification created a schedule", err)
+	}
+	if log, err := db.Conversations().Calls(ctx, c.ID, 10); err != nil || len(log) != 6 {
+		t.Fatal("incomplete model call history", err)
+	}
 }

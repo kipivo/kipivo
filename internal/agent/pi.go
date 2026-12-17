@@ -44,7 +44,11 @@ func (m *Manager) executePi(ctx context.Context, ar *activeRun, run storage.Run,
 	}
 	if j := state.scheduled; j != nil && p.outcome.Err == nil && !state.runBlocked {
 		if j.def.RequireSearch && !state.hasSearchEvidence {
-			p.outcome.Err = apperr.New(apperr.CodeEvidenceUnavailable, "schedule.evidence_required")
+			code := state.searchFailure
+			if code == "" {
+				code = apperr.CodeEvidenceUnavailable
+			}
+			p.outcome.Err = apperr.New(code, "schedule.evidence_required")
 		} else if strings.TrimSpace(p.text.String()) == "" {
 			p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "schedule.empty_answer")
 		}

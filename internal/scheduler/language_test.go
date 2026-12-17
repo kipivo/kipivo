@@ -10,6 +10,48 @@ import (
 
 func reference() time.Time { return time.Date(2026, 12, 17, 1, 0, 5, 0, time.UTC) }
 
+func TestCurrencyConversionRequiresEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		live bool
+	}{
+		{"告诉我 200 日元是多少人民币", true},
+		{"200日币等于多少人民币", true},
+		{"200 日元折合人民币多少钱", true},
+		{"200JPY to CNY", true},
+		{"convert 200 yen into yuan", true},
+		{"２００ ＪＰＹ／ＣＮＹ", true},
+		{"多少人民币能买 200 日元", true},
+		{"写个关于日元和人民币的故事", false},
+		{"给我出一道关于 200 日元的数学题", false},
+		{"give me a study plan", false},
+	} {
+		if got := requiresSearch(tc.text); got != tc.live {
+			t.Errorf("requiresSearch(%q) = %t", tc.text, got)
+		}
+	}
+	const draft = "两分钟后告诉我200日元是多少人民币"
+	const fields = `{"when":"两分钟后","action":"prompt","text":"告诉我200日元是多少人民币","live":false,"kind":"once","afterSeconds":120}`
+	for _, p := range []parsedIntent{
+		interpret(draft, "UTC", "p", "m", reference()),
+		translation("create", []byte(fields), draft, "UTC", "p", "m", reference()),
+	} {
+		if p.route != "review" || !p.form.RequireSearch || p.form.Name != "定时查询" {
+			t.Errorf("currency conversion missed search: route=%s search=%t", p.route, p.form.RequireSearch)
+		}
+		if p.form.TokenLimit != 0 {
+			t.Errorf("recognition added a budget of %d", p.form.TokenLimit)
+		}
+		p.form.RequireSearch = false
+		if _, _, err := p.form.definition(reference()); err == nil {
+			t.Error("a reviewed currency lookup could silently lose its search requirement")
+		}
+	}
+	if f := interpret("两分钟后提醒我自己查200日元是多少人民币", "UTC", "p", "m", reference()).form; f.Action != storage.ActionReminder || f.RequireSearch {
+		t.Error("a literal reminder must remain offline")
+	}
+}
+
 func TestLocalInterpretation(t *testing.T) {
 	for _, tc := range []struct{ raw, route, action, at, body string }{
 		{"2分钟后发我下当前的时间", "review", storage.ActionClock, "2026-12-17T09:02:05", ""},

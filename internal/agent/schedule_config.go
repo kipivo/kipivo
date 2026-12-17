@@ -18,7 +18,7 @@ import (
 // settings from the same workspace connection.
 func (m *Manager) ResolveScheduledModel(ctx context.Context, s storage.Schedule) (provider.ModelSpec, error) {
 	spec, err := m.ResolveModelCapabilities(ctx, s.ProviderID, s.ModelID)
-	if err != nil || spec.ModelID != s.ModelID || spec.ProviderID != s.ProviderID || s.TokenLimit < 1 {
+	if err != nil || spec.ModelID != s.ModelID || spec.ProviderID != s.ProviderID {
 		return provider.ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "schedule.model_required")
 	}
 	if s.RequireSearch {

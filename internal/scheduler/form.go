@@ -83,6 +83,12 @@ func formFor(s storage.Schedule) (ScheduleForm, error) {
 	return f, nil
 }
 
+// Older reviewed prompts may predate a live-data check. Require a new
+// review before any network access can be added to an existing schedule.
+func needsSearchReview(s storage.Schedule) bool {
+	return s.Action == storage.ActionPrompt && !s.RequireSearch && requiresSearch(s.Prompt)
+}
+
 func (f ScheduleForm) definition(now time.Time) (storage.Schedule, []string, error) {
 	var s storage.Schedule
 	if len(f.Unknown) != 0 || len(f.Text) > maxScheduleText || !utf8.ValidString(f.Text) || len(f.Name) > 256 || len(f.Timezone) > 100 || strings.ContainsRune(f.Text, 0) ||
@@ -115,16 +121,16 @@ func (f ScheduleForm) definition(now time.Time) (storage.Schedule, []string, err
 		if s.ProviderID == "" || s.ModelID == "" || len(s.ProviderID) > 256 || len(s.ModelID) > 256 {
 			return s, nil, invalid("model_required")
 		}
-		if f.TokenLimit <= 0 || f.TokenLimit > 100_000_000 {
-			return s, nil, invalid("budget_required")
+		if f.TokenLimit < 0 || f.TokenLimit > 100_000_000 {
+			return s, nil, invalid("invalid_budget")
 		}
 		if prohibitedPrompt(f.Text) {
 			return s, nil, invalid("unsupported_action")
 		}
-		if requiresSearch(f.Text) && !f.RequireSearch {
+		s.TokenLimit, s.RequireSearch = f.TokenLimit, f.RequireSearch
+		if needsSearchReview(s) {
 			return s, nil, invalid("search_required")
 		}
-		s.TokenLimit, s.RequireSearch = f.TokenLimit, f.RequireSearch
 	default:
 		return s, nil, invalid("invalid_action")
 	}

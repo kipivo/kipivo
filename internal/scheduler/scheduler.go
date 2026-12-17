@@ -267,8 +267,17 @@ func (s *Service) settle(ctx context.Context, id string, run storage.Run) error 
 	case storage.RunStatusInterrupted:
 		reason = "interrupted_on_restart"
 	}
-	if run.ErrorCode != nil && *run.ErrorCode == apperr.CodeEvidenceUnavailable {
-		reason = "missing_evidence"
+	if run.ErrorCode != nil {
+		switch *run.ErrorCode {
+		case apperr.CodeEvidenceUnavailable:
+			reason = "missing_evidence"
+		case apperr.CodeSearchBlocked:
+			reason = "search_blocked"
+		case apperr.CodeSearchUnavailable:
+			reason = "search_unavailable"
+		case apperr.CodeContextOverflow:
+			reason = "context_overflow"
+		}
 	}
 	return s.store.Schedules().UpdateOccurrence(ctx, id, status, &run.ID, run.ErrorCode, reason)
 }

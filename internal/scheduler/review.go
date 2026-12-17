@@ -44,11 +44,14 @@ type ScheduleReview struct {
 }
 
 type ScheduleProposal struct {
+	// A UI hint for an immediate lookup. It grants no authority to run tools.
+	NeedsWeb             bool          `json:"needsWeb,omitempty"`
 	Route                string        `json:"route"`
 	Issue                string        `json:"issue,omitempty"`
 	Form                 *ScheduleForm `json:"form,omitempty"`
 	Operation            string        `json:"operation"`
 	ReviewID             string        `json:"reviewId,omitempty"`
+	BotID                string        `json:"botId,omitempty"`
 	BotName              string        `json:"botName,omitempty"`
 	ProviderName         string        `json:"providerName,omitempty"`
 	CronExpr             string        `json:"cronExpr,omitempty"`
@@ -83,16 +86,19 @@ func validateSource(ctx context.Context, tx storage.Tx, botID string, source Sch
 	return nil
 }
 
-// Resolve never contacts a provider. Translate is a separate, explicitly
-// authorized Invoke operation, even if the provider only supports text.
+func (q ScheduleResolve) local(ref time.Time) parsedIntent {
+	return interpret(q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref)
+}
+
+// Resolve is the offline query. Only a submitted message may invoke Translate.
 func (s *Service) Resolve(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
 	ref := s.now().UTC()
 	if len(q.Unknown) != 0 || len(q.Source.Unknown) != 0 {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
-	read := interpret(q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref)
+	read := q.local(ref)
 	if read.route == "chat" {
-		return ScheduleProposal{Route: "chat", Operation: "create"}, nil
+		return ScheduleProposal{Route: "chat", Operation: "create", NeedsWeb: read.needsWeb}, nil
 	}
 	return s.propose(ctx, q, read, ref)
 }
@@ -101,27 +107,38 @@ type scheduleTranslator interface {
 	SuggestSchedule(context.Context, string, string, string, string, time.Time) (string, []byte, error)
 }
 
+// Translate classifies a normal send with the selected model. Keep the original
+// clock for local recovery so a timeout cannot shift relative reminders.
 func (s *Service) Translate(ctx context.Context, q ScheduleResolve) (ScheduleProposal, error) {
-	if len(q.Unknown) != 0 || len(q.Source.Draft) > maxScheduleText || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
+	if len(q.Unknown) != 0 || strings.HasPrefix(strings.TrimSpace(q.Source.Draft), "/") {
 		return ScheduleProposal{}, invalid("invalid_input")
 	}
 	if err := validateSource(ctx, s.store, q.BotID, q.Source); err != nil {
 		return ScheduleProposal{}, err
 	}
+	ref := s.now().UTC()
 	translator, ok := s.runs.(scheduleTranslator)
-	if !ok {
-		return ScheduleProposal{}, invalid("translation_unavailable")
-	}
 	loc, err := loadZone(q.Timezone)
-	if err != nil {
+	if err != nil || !ok || len(q.Source.Draft) > maxScheduleText ||
+		q.ProviderID == "" || q.ModelID == "" || q.ProviderID == provider.FixtureProviderID {
+		return s.propose(ctx, q, q.local(ref), ref)
+	}
+	label, data, modelErr := translator.SuggestSchedule(ctx, q.Source.ConversationID, q.ProviderID, q.ModelID, q.Source.Draft, ref.In(loc))
+	if err := ctx.Err(); err != nil {
 		return ScheduleProposal{}, err
 	}
-	ref := s.now().In(loc)
-	label, data, err := translator.SuggestSchedule(ctx, q.Source.ConversationID, q.ProviderID, q.ModelID, q.Source.Draft, ref)
-	if err != nil {
-		return ScheduleProposal{}, err
+	if modelErr != nil && label == "" {
+		return s.propose(ctx, q, q.local(ref), s.now().UTC())
 	}
-	return s.propose(ctx, q, translation(label, data, q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref), s.now().UTC())
+	read := translation(label, data, q.Source.Draft, q.Timezone, q.ProviderID, q.ModelID, ref)
+	// After a positive classification a failed extraction still requires
+	// review. The local grammar may fill gaps, but cannot send it as chat.
+	if label == "create" && read.issue == "translation_unclear" {
+		if local := q.local(ref); local.route != "chat" {
+			read = local
+		}
+	}
+	return s.propose(ctx, q, read, s.now().UTC())
 }
 
 func (s *Service) propose(ctx context.Context, q ScheduleResolve, read parsedIntent, now time.Time) (ScheduleProposal, error) {
@@ -129,7 +146,7 @@ func (s *Service) propose(ctx context.Context, q ScheduleResolve, read parsedInt
 		return ScheduleProposal{}, err
 	}
 	if read.route != "review" {
-		out := ScheduleProposal{Route: read.route, Issue: read.issue, Operation: "create"}
+		out := ScheduleProposal{Route: read.route, Issue: read.issue, Operation: "create", NeedsWeb: read.needsWeb}
 		if read.form.Kind != "" {
 			out.Form = &read.form
 		}
@@ -209,6 +226,9 @@ func (s *Service) review(ctx context.Context, q ScheduleReview, now time.Time) (
 		}
 	} else {
 		r.schedule = r.before
+		if needsSearchReview(r.schedule) {
+			return out.problem(invalid("search_required"))
+		}
 		if q.Operation == "resume" {
 			if err := resume(&r.schedule, now); err != nil {
 				return out.problem(err)
@@ -222,6 +242,7 @@ func (s *Service) review(ctx context.Context, q ScheduleReview, now time.Time) (
 	if err != nil {
 		return out, err
 	}
+	out.BotID = bot.ID
 	out.BotName, out.OriginConversationID, out.Slots = bot.Name, sched.OriginConversationID, sched.Slots
 	out.CronExpr = sched.CronExpr
 	normalized, err := formFor(*sched)

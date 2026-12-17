@@ -19,6 +19,7 @@ func (s *Service) processDue(ctx context.Context, candidate storage.Schedule, no
 	// Calculate outside the connection's critical section. A racing edit,
 	// pause or second tick invalidates this snapshot in the claim transaction.
 	timer, ruleErr := compile(candidate)
+	missingSearch := needsSearchReview(candidate)
 	var progress progression
 	if ruleErr == nil {
 		progress, ruleErr = timer.advance(candidate, now)
@@ -57,6 +58,8 @@ func (s *Service) processDue(ctx context.Context, candidate storage.Schedule, no
 			occ.Status, occ.Reason = storage.OccurrenceFailed, "invalid_rule"
 		case late && sched.MissedPolicy == storage.MissedSkip:
 			occ.Status, occ.Reason = storage.OccurrenceSkipped, "missed_window_skipped"
+		case missingSearch:
+			occ.Status, occ.Reason = storage.OccurrenceBlocked, "search_required"
 		case sched.Action == storage.ActionReminder || sched.Action == storage.ActionClock:
 			occ.Status, occ.StartedAt, occ.Result = storage.OccurrenceCompleted, &now, sched.Prompt
 			if sched.Action == storage.ActionClock {
@@ -131,12 +134,22 @@ func (s *Service) dispatchReviewed(ctx context.Context, id string) error {
 		return nil
 	}
 	code := apperr.CodeStorageUnavailable
+	reason := ""
 	var ae *apperr.Error
 	if errors.As(err, &ae) {
 		code = ae.Code
+		switch ae.DisplayKey {
+		case "schedule.tools_required":
+			reason = "tools_required"
+		case "schedule.model_required":
+			reason = "model_required"
+		}
 	}
 	if code == apperr.CodeToolDenied || code == apperr.CodeStaleSelection {
-		if err := s.store.Schedules().UpdateOccurrence(ctx, id, storage.OccurrenceBlocked, nil, &code, "scheduled_access_changed"); err != nil {
+		reason = "scheduled_access_changed"
+	}
+	if reason != "" {
+		if err := s.store.Schedules().UpdateOccurrence(ctx, id, storage.OccurrenceBlocked, nil, &code, reason); err != nil {
 			return err
 		}
 		s.notify(id)

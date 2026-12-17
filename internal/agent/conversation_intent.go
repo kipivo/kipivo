@@ -13,6 +13,8 @@ import (
 	"kipivo.local/kipivo/internal/storage"
 )
 
+const intentTimeout = 8 * time.Second
+
 // SuggestConversationIntent is advisory. Bypass the run loop so no history,
 // tools, Bot instructions or stored messages can enter this classification.
 func (m *Manager) SuggestConversationIntent(parent context.Context, providerID, modelID, task string) (string, error) {
@@ -31,7 +33,7 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 	if !ok {
 		return "ask", unavailable
 	}
-	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	ctx, cancel := context.WithTimeout(parent, intentTimeout)
 	defer cancel()
 	spec, err := adapter.ResolveModel(ctx, modelID)
 	output := outputReserve(spec.Capabilities)
@@ -65,7 +67,7 @@ func (m *Manager) SuggestIntentForConversation(parent context.Context, conversat
 }
 
 // Classification and draft extraction never enter the interactive run loop.
-// Only the second explicit scheduling request may propose a preview tool.
+// Only the preview request after a create decision may propose a tool.
 func (m *Manager) askIntent(ctx context.Context, w *piworker.Session, adapter provider.Adapter, conversationID string, req provider.Request, op string) (string, error) {
 	unavailable := apperr.New(apperr.CodeProviderUnavailable, "chat.intent_unavailable")
 	type intentChoice struct {

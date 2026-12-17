@@ -34,11 +34,11 @@ func (m *Manager) StartScheduled(ctx context.Context, id string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if def.Action != storage.ActionPrompt || def.TokenLimit < 1 || def.ConfigHash == "" {
+	if def.Action != storage.ActionPrompt || def.ConfigHash == "" {
 		return "", apperr.New(apperr.CodeStaleSelection, "schedule.changed")
 	}
 	if _, err = m.ResolveScheduledModel(ctx, def); err != nil {
-		return "", apperr.New(apperr.CodeToolDenied, "schedule.config_changed")
+		return "", err
 	}
 	return m.startRun(ctx, StartRunInput{
 		scheduled:   &scheduledJob{occurrence: id, def: def},

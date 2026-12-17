@@ -26,6 +26,7 @@ type toolExchange struct {
 type runExecutionState struct {
 	scheduled         *scheduledJob
 	hasSearchEvidence bool
+	searchFailure     apperr.Code
 	worker            *piworker.Session
 	views             []planView
 	sources           storage.ContextSnapshot
@@ -486,6 +487,15 @@ func (m *Manager) commitTool(bg context.Context, ar *activeRun, state *runExecut
 	callID := validated.CallID
 	if execErr != nil {
 		code := errorCodeOr(execErr, apperr.CodeProviderUnavailable)
+		// A denied network destination is different from a missing Bot grant.
+		// Persist a safe category only, never a URL, query or transport error.
+		if validated.Capability == tools.CapWebSearch && code != apperr.CodeRunCancelled {
+			state.searchFailure = apperr.CodeSearchUnavailable
+			if e, ok := errors.AsType[*apperr.Error](execErr); ok && e.DisplayKey == "tools.disallowed_destination" {
+				code = apperr.CodeSearchBlocked
+				state.searchFailure = code
+			}
+		}
 		status := "failed"
 		if code == apperr.CodeRunCancelled {
 			status = "cancelled"

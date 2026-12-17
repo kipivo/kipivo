@@ -20,17 +20,20 @@ Let a user turn a draft into a **reviewed schedule** from chat or the schedule p
 | What should happen then?        | Display reminder text, read the local clock, or start a bounded model run with the reviewed prompt and scheduled permissions.                                                          |
 | Where should the result appear? | Every occurrence has an inbox entry. A schedule created in chat also shows its status and result in the originating conversation. System notifications follow the existing preference. |
 
-Any supported timing rule can carry any supported action. A clock reading uses the actual delivery time in the reviewed zone. Both local actions work offline in a mounted workspace with model tools disabled. They use zero model calls, worker sessions and tokens. A model job uses the [run manager](../../internal/agent/runner.go), a separate execution context and a fresh budget for each occurrence.
+Any supported timing rule can carry any supported action. A clock reading uses the actual delivery time in the reviewed zone. Both local actions work offline in a mounted workspace with model tools disabled. They use zero model calls, worker sessions and tokens. A model job uses the [run manager](../../internal/agent/runner.go), a separate execution context and the reviewed model’s context and output limits. A blank **每次 Token 预算** adds no cumulative limit. A positive value caps input and output across the model calls of one occurrence, including tool follow-ups. Each occurrence starts with the full optional budget.
 
 ```mermaid
 flowchart TD
-    Draft["User submits a draft"] --> Resolve{"Local interpretation"}
-    Resolve -->|Ordinary chat| Chat["Existing chat admission"]
+    Draft["User submits a draft"] --> Model{"Eligible model?"}
+    Model -->|Yes| Intent{"Classify the draft"}
+    Model -->|No| Resolve{"Local interpretation"}
+    Intent -->|Failure| Resolve
+    Intent -->|Ordinary chat| Chat["Existing chat admission"]
+    Resolve -->|Ordinary chat| Chat
     Resolve -->|Schedule or missing detail| Review["Review and edit"]
-    AI["Explicit AI scheduling"] --> Intent{"Classify the draft"}
-    Intent -->|Create| Extract["Request one preview or text JSON"]
-    Intent -->|Other| Decide["Clarify or open management"]
-    Extract --> Validate["Validate arguments in Go"]
+    Intent -->|Create| Extract["Request a preview"]
+    Intent -->|Clarify, manage or unsupported| Review
+    Extract --> Validate["Validate in Go or recover an editable proposal"]
     Validate --> Review
     Form["Schedule panel"] --> Review
     Review -->|Explicit confirmation| Save["Commit schedule and receipt"]
@@ -47,18 +50,18 @@ flowchart TD
 
 ### Make creation a deliberate action
 
-1. **Recognize.** On a direct user submission, resolve explicit scheduling language locally before starting a chat run. Offer the structured editor and an explicit AI action for uncommon wording. Keep ordinary questions, message edits, regeneration, skill commands and addressed conversations on their existing paths. A model reply, tool output, attachment or scheduled result can never schedule work.
-2. **Review.** Show the exact action, the first due time, zone, repeat and end conditions, missed-run policy, destination and process lifetime. Show the next three times for a continuing rule. Identify the Bot, provider, expected data access, spending limit and missing grants for a model job. Ask for missing details. Offer ordinary chat as an explicit alternative.
+1. **Recognize.** Classify a fresh submission with the selected model before starting chat. Use local rules when the model is unavailable or classification fails. Keep edits, regeneration, skill commands and addressed conversations on their existing paths. A model reply, tool output, attachment or scheduled result can never schedule work.
+2. **Review.** Show the exact action, the first due time, zone, repeat and end conditions, missed-run policy, destination and process lifetime. Show the next three times for a continuing rule. Identify the Bot, provider, expected data access, optional token budget and missing grants for a model job. Ask for missing details. Offer ordinary chat as an explicit alternative.
 3. **Confirm.** Only a separate user action can enable a schedule. Bind it to the reviewed values and current account. Save one receipt per intent. A duplicate confirmation returns the existing receipt. An expired or edited proposal needs a new review. A lost acknowledgement triggers a read before any further action.
 4. **Manage.** Show the committed schedule in chat and in **定时**. Editing changes future occurrences after review. Pausing future starts, stopping a running occurrence, cancelling a schedule and deleting history have distinct effects.
 
 ### Limit the model to a proposal
 
-The [composer](../../apps/desktop/src/features/schedules/useChatSchedule.ts) distinguishes two actions. Pressing **Send** uses [local recognition](../../internal/scheduler/interpret.go) with zero classification calls. An ambiguous duration such as one and a half hours can be completed manually. Choosing **定时 · AI** or **用 AI 识别原文** invokes [model translation](../../internal/agent/schedule_intent.go) for that draft only.
+The [composer](../../apps/desktop/src/features/schedules/useChatSchedule.ts) uses the same path for **Send** and Enter. [Model translation](../../internal/agent/schedule_intent.go) runs on submission and may incur charges. The **定时** button opens the manual editor without a request. [Local recognition](../../internal/scheduler/interpret.go) remains available offline. An exact retry after an unconfirmed chat submission reuses the original request ID and skips classification.
 
-1. Send a tool-free `schedule_intent` request with the draft, reference time, weekday and zone. Exclude history, attachments, instructions from the Bot and ambient tools. Only `create` authorizes a second request. An ordinary question, missing information, management request or unsupported operation stops here.
+1. Send a tool-free `schedule_intent` request with the draft, reference time, weekday and zone. Exclude history, attachments, instructions from the Bot and ambient tools. The classifier has an eight-second deadline. The `web` label is a hint for immediate chat. It can offer setup while preserving the draft and never grants access or creates a task. Only `create` authorizes a second request. An ordinary question, missing information, management request or unsupported operation stops here.
 2. Request `schedule_preview` from the same model. A tool-capable model can propose exactly one `preview_schedule` call. A text-only model supplies the same arguments as JSON. This private tool has no side effects and never appears in a chat or scheduled run. Record usage for each request separately. Both requests share a 45-second deadline.
-3. [Validate](../../internal/scheduler/translation.go) the shape and quoted spans, check recognizable time constraints and resolve the schedule against the original clock. Go supplies ownership, destination, model, grants and budget. A model can misinterpret free-form text. Only an explicit confirmation of the displayed preview can commit the schedule. Failed or cancelled interpretation preserves the draft and never sends it as chat.
+3. [Validate](../../internal/scheduler/translation.go) the shape and quoted spans, check recognizable time constraints and resolve the schedule against the original clock. Go supplies ownership, destination, model and grants. Only the user can add a per-occurrence budget in the editor. A model can misinterpret free-form text. Only an explicit confirmation of the displayed preview can commit the schedule. A failed classification falls back to the local decision using the original reference clock. After a create decision, failed extraction can recover a local proposal or ask for clarification. Cancellation and stale replies preserve the draft and stop submission.
 
 ### Keep one execution owner
 
@@ -66,11 +69,13 @@ The owner computes the next due instant, claims each automatic occurrence once a
 
 Use the [scheduled permission scope](../permissions.md#grant-identity) on every model dispatch. Confirming a schedule cannot enable provider tools, promote an interactive grant or authorize a new destination. Show a blocked occurrence when access is missing. [Scheduled plans and published artifacts](0015-artifact-publication.md#recurring-plans) require separate authorization.
 
+Live reports require a model with tool calling, an independent scheduled search grant and evidence from that occurrence. Currency conversions such as `200日元是多少人民币` require a search even if extraction omits the live flag. If the model lacks tools, prompt for a switch and require a fresh review. Older reviewed definitions that lack the required search scope stop before dispatch.
+
 Keep the original conversation's [message tree](0004-message-branches.md) intact. A scheduled card is a view of the occurrence. It never selects a branch, occupies the origin's active run slot or silently enters future model context. Deleting that conversation removes its dependent schedules and results. A panel-created schedule has workspace scope and discloses that lifetime at review.
 
 ### Delivery order
 
-Start with clock correctness and atomic claims. Deliver the complete two-minute reminder flow in chat next. Add calendar and interval rules for local actions, then reuse those rules for scheduled model work. Explicit model translation covers additional wording without introducing a paid request on ordinary sends. The [release gates](../plans/natural-language-schedules.md#delivery-order) apply independently.
+Start with clock correctness and atomic claims. Deliver the complete two-minute reminder flow in chat next. Add calendar and interval rules for local actions, then reuse those rules for scheduled model work. Automatic model classification covers free-form requests, including phrasing outside the local grammar. The [release gates](../plans/natural-language-schedules.md#delivery-order) apply independently.
 
 ## Alternatives and consequences
 
@@ -81,10 +86,10 @@ Start with clock correctness and atomic claims. Deliver the complete two-minute 
 
 ## Compatibility
 
-Opening a profile migrates its SQLite store to [v22](../../internal/storage/sqlite/schedule_migration.go). A v21 binary refuses the upgraded profile. Use a compatible build or restore an independently verified pre-upgrade copy before reverting. Local RPC v5 requires matching GUI, CLI and daemon versions. Existing cron configurations and history retain their original ownership.
+Opening a profile migrates its SQLite store to [v23](../../internal/storage/sqlite/schedule_migration.go). Prior revisions retain their approved values because the old format did not record whether the user entered the amount. Builds through v22 refuse the upgraded profile. Use a compatible build or restore an independently verified pre-upgrade copy before reverting. Local RPC v5 requires matching GUI, CLI and daemon versions. Existing cron configurations and history retain their original ownership.
 
 ## Verification and revisit
 
-With tools disabled, confirm a two-minute clock reading, close the window and cross the deadline twice. Expect one result, no model call and no next due time. Run two daily reports and revoke the scheduled search grant between them. The second must show the reason it could not run. Exercise [the failure matrix](../plans/natural-language-schedules.md#acceptance-cases) in both ownership modes.
+Without a configured model, confirm a two-minute clock reading, close the window and cross the deadline twice. Expect one result, no model call and no next due time. Run two daily reports and revoke the scheduled search grant between them. The second must show the reason it could not run. Exercise [the failure matrix](../plans/natural-language-schedules.md#acceptance-cases) in both ownership modes.
 
 Revisit process ownership if users require delivery while every local owner is stopped. Revisit the parser after collecting consented, redacted examples of unsupported language. Revisit delivery authority before adding external recipients or cross-account execution.
