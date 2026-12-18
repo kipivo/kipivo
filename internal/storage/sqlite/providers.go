@@ -111,6 +111,85 @@ func (r *providerRepo) AdvertisesTools(ctx context.Context, providerID, modelID 
 	return enabled, err
 }
 
+func (r *providerRepo) ModelCatalog(ctx context.Context, providerID, modelID string) (storage.ModelCatalogEntry, error) {
+	var m storage.ModelCatalogEntry
+	var fetched string
+	var tools, streaming, vision, reasoning, structured int
+	err := r.q.QueryRowContext(ctx, `SELECT provider_id,model_id,display_name,context_window,max_output_tokens,tool_calls,streaming,vision,reasoning,structured_output,token_counter,source,fetched_at FROM model_catalog WHERE provider_id=? AND model_id=?`, providerID, modelID).Scan(
+		&m.ProviderID, &m.ModelID, &m.DisplayName, &m.ContextWindow, &m.MaxOutputTokens, &tools, &streaming, &vision, &reasoning, &structured, &m.TokenCounter, &m.Source, &fetched,
+	)
+	if err != nil {
+		return storage.ModelCatalogEntry{}, err
+	}
+	m.ToolCalls, m.Streaming, m.Vision, m.Reasoning, m.StructuredOutput = tools != 0, streaming != 0, vision != 0, reasoning != 0, structured != 0
+	m.FetchedAt, err = parseTime(fetched)
+	return m, err
+}
+
+func (r *providerRepo) ListModelCatalog(ctx context.Context, providerID string) ([]storage.ModelCatalogEntry, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT provider_id,model_id,display_name,context_window,max_output_tokens,tool_calls,streaming,vision,reasoning,structured_output,token_counter,source,fetched_at FROM model_catalog WHERE provider_id=? ORDER BY display_name,model_id`, providerID)
+	if err != nil {
+		return nil, wrapStorageErr("storage.model_catalog_list_failed", err)
+	}
+	defer rows.Close()
+	var out []storage.ModelCatalogEntry
+	for rows.Next() {
+		var m storage.ModelCatalogEntry
+		var fetched string
+		var tools, streaming, vision, reasoning, structured int
+		if err := rows.Scan(&m.ProviderID, &m.ModelID, &m.DisplayName, &m.ContextWindow, &m.MaxOutputTokens, &tools, &streaming, &vision, &reasoning, &structured, &m.TokenCounter, &m.Source, &fetched); err != nil {
+			return nil, wrapStorageErr("storage.model_catalog_scan_failed", err)
+		}
+		m.ToolCalls, m.Streaming, m.Vision, m.Reasoning, m.StructuredOutput = tools != 0, streaming != 0, vision != 0, reasoning != 0, structured != 0
+		if m.FetchedAt, err = parseTime(fetched); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (r *providerRepo) ReplaceModelCatalog(ctx context.Context, providerID, credentialRef string, models []storage.ModelCatalogEntry) error {
+	// The provider credential reference is part of the cache identity. A late
+	// response from a replaced key cannot overwrite or clear the current catalog.
+	var currentRef string
+	if err := r.q.QueryRowContext(ctx, `SELECT credential_ref FROM providers WHERE id=?`, providerID).Scan(&currentRef); err != nil || currentRef != credentialRef {
+		return apperr.New(apperr.CodeStaleSelection, "provider.metadata_unavailable")
+	}
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM model_catalog WHERE provider_id=?`, providerID); err != nil {
+		return wrapStorageErr("storage.model_catalog_failed", err)
+	}
+	for _, m := range models {
+		if m.ProviderID != providerID || m.ModelID == "" || len(m.ModelID) > 512 || m.DisplayName == "" || len(m.DisplayName) > 512 || m.ContextWindow < 512 || m.ContextWindow > 100000000 || m.MaxOutputTokens < 0 || m.MaxOutputTokens >= m.ContextWindow || (m.Source != "remote" && m.Source != "preset" && m.Source != "manual") {
+			return apperr.New(apperr.CodeStaleSelection, "provider.metadata_unavailable")
+		}
+		if m.FetchedAt.IsZero() {
+			m.FetchedAt = time.Now().UTC()
+		}
+		if _, err := r.q.ExecContext(ctx, `INSERT INTO model_catalog(provider_id,model_id,display_name,context_window,max_output_tokens,tool_calls,streaming,vision,reasoning,structured_output,token_counter,source,fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.ProviderID, m.ModelID, m.DisplayName, m.ContextWindow, m.MaxOutputTokens, m.ToolCalls, m.Streaming, m.Vision, m.Reasoning, m.StructuredOutput, m.TokenCounter, m.Source, formatTime(m.FetchedAt)); err != nil {
+			return wrapStorageErr("storage.model_catalog_failed", err)
+		}
+	}
+	toolModels := make([]string, 0, len(models))
+	for _, m := range models {
+		if m.ToolCalls {
+			toolModels = append(toolModels, m.ModelID)
+		}
+	}
+	raw, err := json.Marshal(toolModels)
+	if err != nil {
+		return err
+	}
+	res, err := r.q.ExecContext(ctx, `UPDATE providers SET tool_models=? WHERE id=? AND credential_ref=?`, string(raw), providerID, credentialRef)
+	if err != nil {
+		return wrapStorageErr("storage.model_catalog_failed", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return apperr.New(apperr.CodeStaleSelection, "provider.metadata_unavailable")
+	}
+	return nil
+}
+
 func (r *providerRepo) ModelSettings(ctx context.Context, providerID, modelID string) (storage.ModelSettings, error) {
 	m := storage.ModelSettings{ProviderID: providerID, ModelID: modelID}
 	err := r.q.QueryRowContext(ctx, `SELECT context_window,max_output_tokens,tool_calls,token_counter FROM model_settings WHERE provider_id=? AND model_id=?`, providerID, modelID).Scan(&m.ContextWindow, &m.MaxOutputTokens, &m.ToolCalls, &m.TokenCounter)

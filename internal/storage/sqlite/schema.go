@@ -9,7 +9,7 @@ import (
 
 const (
 	// CurrentSchemaVersion is the highest SQLite user_version understood by this build.
-	CurrentSchemaVersion = 23
+	CurrentSchemaVersion = 24
 	// DefaultBotID is the stable profile-scoped ID for the default Bot.
 	DefaultBotID = "bot_default"
 	// DefaultBotName is the initial display name for the profile's default Bot.
@@ -631,4 +631,27 @@ END;
 `},
 	{version: 22, disableForeignKeys: true, sql: scheduleSchema, after: migrateSchedules},
 	{version: 23, disableForeignKeys: true, sql: optionalScheduleBudget},
+	{version: 24, sql: `
+CREATE TABLE model_catalog (
+ provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+ model_id TEXT NOT NULL,
+ display_name TEXT NOT NULL,
+ context_window INTEGER NOT NULL DEFAULT 32768 CHECK(context_window > 0),
+ max_output_tokens INTEGER NOT NULL DEFAULT 0 CHECK(max_output_tokens >= 0 AND max_output_tokens < context_window),
+ tool_calls INTEGER NOT NULL DEFAULT 0 CHECK(tool_calls IN (0,1)),
+ streaming INTEGER NOT NULL DEFAULT 1 CHECK(streaming IN (0,1)),
+ vision INTEGER NOT NULL DEFAULT 0 CHECK(vision IN (0,1)),
+ reasoning INTEGER NOT NULL DEFAULT 0 CHECK(reasoning IN (0,1)),
+ structured_output INTEGER NOT NULL DEFAULT 0 CHECK(structured_output IN (0,1)),
+ token_counter TEXT NOT NULL DEFAULT '',
+ source TEXT NOT NULL CHECK(source IN ('remote','preset','manual')),
+ fetched_at TEXT NOT NULL,
+ PRIMARY KEY(provider_id,model_id)
+);
+CREATE INDEX idx_model_catalog_provider ON model_catalog(provider_id, display_name, model_id);
+CREATE TRIGGER clear_model_catalog AFTER UPDATE OF endpoint,credential_ref ON providers
+WHEN NEW.endpoint != OLD.endpoint OR NEW.credential_ref != OLD.credential_ref BEGIN
+ DELETE FROM model_catalog WHERE provider_id=NEW.id;
+END;
+`},
 }

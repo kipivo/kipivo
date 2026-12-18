@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isMyGo } from "mygo-runtime";
 import { uiButton, uiField } from "@kipivo/ui";
 import { useLatestRead } from "../../lib/useLatestRead";
 import { formatAppError } from "../../lib/app-error";
-import { Providers, type ProviderView } from "../../mygo.gen";
+import { Providers, type ModelCatalogView, type ProviderView } from "../../mygo.gen";
 
 const DEFAULT_PROVIDER_ID = "fixture";
 const DEFAULT_MODEL_ID = "fixture-text";
@@ -95,6 +96,7 @@ export function ModelPicker({
           labelPrefix={labelPrefix}
           id={selectedProviderId}
           endpoint={chosen.endpoint}
+          selected={modelId}
           select={setModelId}
           onCatalogChange={onCatalogChange}
         />
@@ -107,6 +109,7 @@ function Catalog({
   labelPrefix,
   id,
   endpoint,
+  selected,
   select,
   onCatalogChange,
 }: {
@@ -114,24 +117,43 @@ function Catalog({
   labelPrefix: string;
   id: string;
   endpoint: string;
+  selected: string;
   select: (value: string) => void;
 }) {
-  const [ids, setIds] = useState<string[]>([]),
+  const [catalog, setCatalog] = useState<ModelCatalogView[]>([]),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState("");
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return catalog.filter((m) => !q || (m.displayName + " " + m.modelId).toLowerCase().includes(q));
+  }, [catalog, query]);
+  useEffect(() => {
+    if (!isMyGo()) return;
+    let active = true;
+    void Providers.listModelCatalog(id)
+      .then((items) => {
+        if (active) setCatalog(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
   const read = useLatestRead();
   async function test() {
     const signal = read.start();
     setBusy(true);
-    setIds([]);
     try {
-      const models = await Providers.listModels.with({ signal })(id);
+      await Providers.listModels.with({ signal })(id);
       if (signal.aborted) return;
-      setIds(models);
+      const items = await Providers.listModelCatalog.with({ signal })(id);
+      if (signal.aborted) return;
+      setCatalog(items);
       onCatalogChange();
       setStatus(
-        models.length
-          ? "连接正常 · " + models.length + " 个模型"
+        items.length
+          ? "已同步 · " + items.length + " 个模型"
           : "连接正常，服务未列出模型，请手动填写。",
       );
     } catch (e) {
@@ -165,20 +187,42 @@ function Catalog({
         </button>
         {status && <output className="text-[11px] text-secondary">{status}</output>}
       </div>
-      {ids.length > 0 && (
-        <select
-          aria-label={labelPrefix + "服务模型列表"}
-          className={uiField}
-          value=""
-          onChange={(e) => select(e.target.value)}
-        >
-          <option value="" disabled>
-            从列表选择
-          </option>
-          {ids.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+      {catalog.length > 0 && (
+        <div className="grid gap-2">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索模型"
+            aria-label={labelPrefix + "搜索模型"}
+            className={uiField}
+          />
+          <select
+            aria-label={labelPrefix + "服务模型列表"}
+            className={uiField}
+            value={selected}
+            onChange={(e) => select(e.target.value)}
+          >
+            {!selected && <option value="">选择模型</option>}
+            {filtered.map((m) => (
+              <option key={m.modelId} value={m.modelId}>
+                {m.displayName} · {m.contextWindow.toLocaleString()} tokens
+                {m.toolCalls ? " · 工具" : ""}
+              </option>
+            ))}
+          </select>
+          {selected &&
+            catalog.find((m) => m.modelId === selected) &&
+            (() => {
+              const m = catalog.find((item) => item.modelId === selected)!;
+              return (
+                <p className="text-[11px] text-secondary">
+                  {m.source === "remote" ? "已缓存服务目录" : "内置模型预设"} ·{" "}
+                  {m.contextWindow.toLocaleString()} 上下文
+                  {m.toolCalls ? " · 支持工具" : " · 仅文本"}
+                </p>
+              );
+            })()}
+        </div>
       )}
     </div>
   );

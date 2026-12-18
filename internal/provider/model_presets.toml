@@ -1,0 +1,45 @@
+# Non-secret defaults for common OpenAI-compatible model IDs.
+# Remote /models metadata and explicit SQLite settings take precedence.
+# tool_calls is descriptive only. A preset never grants tool authorization.
+
+[[models]]
+id = "gpt-4o-mini"
+display_name = "GPT-4o mini"
+context_window = 128000
+max_output_tokens = 16384
+tool_calls = true
+streaming = true
+vision = true
+structured_output = true
+token_counter = "o200k_base"
+
+[[models]]
+id = "gpt-4o"
+display_name = "GPT-4o"
+context_window = 128000
+max_output_tokens = 16384
+tool_calls = true
+streaming = true
+vision = true
+structured_output = true
+token_counter = "o200k_base"
+
+[[models]]
+id = "claude-3-5-sonnet"
+display_name = "Claude 3.5 Sonnet"
+context_window = 200000
+max_output_tokens = 8192
+tool_calls = true
+streaming = true
+vision = true
+structured_output = true
+
+[[models]]
+id = "deepseek-chat"
+display_name = "DeepSeek Chat"
+context_window = 131072
+max_output_tokens = 8192
+tool_calls = true
+streaming = true
+reasoning = false
+structured_output = true

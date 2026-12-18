@@ -209,6 +209,24 @@ type ProviderRecord struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
+// ModelCatalogEntry stores normalized metadata discovered for one provider model.
+// It never contains the provider response body or credentials.
+type ModelCatalogEntry struct {
+	ProviderID       string    `json:"providerId"`
+	ModelID          string    `json:"modelId"`
+	DisplayName      string    `json:"displayName"`
+	ContextWindow    int       `json:"contextWindow"`
+	MaxOutputTokens  int       `json:"maxOutputTokens"`
+	ToolCalls        bool      `json:"toolCalls"`
+	Streaming        bool      `json:"streaming"`
+	Vision           bool      `json:"vision"`
+	Reasoning        bool      `json:"reasoning"`
+	StructuredOutput bool      `json:"structuredOutput"`
+	TokenCounter     string    `json:"tokenCounter,omitempty"`
+	Source           string    `json:"source"`
+	FetchedAt        time.Time `json:"fetchedAt"`
+}
+
 // Run captures one durable execution started by send, edit, or regenerate.
 type Run struct {
 	ID                 string       `json:"id"`

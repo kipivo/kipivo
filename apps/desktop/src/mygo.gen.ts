@@ -618,6 +618,22 @@ export interface ModelCall {
   snapshot: ContextSnapshot;
 }
 
+/** ModelCatalogView is a normalized, redacted model directory entry cached in SQLite. */
+export interface ModelCatalogView {
+  modelId: string;
+  displayName: string;
+  contextWindow: number;
+  maxOutputTokens: number;
+  toolCalls: boolean;
+  streaming: boolean;
+  vision: boolean;
+  reasoning: boolean;
+  structuredOutput: boolean;
+  tokenCounter?: string;
+  source: string;
+  fetchedAt: string;
+}
+
 /** ModelHints contains only fields explicitly advertised by the selected endpoint. */
 export interface ModelHints {
   contextWindow?: number;
@@ -1766,8 +1782,9 @@ export const Providers = {
    */
   enableModelTools: bind<[string, string], ModelSpec>("Providers.EnableModelTools", (providerID: string, modelID: string) => [providerID, modelID]),
   getSearchSettings: bind<[], SearchSettingsView>("Providers.GetSearchSettings", () => []),
-  /** InspectModel reads optional metadata on demand. The user reviews it before saving. */
   inspectModel: bind<[string, string], ModelHints>("Providers.InspectModel", (providerID: string, modelID: string) => [providerID, modelID]),
+  /** ListModelCatalog reads the local model snapshot without contacting a provider. */
+  listModelCatalog: bind<[string], ModelCatalogView[]>("Providers.ListModelCatalog", (providerID: string) => [providerID]),
   /** ListModels is an explicit authenticated connectivity check. It never generates text. */
   listModels: bind<[string], string[]>("Providers.ListModels", (providerID: string) => [providerID]),
   /** ListProviders returns the built-in offline fixture plus all configured providers. */

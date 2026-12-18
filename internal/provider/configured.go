@@ -30,8 +30,32 @@ func (p *configuredProvider) ResolveModel(ctx context.Context, id string) (Model
 	if err != nil {
 		return spec, err
 	}
+	hasCatalog := false
+	if catalog, catalogErr := p.models.ModelCatalog(ctx, p.ID(), spec.ModelID); catalogErr == nil {
+		hasCatalog = true
+		spec.DisplayName = catalog.DisplayName
+		spec.Capabilities.ContextWindow = catalog.ContextWindow
+		spec.Capabilities.ToolCalls = catalog.ToolCalls
+		spec.Capabilities.Streaming = catalog.Streaming
+		spec.Capabilities.Vision = catalog.Vision
+		spec.Capabilities.Reasoning = catalog.Reasoning
+		spec.Capabilities.StructuredOutput = catalog.StructuredOutput
+		if catalog.TokenCounter != "" {
+			spec.TokenCounter = catalog.TokenCounter
+		}
+		if catalog.ToolCalls {
+			// Preserve the stable revision used by the legacy discovery cache.
+			// The catalog row itself remains bound to its fetched timestamp.
+			spec.CapabilityRevision = "catalog-tools"
+		} else {
+			spec.CapabilityRevision = "catalog:" + catalog.FetchedAt.UTC().Format("20060102150405")
+		}
+	}
 	m, err := p.models.ModelSettings(ctx, p.ID(), spec.ModelID)
 	if errors.Is(err, sql.ErrNoRows) {
+		if hasCatalog {
+			return spec, nil
+		}
 		enabled, err := p.models.AdvertisesTools(ctx, p.ID(), spec.ModelID)
 		if err != nil {
 			return ModelSpec{}, apperr.New(apperr.CodeStorageUnavailable, "provider.settings_unavailable")

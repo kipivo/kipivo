@@ -167,6 +167,9 @@ type ProviderRepository interface {
 	SearchVersion(ctx context.Context) (string, error)
 	CacheToolModels(ctx context.Context, providerID, credentialRef string, models []string) error
 	AdvertisesTools(ctx context.Context, providerID, modelID string) (bool, error)
+	ModelCatalog(ctx context.Context, providerID, modelID string) (ModelCatalogEntry, error)
+	ListModelCatalog(ctx context.Context, providerID string) ([]ModelCatalogEntry, error)
+	ReplaceModelCatalog(ctx context.Context, providerID, credentialRef string, models []ModelCatalogEntry) error
 	ModelSettings(ctx context.Context, providerID, modelID string) (ModelSettings, error)
 	SaveModelSettings(ctx context.Context, m ModelSettings) error
 	Upsert(ctx context.Context, record ProviderRecord) error

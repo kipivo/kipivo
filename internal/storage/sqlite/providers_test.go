@@ -57,3 +57,35 @@ func TestModelOutputSettingsUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestModelCatalogPersistsAndInvalidatesWithCredential(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	db, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := db.Providers()
+	rec := storage.ProviderRecord{ID: "catalog", DisplayName: "Catalog", Endpoint: "https://example.invalid", CredentialRef: "key-a"}
+	if err := repo.Upsert(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	entry := storage.ModelCatalogEntry{ProviderID: rec.ID, ModelID: "model-a", DisplayName: "Model A", ContextWindow: 65536, MaxOutputTokens: 4096, ToolCalls: true, Streaming: true, Source: "remote"}
+	if err := repo.ReplaceModelCatalog(ctx, rec.ID, rec.CredentialRef, []storage.ModelCatalogEntry{entry}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.ListModelCatalog(ctx, rec.ID)
+	if err != nil || len(got) != 1 || got[0].ModelID != entry.ModelID || !got[0].ToolCalls {
+		t.Fatalf("catalog not persisted: %+v, %v", got, err)
+	}
+	if err := repo.ReplaceModelCatalog(ctx, rec.ID, "old-key", nil); err == nil {
+		t.Fatal("stale credential replaced catalog")
+	}
+	rec.CredentialRef = "key-b"
+	if err := repo.Upsert(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.ListModelCatalog(ctx, rec.ID); err != nil || len(got) != 0 {
+		t.Fatalf("catalog survived credential rotation: %+v, %v", got, err)
+	}
+}

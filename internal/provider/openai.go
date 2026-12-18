@@ -87,19 +87,20 @@ func (a *OpenAIAdapter) ResolveModel(_ context.Context, modelID string) (ModelSp
 		return spec, nil
 	}
 	if len(a.models) == 0 {
-		// Keep text available until the user configures this provider and model.
-		return ModelSpec{
+		// Keep unknown models usable as text, while TOML presets provide
+		// conservative metadata for well-known IDs without a network call.
+		spec := ModelSpec{
 			TokenCounter:       counterFor(modelID),
 			ProviderID:         a.id,
 			ModelID:            modelID,
 			DisplayName:        modelID,
 			CapabilityRevision: "text-fallback",
-			Capabilities: Capabilities{
-				Streaming:     true,
-				ToolCalls:     false,
-				ContextWindow: 32768,
-			},
-		}, nil
+			Capabilities:       Capabilities{Streaming: true, ContextWindow: 32768},
+		}
+		if preset, ok := ModelPresetFor(modelID); ok {
+			spec = ApplyModelPreset(spec, preset)
+		}
+		return spec, nil
 	}
 	return ModelSpec{}, apperr.New(apperr.CodeUnsupportedCapability, "provider.model_not_found")
 }

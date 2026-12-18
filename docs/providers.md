@@ -8,7 +8,7 @@ In an empty workspace, choose **配置模型服务** to add an OpenAI-compatible
 
 The [Go bridge](../apps/desktop/provider_bridge.go) retains the existing credential reference when only the name changes. Changing the endpoint, including its base path, requires an explicit key. The [credential update](../internal/provider/rotation.go) stages every replacement under a fresh reference, even at the same endpoint. A failed metadata write leaves the active key intact. Successful publication retires the old reference and invalidates cached discovery tied to it. A reused provider ID also starts with a fresh reference. [Startup and live changes](../internal/provider/configured.go) apply the same saved model settings.
 
-Model discovery and generation stop before contacting the provider if the key cannot be read. Unlock the credential store or restore its availability and retry. A missing key requires entry in model settings.
+Model discovery and generation stop before contacting the provider if the key cannot be read. Unlock the credential store or restore its availability and retry. A missing key requires entry in model settings. The picker reads the normalized local catalog before making a network request, so previously discovered models remain available while offline.
 
 ## Model settings
 
@@ -16,7 +16,7 @@ In the desktop model panel select a saved provider and enter its exact model ID.
 
 Leave `最大输出` empty for automatic output. Ordinary OpenAI-compatible requests then omit `max_tokens` and the provider chooses its own limit. The advertised maximum is a hint. Reading metadata leaves the entered limit unchanged. To enforce a cap, enter a positive integer. Choose `恢复自动` and save to clear it. Reasoning tokens can consume part or all of the allowance. An explicit [task budget](task-execution.md#budget-and-capacity) can further limit individual requests.
 
-`保存模型设置` stores the choice per provider and model in SQLite. The [adapter](../internal/provider/configured.go) applies it to subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Unknown models default to text with an estimated 32,768-token window. A name alone never enables tools. Local [context planning](context.md#budget) still reserves space for an answer.
+`保存模型设置` stores the choice per provider and model in SQLite. The [adapter](../internal/provider/configured.go) applies it to subsequent interactive and scheduled requests. Changing the endpoint invalidates saved settings. Reviewable defaults for common models live in [`model_presets.toml`](../internal/provider/model_presets.toml), while authenticated discovery is cached in the local model catalog. Unknown models default to text with an estimated 32,768-token window. A name alone never enables tools. Local [context planning](context.md#budget) still reserves space for an answer.
 
 Select **工具未启用** in the composer to inspect tool support. An [output limit](errors.md#retry-semantics) notice also opens the selected model's settings. Opening the settings sends no model request. Closing the panel cancels pending discovery and inspection requests.
 
