@@ -1,0 +1,68 @@
+internal/storage/sqlite/schema.go
+  s_86249bcb50786e::t_e6a89de3520663 12,634-656
+internal/provider/presets_test.go
+  s_86249bcb50786e::t_348a56b90656cf 17-19
+  s_86249bcb50786e::t_e8581ca860278d 1-16,20
+internal/provider/model_presets.toml
+  s_86249bcb50786e::t_348a56b90656cf 11,22,33,43
+  s_86249bcb50786e::t_7544dbd470ce6f 3
+  s_86249bcb50786e::t_053f76052f65ed 1-2,4-10,12-21,23-32,34-42,44-45
+internal/storage/sqlite/providers_test.go
+  s_86249bcb50786e::t_e8581ca860278d 60-91
+apps/desktop/model_settings.go
+  s_86249bcb50786e::t_66bf38a1bb2207 80-96,99-111,113-144,149-161,218-220,224-225,227-229
+  s_86249bcb50786e::t_7544dbd470ce6f 145-148
+  s_86249bcb50786e::t_b26e04e888e0ca 112
+  s_86249bcb50786e::t_e8581ca860278d 234-236
+  s_86249bcb50786e::t_1e9bf600181332 40-71
+apps/desktop/src/features/providers/model-picker.tsx
+  s_86249bcb50786e::t_e8581ca860278d 134-141,208-209,213-224
+  s_86249bcb50786e::t_f459e39559c067 2,132
+  s_86249bcb50786e::t_9d8689d7c2ab77 1,6,99,112,120,123,126-131,133,142,148,150-152,155-156,190-207,210-212,225
+docs/providers.md
+  s_86249bcb50786e::t_31ac4adc3a9877 11,19
+internal/storage/sqlite/providers.go
+  s_86249bcb50786e::t_1e9bf600181332 154-159
+  s_86249bcb50786e::t_a096fc93c9ae6b 163
+  s_86249bcb50786e::t_e6a89de3520663 114-153,160-162,164-192
+apps/desktop/workspace_rpc.go
+  s_86249bcb50786e::t_b26e04e888e0ca 54
+internal/provider/configured.go
+  s_86249bcb50786e::t_1e9bf600181332 34,36-45,53
+  s_86249bcb50786e::t_8c22d21cdaf341 46-52
+  s_86249bcb50786e::t_c482a911954336 35,56-58
+  s_86249bcb50786e::t_2f4c08d8626343 33
+internal/storage/store.go
+  s_86249bcb50786e::t_053f76052f65ed 170-172
+internal/provider/openai.go
+  s_86249bcb50786e::t_053f76052f65ed 90-92,98-103
+internal/provider/presets.go
+  s_86249bcb50786e::t_b26e04e888e0ca 61-62
+  s_86249bcb50786e::t_053f76052f65ed 1-60,63-74
+docs/adr/0029-model-directory-and-presets.md
+  s_86249bcb50786e::t_31ac4adc3a9877 1-32
+internal/storage/records.go
+  s_86249bcb50786e::t_053f76052f65ed 212-229
+apps/desktop/src/mygo.gen.ts
+  s_86249bcb50786e::t_9d8689d7c2ab77 621-636,1786-1787
+go.mod
+  s_86249bcb50786e::t_6481f3bb808e65 15
+go.sum
+  s_86249bcb50786e::t_28a213f323380b 41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5a6ec90c9fb19563542f6ae47562fe20ad4ef088",
+  "prompts": {},
+  "sessions": {
+    "s_86249bcb50786e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2851c-a2fd-7e13-9cb6-40b98bb369e3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
