@@ -92,7 +92,13 @@ export function buildWorker(args: string[]) {
     const bun = compiler ? slimCompiler(compiler) : process.execPath;
     execFileSync(
       bun,
-      ["--no-env-file", ...plan.flags, resolve(root, "tools/pi-worker.ts"), "--outfile", temp],
+      [
+        "--no-env-file",
+        ...plan.flags,
+        resolve(root, "packages/pi-worker/src/pi-worker.ts"),
+        "--outfile",
+        temp,
+      ],
       { cwd: root, stdio: "inherit", env: plan.slim ? compilerEnv : process.env },
     );
     if (plan.slim) {

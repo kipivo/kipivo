@@ -1,5 +1,5 @@
 import type { ToolCall } from "@earendil-works/pi-ai";
-import contract from "../internal/piworker/protocol.json";
+import contract from "../../../internal/piworker/protocol.json";
 import type { Policy } from "./pi-policy";
 import type { PluginRequest } from "./pi-plugin";
 

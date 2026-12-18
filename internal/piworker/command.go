@@ -146,7 +146,7 @@ func Command(ctx context.Context) (*exec.Cmd, error) {
 		if _, e := os.Stat(filepath.Join(root, "node_modules", "@earendil-works", "pi-agent-core", "package.json")); e != nil {
 			return nil, err
 		}
-		cmd = exec.CommandContext(ctx, "bun", "--no-env-file", "--no-install", filepath.Join(root, "tools", "pi-worker.ts"))
+		cmd = exec.CommandContext(ctx, "bun", "--no-env-file", "--no-install", filepath.Join(root, "packages", "pi-worker", "src", "pi-worker.ts"))
 		cmd.Dir = root
 		// Version manager shims need HOME and PATH to resolve local Bun.
 		cmd.Env = []string{"HOME=" + os.Getenv("HOME"), "PATH=" + os.Getenv("PATH")}

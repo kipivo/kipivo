@@ -1,4 +1,4 @@
-import contract from "../internal/piworker/protocol.json";
+import contract from "../../../internal/piworker/protocol.json";
 import { expect, test } from "vitest";
 import { compact, decide, fit, layers, planViews, type Measure, type Plan } from "./pi-policy";
 import { routeAdvice, scheduleTool } from "./pi-schedule";

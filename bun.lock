@@ -7,16 +7,12 @@
       "devDependencies": {
         "@commitlint/config-conventional": "21.3.0",
         "@commitlint/core": "21.3.0",
-        "@earendil-works/pi-agent-core": "1.10.0",
-        "@earendil-works/pi-ai": "1.10.0",
-        "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
         "@playwright/test": "1.66.0",
         "@types/bun": "1.4.5",
         "knip": "^6.56.0",
         "lefthook": "2.3.3",
         "oxfmt": "0.83.0",
         "oxlint": "1.98.0",
-        "quickjs-emscripten-core": "0.32.0",
         "turbo": "2.11.14",
         "typescript": "7.0.2",
         "vitest": "5.1.2",
@@ -106,6 +102,23 @@
       "devDependencies": {
         "@types/bun": "1.4.5",
         "@types/nodemailer": "8.0.2",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
+      },
+    },
+    "packages/pi-worker": {
+      "name": "@kipivo/pi-worker",
+      "bin": {
+        "kipivo-pi-worker": "./src/pi-worker.ts",
+      },
+      "dependencies": {
+        "@earendil-works/pi-agent-core": "1.10.0",
+        "@earendil-works/pi-ai": "1.10.0",
+        "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
+        "quickjs-emscripten-core": "0.32.0",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
         "typescript": "7.0.2",
         "vitest": "5.1.2",
       },
@@ -315,6 +328,8 @@
     "@kipivo/db": ["@kipivo/db@workspace:packages/db"],
 
     "@kipivo/email": ["@kipivo/email@workspace:packages/email"],
+
+    "@kipivo/pi-worker": ["@kipivo/pi-worker@workspace:packages/pi-worker"],
 
     "@kipivo/ui": ["@kipivo/ui@workspace:packages/ui"],
 

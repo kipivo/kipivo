@@ -1,6 +1,6 @@
 # Building model context
 
-**Context contract · D3.** The local transcript preserves history. [Bun](../tools/pi-policy.ts) chooses a bounded projection for each model call, including follow-ups after tools. The [Go host](../internal/agent/context.go) materializes the projection from authorized data. Selecting a smaller model changes the derived request without changing stored messages.
+**Context contract · D3.** The local transcript preserves history. [Bun](../packages/pi-worker/src/pi-policy.ts) chooses a bounded projection for each model call, including follow-ups after tools. The [Go host](../internal/agent/context.go) materializes the projection from authorized data. Selecting a smaller model changes the derived request without changing stored messages.
 
 ## Inputs
 
@@ -70,7 +70,7 @@ Each profile stores its own plans in SQLite. The closest saved ancestor on the s
 
 Local rules recognize reminders and durable preferences such as “请记住” and “I prefer”. The planning request can also suggest verbatim excerpts from user messages. Go checks the selected path, source text, completion, prior reviews and common credential markers. A suggestion requires confirmation before it enters the Bot's memory. Avoid including secrets in chat. Dismissing or accepting a source suppresses repeat suggestions. Scheduled and delegated inputs are excluded.
 
-In an eligible interactive chat, Pi can also call [`propose_memory`](../tools/pi-policy.ts) once, including after a search. The model quotes a contiguous part of the current user's message. Go validates the original arguments and keeps the suggestion outside the tool executor. The schema counts toward the input budget. A response containing both a nonblank answer and only this proposal finishes immediately. A proposal without an answer gets a short acknowledgement and a normal, potentially billable follow-up. Executable tools in the same response retain their usual approval and follow-up flow.
+In an eligible interactive chat, Pi can also call [`propose_memory`](../packages/pi-worker/src/pi-policy.ts) once, including after a search. The model quotes a contiguous part of the current user's message. Go validates the original arguments and keeps the suggestion outside the tool executor. The schema counts toward the input budget. A response containing both a nonblank answer and only this proposal finishes immediately. A proposal without an answer gets a short acknowledgement and a normal, potentially billable follow-up. Executable tools in the same response retain their usual approval and follow-up flow.
 
 The [host](../internal/agent/memory_proposal.go) exposes the same suggestion below the completed answer and in **目标与计划**. Both views use one review decision per source message. The handle is valid for 15 minutes in the same workspace process, Bot, run and selected branch revision. Changing the branch or restarting the owner invalidates it. Independent local suggestions remain available in the plan panel.
 

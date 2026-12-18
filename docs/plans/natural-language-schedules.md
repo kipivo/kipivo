@@ -188,7 +188,7 @@ Each stage includes tests before enabling the next. The first user-facing milest
 | 3 · Scheduled model actions   | Add isolated execution, explicit budgets, live-data prerequisites, usage, blocked states and linked recovery.                                                                                      | S13–S18. Verify one-time lookup and recurring weather with deterministic providers first.                                               |
 | 4 · Automatic recognition     | Offer the schedule tool in eligible chat, use an isolated route for text-only models and keep offline fallback.                                                                                    | Verify zero calls offline, one request per isolated decision, and no separate classifier in tool-capable chat.                          |
 
-[Pi in Bun](../../tools/pi-schedule.ts) supplies the shared multilingual instructions and proposal schema. Both paths return suggestions. The application never registers a general schedule-writing capability.
+[Pi in Bun](../../packages/pi-worker/src/pi-schedule.ts) supplies the shared multilingual instructions and proposal schema. Both paths return suggestions. The application never registers a general schedule-writing capability.
 
 Use a compatible build after migration. To roll back, restore a verified pre-migration copy and reconcile changes before resuming work. Never lower `user_version` in place. Never translate an unsupported rule into a recurring prompt.
 

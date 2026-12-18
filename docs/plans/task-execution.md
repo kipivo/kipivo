@@ -38,7 +38,7 @@ The first six work packages below record the original scope against `5e42152`. T
 
 ### PR 3 · Commit each result and recover on open
 
-- Strengthen [`workPlan.validate`](../../internal/agent/work.go) for plans. Require all effective dependencies and a one-to-one mapping between positions and stable step IDs. Persist the validated graph and pending rows together. Keep [Pi scheduling](../../tools/pi-parallel.ts) and the existing `policyPlan` projection.
+- Strengthen [`workPlan.validate`](../../internal/agent/work.go) for plans. Require all effective dependencies and a one-to-one mapping between positions and stable step IDs. Persist the validated graph and pending rows together. Keep [Pi scheduling](../../packages/pi-worker/src/pi-parallel.ts) and the existing `policyPlan` projection.
 - Split dispatch from completion in [model_calls.go](../../internal/agent/model_calls.go) and the [SQLite call repository](../../internal/storage/sqlite/context.go). Commit each reservation with `StartCall`. Commit `EndCall` with its step result. Map each `work_…` branch to at most one model call.
 - Commit T3 in the [wave owner](../../internal/agent/wave.go). A failed commit must stop dependent dispatch and suppress success notifications. Preserve output order and unrelated execution modes. Separate [transactional event writes](../../internal/agent/run_events.go) from notifications.
 - Reconcile leftover steps in [run recovery](../../internal/agent/lifecycle.go). Exercise the [workspace startup order](../../internal/workspace/runtime.go) twice. Assert zero outbound calls and one terminal event per interrupted run.
@@ -93,13 +93,13 @@ Use the [four-step fixture](../task-execution.md#user-experience). A, B and D ar
 
 ### Test placement
 
-| Layer        | Location                                                                                                            | Coverage                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| SQLite       | `internal/storage/sqlite/tasks_test.go` and [store tests](../../internal/storage/sqlite/store_test.go)              | Migration, conditional updates, constraints, rollback and cascades      |
-| Go execution | `internal/agent/task_resume_test.go`, `task_checkpoint_test.go` and [work tests](../../internal/agent/work_test.go) | T01–T15 and T19 with real temporary stores                              |
-| Pi           | [Scheduler tests](../../tools/pi-parallel.test.ts) and [projection tests](../../internal/agent/policy_test.go)      | Routes, thresholds, malformed graphs and private fields                 |
-| Bridge       | `apps/desktop/task_bridge_test.go` and [daemon tests](../../apps/desktop/daemon_test.go)                            | T09, T14 and T16–T18 over both transports                               |
-| Desktop      | `apps/desktop/src/features/chat/__tests__/` and [E2E journeys](../e2e.md)                                           | Review, recovery, keyboard, empty answers, branch and account isolation |
+| Layer        | Location                                                                                                                        | Coverage                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| SQLite       | `internal/storage/sqlite/tasks_test.go` and [store tests](../../internal/storage/sqlite/store_test.go)                          | Migration, conditional updates, constraints, rollback and cascades      |
+| Go execution | `internal/agent/task_resume_test.go`, `task_checkpoint_test.go` and [work tests](../../internal/agent/work_test.go)             | T01–T15 and T19 with real temporary stores                              |
+| Pi           | [Scheduler tests](../../packages/pi-worker/src/pi-parallel.test.ts) and [projection tests](../../internal/agent/policy_test.go) | Routes, thresholds, malformed graphs and private fields                 |
+| Bridge       | `apps/desktop/task_bridge_test.go` and [daemon tests](../../apps/desktop/daemon_test.go)                                        | T09, T14 and T16–T18 over both transports                               |
+| Desktop      | `apps/desktop/src/features/chat/__tests__/` and [E2E journeys](../e2e.md)                                                       | Review, recovery, keyboard, empty answers, branch and account isolation |
 
 Run the implementation checks from the repository root. Generate bindings after signature changes and review generated files with the source changes.
 

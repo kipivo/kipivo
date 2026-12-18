@@ -4,7 +4,7 @@
 
 **Target.** Deliver the runtime boundaries in ADR 0028 without rewriting the Go profile runtime, replacing MyGo, or moving credentials into the Pi worker.
 
-**Current baseline.** The profile runtime already owns SQLite, credentials, admission, scheduling and permissions. `tools/pi-worker.ts` runs Pi in a bounded child process. The desktop exposes `run.capabilities`, and the current capability fields cover schedule, memory, web search, page fetch and delegation. The worktree has passed the repository check, the Go race suite and the desktop browser suite. The remaining work is protocol consolidation, proposal-slot completion and future runtime isolation.
+**Current baseline.** The profile runtime already owns SQLite, credentials, admission, scheduling and permissions. `packages/pi-worker/src/pi-worker.ts` runs Pi in a bounded child process. The desktop exposes `run.capabilities`, and the current capability fields cover schedule, memory, web search, page fetch and delegation. The worktree has passed the repository check, the Go race suite and the desktop browser suite. P0 is complete and the P1a source boundary is now implemented. The remaining work is package-level protocol hardening, profile ownership parity and future runtime isolation.
 
 ## Delivery rules
 
@@ -75,7 +75,7 @@ TurnDraft
 
 Each slot carries its own proposal ID, source message ID, leaf ID, revision, run ID, creation time and expiry. Confirmation or dismissal clears only that slot. The transaction validates the slot against the accepted input message and current branch before writing the durable result.
 
-Use `tools/pi-policy.ts` for the model-facing schemas and keep the Go validator authoritative. A proposal tool is a no-side-effect draft. It is never registered in the general executor.
+Use `packages/pi-worker/src/pi-policy.ts` for the model-facing schemas and keep the Go validator authoritative. A proposal tool is a no-side-effect draft. It is never registered in the general executor.
 
 **Acceptance**
 
@@ -93,7 +93,7 @@ Keep ordinary chat and small talk out of the proposal path. The model must have 
 
 **Files**
 
-- `tools/pi-policy.ts` and `tools/pi-policy.test.ts`
+- `packages/pi-worker/src/pi-policy.ts` and `packages/pi-worker/src/pi-policy.test.ts`
 - `internal/agent/pi.go`, `context_layers.go`, `turn_draft.go` and proposal tests
 - `apps/desktop/src/features/chat` for rendering, selection and dismissal
 - `e2e/desktop.spec.ts` for coexistence, expiry, branch change and selection
@@ -110,7 +110,7 @@ Disable the tool in the policy and hide the slot. Existing schedule and memory s
 
 Move worker-specific TypeScript under `@kipivo/pi-worker` while preserving the current bundled executable and Protocol 4. The first change is organizational and must not alter the wire schema.
 
-- Keep `tools/build-pi.ts` as the Standard and Slim build entry until package output is equivalent.
+- Keep `tools/build-pi.ts` as the Standard and Slim build entry until package output is equivalent. It now compiles `packages/pi-worker/src/pi-worker.ts`.
 - Move policy, resource and worker modules together. Preserve the generated asset path under `internal/piworker/assets`.
 - Update `turbo.json`, `knip`, Oxlint, file-name checks and build scripts in the same change.
 - Keep `internal/piworker/standby.go` as an optional prewarm path. A standby is claimed once and is discarded after it has seen conversation data.
@@ -146,7 +146,7 @@ Race two owners and verify one writer. Submit the same request ID concurrently a
 
 ## P2 — LiveRuntime
 
-LiveRuntime is a separate implementation track under `internal/live` or an equivalent package. It is not an extension of `tools/pi-worker.ts`.
+LiveRuntime is a separate implementation track under `internal/live` or an equivalent package. It is not an extension of `packages/pi-worker/src/pi-worker.ts`.
 
 ### P2a Read-only capture
 

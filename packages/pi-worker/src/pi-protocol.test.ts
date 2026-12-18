@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import contract from "../internal/piworker/protocol.json";
+import contract from "../../../internal/piworker/protocol.json";
 import { encodeReply, parseRequest } from "./pi-protocol";
 
 const header = { protocol: contract.version, seq: 2 };

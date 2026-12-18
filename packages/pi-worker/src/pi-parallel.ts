@@ -1,4 +1,4 @@
-import contract from "../internal/piworker/protocol.json";
+import contract from "../../../internal/piworker/protocol.json";
 
 // Keep side-effecting or unknown tools behind a serial barrier. Only the
 // host can authorize and execute the original model proposals.
