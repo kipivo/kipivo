@@ -1,0 +1,114 @@
+apps/desktop/src/features/chat/__tests__/bridge.test.ts
+  s_86249bcb50786e::t_2d136f573c21a3 233
+internal/agent/tool_batch.go
+  s_86249bcb50786e::t_9996ecd57bc3d6 42-47,49-62,64-72,74
+  s_86249bcb50786e::t_e9543ecae50443 63
+apps/desktop/task_bridge.go
+  s_86249bcb50786e::t_27e9573417e6a6 189-194,200,208,219,238-243
+docs/README.md
+  s_86249bcb50786e::t_7607ab15610424 15-16
+internal/agent/pi.go
+  s_86249bcb50786e::t_deac352625aad6 203
+  s_86249bcb50786e::t_6639c0da0cde32 21-35
+  s_86249bcb50786e::t_7c61a711055488 36,98,101,107,201,204-207,215-221,248
+  s_86249bcb50786e::t_186c0bcf767d31 202,222-223,245-247
+  s_86249bcb50786e::t_11b7edd2108506 125
+  s_86249bcb50786e::t_4ff1f1d4445536 208-211
+internal/agent/execute.go
+  s_86249bcb50786e::t_30dcacef6db05d 257-258,260,262
+internal/agent/memory_proposal.go
+  s_86249bcb50786e::t_4c4a40d90dd722 55
+internal/agent/memory_proposal_test.go
+  s_86249bcb50786e::t_fa09b2637e17e9 262-265
+  s_86249bcb50786e::t_425d4b08a4702a 267-270,274-275,278-279
+  s_86249bcb50786e::t_b3207adc2a2b0b 48-51,59
+apps/desktop/src/features/chat/local-conversations-panel.tsx
+  s_86249bcb50786e::t_4233f9a1daa000 33,79,318-325
+  s_86249bcb50786e::t_a7950ff5f54398 326-332
+  s_86249bcb50786e::t_615df0736f4c24 333-335
+apps/desktop/src/features/chat/useConversation.ts
+  s_86249bcb50786e::t_4233f9a1daa000 210-213,410
+tools/pi-policy.ts
+  s_86249bcb50786e::t_8f8297ac8a6fc5 15,101-120,123,127,138-139
+  s_86249bcb50786e::t_aeb48c83cb1234 137
+internal/agent/run_capabilities_test.go
+  s_86249bcb50786e::t_aeb48c83cb1234 25,34
+apps/desktop/src/features/chat/useChatTasks.ts
+  s_86249bcb50786e::t_4233f9a1daa000 34,50-59,64-78,85,87
+  s_86249bcb50786e::t_fc0106172677f5 60-63
+apps/desktop/src/features/chat/next-steps-proposal.tsx
+  s_86249bcb50786e::t_4233f9a1daa000 2,5-14,17,31-36,38-45,48-51,58-60,66-68
+  s_86249bcb50786e::t_a7950ff5f54398 1,4,15-16,18-30,46-47,52-57,61-65
+  s_86249bcb50786e::t_2d136f573c21a3 3,37
+internal/agent/run_capabilities.go
+  s_86249bcb50786e::t_bb7fa4838bfa1d 20-22,63
+internal/agent/preview.go
+  s_86249bcb50786e::t_2a6564ecd5ec83 33-35
+internal/agent/turn_draft.go
+  s_86249bcb50786e::t_6639c0da0cde32 30,38,40-42
+  s_86249bcb50786e::t_4c5fd3b3e6c5dc 146-149,154,166
+  s_86249bcb50786e::t_a832726a9b0676 35,60
+  s_86249bcb50786e::t_bc1b7dee587e04 16-18,24-29,31-32,108-145,150-153,155-165
+docs/adr/0028-runtime-boundaries-and-capabilities.md
+  s_86249bcb50786e::t_dc7b3fe8fc833c 60
+  s_86249bcb50786e::t_7607ab15610424 3
+internal/agent/next_steps_proposal_test.go
+  s_86249bcb50786e::t_f46b7c63ab8fde 1-12,17-62,66,68-86,118-119
+  s_86249bcb50786e::t_0bfa6baaaa9c18 63-65
+  s_86249bcb50786e::t_8ca602cb45d000 67
+  s_86249bcb50786e::t_948cf102dcc7ac 13-16,87-117
+internal/agent/task.go
+  s_86249bcb50786e::t_6639c0da0cde32 26-28
+  s_86249bcb50786e::t_6ee676df9d58e9 248-249
+  s_86249bcb50786e::t_da7a38fe98cfaa 317
+  s_86249bcb50786e::t_8661a948f908a6 250
+apps/desktop/src/features/chat/message-history.tsx
+  s_86249bcb50786e::t_4233f9a1daa000 17,28,324
+docs/plans/runtime-boundaries.md
+  s_86249bcb50786e::t_15e7d0c2e655f6 20-27,205-212
+  s_86249bcb50786e::t_c59f69fbac6d4c 86
+  s_86249bcb50786e::t_7607ab15610424 1-19,28-40,42-47,49-85,87-99,102-204,213-226
+  s_86249bcb50786e::t_7a09e28136f0bd 41
+  s_86249bcb50786e::t_dc7b3fe8fc833c 48,100-101
+internal/agent/schedule_proposal.go
+  s_86249bcb50786e::t_60f84949758f84 48-50,54,57-58,65,73,82
+e2e/desktop.spec.ts
+  s_86249bcb50786e::t_5d5fa5ba02aabf 1011-1015,4343
+  s_86249bcb50786e::t_ed141cf2898a9d 945-954,1005-1010,1016-1018
+  s_86249bcb50786e::t_363c196f1014df 4327-4342,4344-4362
+  s_86249bcb50786e::t_7bbaee36fb6640 1019-1020
+internal/agent/context_layers.go
+  s_86249bcb50786e::t_b75a58a91e944f 77,99-105,169
+tools/pi-policy.test.ts
+  s_86249bcb50786e::t_aeb48c83cb1234 19-27,58-66,93-100
+  s_86249bcb50786e::t_1ddaf56a67f93e 101
+internal/agent/next_steps_proposal.go
+  s_86249bcb50786e::t_514c5b2f764bdc 18-34
+  s_86249bcb50786e::t_6639c0da0cde32 39-42,117,119-120
+  s_86249bcb50786e::t_02ab79a93fee1f 77,80
+  s_86249bcb50786e::t_00235fb786b9b6 105-116,118,121
+  s_86249bcb50786e::t_4c5fd3b3e6c5dc 101
+  s_86249bcb50786e::t_60f84949758f84 1-6,8-17,35-38,43-76,78-79,81-88,90-100,102-104,122
+  s_86249bcb50786e::t_3c440b685394fa 7
+  s_86249bcb50786e::t_e9543ecae50443 89
+apps/desktop/src/mygo.gen.ts
+  s_86249bcb50786e::t_810ad5792868eb 653-664,762-769,1376,1384,1572
+tools/pi-worker.ts
+  s_86249bcb50786e::t_d420334afcf13b 3,148-149,154-155,161-166,169,171,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "763cb40222b225b295fb33f157a234ee2417a4f1",
+  "prompts": {},
+  "sessions": {
+    "s_86249bcb50786e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2851c-a2fd-7e13-9cb6-40b98bb369e3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
