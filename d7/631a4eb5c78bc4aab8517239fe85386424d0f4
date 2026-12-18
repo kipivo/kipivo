@@ -1,0 +1,79 @@
+packages/pi-worker/src/pi-parallel.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-113
+packages/pi-worker/src/pi-resources.test.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-82
+packages/pi-worker/src/pi-advice.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-164
+packages/pi-worker/src/pi-resources.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-158
+packages/pi-worker/tsconfig.json
+  s_86249bcb50786e::t_4c73fe93906b7d 1-5
+packages/pi-worker/src/pi-protocol.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-116
+packages/pi-worker/src/pi-worker.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-197
+packages/pi-worker/src/pi-policy.test.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-313
+packages/pi-worker/src/pi-policy.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-314
+packages/pi-worker/src/pi-protocol.test.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-41
+docs/adr/0025-scheduling-in-chat.md
+  s_86249bcb50786e::t_77e75437e8727c 64,71
+docs/pi-resources.md
+  s_86249bcb50786e::t_77e75437e8727c 3
+docs/plans/task-execution.md
+  s_86249bcb50786e::t_148da3cf5e74a3 96-102
+  s_86249bcb50786e::t_77e75437e8727c 41
+packages/pi-worker/src/index.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-3
+ARCHITECTURE.md
+  s_86249bcb50786e::t_77e75437e8727c 86-87
+docs/task-execution.md
+  s_86249bcb50786e::t_148da3cf5e74a3 43
+docs/context.md
+  s_86249bcb50786e::t_77e75437e8727c 3,73
+packages/pi-worker/src/pi-parallel.test.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-76
+docs/plans/natural-language-schedules.md
+  s_86249bcb50786e::t_77e75437e8727c 191
+packages/pi-worker/package.json
+  s_86249bcb50786e::t_4c73fe93906b7d 1-3,7-29
+  s_86249bcb50786e::t_148da3cf5e74a3 4-6
+docs/plans/runtime-boundaries.md
+  s_86249bcb50786e::t_77e75437e8727c 7,78,113,149
+  s_86249bcb50786e::t_0b96ad600308a8 96
+packages/pi-worker/README.md
+  s_86249bcb50786e::t_77e75437e8727c 1-7
+docs/adr/0008-pi-and-daemon.md
+  s_86249bcb50786e::t_2d2b4c0592853c 17
+  s_86249bcb50786e::t_0b96ad600308a8 9,13,15,21,23,29
+internal/piworker/command.go
+  s_86249bcb50786e::t_4c73fe93906b7d 149
+tools/build-pi.ts
+  s_86249bcb50786e::t_148da3cf5e74a3 95-101
+packages/pi-worker/src/pi-schedule.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-135
+vitest.config.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 10
+packages/pi-worker/src/pi-plugin.ts
+  s_86249bcb50786e::t_4c73fe93906b7d 1-144
+bun.lock
+  s_86249bcb50786e::t_9ef56ebe5a0198 109-125,332-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d7631a4eb5c78bc4aab8517239fe85386424d0f4",
+  "prompts": {},
+  "sessions": {
+    "s_86249bcb50786e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2851c-a2fd-7e13-9cb6-40b98bb369e3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
