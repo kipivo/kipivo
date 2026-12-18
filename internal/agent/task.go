@@ -23,8 +23,9 @@ type MemoryCandidate struct {
 	Content     string `json:"content"`
 }
 type TaskState struct {
-	Plan       storage.TaskPlan  `json:"plan"`
-	Candidates []MemoryCandidate `json:"candidates"`
+	Plan       storage.TaskPlan   `json:"plan"`
+	Candidates []MemoryCandidate  `json:"candidates"`
+	NextSteps  *NextStepsProposal `json:"nextSteps,omitempty"`
 }
 
 func planForBranch(ctx context.Context, repo storage.ConversationRepository, id string, branch []storage.Message) (storage.TaskPlan, error) {
@@ -244,6 +245,9 @@ func (m *Manager) TaskState(ctx context.Context, id string, rev int64) (TaskStat
 	if pending {
 		out.Candidates = append(out.Candidates, chatNote)
 	}
+	if next, ok := m.chatNextSteps(s); ok {
+		out.NextSteps = &next
+	}
 	var sources []*storage.Message
 	var users []string
 	for i := len(s.history) - 2; i >= 0 && len(users) < 1024; i -= 2 {
@@ -310,7 +314,7 @@ func (m *Manager) ReviewMemory(ctx context.Context, id string, rev int64, c Memo
 		return apperr.New(apperr.CodeStaleSelection, "task.memory_unavailable")
 	})
 	if err == nil && c.ProposalID != "" {
-		m.dismissDraft(id, c.ProposalID)
+		m.dismissDraftSlotAt(id, rev, c.ProposalID, proposalSlotMemory)
 	}
 	return err
 }

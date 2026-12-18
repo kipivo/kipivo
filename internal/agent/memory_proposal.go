@@ -52,6 +52,6 @@ func (m *Manager) chatMemory(s taskSource) (MemoryCandidate, bool) {
 	if !ok {
 		return MemoryCandidate{}, false
 	}
-	note.ProposalID, note.ExpiresAtMS = d.ID, d.expires.UnixMilli()
+	note.ProposalID, note.ExpiresAtMS = d.memoryID, d.expires.UnixMilli()
 	return note, true
 }

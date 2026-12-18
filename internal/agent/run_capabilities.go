@@ -17,8 +17,9 @@ type RunCapabilities struct {
 }
 
 type ProposalCapabilities struct {
-	Schedule bool `json:"schedule"`
-	Memory   bool `json:"memory"`
+	Schedule  bool `json:"schedule"`
+	Memory    bool `json:"memory"`
+	NextSteps bool `json:"nextSteps"`
 }
 
 type ToolAccess string
@@ -59,7 +60,7 @@ func (m *Manager) proposalScope(spec provider.ModelSpec, composer bool, zone str
 		return requestScope{}, err
 	}
 	scope := requestScope{clock: clock}
-	scope.Proposals = ProposalCapabilities{Schedule: zone != "", Memory: composer}
+	scope.Proposals = ProposalCapabilities{Schedule: zone != "", Memory: composer, NextSteps: composer}
 	return scope, nil
 }
 

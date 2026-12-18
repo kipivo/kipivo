@@ -186,11 +186,18 @@ type MemoryReview struct {
 	Accept    *bool                 `json:"accept"`
 }
 
+type ProposalDismiss struct {
+	PlanSelection
+	ProposalID string `json:"proposalId"`
+	Slot       string `json:"slot"`
+}
+
 type TaskCommand struct {
 	Unknown map[string]json.RawMessage `json:",embed"`
 	Save    *PlanSave                  `json:"plan.save,omitzero"`
 	Suggest *PlanSuggestion            `json:"plan.suggest,omitzero"`
 	Review  *MemoryReview              `json:"memory.review,omitzero"`
+	Dismiss *ProposalDismiss           `json:"proposal.dismiss,omitzero"`
 	Cancel  *AttemptRef                `json:"cancel,omitzero"`
 }
 
@@ -198,6 +205,7 @@ type TaskCommandResult struct {
 	Save    *storage.TaskPlan `json:"plan.save,omitzero"`
 	Suggest *agent.TaskState  `json:"plan.suggest,omitzero"`
 	Review  *bool             `json:"memory.review,omitzero"`
+	Dismiss *bool             `json:"proposal.dismiss,omitzero"`
 	Cancel  *bool             `json:"cancel,omitzero"`
 }
 
@@ -208,7 +216,7 @@ func (t *Tasks) Invoke(ctx context.Context, c TaskCommand) (TaskCommandResult, e
 	if err != nil {
 		return TaskCommandResult{}, err
 	}
-	if len(c.Unknown) != 0 || !exactlyOne(c.Save != nil, c.Suggest != nil, c.Review != nil, c.Cancel != nil) {
+	if len(c.Unknown) != 0 || !exactlyOne(c.Save != nil, c.Suggest != nil, c.Review != nil, c.Dismiss != nil, c.Cancel != nil) {
 		return TaskCommandResult{}, invalidOperation()
 	}
 	// Only an advisory draft belongs to the page. Committed changes and
@@ -227,6 +235,12 @@ func (t *Tasks) Invoke(ctx context.Context, c TaskCommand) (TaskCommandResult, e
 	case c.Review != nil && c.Review.Accept != nil:
 		in := c.Review
 		out.Review, err = resultOf(true, m.ReviewMemory(ctx, in.ConversationID, in.Revision, in.Candidate, *in.Accept))
+	case c.Dismiss != nil:
+		in := c.Dismiss
+		if in.Slot != string(agent.ProposalSlotNextSteps) || in.ProposalID == "" {
+			return TaskCommandResult{}, invalidOperation()
+		}
+		out.Dismiss, err = resultOf(true, m.DismissNextSteps(in.ConversationID, in.Revision, in.ProposalID))
 	case c.Cancel != nil && len(c.Cancel.Unknown) == 0:
 		in := c.Cancel
 		out.Cancel, err = resultOf(true, m.CancelWorkspaceTask(ctx, in.ConversationID, in.TaskID, in.RunID))

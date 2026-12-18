@@ -22,7 +22,7 @@ func TestRunCapabilities(t *testing.T) {
 		}
 	}
 	off := ToolCapabilities{WebSearch: ToolUnavailable, WebFetch: ToolUnavailable, Delegation: ToolUnavailable}
-	both := ProposalCapabilities{Memory: true, Schedule: true}
+	both := ProposalCapabilities{Memory: true, Schedule: true, NextSteps: true}
 	// An incomplete executor cannot expose web tools, even with stored grants.
 	check(a.ID(), "UTC", both, off)
 	eval := permissions.NewEvaluator(db.GrantStore())
@@ -31,7 +31,7 @@ func TestRunCapabilities(t *testing.T) {
 	m.SetToolRuntime(tools.NewDefaultRegistry(nil), eval, tools.NewFixtureWebExecutor())
 	check("work", "UTC", ProposalCapabilities{}, off) // text-only model
 	access := ToolCapabilities{WebSearch: ToolGranted, WebFetch: ToolRequiresApproval, Delegation: ToolRequiresApproval}
-	check(a.ID(), "", ProposalCapabilities{Memory: true}, access)
+	check(a.ID(), "", ProposalCapabilities{Memory: true, NextSteps: true}, access)
 	bot.PartnerIDs = nil
 	access.Delegation = ToolUnavailable
 	check(a.ID(), "UTC", both, access)

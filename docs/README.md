@@ -12,6 +12,8 @@ Start with the [0.1.23 candidate record](verification/0.1.23.md) for tested beha
 
 **Natural-language schedules · available** · [One-time and recurring schedules in chat](adr/0025-scheduling-in-chat.md) · [Timing, delivery and acceptance cases](plans/natural-language-schedules.md)
 
+**Runtime boundaries · proposed** · [Trusted, agent, live and plugin runtimes](adr/0028-runtime-boundaries-and-capabilities.md) · [Implementation plan](plans/runtime-boundaries.md)
+
 Start with the [patch sequence](../ROADMAP.md#patch-sequence) for dependencies and status. The [0.1.1 checklist](plans/0.1.1.md) preserves the original reliability requirements.
 
 | Target        | Implementation plan                                                                 | First check                                                                          |

@@ -254,11 +254,12 @@ func nextToolRequest(worker *piworker.Session,
 
 	nextReq := req
 	nextReq.Messages = nextMessages
-	// Scheduling is first-turn only. A memory can follow research, but
-	// never ask the model for another one after a proposal or a bad quote.
+	// Proposal tools are one-shot UI hints. Remove each used slot before a
+	// follow-up so a model cannot turn a completed answer into a proposal loop.
 	usedMemory := slices.ContainsFunc(proposals, func(p provider.ToolProposal) bool { return p.ToolName == memoryTool })
+	usedNextSteps := slices.ContainsFunc(proposals, func(p provider.ToolProposal) bool { return p.ToolName == nextStepsTool })
 	nextReq.Tools = slices.DeleteFunc(slices.Clone(req.Tools), func(t provider.ToolDefinition) bool {
-		return t.Name == proposalTool || usedMemory && t.Name == memoryTool
+		return t.Name == proposalTool || usedMemory && t.Name == memoryTool || usedNextSteps && t.Name == nextStepsTool
 	})
 	if inputCap <= 0 {
 		return provider.Request{}, apperr.New(apperr.CodeContextOverflow, "context.overflow")

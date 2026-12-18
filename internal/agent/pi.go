@@ -18,20 +18,22 @@ import (
 // tool calls. The provider adapter owns credentials, transport and token limits.
 // Only the original provider proposals may cross the approval boundary.
 type piRun struct {
-	manager     *Manager
-	active      *activeRun
-	run         storage.Run
-	adapter     provider.Adapter
-	request     provider.Request
-	state       *runExecutionState
-	step, limit int
-	outcome     provider.Outcome
-	waiting     map[string]int
-	seenCalls   map[string]string
-	exchanges   []toolExchange
-	text        strings.Builder
-	memoryStep  int
-	memoryQuote string
+	manager          *Manager
+	active           *activeRun
+	run              storage.Run
+	adapter          provider.Adapter
+	request          provider.Request
+	state            *runExecutionState
+	step, limit      int
+	outcome          provider.Outcome
+	waiting          map[string]int
+	seenCalls        map[string]string
+	exchanges        []toolExchange
+	text             strings.Builder
+	memoryStep       int
+	memoryQuote      string
+	nextSteps        []string
+	scheduleProposal *provider.ToolProposal
 }
 
 func (m *Manager) executePi(ctx context.Context, ar *activeRun, run storage.Run, adapter provider.Adapter, req provider.Request, state *runExecutionState, limit int) provider.Outcome {
@@ -93,21 +95,16 @@ func (p *piRun) loop(ctx context.Context) error {
 			if frame.Step != p.step {
 				return invalid
 			}
-			if p.outcome.StopReason == "tool_calls" && p.isScheduleTurn() {
+			if p.outcome.StopReason == "tool_calls" && p.hasScheduleProposal() && !p.hasExecutableExchange() {
 				return p.finishProposal(ctx)
 			}
-			if p.outcome.StopReason == "tool_calls" {
-				if !p.hasMemoryAnswer() {
-					return invalid
-				}
+			if p.outcome.StopReason == "tool_calls" && !p.hasExecutableExchange() && p.hasPendingProposal() && strings.TrimSpace(p.text.String()) != "" {
 				p.outcome.StopReason = "stop"
 			}
 			if p.memoryStep != 0 && strings.TrimSpace(p.text.String()) == "" {
 				return invalid
 			}
-			if p.memoryQuote != "" && p.state.assistantRevision != 0 {
-				p.state.proposal = &turnDraft{draftSource: p.draftSource(), memoryQuote: p.memoryQuote}
-			}
+			p.publishDraft(nil)
 			return nil
 		case "limit":
 			if p.step != p.limit || frame.Step != p.step || p.outcome.StopReason != "tool_calls" || len(p.exchanges) == 0 {
@@ -125,7 +122,7 @@ func (p *piRun) loop(ctx context.Context) error {
 				return invalid
 			}
 			if p.step > 0 {
-				if len(p.exchanges) == 0 || p.isScheduleTurn() || p.hasMemoryAnswer() || p.outcome.StopReason != "tool_calls" {
+				if len(p.exchanges) == 0 || p.hasScheduleProposal() || p.hasMemoryAnswer() || p.outcome.StopReason != "tool_calls" {
 					return invalid
 				}
 				if !p.advance(ctx) {
@@ -200,15 +197,30 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 				return nil
 			}
 			prop := *ev.ToolProposal
-			if prop.ToolName == proposalTool && (p.step != 1 || !p.state.scope.Proposals.Schedule || len(p.exchanges) > 0 || len(prop.ArgumentsJSON) > maxProposalBytes || strings.TrimSpace(prop.CallID) == "") || p.isScheduleTurn() {
-				return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
-			}
 			prop.CallID = strings.TrimSpace(prop.CallID)
-			if prop.ToolName == memoryTool {
-				if p.memoryStep != 0 || !p.state.scope.Proposals.Memory || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes {
+			if prop.ToolName == proposalTool {
+				if p.step != 1 || !p.state.scope.Proposals.Schedule || len(prop.ArgumentsJSON) > maxProposalBytes || prop.CallID == "" || p.scheduleProposal != nil || p.hasExecutableExchange() {
+					return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
+				}
+				copy := prop
+				p.scheduleProposal = &copy
+			} else if prop.ToolName == memoryTool {
+				if p.memoryStep != 0 {
+					return nil
+				}
+				if !p.state.scope.Proposals.Memory || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes {
 					return apperr.New(apperr.CodeToolDenied, "tools.invalid_arguments")
 				}
 				p.memoryStep = p.step
+			} else if prop.ToolName == nextStepsTool {
+				if !p.state.scope.Proposals.NextSteps || prop.CallID == "" || len(prop.ArgumentsJSON) > maxProposalBytes || len(p.nextSteps) != 0 {
+					return nil
+				}
+				if steps := proposedNextSteps(prop.ArgumentsJSON); len(steps) != 0 {
+					p.nextSteps = steps
+				}
+			} else if p.hasScheduleProposal() {
+				return apperr.New(apperr.CodeToolDenied, "schedule.invalid_proposal")
 			}
 			if prop.CallID == "" {
 				prop.CallID = "call_" + uuid.NewString()
@@ -230,7 +242,10 @@ func (p *piRun) stream(ctx context.Context) []map[string]any {
 		}
 		return nil
 	})
-	if (p.isScheduleTurn() || p.memoryStep == p.step) && p.outcome.Err == nil && p.outcome.StopReason != "tool_calls" {
+	if p.outcome.StopReason == "tool_calls" && len(calls) == 0 && strings.TrimSpace(p.text.String()) != "" {
+		p.outcome.StopReason = "stop"
+	}
+	if (p.hasScheduleProposal() || p.memoryStep == p.step || len(p.nextSteps) != 0) && p.outcome.Err == nil && p.outcome.StopReason != "tool_calls" {
 		p.outcome.Err = apperr.New(apperr.CodeProviderUnavailable, "provider.incomplete_stream")
 	}
 	if p.state.summaryAttempted || p.outcome.Usage != nil || p.step > 1 || p.outcome.StopReason == "tool_calls" {

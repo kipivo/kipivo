@@ -12,6 +12,7 @@ export type Plan = { goal: string; steps: Step[] };
 type Guidance = {
   schedule?: ScheduleClock;
   memory: boolean;
+  nextSteps: boolean;
   plan: Plan;
   web: boolean;
   fetch: boolean;
@@ -97,12 +98,33 @@ const memoryProposal = {
   },
 };
 
-function guidance({ plan, web, fetch, delegate, child, schedule, memory }: Guidance) {
+export const nextStepsTool = "suggest_next_steps";
+const nextStepsProposal = {
+  description:
+    "Suggest one to three concrete follow-up actions after completing the user's request. Keep each action short and actionable. Do not claim an action was taken. This is a UI suggestion and does not execute anything.",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["steps"],
+    properties: {
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: 3,
+        items: { type: "string", minLength: 1, maxLength: 240 },
+      },
+    },
+  },
+};
+
+function guidance({ plan, web, fetch, delegate, child, schedule, memory, nextSteps }: Guidance) {
   const proposal = schedule && !child ? scheduleTool(schedule) : undefined;
   const note = memory && !child ? memoryProposal : undefined;
+  const followUp = nextSteps && !child ? nextStepsProposal : undefined;
   return {
     schedule: proposal,
     memory: note,
+    nextSteps: followUp,
     instructions: [
       child && delegated,
       delegate && collaboration,
@@ -112,7 +134,9 @@ function guidance({ plan, web, fetch, delegate, child, schedule, memory }: Guida
       proposal &&
         "For future or recurring delivery call propose_schedule once, alone on the first turn. Never claim the work is scheduled. For weather, news and currency questions, distinguish the subject date from a request for later delivery.",
       note &&
-        "For a lasting preference, give your complete final answer first, then call propose_memory once in the same response, after all other work. Do not combine it with another tool.",
+        "For a lasting preference, give your complete final answer first, then call propose_memory once in the same response, after all executable and web work. It may be combined with the display-only suggest_next_steps proposal.",
+      followUp &&
+        "After completing the user's request, give the complete final answer first, then call suggest_next_steps once with one to three concrete follow-up actions. This only renders buttons and never executes an action.",
     ]
       .filter(Boolean)
       .join("\n\n"),

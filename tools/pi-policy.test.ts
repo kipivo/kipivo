@@ -16,7 +16,15 @@ const noMeasure: Measure = async () => {
 };
 
 test("guidance only includes available capabilities and projects the active step", async () => {
-  const args = { plan, web: false, fetch: false, delegate: false, child: false, memory: false };
+  const args = {
+    plan,
+    web: false,
+    fetch: false,
+    delegate: false,
+    child: false,
+    memory: false,
+    nextSteps: false,
+  };
   const plain = await decide({ ...frame, op: "guidance", args }, noMeasure);
   expect(plain).toMatchObject({ instructions: "" });
   const enabled = await decide(
@@ -47,7 +55,15 @@ test("only an eligible main turn gets the same proposal schema as the isolated r
     weekday: "Friday",
     timezone: "Asia/Tokyo",
   };
-  const args = { plan, web: true, fetch: true, delegate: false, child: false, memory: false };
+  const args = {
+    plan,
+    web: true,
+    fetch: true,
+    delegate: false,
+    child: false,
+    memory: false,
+    nextSteps: false,
+  };
   const tool = scheduleTool(schedule);
   expect(tool.schema).toEqual(routeAdvice(true).tool?.schema.properties.preview);
   expect(tool.description).toContain(schedule.timezone);
@@ -73,6 +89,15 @@ test("only an eligible main turn gets the same proposal schema as the isolated r
   });
   expect(memoryOnly).toMatchObject({
     instructions: expect.not.stringContaining("propose_schedule"),
+  });
+  const withNextSteps = await decide(
+    { ...frame, op: "guidance", args: { ...args, memory: true, nextSteps: true } },
+    noMeasure,
+  );
+  expect(withNextSteps).toMatchObject({
+    memory: expect.any(Object),
+    nextSteps: { schema: { required: ["steps"], additionalProperties: false } },
+    instructions: expect.stringContaining("suggest_next_steps"),
   });
   const scheduleOnly = await decide(
     { ...frame, op: "guidance", args: { ...args, schedule } },

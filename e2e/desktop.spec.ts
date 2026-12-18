@@ -942,6 +942,16 @@ async function installBridge(page: Page) {
                   : localStorage.getItem("memory-suggestion")
                     ? [{ messageId: "one", content: "文档默认使用中文" }]
                     : [],
+              nextSteps:
+                localStorage.getItem("next-steps") &&
+                (first as PlanSelection).conversationId === "Alpha"
+                  ? {
+                      proposalId: "next",
+                      expiresAtMs: Number(localStorage.getItem("next-steps")),
+                      messageId: "answer",
+                      steps: ["北京天气如何", "整理引用"],
+                    }
+                  : undefined,
             };
           case "Tasks.Invoke.plan.save": {
             const previous = JSON.parse(
@@ -990,6 +1000,22 @@ async function installBridge(page: Page) {
             localStorage.removeItem("memory-suggestion");
             localStorage.setItem("memory-choice", String(review.accept));
             localStorage.setItem("memory-replaced", review.candidate.replacesId ?? "");
+            return true;
+          }
+          case "Tasks.Invoke.proposal.dismiss": {
+            const input = first as {
+              conversationId: string;
+              proposalId: string;
+              slot: string;
+            };
+            if (
+              input.conversationId !== "Alpha" ||
+              input.proposalId !== "next" ||
+              input.slot !== "nextSteps"
+            )
+              throw Error("wrong next steps proposal");
+            localStorage.removeItem("next-steps");
+            localStorage.setItem("next-steps-dismissed", input.proposalId);
             return true;
           }
           case "Chat.Query.model.calls":
@@ -4296,6 +4322,42 @@ test("Expired inline memory suggestion disappears without a decision", async ({ 
   await expect(review).toHaveCount(0);
   await expect(page.getByText("1 条待确认记忆")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("memory-choice"))).toBeNull();
+});
+
+test("Inline next steps can be dismissed and selected as a new message", async ({ page }) => {
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("question", "请整理这份资料。");
+    localStorage.setItem("answer", "资料已经整理完成。");
+    localStorage.setItem("next-steps", String(Date.now() + 900000));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const review = page.getByRole("region", { name: "后续建议" });
+  await expect(review).toContainText("可以继续");
+  await review.getByRole("button", { name: "北京天气如何" }).click();
+  await expect(review).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("next-steps-dismissed")))
+    .toBe("next");
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "testCalls"))).toContain("send");
+});
+
+test("Expired inline next steps disappear without a decision", async ({ page }) => {
+  await page.clock.install();
+  await installBridge(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("question", "请整理这份资料。");
+    localStorage.setItem("answer", "资料已经整理完成。");
+    localStorage.setItem("next-steps", String(Date.now() + 900000));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Alpha", exact: true }).click();
+  const review = page.getByRole("region", { name: "后续建议" });
+  await expect(review).toBeVisible();
+  await page.clock.fastForward(901000);
+  await expect(review).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("next-steps-dismissed"))).toBeNull();
 });
 
 test("Task plan, memory review and model call snapshot", async ({ page }) => {

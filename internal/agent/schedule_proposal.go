@@ -45,22 +45,24 @@ func (m *Manager) PendingSchedule(conversationID string, revision int64) (Schedu
 	if !ok || d.schedule == nil {
 		return ScheduleDraft{}, false
 	}
-	return ScheduleDraft{d.draftSource, *d.schedule}, true
+	source := d.draftSource
+	source.ID = d.scheduleID
+	return ScheduleDraft{source, *d.schedule}, true
 }
 
 func (m *Manager) DismissSchedule(conversationID, id string) {
-	m.dismissDraft(conversationID, id)
+	m.dismissDraftSlot(conversationID, id, proposalSlotSchedule)
 }
 
-func (p *piRun) isScheduleTurn() bool {
-	return len(p.exchanges) == 1 && p.exchanges[0].proposal.ToolName == proposalTool
+func (p *piRun) hasScheduleProposal() bool {
+	return p.scheduleProposal != nil
 }
 
 // Pi finishes immediately after schema validation. Only a matching tools
 // exchange can pass arguments to the scheduler. Invalid fields stay editable
 // without another charged turn or a general tool dispatch.
 func (p *piRun) finishProposal(ctx context.Context) error {
-	if p.step != 1 || !p.isScheduleTurn() || !p.state.scope.Proposals.Schedule || p.state.scope.clock.IsZero() || ctx.Err() != nil {
+	if p.step != 1 || !p.hasScheduleProposal() || !p.state.scope.Proposals.Schedule || p.state.scope.clock.IsZero() || ctx.Err() != nil {
 		return piworker.ErrProtocol
 	}
 	messages := p.request.Messages
@@ -68,9 +70,7 @@ func (p *piRun) finishProposal(ctx context.Context) error {
 		return piworker.ErrProtocol
 	}
 	d := scheduleDetails{Reference: p.state.scope.clock, ProviderID: p.run.ProviderID, ModelID: p.run.ModelID}
-	if len(p.waiting) == 0 {
-		d.Arguments = string(p.exchanges[0].proposal.ArgumentsJSON)
-	}
+	d.Arguments = string(p.scheduleProposal.ArgumentsJSON)
 	d.PreviousInputID = priorUserInput(messages[:len(messages)-1])
 	note := "已生成定时草案。确认后才会创建任务。"
 	if p.text.Len() > 0 {
@@ -79,9 +79,7 @@ func (p *piRun) finishProposal(ctx context.Context) error {
 	if err := p.manager.appendAssistantDelta(context.Background(), p.active, p.run, p.state, note); err != nil {
 		return apperr.New(apperr.CodeStorageUnavailable, "schedule.draft_failed")
 	}
-	if p.state.assistantRevision != 0 {
-		p.state.proposal = &turnDraft{draftSource: p.draftSource(), schedule: &d}
-	}
+	p.publishDraft(&d)
 	p.outcome.StopReason = "stop"
 	return nil
 }

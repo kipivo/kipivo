@@ -1,6 +1,6 @@
 # 0028 — Separate trusted, agent, live and plugin runtimes
 
-**Proposed · 2026-12-18.** Defines the target architecture for local-first Bots and future desktop control. It refines [Pi execution](0008-pi-and-daemon.md), [daemon ownership](0018-daemon-first.md), [profile runtime](0026-profile-runtime.md), and [desktop routing](0027-desktop-spa-router.md). It does not change the current ownership default or require a rewrite before the migration gates are met.
+**Proposed · 2026-12-18.** Defines the target architecture for local-first Bots and future desktop control. It refines [Pi execution](0008-pi-and-daemon.md), [daemon ownership](0018-daemon-first.md), [profile runtime](0026-profile-runtime.md), and [desktop routing](0027-desktop-spa-router.md). The [implementation plan](../plans/runtime-boundaries.md) sequences the work. It does not change the current ownership default or require a rewrite before the migration gates are met.
 
 ## Context
 
@@ -57,7 +57,7 @@ This deliberately avoids full event sourcing. Event records provide evidence and
 
 Before a run, Go computes a `RunCapabilities` value from the verified Bot, model, trigger, workspace, current grants and runtime availability.
 
-- Proposal capabilities are booleans for the currently supported no-side-effect drafts such as `schedule` and `memory`.
+- Proposal capabilities are booleans for the currently supported no-side-effect drafts such as `schedule`, `memory` and `nextSteps`.
 - Tool capabilities use `unavailable`, `requires_approval` and `granted`.
 - The snapshot describes what may be exposed to the agent and frontend. It never authorizes execution by itself.
 - Go rechecks the current grant, source binding, branch revision, run identity and operation scope immediately before every tool or approval action.

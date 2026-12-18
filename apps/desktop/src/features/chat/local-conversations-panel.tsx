@@ -30,6 +30,7 @@ import { ApprovalPicker } from "./approval-picker";
 import { TaskCenter } from "./task-center";
 import { useChatTasks } from "./useChatTasks";
 import { MemoryProposal } from "./memory-proposal";
+import { NextStepsProposalCard } from "./next-steps-proposal";
 import { TaskPanel } from "./task-panel";
 import { ContextPreview } from "./context-preview";
 import { MessageHistory } from "./message-history";
@@ -75,6 +76,7 @@ export function LocalConversationsPanel({
     contextVersion,
   );
   const note = tasks.proposal;
+  const nextSteps = tasks.nextSteps;
   const selectedProvider = model.providers.find((p) => p.id === model.selectedProviderId);
   const modelReady =
     !!(selectedProvider?.builtIn || selectedProvider?.hasCredential) && !!model.effectiveModel;
@@ -309,6 +311,24 @@ export function LocalConversationsPanel({
                     reviewed={(accept) => {
                       tasks.removeProposal();
                       if (accept) setContextVersion((v) => v + 1);
+                    }}
+                  />
+                )
+              }
+              nextStepsReview={
+                nextSteps &&
+                !chat.editing &&
+                selected.selectedPath.at(-1)?.id === nextSteps.messageId && (
+                  <NextStepsProposalCard
+                    key={nextSteps.proposalId}
+                    proposal={nextSteps}
+                    disabled={busy || !!activeRunId}
+                    select={async (step) => {
+                      const dismissed = await tasks.dismissNextSteps();
+                      if (dismissed) await chat.handleSuggestedStep(step);
+                    }}
+                    dismiss={async () => {
+                      await tasks.dismissNextSteps();
                     }}
                   />
                 )

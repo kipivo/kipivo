@@ -14,6 +14,7 @@ import type { ConversationSnapshot, RunSummary } from "./types";
 export function MessageHistory({
   botName,
   memoryReview,
+  nextStepsReview,
   chat,
   selected,
   providers,
@@ -24,6 +25,7 @@ export function MessageHistory({
 }: {
   botName?: string;
   memoryReview?: ReactNode;
+  nextStepsReview?: ReactNode;
   providers: ProviderView[];
   selection: Selection;
   openModelSettings: () => void;
@@ -319,6 +321,7 @@ export function MessageHistory({
                   )}
 
                   {!isUser && index === selected.selectedPath.length - 1 && memoryReview}
+                  {!isUser && index === selected.selectedPath.length - 1 && nextStepsReview}
                   {failedRuns.map((run) => tools(run.id))}
                   {failed && (
                     <RunFailure

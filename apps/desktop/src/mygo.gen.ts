@@ -650,6 +650,18 @@ export interface ModelSpec {
   capabilities: Capabilities;
 }
 
+/**
+ * NextStepsProposal is an ephemeral, no-side-effect suggestion attached to a
+ * completed assistant answer. The host rechecks the source before dismissing
+ * it, and selecting a step creates a new explicit user message.
+ */
+export interface NextStepsProposal {
+  proposalId: string;
+  expiresAtMs: number;
+  messageId: string;
+  steps: string[];
+}
+
 export interface NoArguments {}
 
 /** OccurrenceStatus tracks the lifecycle of one scheduled occurrence. */
@@ -747,6 +759,14 @@ export interface PreferenceResult {
 export interface ProposalCapabilities {
   schedule: boolean;
   memory: boolean;
+  nextSteps: boolean;
+}
+
+export interface ProposalDismiss {
+  conversationId: string;
+  revision: number;
+  proposalId: string;
+  slot: string;
 }
 
 /** ProviderView is the redacted provider summary returned across the MyGo bridge. */
@@ -1353,6 +1373,7 @@ export interface TaskCommand {
   "plan.save"?: PlanSave;
   "plan.suggest"?: PlanSuggestion;
   "memory.review"?: MemoryReview;
+  "proposal.dismiss"?: ProposalDismiss;
   cancel?: AttemptRef;
 }
 
@@ -1360,6 +1381,7 @@ export interface TaskCommandResult {
   "plan.save"?: TaskPlan;
   "plan.suggest"?: TaskState;
   "memory.review"?: boolean;
+  "proposal.dismiss"?: boolean;
   cancel?: boolean;
 }
 
@@ -1547,6 +1569,7 @@ export interface TaskRunView {
 export interface TaskState {
   plan: TaskPlan;
   candidates: MemoryCandidate[];
+  nextSteps?: NextStepsProposal;
 }
 
 export interface TaskStepDetail {

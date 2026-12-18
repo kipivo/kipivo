@@ -1,6 +1,6 @@
 // One isolated Pi loop per Run. Only Go can call providers, grant permissions
 // or dispatch a tool. No extensions from the host filesystem are loaded.
-import { decide, memoryTool } from "./pi-policy";
+import { decide, memoryTool, nextStepsTool } from "./pi-policy";
 import { proposalTool } from "./pi-schedule";
 import { parseRequest, encodeReply } from "./pi-protocol";
 import { createInterface } from "node:readline";
@@ -145,24 +145,32 @@ async function main() {
     // A draft ends this turn after Pi validates the tool. Go already has
     // the original arguments. Never retry a malformed draft via the model.
     const proposal = turn.calls.some((c) => c.name === proposalTool);
+    const uiProposal = (name: string) =>
+      name === proposalTool || name === memoryTool || name === nextStepsTool;
     if (
       proposal &&
       (step !== 1 ||
-        turn.calls.length !== 1 ||
         turn.reason !== "tool_calls" ||
-        !setup.tools.some((t) => t.name === proposalTool))
+        !setup.tools.some((t) => t.name === proposalTool) ||
+        turn.calls.some((c) => !uiProposal(c.name)))
     )
       throw Error("invalid schedule proposal");
     const memory = turn.calls.some((c) => c.name === memoryTool);
     if (memory && (turn.reason !== "tool_calls" || !setup.tools.some((t) => t.name === memoryTool)))
       throw Error("invalid memory proposal");
+    const nextSteps = turn.calls.some((c) => c.name === nextStepsTool);
+    if (
+      nextSteps &&
+      (turn.reason !== "tool_calls" || !setup.tools.some((t) => t.name === nextStepsTool))
+    )
+      throw Error("invalid next steps proposal");
     // Only this model response counts. Commentary before a search cannot
     // substitute for the answer that should follow it.
-    const memoryOnly = memory && turn.calls.length === 1;
+    const uiOnly = turn.calls.length > 0 && turn.calls.every((c) => uiProposal(c.name));
     finished =
-      proposal ||
+      (proposal && step === 1 && uiOnly) ||
       turn.reason !== "tool_calls" ||
-      (memoryOnly && /\P{White_Space}/u.test(turn.text));
+      (uiOnly && /\P{White_Space}/u.test(turn.text));
     const message = answer(turn.text, turn.calls);
     const events = createAssistantMessageEventStream();
     events.push({ type: "done", reason: turn.calls.length ? "toolUse" : "stop", message });

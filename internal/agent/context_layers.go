@@ -74,7 +74,7 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 	args := map[string]any{
 		"web": scope.Tools.WebSearch.available(), "fetch": scope.Tools.WebFetch.available(),
 		"delegate": scope.Tools.Delegation.available(), "child": scope.child, "plan": policyPlan(plan),
-		"memory": scope.Proposals.Memory,
+		"memory": scope.Proposals.Memory, "nextSteps": scope.Proposals.NextSteps,
 	}
 	if scope.Proposals.Schedule {
 		args["schedule"] = map[string]string{"reference": scope.clock.Format(time.RFC3339), "weekday": scope.clock.Weekday().String(), "timezone": scope.clock.Location().String()}
@@ -95,6 +95,13 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 			return core, nil, policyError(ctx, piworker.ErrProtocol)
 		}
 		core.Tools = append(core.Tools, memory)
+	}
+	if scope.Proposals.NextSteps {
+		next, ok := guide.NextSteps.definition(nextStepsTool)
+		if !ok {
+			return core, nil, policyError(ctx, piworker.ErrProtocol)
+		}
+		core.Tools = append(core.Tools, next)
 	}
 	if !validText(guide.SkillHint, 1024) || !validText(guide.DelegateHint, 1024) {
 		return core, nil, policyError(ctx, piworker.ErrProtocol)
@@ -159,7 +166,7 @@ func selectLayers(ctx context.Context, w *piworker.Session, estimate TokenEstima
 }
 
 type layerGuide struct {
-	Schedule, Memory                   *policyTool
+	Schedule, Memory, NextSteps        *policyTool
 	SkillHint, DelegateHint            string
 	Instructions, FileLabel, NoteLabel string
 	Views                              []planView

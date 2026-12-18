@@ -31,6 +31,7 @@ export function useChatTasks(
   const current = loaded?.selection === selection ? loaded : undefined;
   const state = current?.state;
   const proposal = state?.candidates.find((note) => note.proposalId);
+  const nextSteps = state?.nextSteps;
   const { proposalId, expiresAtMs } = proposal ?? {};
   const removeProposal = useCallback(() => {
     if (!proposalId) return;
@@ -46,13 +47,44 @@ export function useChatTasks(
     return () => window.clearTimeout(timer);
   }, [removeProposal, expiresAtMs]);
 
+  const removeNextSteps = useCallback(() => {
+    if (!nextSteps) return;
+    setLoaded((prev) => {
+      if (prev?.selection !== selection || !prev.state) return prev;
+      return { ...prev, state: { ...prev.state, nextSteps: undefined } };
+    });
+  }, [selection, nextSteps]);
+
+  useEffect(() => {
+    if (!nextSteps?.expiresAtMs) return;
+    const timer = window.setTimeout(
+      removeNextSteps,
+      Math.max(0, nextSteps.expiresAtMs - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [removeNextSteps, nextSteps?.expiresAtMs]);
+
+  async function dismissNextSteps() {
+    if (!nextSteps || !selection) return false;
+    await taskClient.invoke("proposal.dismiss", {
+      conversationId: selection.conversationId,
+      revision: selection.revision,
+      proposalId: nextSteps.proposalId,
+      slot: "nextSteps",
+    });
+    removeNextSteps();
+    return true;
+  }
+
   function update(value: TaskState) {
     setLoaded((prev) => (prev?.selection === selection ? { ...prev, state: value } : prev));
   }
   return {
     state,
     proposal,
+    nextSteps,
     removeProposal,
+    dismissNextSteps,
     error: !!current && !state,
     currentPlan: current?.planVersion === planVersion ? state?.plan : undefined,
     update,

@@ -30,7 +30,9 @@ func (m *Manager) planRequest(bg context.Context, w *piworker.Session, scope req
 		if err != nil {
 			return requestPlan{}, err
 		}
-		allowedTools = slices.DeleteFunc(available.Definitions(), func(t provider.ToolDefinition) bool { return t.Name == proposalTool || t.Name == memoryTool })
+		allowedTools = slices.DeleteFunc(available.Definitions(), func(t provider.ToolDefinition) bool {
+			return isProposalTool(t.Name)
+		})
 	}
 	if trigger == storage.TriggerInteractive {
 		partners := slices.ContainsFunc(allowedTools, func(t provider.ToolDefinition) bool { return isDelegation(t.Name) })

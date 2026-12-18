@@ -207,6 +207,10 @@ export function useConversation(
         scheduleTimezone ? { scheduleTimezone } : undefined,
       );
   }
+  function handleSuggestedStep(text: string) {
+    const value = text.trim();
+    if (value) return submit("send", undefined, value);
+  }
   function handleRegenerate(target: string, selection?: { providerId: string; modelId: string }) {
     return submit("regenerate", target, undefined, selection);
   }
@@ -403,6 +407,7 @@ export function useConversation(
     handleDeleteAttachment,
     handleResolveApproval,
     handleSend,
+    handleSuggestedStep,
     isSendRetry,
     nextBudget,
     setNextBudget,

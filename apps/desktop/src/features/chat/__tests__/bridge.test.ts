@@ -230,7 +230,7 @@ describe("desktop chat bridge adapter", () => {
       "state" | "plans" | "history" | "workspace" | "inspect" | "trace" | "compare" | "artifact"
     >();
     expectTypeOf<Parameters<typeof taskClient.invoke>[0]>().toEqualTypeOf<
-      "plan.save" | "plan.suggest" | "memory.review" | "cancel"
+      "plan.save" | "plan.suggest" | "memory.review" | "proposal.dismiss" | "cancel"
     >();
     expectTypeOf(taskClient.query<"history">).returns.resolves.toEqualTypeOf<TaskHistory>();
     expectTypeOf(taskClient.query<"plans">).returns.resolves.toEqualTypeOf<(TaskPlan | null)[]>();

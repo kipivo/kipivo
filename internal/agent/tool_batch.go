@@ -39,20 +39,39 @@ func (p *piRun) tools(ctx context.Context, refs []piworker.ToolRef) ([]string, e
 		slots[i] = &p.exchanges[idx]
 		delete(p.waiting, r.ID)
 	}
-	if p.isScheduleTurn() {
-		// This is a format acknowledgement. No tool executor, permissions
-		// change, model follow-up or durable schedule can result from it.
-		return []string{`{"status":"review_required"}`}, nil
-	}
-	if refs[0].Name == memoryTool {
-		// Pi isolates this call from executable siblings. Keep the call/result
-		// pair for a follow-up, without entering the permission or tool log.
-		x := slots[0]
-		if quote := p.proposedMemory(x.proposal.ArgumentsJSON); quote != "" {
-			p.memoryQuote = quote
-			x.content = `{"status":"review_required","next":"finish reply"}`
+	proposalOnly := true
+	for _, x := range slots {
+		if !isProposalTool(x.proposal.ToolName) {
+			proposalOnly = false
+			break
 		}
-		return []string{x.content}, nil
+	}
+	if proposalOnly {
+		// UI proposals are format acknowledgements. No tool executor,
+		// permission change, model follow-up or durable side effect results.
+		values := make([]string, len(slots))
+		for i, x := range slots {
+			switch x.proposal.ToolName {
+			case memoryTool:
+				if quote := p.proposedMemory(x.proposal.ArgumentsJSON); quote != "" {
+					p.memoryQuote = quote
+					x.content = `{"status":"review_required","next":"finish reply"}`
+				} else {
+					x.content = `{"status":"ignored","errorCode":"INVALID_ARGUMENTS"}`
+				}
+			case nextStepsTool:
+				if steps := proposedNextSteps(x.proposal.ArgumentsJSON); len(steps) != 0 {
+					p.nextSteps = append([]string(nil), steps...)
+					x.content = `{"status":"review_required","next":"finish reply"}`
+				} else {
+					x.content = `{"status":"ignored","errorCode":"INVALID_ARGUMENTS"}`
+				}
+			default:
+				x.content = `{"status":"review_required"}`
+			}
+			values[i] = x.content
+		}
+		return values, nil
 	}
 	s := p.state
 	jobs := make([]preparedTool, len(refs))

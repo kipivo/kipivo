@@ -45,6 +45,10 @@ func (a *memoryAdapter) Stream(_ context.Context, req provider.Request, emit fun
 }
 
 func runMemoryChat(t *testing.T, input string, composer bool, turns ...memoryTurn) (*Manager, chat.Snapshot, []provider.Request, int) {
+	return runMemoryChatWithZone(t, input, composer, "", turns...)
+}
+
+func runMemoryChatWithZone(t *testing.T, input string, composer bool, zone string, turns ...memoryTurn) (*Manager, chat.Snapshot, []provider.Request, int) {
 	t.Helper()
 	ctx := t.Context()
 	db, m, c := openTaskTest(t)
@@ -52,7 +56,7 @@ func runMemoryChat(t *testing.T, input string, composer bool, turns ...memoryTur
 	m.RegisterAdapter(a)
 	exec := tools.NewFixtureWebExecutor()
 	m.SetToolRuntime(tools.NewDefaultRegistry(nil), permissions.NewEvaluator(db.GrantStore()), exec)
-	_, err := m.StartRun(ctx, StartRunInput{ClientRequestID: "new", ConversationID: c.ID, ExpectedRevision: c.SelectionRevision, Content: input, ProviderID: a.ID(), ModelID: provider.FixtureModelID, Composer: composer})
+	_, err := m.StartRun(ctx, StartRunInput{ClientRequestID: "new", ConversationID: c.ID, ExpectedRevision: c.SelectionRevision, Content: input, ProviderID: a.ID(), ModelID: provider.FixtureModelID, Composer: composer, ScheduleTimezone: zone})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,22 +259,24 @@ func TestMemoryProposalRequiresCompletedAnswer(t *testing.T) {
 	second.CallID = "another"
 	noAnswer := memoryTurn{"", []provider.ToolProposal{note}, "tool_calls"}
 	for _, tc := range []struct {
-		name  string
-		turns []memoryTurn
+		name       string
+		status     storage.CompletionState
+		turns      []memoryTurn
+		candidates int
 	}{
-		{"multiple suggestions", []memoryTurn{{"正文", []provider.ToolProposal{note, second}, "tool_calls"}}},
-		{"repeated suggestion", []memoryTurn{noAnswer, {"正文", []provider.ToolProposal{second}, "tool_calls"}}},
-		{"truncated final answer", []memoryTurn{noAnswer, {"partial", nil, "length"}}},
-		{"empty final answer", []memoryTurn{noAnswer, {" ", nil, "stop"}}},
+		{"multiple suggestions", storage.CompletionComplete, []memoryTurn{{"正文", []provider.ToolProposal{note, second}, "tool_calls"}}, 1},
+		{"repeated suggestion", storage.CompletionComplete, []memoryTurn{noAnswer, {"正文", []provider.ToolProposal{second}, "tool_calls"}}, 1},
+		{"truncated final answer", storage.CompletionFailed, []memoryTurn{noAnswer, {"partial", nil, "length"}}, 0},
+		{"empty final answer", storage.CompletionFailed, []memoryTurn{noAnswer, {" ", nil, "stop"}}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, snap, requests, dispatches := runMemoryChat(t, preference, true, tc.turns...)
-			if len(requests) != len(tc.turns) || dispatches != 0 || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != storage.CompletionFailed {
-				t.Fatal("expected a failed turn without extra requests")
+			if len(requests) != len(tc.turns) || dispatches != 0 || len(snap.SelectedPath) != 2 || snap.SelectedPath[1].CompletionState != tc.status {
+				t.Fatalf("unexpected completion state %s", snap.SelectedPath[1].CompletionState)
 			}
 			s, err := m.TaskState(t.Context(), snap.Conversation.ID, snap.Conversation.SelectionRevision)
-			if err != nil || len(s.Candidates) != 0 {
-				t.Fatal("published incomplete suggestion", err)
+			if err != nil || len(s.Candidates) != tc.candidates {
+				t.Fatalf("unexpected candidate count %d: %v", len(s.Candidates), err)
 			}
 		})
 	}
