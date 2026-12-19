@@ -1,0 +1,19 @@
+.gitignore
+  s_4815ab8ebefa50::t_754b69889636d6 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e5f88cedf4cdb5a3ce765b4b33eeec812698d229",
+  "prompts": {},
+  "sessions": {
+    "s_4815ab8ebefa50": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ed0-b42c-70c0-b75e-8ba8dd951cc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
