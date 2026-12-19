@@ -1,0 +1,632 @@
+playwright.config.ts
+  s_4815ab8ebefa50::t_b9eb4d840a4dc5 1-28,30-53
+  s_4815ab8ebefa50::t_ed100118595d86 29
+docs/desktop.md
+  s_4815ab8ebefa50::t_164b03b46029b1 1-28
+apps/cli/package.json
+  s_4815ab8ebefa50::t_15a2a2f4733aca 1,3-5,8-9,16-17
+  s_4815ab8ebefa50::t_60674595f3f0af 6-7,11-15
+  s_4815ab8ebefa50::t_004c9595feebec 2,10
+packages/client/src/agent.test.ts
+  s_4815ab8ebefa50::t_824eb8c8cdd5f4 1-31
+packages/auth/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 1-26
+packages/db/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 1-24,26-31
+  s_4815ab8ebefa50::t_18abbec39094ec 25
+skills-lock.json
+  s_4815ab8ebefa50::t_5b90265c8e0760 1-8,44-47
+  s_4815ab8ebefa50::t_3caf5ce12b20f9 9-43
+apps/desktop/src/main.tsx
+  s_4815ab8ebefa50::t_2ddaa90983e07f 1-2,4,10
+  s_4815ab8ebefa50::t_b007045cf35146 3,5-9,11-13
+scripts/architecture-checks/run.mjs
+  s_4815ab8ebefa50::t_36791fc24b15b9 23-28,44-45,55,69,83,146,156,176-178,191
+  s_4815ab8ebefa50::t_766130b44d4047 37-39,97,109-114,119-123,139-144,154-155,157-158,169-173,190,192-193
+  s_4815ab8ebefa50::t_c937b30b8b1138 1-8,10,14,16,18,21-22,64-68,70-82,84-91,98-108,115,118,124-127,129-130,133-138,145,149-153,160-162,166-168,175,180-189,194-210
+  s_4815ab8ebefa50::t_ea53dfc2abac0d 9,11-13,15,17,19-20,29-36,40-43,56-63,92-96,116-117,128,131-132,147-148,159,163-165,174,179
+  s_4815ab8ebefa50::t_78bc7dc1d620dd 46-54
+scripts/workspace/check.mjs
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1-28,30-33
+  s_4815ab8ebefa50::t_1f3896460c02cc 29
+apps/desktop/src/styles.css
+  s_4815ab8ebefa50::t_b007045cf35146 1-339,342,346-348
+  s_4815ab8ebefa50::t_5e86dcb36abb79 340-341,343-345
+apps/api/src/index.ts
+  s_4815ab8ebefa50::t_0854903fecad5d 4
+  s_4815ab8ebefa50::t_4e0dd62bcdbca7 8
+  s_4815ab8ebefa50::t_93b9a3e6cab897 1-3,5-7,9-13
+apps/api/package.json
+  s_4815ab8ebefa50::t_afb8e6ed5eeb4d 23
+  s_4815ab8ebefa50::t_60674595f3f0af 1-7,9-21,24,28-29
+  s_4815ab8ebefa50::t_3913ad84072cdb 8,22,25-27
+apps/api/src/app.test.ts
+  s_4815ab8ebefa50::t_0854903fecad5d 13-15,29-35,39-46
+  s_4815ab8ebefa50::t_a369b03d584b5a 16-17
+  s_4815ab8ebefa50::t_c7c123ad2f1570 1-12,18-28,36-38,47-78,89-99
+  s_4815ab8ebefa50::t_9f4fa7abae6d3f 79-88
+.agents/skills/kipivo-web/SKILL.md
+  s_4815ab8ebefa50::t_a7b09d50018f94 1-16,18-22
+  s_4815ab8ebefa50::t_fe52aa73b85cc8 17
+apps/desktop/src/features/chat/chat.tsx
+  s_4815ab8ebefa50::t_2ddaa90983e07f 1-13,15-23,25-29,31-34,36-107,109-169,171-173,176-184,186-225,227-235,237,239,241-269,271-278,280-291
+  s_4815ab8ebefa50::t_63685173ebad1e 14,24,30,35,108,170,174-175,185,226,236,238,240,270,279
+.gitignore
+  s_4815ab8ebefa50::t_0c3ec082bd4f36 1-4,6-50,56,58-60
+  s_4815ab8ebefa50::t_15a2a2f4733aca 57,61-63
+  s_4815ab8ebefa50::t_dc7503e2c74f8a 5
+scripts/desktop/tauri.mjs
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1-16,21-38,40
+  s_4815ab8ebefa50::t_4e589b8bae6b54 17-20,39
+.github/workflows/ci.yml
+  s_4815ab8ebefa50::t_640c86090bb19e 62
+  s_4815ab8ebefa50::t_dd12bea1af9574 1-7,9-18,22,24-29,31-33,53-56
+  s_4815ab8ebefa50::t_f825d6705cf9f0 8,19-21,23,30,34-52,57-61,63
+packages/ui/src/theme.css
+  s_4815ab8ebefa50::t_b007045cf35146 1-72
+apps/api/src/app.ts
+  s_4815ab8ebefa50::t_a369b03d584b5a 18-19
+  s_4815ab8ebefa50::t_53b80e6d916944 1-17,20-37
+crates/agent/src/protocol.rs
+  s_4815ab8ebefa50::t_942aafce0b7ce3 1-46,48-77,79-110
+  s_4815ab8ebefa50::t_243c221bf14e1a 47,78
+.env.example
+  s_4815ab8ebefa50::t_0ffdf83b1bc219 1-10
+scripts/architecture-checks/run.test.mjs
+  s_4815ab8ebefa50::t_87dc7dad668ef2 65,77-82
+  s_4815ab8ebefa50::t_78bc7dc1d620dd 66-76
+  s_4815ab8ebefa50::t_766130b44d4047 18-19,86-89,91-101,107-110,117-124
+  s_4815ab8ebefa50::t_274a8e92164a81 1-17,20-64,83-85,90,102-106,111-116,125-177
+apps/desktop/src-tauri/build.rs
+  s_4815ab8ebefa50::t_d7a9337d73352a 1-3
+apps/cli/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4
+  s_4815ab8ebefa50::t_919b49e14e6db6 2
+apps/api/src/env.ts
+  s_4815ab8ebefa50::t_7fb18021dba269 9-11
+  s_4815ab8ebefa50::t_0854903fecad5d 5-8,12-17
+  s_4815ab8ebefa50::t_4e0dd62bcdbca7 1,34-35
+  s_4815ab8ebefa50::t_db4d05ecb6294a 2-4,18-33,36-38
+.agents/skills/kipivo-node-tooling/SKILL.md
+  s_4815ab8ebefa50::t_dd12bea1af9574 1-2,4-5,7,9,11,22,24
+  s_4815ab8ebefa50::t_a7b09d50018f94 3,12,14-21
+  s_4815ab8ebefa50::t_ea0ae220c95b51 6,8,10,23,25-28
+  s_4815ab8ebefa50::t_c937b30b8b1138 13
+apps/web/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4,6-7
+  s_4815ab8ebefa50::t_c223f9181cd458 2,5
+tests/desktop.spec.ts
+  s_4815ab8ebefa50::t_b9eb4d840a4dc5 1-10,12-19,21-34,36-52,57,60-78,80-84
+  s_4815ab8ebefa50::t_9daf99e667f5de 11,79
+  s_4815ab8ebefa50::t_68cafe89213452 20,35,53-56,58-59
+apps/api/src/database.ts
+  s_4815ab8ebefa50::t_6b94440f5b1375 6
+  s_4815ab8ebefa50::t_cfff5541e306ce 1-5,7-26
+README.md
+  s_4815ab8ebefa50::t_164b03b46029b1 3,5,7,10-11,14,16,18,20,22-24,26-31,47-55
+  s_4815ab8ebefa50::t_58bdc11cb257ae 4,6,8-9,12-13,15,25
+  s_4815ab8ebefa50::t_4f727f5a77d5fa 17,19,21
+  s_4815ab8ebefa50::t_ed03146bd16adb 32-46
+  s_4815ab8ebefa50::t_ea0ae220c95b51 1
+.agents/skills/kipivo-api/SKILL.md
+  s_4815ab8ebefa50::t_fe52aa73b85cc8 25
+  s_4815ab8ebefa50::t_a7b09d50018f94 1-24,26
+crates/agent/src/executable.rs
+  s_4815ab8ebefa50::t_942aafce0b7ce3 1-63,65-101
+  s_4815ab8ebefa50::t_ae51b71645bc1a 64
+Cargo.toml
+  s_4815ab8ebefa50::t_d7a9337d73352a 1,3
+  s_4815ab8ebefa50::t_88807b435b5589 2
+packages/client/src/agent.ts
+  s_4815ab8ebefa50::t_824eb8c8cdd5f4 1-48
+apps/api/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4,6-7
+  s_4815ab8ebefa50::t_eb833a2f08b38a 2,5
+apps/api/src/port.ts
+  s_4815ab8ebefa50::t_4e0dd62bcdbca7 1
+.oxlintrc.json
+  s_4815ab8ebefa50::t_0c3ec082bd4f36 3-7,21-36,40-42,45-57
+  s_4815ab8ebefa50::t_5d463e9236bbda 1-2,58
+  s_4815ab8ebefa50::t_802b7b6f5ad20a 8-20,37-39,43-44
+packages/ui/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 9-20,23-26
+  s_4815ab8ebefa50::t_b007045cf35146 7-8
+  s_4815ab8ebefa50::t_108cbf7d190c01 1-6,21-22,27-28
+packages/auth/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-7
+  s_4815ab8ebefa50::t_3593d5406e39cb 2
+.agents/skills/kipivo-web/agents/openai.yaml
+  s_4815ab8ebefa50::t_6cac936d1a40e8 1-4
+packages/ui/src/vite.ts
+  s_4815ab8ebefa50::t_b007045cf35146 1
+packages/db/src/schema.ts
+  s_4815ab8ebefa50::t_0854903fecad5d 1
+  s_4815ab8ebefa50::t_9db2cd95795936 2-73
+packages/contract/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 1-19
+packages/client/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4
+  s_4815ab8ebefa50::t_be2e5ee2fa6493 2
+apps/api/src/env.test.ts
+  s_4815ab8ebefa50::t_c7c123ad2f1570 1-16,21-23,31-35,40-49
+  s_4815ab8ebefa50::t_3308a465620f8c 28-29,36-39
+  s_4815ab8ebefa50::t_0854903fecad5d 17-20,24-27,30
+apps/desktop/src-tauri/tauri.conf.json
+  s_4815ab8ebefa50::t_60674595f3f0af 6,8
+  s_4815ab8ebefa50::t_d7a9337d73352a 1-3,5,7,9-22,25-28,30,36,40-42
+  s_4815ab8ebefa50::t_2efaa206dcf567 23-24,29
+  s_4815ab8ebefa50::t_d4b97e909e9ce9 4,31-35,37-39
+apps/desktop/src-tauri/capabilities/default.json
+  s_4815ab8ebefa50::t_d7a9337d73352a 1-3,5-7
+  s_4815ab8ebefa50::t_97fc75d069fb63 4
+scripts/workspace/turbo.mjs
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1-12,14-25
+  s_4815ab8ebefa50::t_e8d93a4a9d030b 13
+packages/ui/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4
+  s_4815ab8ebefa50::t_ea14c6ecaa33a9 2
+apps/desktop/vite.config.ts
+  s_4815ab8ebefa50::t_b007045cf35146 1-15
+.oxfmtrc.json
+  s_4815ab8ebefa50::t_5d463e9236bbda 1-2,22-25
+  s_4815ab8ebefa50::t_0c3ec082bd4f36 3-7,21
+  s_4815ab8ebefa50::t_51a957f12b784d 8-20
+tsconfig.json
+  s_4815ab8ebefa50::t_15a2a2f4733aca 1,7
+  s_4815ab8ebefa50::t_4ce588e250911e 2-6
+AGENTS.md
+  s_4815ab8ebefa50::t_e55e0ff85d96f5 28-32
+  s_4815ab8ebefa50::t_4f727f5a77d5fa 2,4,8,10,17,34,36,38
+  s_4815ab8ebefa50::t_ea0ae220c95b51 1,3,5-6,9,11,13,24,37,39,44
+  s_4815ab8ebefa50::t_a6d9d3e0babb9f 7,12,14-16,18-23,25-27,33,35,40-42,45
+  s_4815ab8ebefa50::t_0b9596d2bf5348 43
+apps/desktop/index.html
+  s_4815ab8ebefa50::t_b007045cf35146 1-13
+apps/desktop/src-tauri/src/main.rs
+  s_4815ab8ebefa50::t_d7a9337d73352a 1-2,149,153-156,174-175,197
+  s_4815ab8ebefa50::t_2efaa206dcf567 3-63,65-106,108-127,130,133-144,150-152,157-173,183-195
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 64,145,147-148,176-182,196
+  s_4815ab8ebefa50::t_0bf07a7e16ab15 107,128-129,131-132,146
+.agents/skills/kipivo-api/agents/openai.yaml
+  s_4815ab8ebefa50::t_6cac936d1a40e8 1-4
+.agents/skills/kipivo-desktop/agents/openai.yaml
+  s_4815ab8ebefa50::t_6cac936d1a40e8 1-4
+compose.yaml
+  s_4815ab8ebefa50::t_0ffdf83b1bc219 1-19
+apps/cli/src/index.ts
+  s_4815ab8ebefa50::t_004c9595feebec 1
+  s_4815ab8ebefa50::t_15a2a2f4733aca 2-3
+apps/desktop/src/features/chat/response.tsx
+  s_4815ab8ebefa50::t_824eb8c8cdd5f4 1-30,32-65
+  s_4815ab8ebefa50::t_1224f8a82fdb32 31
+apps/desktop/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 7-30
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 31
+  s_4815ab8ebefa50::t_e8b29bf98ae8ce 1-6,32-34
+docs/database.md
+  s_4815ab8ebefa50::t_50a9d28e29c6b7 9,16
+  s_4815ab8ebefa50::t_bb32edb60565c2 1-8,10-15,17-18,20-21,26-44
+  s_4815ab8ebefa50::t_fb624e2af2c876 19,22-25
+apps/web/package.json
+  s_4815ab8ebefa50::t_60674595f3f0af 1-7,9,12-32,36-37
+  s_4815ab8ebefa50::t_6782f40a8680d6 8,10-11,33-35
+packages/ui/src/index.tsx
+  s_4815ab8ebefa50::t_b007045cf35146 1-89
+scripts/database/compose.mjs
+  s_4815ab8ebefa50::t_0ffdf83b1bc219 1-2,5-9,11-22,35-39,44-52,54-90,92,104-108,115-121,123-125,127-142,144-148
+  s_4815ab8ebefa50::t_95a809e3bbc9c4 3-4,10,23-27,30-34,40-43,91,93-96,98-100,102-103,109-112,114,126,143
+  s_4815ab8ebefa50::t_6b7143b3bdb211 28-29,53,97,101,113,122
+apps/desktop/src/lib/agent.ts
+  s_4815ab8ebefa50::t_824eb8c8cdd5f4 1-13,38-42
+  s_4815ab8ebefa50::t_ae52467689b2fc 14-37
+scripts/database/compose.test.mjs
+  s_4815ab8ebefa50::t_bb32edb60565c2 1-37,39-41,43-75
+  s_4815ab8ebefa50::t_ba9397d1941090 38,42
+.agents/skills/kipivo-desktop/SKILL.md
+  s_4815ab8ebefa50::t_fe52aa73b85cc8 17-19
+  s_4815ab8ebefa50::t_a7b09d50018f94 1-16,20-23
+apps/api/vite.config.ts
+  s_4815ab8ebefa50::t_4e0dd62bcdbca7 2,9-24
+  s_4815ab8ebefa50::t_0854903fecad5d 5
+  s_4815ab8ebefa50::t_b2d0e3381d86e0 1,3-4,6-8,25-26
+package.json
+  s_4815ab8ebefa50::t_ff131fe6e14d9a 54,56
+  s_4815ab8ebefa50::t_60674595f3f0af 7-17,21-23,30,32,37-40,50
+  s_4815ab8ebefa50::t_004c9595feebec 6,25-29,45-49
+  s_4815ab8ebefa50::t_ad5ff40888bce1 24
+  s_4815ab8ebefa50::t_c9af2000f7c85d 52-53,55
+  s_4815ab8ebefa50::t_640c86090bb19e 33-34
+  s_4815ab8ebefa50::t_c937b30b8b1138 36
+  s_4815ab8ebefa50::t_15a2a2f4733aca 1-5,41-42,57
+  s_4815ab8ebefa50::t_02049d32388baf 18-20,31,35,43-44,51
+packages/db/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4
+  s_4815ab8ebefa50::t_d733c1d076f9af 2
+pnpm-workspace.yaml
+  s_4815ab8ebefa50::t_60674595f3f0af 12-27,33-42,44,48-49,51
+  s_4815ab8ebefa50::t_004c9595feebec 7,29-32,43,45-47,50
+  s_4815ab8ebefa50::t_15a2a2f4733aca 1-6
+  s_4815ab8ebefa50::t_1a33e4ca6f13bb 8-11,28,52-75
+scripts/workspace/browser.mjs
+  s_4815ab8ebefa50::t_640c86090bb19e 1-16,18-20
+  s_4815ab8ebefa50::t_10666285c837f7 17
+THIRD_PARTY_NOTICES.md
+  s_4815ab8ebefa50::t_6cac936d1a40e8 7-14
+  s_4815ab8ebefa50::t_5b90265c8e0760 1-2,4,6,16-36
+  s_4815ab8ebefa50::t_afcb4c584fa546 3,5,15
+packages/client/package.json
+  s_4815ab8ebefa50::t_004c9595feebec 1-4,9,17-18
+  s_4815ab8ebefa50::t_60674595f3f0af 10-16
+  s_4815ab8ebefa50::t_546fb4ab5605a8 5-8
+docs/builds.md
+  s_4815ab8ebefa50::t_ed03146bd16adb 1-33
+turbo.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1-2,4-30
+  s_4815ab8ebefa50::t_9d31dc64f189a6 3
+lefthook.yml
+  s_4815ab8ebefa50::t_5d463e9236bbda 2,4-8
+  s_4815ab8ebefa50::t_15a2a2f4733aca 1,3,9-13
+.agents/skills/find-skills/SKILL.md
+  s_4815ab8ebefa50::t_5b90265c8e0760 1-141
+packages/contract/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-4
+  s_4815ab8ebefa50::t_13d5a02528dc38 2
+scripts/workspace/skills.mjs
+  s_4815ab8ebefa50::t_7779ca3e7e9cb9 22-29,31,35,58-59
+  s_4815ab8ebefa50::t_6cac936d1a40e8 48-52,67-71
+  s_4815ab8ebefa50::t_51307ee89676e9 1-21,30,36-47,53-57,60-66,72-73
+  s_4815ab8ebefa50::t_78bc7dc1d620dd 32-34
+apps/desktop/tsconfig.json
+  s_4815ab8ebefa50::t_4fba6a28c1f97b 1,3-7
+  s_4815ab8ebefa50::t_9dfb300e17bb5f 2
+.agents/skills/kipivo-node-tooling/agents/openai.yaml
+  s_4815ab8ebefa50::t_6cac936d1a40e8 1-4
+apps/desktop/src-tauri/Cargo.toml
+  s_4815ab8ebefa50::t_d7a9337d73352a 1-7,9-10
+  s_4815ab8ebefa50::t_92b15b0c55195a 8,11-14
+ARCHITECTURE.md
+  s_4815ab8ebefa50::t_4f727f5a77d5fa 2,4,11,20,39,41,43
+  s_4815ab8ebefa50::t_fe52aa73b85cc8 8
+  s_4815ab8ebefa50::t_e55e0ff85d96f5 23-36
+  s_4815ab8ebefa50::t_c937b30b8b1138 53
+  s_4815ab8ebefa50::t_fe72212ea01bfa 3,5-7,9-10,12-19,21-22,37-38,44,47,54
+  s_4815ab8ebefa50::t_ea0ae220c95b51 1,40,42,45-46,48-52
+.agents/skills/orpc-contract/SKILL.md
+  s_4815ab8ebefa50::t_cc28b009291fd4 1-159
+.agents/skills/orpc/SKILL.md
+  s_4815ab8ebefa50::t_a36d3ae74c7ced 1-236
+.agents/skills/supabase-postgres-best-practices/CHANGELOG.md
+  s_4815ab8ebefa50::t_4eb263b1c6ec73 1-73
+.agents/skills/supabase-postgres-best-practices/SKILL.md
+  s_4815ab8ebefa50::t_3ae8d4c0d15d34 1-64
+.agents/skills/supabase-postgres-best-practices/references/_contributing.md
+  s_4815ab8ebefa50::t_ac032a78dec8b1 1-170
+.agents/skills/supabase-postgres-best-practices/references/_sections.md
+  s_4815ab8ebefa50::t_fcf9d9d8a6710c 1-39
+.agents/skills/supabase-postgres-best-practices/references/_template.md
+  s_4815ab8ebefa50::t_a0c8a007b574c8 1-34
+.agents/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md
+  s_4815ab8ebefa50::t_1e77a0735d1c90 1-55
+.agents/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md
+  s_4815ab8ebefa50::t_5a588561b11053 1-49
+.agents/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md
+  s_4815ab8ebefa50::t_882c9e4270663a 1-46
+.agents/skills/supabase-postgres-best-practices/references/conn-limits.md
+  s_4815ab8ebefa50::t_2a805952822628 1-44
+.agents/skills/supabase-postgres-best-practices/references/conn-pooling.md
+  s_4815ab8ebefa50::t_28049da57987c7 1-41
+.agents/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md
+  s_4815ab8ebefa50::t_8d2594534805c5 1-46
+.agents/skills/supabase-postgres-best-practices/references/data-batch-inserts.md
+  s_4815ab8ebefa50::t_302e953d651953 1-54
+.agents/skills/supabase-postgres-best-practices/references/data-n-plus-one.md
+  s_4815ab8ebefa50::t_765a554784e23f 1-53
+.agents/skills/supabase-postgres-best-practices/references/data-pagination.md
+  s_4815ab8ebefa50::t_5862aa45b406d7 1-50
+.agents/skills/supabase-postgres-best-practices/references/data-upsert.md
+  s_4815ab8ebefa50::t_cf19538af4715d 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-advisory.md
+  s_4815ab8ebefa50::t_423e3f119ec7f6 1-56
+.agents/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md
+  s_4815ab8ebefa50::t_12650fed042c23 1-68
+.agents/skills/supabase-postgres-best-practices/references/lock-short-transactions.md
+  s_4815ab8ebefa50::t_5e96010ea26a68 1-50
+.agents/skills/supabase-postgres-best-practices/references/lock-skip-locked.md
+  s_4815ab8ebefa50::t_bd8f2431aa7f27 1-54
+.agents/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md
+  s_4815ab8ebefa50::t_d8abcc05c08ee1 1-45
+.agents/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md
+  s_4815ab8ebefa50::t_02c2ea746d5e53 1-55
+.agents/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md
+  s_4815ab8ebefa50::t_0c6e035e6ebc3b 1-55
+.agents/skills/supabase-postgres-best-practices/references/query-composite-indexes.md
+  s_4815ab8ebefa50::t_a2512ca6e4ef1e 1-44
+.agents/skills/supabase-postgres-best-practices/references/query-covering-indexes.md
+  s_4815ab8ebefa50::t_be3a1794eb792c 1-40
+.agents/skills/supabase-postgres-best-practices/references/query-index-types.md
+  s_4815ab8ebefa50::t_578a11a4e577a0 1-48
+.agents/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+  s_4815ab8ebefa50::t_e47e20041391ee 1-43
+.agents/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+  s_4815ab8ebefa50::t_166b6cbdf88b4c 1-45
+.agents/skills/supabase-postgres-best-practices/references/schema-constraints.md
+  s_4815ab8ebefa50::t_40d02035490aa6 1-80
+.agents/skills/supabase-postgres-best-practices/references/schema-data-types.md
+  s_4815ab8ebefa50::t_3b1040743718e2 1-46
+.agents/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md
+  s_4815ab8ebefa50::t_60adeff83100ca 1-59
+.agents/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md
+  s_4815ab8ebefa50::t_7630b6e4d8ced2 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-partitioning.md
+  s_4815ab8ebefa50::t_83db8c0512b361 1-55
+.agents/skills/supabase-postgres-best-practices/references/schema-primary-keys.md
+  s_4815ab8ebefa50::t_82d3cc83f2561c 1-61
+.agents/skills/supabase-postgres-best-practices/references/security-privileges.md
+  s_4815ab8ebefa50::t_2e71d3b0bd05a3 1-54
+.agents/skills/supabase-postgres-best-practices/references/security-rls-basics.md
+  s_4815ab8ebefa50::t_2f442346cff3b4 1-50
+.agents/skills/supabase-postgres-best-practices/references/security-rls-performance.md
+  s_4815ab8ebefa50::t_4fb123899298e5 1-63
+.agents/skills/turborepo/SKILL.md
+  s_4815ab8ebefa50::t_4dcce70f6260e4 1-26
+.agents/skills/vercel-react-best-practices/README.md
+  s_4815ab8ebefa50::t_37383788d98f02 1-123
+.agents/skills/vercel-react-best-practices/REFERENCE.md
+  s_4815ab8ebefa50::t_8dc2fc88e07bdf 1-3810
+.agents/skills/vercel-react-best-practices/SKILL.md
+  s_4815ab8ebefa50::t_82eb586be7c3ed 1-149
+.agents/skills/vercel-react-best-practices/rules/_sections.md
+  s_4815ab8ebefa50::t_ec04a3a18425d0 1-46
+.agents/skills/vercel-react-best-practices/rules/_template.md
+  s_4815ab8ebefa50::t_b9c9bb98491f65 1-28
+.agents/skills/vercel-react-best-practices/rules/advanced-effect-event-deps.md
+  s_4815ab8ebefa50::t_efefcc2ac6b943 1-56
+.agents/skills/vercel-react-best-practices/rules/advanced-event-handler-refs.md
+  s_4815ab8ebefa50::t_885f4d7972a651 1-55
+.agents/skills/vercel-react-best-practices/rules/advanced-init-once.md
+  s_4815ab8ebefa50::t_f342d9b523c9d2 1-42
+.agents/skills/vercel-react-best-practices/rules/advanced-use-latest.md
+  s_4815ab8ebefa50::t_941f08119b345f 1-39
+.agents/skills/vercel-react-best-practices/rules/async-api-routes.md
+  s_4815ab8ebefa50::t_7d6dc638231750 1-38
+.agents/skills/vercel-react-best-practices/rules/async-cheap-condition-before-await.md
+  s_4815ab8ebefa50::t_e6aecb5387d833 1-37
+.agents/skills/vercel-react-best-practices/rules/async-defer-await.md
+  s_4815ab8ebefa50::t_b025a3326529d7 1-82
+.agents/skills/vercel-react-best-practices/rules/async-dependencies.md
+  s_4815ab8ebefa50::t_5541b3bf1cee1c 1-51
+.agents/skills/vercel-react-best-practices/rules/async-parallel.md
+  s_4815ab8ebefa50::t_f1153915f2170e 1-28
+.agents/skills/vercel-react-best-practices/rules/async-suspense-boundaries.md
+  s_4815ab8ebefa50::t_a0e29217727f45 1-99
+.agents/skills/vercel-react-best-practices/rules/bundle-analyzable-paths.md
+  s_4815ab8ebefa50::t_2096227ecf8879 1-63
+.agents/skills/vercel-react-best-practices/rules/bundle-barrel-imports.md
+  s_4815ab8ebefa50::t_a3a113e4154c38 1-60
+.agents/skills/vercel-react-best-practices/rules/bundle-conditional.md
+  s_4815ab8ebefa50::t_bdfcc05431d942 1-31
+.agents/skills/vercel-react-best-practices/rules/bundle-defer-third-party.md
+  s_4815ab8ebefa50::t_2a8796c4769659 1-49
+.agents/skills/vercel-react-best-practices/rules/bundle-dynamic-imports.md
+  s_4815ab8ebefa50::t_9543b9c1db90dc 1-35
+.agents/skills/vercel-react-best-practices/rules/bundle-preload.md
+  s_4815ab8ebefa50::t_b5e03dcf4ed01f 1-50
+.agents/skills/vercel-react-best-practices/rules/client-event-listeners.md
+  s_4815ab8ebefa50::t_29ac50908daa74 1-74
+.agents/skills/vercel-react-best-practices/rules/client-localstorage-schema.md
+  s_4815ab8ebefa50::t_e3af859f7b0195 1-71
+.agents/skills/vercel-react-best-practices/rules/client-passive-event-listeners.md
+  s_4815ab8ebefa50::t_ee20e43f231183 1-48
+.agents/skills/vercel-react-best-practices/rules/client-swr-dedup.md
+  s_4815ab8ebefa50::t_bf5db400b6b6a4 1-56
+.agents/skills/vercel-react-best-practices/rules/js-batch-dom-css.md
+  s_4815ab8ebefa50::t_a3cd20f55ba4ae 1-107
+.agents/skills/vercel-react-best-practices/rules/js-cache-function-results.md
+  s_4815ab8ebefa50::t_f7c9f1d8681a53 1-80
+.agents/skills/vercel-react-best-practices/rules/js-cache-property-access.md
+  s_4815ab8ebefa50::t_2e342d5a87060a 1-28
+.agents/skills/vercel-react-best-practices/rules/js-cache-storage.md
+  s_4815ab8ebefa50::t_b7d202fec8b11b 1-70
+.agents/skills/vercel-react-best-practices/rules/js-combine-iterations.md
+  s_4815ab8ebefa50::t_c6267395ca1f68 1-32
+.agents/skills/vercel-react-best-practices/rules/js-early-exit.md
+  s_4815ab8ebefa50::t_7f9061914b47f8 1-50
+.agents/skills/vercel-react-best-practices/rules/js-flatmap-filter.md
+  s_4815ab8ebefa50::t_0126e23553e4a4 1-60
+.agents/skills/vercel-react-best-practices/rules/js-hoist-regexp.md
+  s_4815ab8ebefa50::t_35413da1d5bc5f 1-45
+.agents/skills/vercel-react-best-practices/rules/js-index-maps.md
+  s_4815ab8ebefa50::t_3c31b5b0b1b815 1-37
+.agents/skills/vercel-react-best-practices/rules/js-length-check-first.md
+  s_4815ab8ebefa50::t_e2491ec8c2bed2 1-49
+.agents/skills/vercel-react-best-practices/rules/js-min-max-loop.md
+  s_4815ab8ebefa50::t_185b9f30bd0c95 1-82
+.agents/skills/vercel-react-best-practices/rules/js-request-idle-callback.md
+  s_4815ab8ebefa50::t_ea0c1b0ff35f0c 1-105
+.agents/skills/vercel-react-best-practices/rules/js-set-map-lookups.md
+  s_4815ab8ebefa50::t_d24f2d80e70e61 1-24
+.agents/skills/vercel-react-best-practices/rules/js-tosorted-immutable.md
+  s_4815ab8ebefa50::t_2ac292ca102024 1-57
+.agents/skills/vercel-react-best-practices/rules/rendering-activity.md
+  s_4815ab8ebefa50::t_3b54bc4f84352d 1-26
+.agents/skills/vercel-react-best-practices/rules/rendering-animate-svg-wrapper.md
+  s_4815ab8ebefa50::t_e75ea1f8b7d7b2 1-47
+.agents/skills/vercel-react-best-practices/rules/rendering-conditional-render.md
+  s_4815ab8ebefa50::t_df75dcf5ad238e 1-40
+.agents/skills/vercel-react-best-practices/rules/rendering-content-visibility.md
+  s_4815ab8ebefa50::t_5507f4ed10c4b1 1-38
+.agents/skills/vercel-react-best-practices/rules/rendering-hoist-jsx.md
+  s_4815ab8ebefa50::t_8d442c88c52ae2 1-46
+.agents/skills/vercel-react-best-practices/rules/rendering-hydration-no-flicker.md
+  s_4815ab8ebefa50::t_b7fae301c1d1a6 1-82
+.agents/skills/vercel-react-best-practices/rules/rendering-hydration-suppress-warning.md
+  s_4815ab8ebefa50::t_1502c1906d6137 1-30
+.agents/skills/vercel-react-best-practices/rules/rendering-resource-hints.md
+  s_4815ab8ebefa50::t_eb18095586cb83 1-85
+.agents/skills/vercel-react-best-practices/rules/rendering-script-defer-async.md
+  s_4815ab8ebefa50::t_d8f18748939f9d 1-68
+.agents/skills/vercel-react-best-practices/rules/rendering-svg-precision.md
+  s_4815ab8ebefa50::t_7cfdac01ce6360 1-28
+.agents/skills/vercel-react-best-practices/rules/rendering-usetransition-loading.md
+  s_4815ab8ebefa50::t_35629c0ddeae4b 1-75
+.agents/skills/vercel-react-best-practices/rules/rerender-defer-reads.md
+  s_4815ab8ebefa50::t_44b7a381505782 1-39
+.agents/skills/vercel-react-best-practices/rules/rerender-dependencies.md
+  s_4815ab8ebefa50::t_51b4459b1bc41c 1-45
+.agents/skills/vercel-react-best-practices/rules/rerender-derived-state-no-effect.md
+  s_4815ab8ebefa50::t_3f748c2d7f1151 1-40
+.agents/skills/vercel-react-best-practices/rules/rerender-derived-state.md
+  s_4815ab8ebefa50::t_66ce9d1e4346ff 1-29
+.agents/skills/vercel-react-best-practices/rules/rerender-functional-setstate.md
+  s_4815ab8ebefa50::t_da5338db1238b0 1-74
+.agents/skills/vercel-react-best-practices/rules/rerender-lazy-state-init.md
+  s_4815ab8ebefa50::t_734f25c8260fef 1-58
+.agents/skills/vercel-react-best-practices/rules/rerender-memo-with-default-value.md
+  s_4815ab8ebefa50::t_9878c86febaf53 1-38
+.agents/skills/vercel-react-best-practices/rules/rerender-memo.md
+  s_4815ab8ebefa50::t_232a611c46a300 1-44
+.agents/skills/vercel-react-best-practices/rules/rerender-move-effect-to-event.md
+  s_4815ab8ebefa50::t_80bd259adedaec 1-45
+.agents/skills/vercel-react-best-practices/rules/rerender-no-inline-components.md
+  s_4815ab8ebefa50::t_780b9342c4342a 1-82
+.agents/skills/vercel-react-best-practices/rules/rerender-simple-expression-in-memo.md
+  s_4815ab8ebefa50::t_a81000fd7e74b4 1-35
+.agents/skills/vercel-react-best-practices/rules/rerender-split-combined-hooks.md
+  s_4815ab8ebefa50::t_39d07cd0df29dd 1-64
+.agents/skills/vercel-react-best-practices/rules/rerender-transitions.md
+  s_4815ab8ebefa50::t_450b1f952c7124 1-40
+.agents/skills/vercel-react-best-practices/rules/rerender-use-deferred-value.md
+  s_4815ab8ebefa50::t_2e94f25f8de15b 1-59
+.agents/skills/vercel-react-best-practices/rules/rerender-use-ref-transient-values.md
+  s_4815ab8ebefa50::t_eb6cd7c5096964 1-73
+.agents/skills/vercel-react-best-practices/rules/server-after-nonblocking.md
+  s_4815ab8ebefa50::t_8daefd9ae07807 1-73
+.agents/skills/vercel-react-best-practices/rules/server-auth-actions.md
+  s_4815ab8ebefa50::t_ef27033581dd96 1-96
+.agents/skills/vercel-react-best-practices/rules/server-cache-lru.md
+  s_4815ab8ebefa50::t_017db0ef1ca0a1 1-41
+.agents/skills/vercel-react-best-practices/rules/server-cache-react.md
+  s_4815ab8ebefa50::t_6d666f4e82079b 1-76
+.agents/skills/vercel-react-best-practices/rules/server-dedup-props.md
+  s_4815ab8ebefa50::t_8413fb1443ae06 1-65
+.agents/skills/vercel-react-best-practices/rules/server-hoist-static-io.md
+  s_4815ab8ebefa50::t_c4b81515c12af6 1-149
+.agents/skills/vercel-react-best-practices/rules/server-no-shared-module-state.md
+  s_4815ab8ebefa50::t_823d36c3e0808f 1-50
+.agents/skills/vercel-react-best-practices/rules/server-parallel-fetching.md
+  s_4815ab8ebefa50::t_ffb7a4e429b426 1-83
+.agents/skills/vercel-react-best-practices/rules/server-parallel-nested-fetching.md
+  s_4815ab8ebefa50::t_3b24c5a52c44d6 1-34
+.agents/skills/vercel-react-best-practices/rules/server-serialization.md
+  s_4815ab8ebefa50::t_799f6184a5472d 1-38
+.claude/skills/find-skills
+  s_4815ab8ebefa50::t_18e1cd4f3f95f6 1
+.claude/skills/kipivo-api
+  s_4815ab8ebefa50::t_1179618eb502a7 1
+.claude/skills/kipivo-desktop
+  s_4815ab8ebefa50::t_75dad864d01725 1
+.claude/skills/kipivo-node-tooling
+  s_4815ab8ebefa50::t_2615c477eb725e 1
+.claude/skills/kipivo-web
+  s_4815ab8ebefa50::t_155f35c537eb0b 1
+.claude/skills/orpc
+  s_4815ab8ebefa50::t_ad44e384b96cab 1
+.claude/skills/orpc-contract
+  s_4815ab8ebefa50::t_7a382fbc75aaf5 1
+.claude/skills/supabase-postgres-best-practices
+  s_4815ab8ebefa50::t_ff31594a74cc5c 1
+.claude/skills/turborepo
+  s_4815ab8ebefa50::t_0d9919d167431f 1
+.claude/skills/vercel-react-best-practices
+  s_4815ab8ebefa50::t_1216b8706b4d83 1
+.cursor/skills
+  s_4815ab8ebefa50::t_21efcc0583ac56 1
+.github/actions/setup-workspace/action.yml
+  s_4815ab8ebefa50::t_e61494354ae90a 1-25
+.github/workflows/desktop.yml
+  s_4815ab8ebefa50::t_11a7475c6c982c 1-86
+Cargo.lock
+  s_4815ab8ebefa50::t_1babd7f7440e84 1-4169
+apps/api/src/rpc.ts
+  s_4815ab8ebefa50::t_1ce0594e67bbe9 1-25
+apps/web/src/features/account/account.tsx
+  s_4815ab8ebefa50::t_a8f2afb27a06f8 1-181
+apps/web/src/router.tsx
+  s_4815ab8ebefa50::t_3853c9ae9b7b97 1-12
+apps/web/src/routes/__root.tsx
+  s_4815ab8ebefa50::t_e9a2f8d03f091e 1-50
+apps/web/src/routes/api.$.ts
+  s_4815ab8ebefa50::t_947e8f4d458d65 1-11
+apps/web/src/routes/index.tsx
+  s_4815ab8ebefa50::t_b26d1925be0308 1-4
+apps/web/src/server/api-proxy.server.ts
+  s_4815ab8ebefa50::t_3c21f5e0dc7090 1-63
+apps/web/src/server/api-proxy.test.ts
+  s_4815ab8ebefa50::t_6364ec245b60ab 1-65
+apps/web/src/styles.css
+  s_4815ab8ebefa50::t_4074f60873bc80 1-2
+apps/web/vite.config.ts
+  s_4815ab8ebefa50::t_3ff8038da4b713 1-35
+assets/brand/kipivo.svg
+  s_4815ab8ebefa50::t_427e5cfa1741d8 1-7
+assets/brand/web/favicon.svg
+  s_4815ab8ebefa50::t_ed6e0bfa8e6d13 1-14
+crates/agent/Cargo.toml
+  s_4815ab8ebefa50::t_b0687bf92411aa 1-16
+crates/agent/src/lib.rs
+  s_4815ab8ebefa50::t_d48b5cfaff9940 1-207
+mise.toml
+  s_4815ab8ebefa50::t_817df152c0da58 1-4
+packages/auth/src/client.ts
+  s_4815ab8ebefa50::t_cbd7142e475af8 1-3
+packages/auth/src/server.ts
+  s_4815ab8ebefa50::t_274c83c6b27e12 1-24
+packages/contract/src/api.ts
+  s_4815ab8ebefa50::t_3bbd0d4ecb6355 1-15
+packages/db/drizzle.config.ts
+  s_4815ab8ebefa50::t_5763f181c23e0a 1-10
+packages/db/drizzle/20261219160330_auth/migration.sql
+  s_4815ab8ebefa50::t_6eb0479271bf58 1-54
+packages/db/drizzle/20261219160330_auth/snapshot.json
+  s_4815ab8ebefa50::t_0a660e04e7b239 1-923
+packages/db/src/index.ts
+  s_4815ab8ebefa50::t_304690e71a1062 1-18
+packages/db/src/migrate.ts
+  s_4815ab8ebefa50::t_9a40dc1847999d 1-12
+packages/db/src/migrations.ts
+  s_4815ab8ebefa50::t_bd7aec53fd098e 1-3
+packages/db/src/testing.ts
+  s_4815ab8ebefa50::t_c4eee5b87b37fe 1-6
+packages/tsconfig/base.json
+  s_4815ab8ebefa50::t_5026208d2e90a5 1-21
+packages/tsconfig/node.json
+  s_4815ab8ebefa50::t_93fcdd00e20e83 1-6
+packages/tsconfig/package.json
+  s_4815ab8ebefa50::t_616741eca8a3f4 1-11
+packages/tsconfig/react.json
+  s_4815ab8ebefa50::t_5c272c9e8668b2 1-6
+packages/tsconfig/vite.json
+  s_4815ab8ebefa50::t_8a293e4aeb433b 1-9
+pnpm-lock.yaml
+  s_4815ab8ebefa50::t_fdc8ce3572ae18 1-5695
+scripts/workspace/start.mjs
+  s_4815ab8ebefa50::t_bf3549e62d2e5b 1-14
+tests/web.spec.ts
+  s_4815ab8ebefa50::t_3689a7494c82b7 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "21ad602156f2818588222b3ac6c65e694b9a8ad0",
+  "prompts": {},
+  "sessions": {
+    "s_4815ab8ebefa50": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ed0-b42c-70c0-b75e-8ba8dd951cc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
