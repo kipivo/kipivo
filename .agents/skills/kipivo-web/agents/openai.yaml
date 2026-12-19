@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Web"
+  short_description: "Build TanStack Start routes and shared React views"
+  default_prompt: "Use $kipivo-web to update the account flow and check that the session survives a page reload."

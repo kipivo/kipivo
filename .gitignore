@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Commit reviewed skills and aliases. pnpm manages dependency skills locally.
+/.agents/skills/*
+!/.agents/skills/find-skills/
+!/.agents/skills/kipivo-api/
+!/.agents/skills/kipivo-desktop/
+!/.agents/skills/kipivo-web/
+!/.agents/skills/kipivo-node-tooling/
+!/.agents/skills/orpc/
+!/.agents/skills/orpc-contract/
+!/.agents/skills/turborepo/
+!/.agents/skills/vercel-react-best-practices/
+!/.agents/skills/supabase-postgres-best-practices/
+/.claude/skills/*
+!/.claude/skills/find-skills
+!/.claude/skills/kipivo-api
+!/.claude/skills/kipivo-desktop
+!/.claude/skills/kipivo-web
+!/.claude/skills/kipivo-node-tooling
+!/.claude/skills/orpc
+!/.claude/skills/orpc-contract
+!/.claude/skills/turborepo
+!/.claude/skills/vercel-react-best-practices
+!/.claude/skills/supabase-postgres-best-practices
+/.impeccable/hook.cache.json
+
+# Build and test output
+dist/
+build/
+.output/
+.nitro/
+.cache/
+.turbo/
+target/
+/apps/desktop/src-tauri/gen/
+coverage/
+*.tsbuildinfo
+routeTree.gen.ts
+.tanstack/
+.vite/
+playwright-report/
+test-results/
+
+# Local SQLite files
+*.db
+*.db-wal
+*.db-shm
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Local Git hook overrides
+lefthook-local.yml

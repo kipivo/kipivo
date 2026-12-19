@@ -1,0 +1,58 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    ".agents/skills/find-skills/**",
+    ".claude/skills/**",
+    ".agents/skills/orpc/**",
+    ".agents/skills/orpc-contract/**",
+    ".agents/skills/turborepo/**",
+    ".agents/skills/vercel-react-best-practices/**",
+    ".agents/skills/supabase-postgres-best-practices/**",
+    ".cursor/skills/**",
+    "**/routeTree.gen.ts",
+    "packages/db/drizzle/**",
+    "**/.output/**",
+    "**/.nitro/**",
+    "**/dist/**",
+    "**/target/**"
+  ],
+  "overrides": [
+    {
+      "files": ["apps/cli/src/**/*.ts", "packages/{core,daemon,storage}/src/**/*.ts"],
+      "excludeFiles": ["**/*.{test,spec}.ts", "**/test-support/**"],
+      "rules": {
+        "max-params": [
+          "error",
+          {
+            "max": 3
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/{client,contract,core,protocol,ui}/src/**/*.{ts,tsx}",
+        "packages/auth/src/client.ts",
+        "apps/desktop/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.{test,spec}.{ts,tsx}",
+        "**/test-support/**",
+        "packages/ui/src/vite.ts"
+      ],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun", "bun:*"]
+          }
+        ]
+      }
+    }
+  ]
+}

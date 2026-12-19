@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Node.js Tooling"
+  short_description: "Maintain pnpm, shared TypeScript settings, and CI"
+  default_prompt: "Use $kipivo-node-tooling to diagnose a failed workspace check and verify the fix with a frozen install."

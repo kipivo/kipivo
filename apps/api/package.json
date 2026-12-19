@@ -1,0 +1,29 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node ../../scripts/workspace/start.mjs api",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:*",
+    "@kipivo/contract": "workspace:*",
+    "@kipivo/db": "workspace:*",
+    "@orpc/server": "catalog:",
+    "@voidmix/env": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@types/node": "catalog:dev",
+    "nitro": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev"
+  }
+}

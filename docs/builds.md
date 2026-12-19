@@ -1,0 +1,33 @@
+# Builds, caches and CI
+
+## Local caches
+
+The workspace uses shared caches for repeatable builds. Each checkout still owns its working files, local environment and database. Use shared caches only with trusted source trees.
+
+| Layer      | Scope and location                                                                                | Controls                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| pnpm       | Content-addressed store on the local machine. Run `pnpm store path` to see it.                    | The root manifest pins pnpm and the lockfile records the dependency graph.                                   |
+| Turbo      | App builds, type checks and the generated web route tree.                                         | Set `TURBO_CACHE_DIR` to choose another directory. Run `pnpm build --force` to rebuild.                      |
+| Rust       | sccache compiler outputs shared across checkouts. Cargo keeps its normal registry and Git caches. | Run `sccache --show-stats`. Set `SCCACHE_DIR` before starting the cache server to change local storage.      |
+| Playwright | The browser installed by `pnpm test:browser:install` lives in `.cache/playwright`.                | Use `PLAYWRIGHT_BROWSERS_PATH` for an existing cache or `PLAYWRIGHT_CHANNEL=chrome` for an installed Chrome. |
+
+The [Turbo wrapper](../scripts/workspace/turbo.mjs) uses `$XDG_CACHE_HOME/kipivo/turbo` when configured. Otherwise it uses `~/Library/Caches/kipivo/turbo` on macOS, `%LOCALAPPDATA%\kipivo\turbo` on Windows, or `~/.cache/kipivo/turbo` on Linux. CI defaults to `.turbo/cache`. The task hash includes the operating system, CPU architecture, Node.js version, shared TypeScript configuration and package inputs. The [task graph](../turbo.json) also tracks shared packages, brand assets and route definitions.
+
+The [desktop wrapper](../scripts/desktop/tauri.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. Each checkout has its own Cargo target directory. Native installers and live test results are never restored from the Turbo cache.
+
+## Verify a checkout
+
+Run `pnpm install --frozen-lockfile`, then `pnpm check`. Run `pnpm check:all` on a machine with the [desktop prerequisites](./desktop.md). Run `pnpm build` twice to see Turbo reuse outputs. An edit to `packages/ui/src/theme.css` should invalidate web and desktop builds while preserving the API build.
+
+`pnpm test:browser:install` installs the Chromium headless shell. By default `pnpm test:e2e` starts fresh development servers on loopback ports 4310, 4311 and 4312, generates an ephemeral authentication secret and uses an isolated PGlite database. Existing listeners are never reused. Browser tests use test accounts and mock native IPC. They make no live Codex calls.
+
+To test the production outputs, first run `pnpm build` and apply migrations to a disposable PostgreSQL database with `pnpm db:migrate`. Set `KIPIVO_E2E_DATABASE_URL` to that database URL when running `pnpm test:e2e`. This mode writes test accounts to the supplied database. Keep it separate from development and production data.
+
+## GitHub Actions
+
+- [CI](../.github/workflows/ci.yml) runs the workspace checks on Node.js 22 and 24. Its browser job runs the built servers against a disposable PostgreSQL 17 service, migrates the database, and checks the account and desktop flows in Chromium.
+- [Desktop](../.github/workflows/desktop.yml) checks Rust and creates one installer per platform. Each runner caches Cargo downloads and uses the GitHub Actions backend for sccache. Download installers from the workflow run for seven days.
+- The [shared setup action](../.github/actions/setup-workspace/action.yml) installs the pinned package manager, caches the pnpm store and restores Turbo outputs by platform, Node version and dependency graph. Turbo verifies individual task hashes before reusing output.
+- Both workflows can be dispatched manually. They have read-only repository permissions and require no model credentials, deployment keys or production database access. They do not publish releases.
+
+Keep secrets outside build inputs. Supply database and authentication settings at server startup as described in [database setup](./database.md). If you add frontend environment variables that change build output, declare their names in the appropriate Turbo task and treat those values as public.

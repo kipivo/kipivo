@@ -1,0 +1,7 @@
+{
+  "extends": "@kipivo/tsconfig/node.json",
+  "include": ["playwright.config.ts", "tests/**/*.ts"],
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  }
+}

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: kipivo
+      POSTGRES_USER: kipivo
+      POSTGRES_PASSWORD: ${KIPIVO_DB_PASSWORD:?Use pnpm db:setup to configure local PostgreSQL}
+    ports:
+      - "127.0.0.1:${KIPIVO_DB_PORT:-55431}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kipivo", "-d", "kipivo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

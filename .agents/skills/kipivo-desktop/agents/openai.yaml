@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Desktop"
+  short_description: "Trace Tauri commands, agent events, and desktop packaging"
+  default_prompt: "Use $kipivo-desktop to test the local agent in Tauri and verify the fallback in a browser preview."

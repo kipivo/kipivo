@@ -1,0 +1,53 @@
+import { randomBytes } from "node:crypto";
+import { defineConfig } from "@playwright/test";
+
+const web = "http://127.0.0.1:4310";
+const api = "http://127.0.0.1:4311";
+const desktop = "http://127.0.0.1:4312";
+const database = process.env.KIPIVO_E2E_DATABASE_URL;
+const server = { reuseExistingServer: false, timeout: 120_000 };
+const env = {
+  WEB_PORT: "4310",
+  API_PORT: "4311",
+  API_UPSTREAM_URL: api,
+  BETTER_AUTH_URL: web,
+  BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
+  DATABASE_URL: database ?? "",
+};
+
+export default defineConfig({
+  testDir: "./tests",
+  forbidOnly: !!process.env.CI,
+  workers: 2,
+  use: { baseURL: web, channel: process.env.PLAYWRIGHT_CHANNEL },
+  expect: { timeout: 10_000 },
+  projects: [
+    { name: "web", testMatch: "web.spec.ts" },
+    {
+      name: "desktop",
+      testMatch: "desktop.spec.ts",
+      use: { baseURL: desktop, viewport: { width: 920, height: 620 } },
+    },
+  ],
+  webServer: [
+    {
+      ...server,
+      env,
+      command: database ? "pnpm start:api" : "pnpm dev:api",
+      url: api + "/api/health",
+    },
+    {
+      ...server,
+      env,
+      command: database ? "pnpm start:web" : "pnpm --filter web dev",
+      url: web,
+    },
+    {
+      ...server,
+      command: database
+        ? "pnpm --filter desktop exec vite preview --port 4312 --strictPort"
+        : "pnpm dev:desktop-ui --port 4312",
+      url: desktop,
+    },
+  ],
+});

@@ -1,0 +1,13 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: oxlint
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,astro}"
+      run: pnpm exec oxlint --no-error-on-unmatched-pattern -- {staged_files}
+    - name: oxfmt
+      run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern -- {staged_files}
+
+pre-push:
+  jobs:
+    - name: workspace
+      run: pnpm check

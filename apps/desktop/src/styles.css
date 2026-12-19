@@ -1,0 +1,348 @@
+@import "tailwindcss" source("./");
+@import "@kipivo/ui/theme.css";
+
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+}
+
+.workspace {
+  --measure: min(100% - 3rem, 42rem);
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.workspace header,
+.actions,
+.tool,
+.folder,
+.mode,
+.assistant h2,
+.workspace nav {
+  display: flex;
+  align-items: center;
+}
+
+.workspace header {
+  padding: 18px 24px 10px 16px;
+  justify-content: space-between;
+}
+
+.tool,
+.mode,
+.preview {
+  gap: 7px;
+  color: var(--color-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.tool {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.tool:disabled {
+  cursor: default;
+}
+.tool svg,
+.mode svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  stroke-width: 1.7;
+}
+.workspace main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+}
+
+.welcome main {
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.intro {
+  display: grid;
+  justify-items: center;
+  margin-bottom: 26px;
+  gap: 5px;
+  text-align: center;
+}
+
+.intro h1 {
+  font-size: clamp(24px, 4vw, 33px);
+  font-weight: 570;
+  line-height: 1.25;
+  letter-spacing: -0.032em;
+}
+
+.composer {
+  width: var(--measure);
+  flex: none;
+  padding: 16px 13px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+  border-radius: 21px;
+  background: var(--color-surface);
+  box-shadow:
+    0 2px 5px #28160605,
+    0 10px 32px -12px #28160617;
+  transition: border-color 150ms ease;
+}
+
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--color-ink) 40%, transparent);
+}
+.composer textarea {
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  max-height: min(28vh, 240px);
+  padding-inline: 6px;
+  line-height: 1.5;
+  outline: none;
+  font-size: 16px;
+  resize: none;
+}
+.composer textarea::placeholder {
+  color: var(--color-secondary);
+}
+
+.actions {
+  gap: 14px;
+  margin-top: 10px;
+}
+.folder {
+  min-width: 0;
+}
+.folder .tool {
+  min-width: 0;
+}
+.folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder .tool + .tool {
+  flex-shrink: 0;
+  padding-inline: 5px;
+}
+.mode {
+  margin-left: auto;
+  font-size: 12px;
+  gap: 5px;
+}
+.mode svg {
+  width: 14px;
+  height: 14px;
+}
+.preview {
+  padding-left: 6px;
+}
+.send {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  transition: background 120ms ease;
+}
+.send:hover:enabled {
+  background: var(--color-accent);
+}
+.send:disabled {
+  color: var(--color-secondary);
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+.workspace nav {
+  margin: 16px 12px 0;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+}
+.notice,
+.workspace footer {
+  text-align: center;
+  color: var(--color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.notice {
+  min-height: 18px;
+  margin-top: 10px;
+}
+.talking .notice:empty {
+  display: none;
+}
+.workspace footer {
+  padding: 13px 20px 16px;
+}
+
+.history {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  overflow-y: auto;
+}
+.stream {
+  width: var(--measure);
+  margin: 0 auto;
+  padding-block: 18px;
+  font-size: 15px;
+}
+.stream > * + * {
+  margin-top: 20px;
+}
+.user {
+  margin-left: auto;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  width: fit-content;
+  max-width: 86%;
+  border-radius: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assistant h2 {
+  gap: 4px;
+  font-weight: 600;
+  margin: 0 0 7px -5px;
+}
+.response {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.response :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.05em;
+  font-weight: 650;
+  margin: 1em 0 0;
+}
+.response :is(p, ul, ol, table, pre, blockquote) + * {
+  margin-top: 12px;
+}
+.response :is(ol, ul) {
+  padding-left: 22px;
+}
+.response ol {
+  list-style: decimal;
+}
+.response ul {
+  list-style: disc;
+}
+.response pre,
+.response table {
+  display: block;
+  overflow: auto;
+}
+.response pre,
+.response :not(pre) > code,
+.response th {
+  background: var(--color-hover);
+}
+.response :not(pre) > code {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.response code {
+  font-size: 0.9em;
+}
+.response pre {
+  padding: 14px;
+  border-radius: 12px;
+}
+.response :is(td, th) {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+}
+.response blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--color-line);
+}
+.copy {
+  display: inline-flex;
+  padding-inline: 7px;
+  margin: 4px 0 0 -7px;
+}
+.activity {
+  color: var(--color-secondary);
+  font-size: 13px;
+}
+.problem {
+  color: var(--color-accent);
+  font-size: 14px;
+}
+.problem button {
+  margin: 4px 0 0 -10px;
+  text-decoration: underline;
+}
+
+@media (max-height: 560px) {
+  .workspace header {
+    padding-block: 10px 0;
+  }
+  .intro {
+    margin-bottom: 18px;
+  }
+  .intro svg {
+    width: 68px;
+    height: 68px;
+  }
+  .workspace footer {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 550px) {
+  .workspace {
+    --measure: calc(100% - 2rem);
+  }
+  .workspace header {
+    padding-inline: 10px 16px;
+  }
+  .workspace nav {
+    column-gap: 0;
+  }
+  .workspace nav button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .actions {
+    gap: 8px;
+  }
+}
+@media (max-height: 440px) {
+  .welcome main {
+    justify-content: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .activity {
+    animation: breathe 1.5s infinite alternate;
+  }
+  @keyframes breathe {
+    to {
+      opacity: 0.7;
+    }
+  }
+}

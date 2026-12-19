@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "**/pnpm-lock.yaml",
+    "**/Cargo.lock",
+    "skills-lock.json",
+    ".agents/skills/find-skills/**",
+    ".claude/skills/**",
+    ".agents/skills/orpc/**",
+    ".agents/skills/orpc-contract/**",
+    ".agents/skills/turborepo/**",
+    ".agents/skills/vercel-react-best-practices/**",
+    ".agents/skills/supabase-postgres-best-practices/**",
+    ".cursor/skills/**",
+    "**/routeTree.gen.ts",
+    "packages/db/drizzle/**",
+    "**/.output/**",
+    "**/.nitro/**",
+    "**/dist/**",
+    "**/target/**"
+  ],
+  "sortImports": {
+    "newlinesBetween": false
+  }
+}

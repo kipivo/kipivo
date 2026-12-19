@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Only the chat commands registered by the local host are available in the main window.",
+  "windows": ["main"],
+  "permissions": []
+}

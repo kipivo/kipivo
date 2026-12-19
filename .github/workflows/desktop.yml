@@ -1,0 +1,86 @@
+name: Desktop
+
+on:
+  pull_request:
+    branches: [canary, main]
+    paths:
+      - apps/desktop/**
+      - assets/brand/**
+      - crates/**
+      - packages/client/**
+      - packages/ui/**
+      - packages/tsconfig/**
+      - scripts/desktop/**
+      - scripts/workspace/**
+      - .github/actions/setup-workspace/**
+      - .github/workflows/desktop.yml
+      - Cargo.*
+      - package.json
+      - pnpm-*.yaml
+      - turbo.json
+      - mise.toml
+  push:
+    branches: [canary, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.bundle }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundle: dmg
+            artifact: dmg/*.dmg
+          - os: ubuntu-24.04
+            bundle: deb
+            artifact: deb/*.deb
+          - os: windows-latest
+            bundle: nsis
+            artifact: nsis/*.exe
+    env:
+      CARGO_INCREMENTAL: "0"
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - if: runner.os == 'Linux'
+        name: Install Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+      - uses: mozilla-actions/sccache-action@v0.0.11
+      - run: pnpm check:tauri
+      - run: pnpm build:desktop --ci --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Kipivo-${{ runner.os }}-${{ runner.arch }}
+          path: target/release/bundle/${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7

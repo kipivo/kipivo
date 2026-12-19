@@ -1,0 +1,30 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["packages/tsconfig/*.json", "pnpm-workspace.yaml"],
+  "globalEnv": ["KIPIVO_BUILD_PLATFORM"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "web#generate": {
+      "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
+      "outputs": ["src/routeTree.gen.ts"]
+    },
+    "web#typecheck": { "dependsOn": ["^typecheck", "generate"] },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".output/**"]
+    },
+    "desktop#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!src-tauri/**", "$TURBO_ROOT$/assets/brand/web/**"],
+      "outputs": ["dist/**"]
+    },
+    "web#build": {
+      "dependsOn": ["^build", "generate"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/assets/brand/web/**"],
+      "outputs": [".output/**"]
+    },
+    "test": { "cache": false },
+    "bundle": { "cache": false }
+  }
+}

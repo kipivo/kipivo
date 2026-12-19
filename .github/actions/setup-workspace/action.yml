@@ -1,0 +1,25 @@
+name: Set up Kipivo
+description: Install the pinned workspace and restore reusable build outputs.
+inputs:
+  node-version:
+    description: Node.js major or exact version
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
+      id: node
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+    - uses: actions/cache@v6
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+          turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-
+    - shell: bash
+      run: pnpm install --frozen-lockfile

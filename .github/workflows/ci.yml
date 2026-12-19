@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [canary, main]
+  pull_request:
+    branches: [canary, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ matrix.node }}
+      - run: pnpm check
+
+  browser:
+    name: Production browser tests
+    runs-on: ubuntu-24.04
+    needs: check
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kipivo
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: kipivo_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kipivo -d kipivo_test"
+          --health-interval 3s --health-timeout 5s --health-retries 10
+    env:
+      KIPIVO_E2E_DATABASE_URL: postgresql://kipivo:test-only@127.0.0.1:5432/kipivo_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm build
+      - run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ env.KIPIVO_E2E_DATABASE_URL }}
+      - run: pnpm test:browser:install --with-deps
+      - run: pnpm test:e2e

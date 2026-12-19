@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo API"
+  short_description: "Develop API contracts, sessions, and database migrations"
+  default_prompt: "Use $kipivo-api to trace an account request from the oRPC contract through Better Auth and verify it with an isolated database."
