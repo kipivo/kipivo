@@ -1,0 +1,19 @@
+README.md
+  s_4815ab8ebefa50::t_754b69889636d6 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ba2d4be00db55cde54fadb9e905a57980d589e99",
+  "prompts": {},
+  "sessions": {
+    "s_4815ab8ebefa50": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ed0-b42c-70c0-b75e-8ba8dd951cc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
