@@ -18,7 +18,7 @@ Start with the root [package.json](../../../package.json), [pnpm-workspace.yaml]
 
 - Check [turbo.json](../../../turbo.json) and [the workspace wrapper](../../../scripts/workspace/turbo.mjs) together. Include all inputs that change output, including assets outside the package. Make sure a change to a shared dependency invalidates the consuming build.
 - Use `TURBO_CACHE_DIR` to isolate a cache during diagnosis. Compare a cold build, a repeat build, and a run after changing one input. Check that the restored artifact actually starts. Keep runtime credentials, live tests, and native installers out of the shared cache.
-- For native cache misses, check `sccache --show-stats`, the selected Rust toolchain, and [the Tauri wrapper](../../../apps/desktop/scripts/tauri.mjs). Keep Cargo target directories local to each checkout.
+- For native cache misses, check `sccache --show-stats`, the selected Rust toolchain, and [the desktop wrapper](../../../apps/desktop/scripts/desktop.mjs). Keep Cargo target directories local to each checkout.
 
 ## Troubleshooting failed checks
 

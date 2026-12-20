@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/tauri.mjs dev",
+    "dev": "node scripts/desktop.mjs dev",
     "dev:ui": "vite",
     "build": "vite build",
-    "bundle": "node scripts/tauri.mjs build",
-    "check:tauri": "node scripts/tauri.mjs check",
+    "bundle": "node scripts/desktop.mjs build",
+    "check:desktop": "node scripts/desktop.mjs check",
     "test": "node --test \"scripts/*.test.mjs\"",
-    "test:agent": "node scripts/tauri.mjs agent",
+    "test:agent": "node scripts/desktop.mjs agent",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

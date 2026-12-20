@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { chooseFolder, isDesktop, newChat, sendMessage, stopReply } from "../../lib/agent.ts";
+import { DesktopAccount } from "../account/desktop-account.tsx";
 import { Response } from "./response.tsx";
 
 const ideas = [
@@ -182,7 +183,10 @@ export function Chat() {
         >
           <PenSquare /> <span className="max-[440px]:sr-only">{t("newChat")}</span>
         </button>
-        <Preferences {...preferences} />
+        <div className="flex items-center gap-2">
+          <Preferences {...preferences} />
+          {isDesktop && <DesktopAccount />}
+        </div>
       </header>
       <main>
         {empty ? (

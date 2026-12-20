@@ -11,6 +11,31 @@ The desktop app uses React and Vite in a Tauri 2 WebView. The [host](../apps/des
 
 The desktop searches the process PATH and common installation directories, including Homebrew and nvm on macOS. For a nonstandard installation, set `KIPIVO_CODEX_BIN` to an absolute executable path in the environment that starts the app. A desktop launcher may have a different PATH from your terminal.
 
+## Sign in through the browser
+
+1. Start `pnpm dev:web` and `pnpm dev:desktop` in separate terminals. Choose **Sign in** beside the appearance controls.
+2. Sign in or create an account in the system browser. If it does not open, visit the address shown in the app and enter the eight-character code.
+3. Check the account email and compare the code with your own desktop window. Choose **Codes match, sign in** only if both are correct. Decline unexpected requests. Return to the desktop app and allow a few seconds for the account to appear.
+
+Each code lasts ten minutes. The desktop retries automatically if the connection drops or the server asks it to slow down. **Cancel sign-in** stops a pending sign-in even while the app is waiting for the server. If you decline or the code expires, start again from the app.
+
+Kipivo saves its desktop session in macOS Keychain, Windows Credential Manager or Linux Secret Service. Unlock the credential store if prompted. If it cannot be read, **Continue sign-in** retries access and allows a temporary sign-in without overwriting an unreadable entry. If the store remains unavailable or rejects a write, the app keeps the new session in native memory until you quit and displays a notice. It never writes a plaintext fallback file.
+
+The app checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. If the credential store is locked, automatic checks pause. Unlock the store and select your account to retry. On Linux, you can start Secret Service and retry without restarting Kipivo.
+
+Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server is unreachable, the app reports that only local sign-out succeeded. The browser and Codex CLI keep their own sessions.
+
+### Configure the web origin
+
+Set `KIPIVO_WEB_URL` in the environment that starts or builds the native app. Use the public origin from `BETTER_AUTH_URL`, with no credentials, path, query or fragment. Dev defaults to `http://127.0.0.1:3100` and accepts HTTP only for loopback. Prod requires an explicit HTTPS origin. A build without a valid origin keeps local chat available and reports the missing configuration when you select **Sign in**.
+
+```sh
+KIPIVO_WEB_URL=http://127.0.0.1:3200 pnpm dev:desktop
+KIPIVO_WEB_URL=https://app.example.com pnpm build:desktop:prod
+```
+
+Set the public `KIPIVO_WEB_URL` repository variable for the Desktop workflow. Changing the origin requires a rebuild. Keep database credentials and the Better Auth secret on the API server. When upgrading an existing database, apply the [device authorization migration](./database.md#use-an-existing-postgresql-server) before enabling desktop sign-in.
+
 ## Recover a chat
 
 **New chat** clears the conversation and keeps the visible folder. Reloading the window clears both the conversation and its folder. The editor accepts drafts while the host resets, and sending stays disabled until the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
@@ -42,7 +67,7 @@ Set `CARGO_TARGET_DIR` once to choose a shared output root. Prod writes to `<roo
 
 ## Package and verify
 
-Run `pnpm check:tauri`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS. The [desktop workflow](../.github/workflows/desktop.yml) builds a macOS DMG, a Windows NSIS installer and a Debian package on their host systems.
+Run `pnpm check:desktop`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS. The [desktop workflow](../.github/workflows/desktop.yml) builds a macOS DMG, a Windows NSIS installer and a Debian package on their host systems.
 
 Local macOS bundles use [ad-hoc signing](https://v2.tauri.app/distribute/sign/macos/). Public distribution requires the appropriate platform signing credentials and Apple notarization. The workflow stores test artifacts without publishing a release.
 

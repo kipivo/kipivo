@@ -1,0 +1,1 @@
+CREATE INDEX "idx_device_code_user" ON "device_code" ("user_id");

@@ -64,3 +64,77 @@ test("only loopback is trusted by default and overrides replace the list", () =>
     /API_TRUSTED_PROXY_IPS/,
   );
 });
+
+test("optional OAuth providers and email transports validate pairs and reject conflicts", () => {
+  const baseline = loadApiEnv(required);
+  assert.deepEqual(baseline.socialProviders, {});
+  assert.equal(baseline.mailer, undefined);
+
+  assert.throws(
+    () => loadApiEnv({ ...required, GITHUB_CLIENT_ID: "gh-id" }),
+    /GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET/,
+  );
+  assert.throws(
+    () => loadApiEnv({ ...required, GOOGLE_CLIENT_SECRET: "g-secret" }),
+    /GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/,
+  );
+  const social = loadApiEnv({
+    ...required,
+    GITHUB_CLIENT_ID: "gh-id",
+    GITHUB_CLIENT_SECRET: "gh-secret",
+    GOOGLE_CLIENT_ID: "g-id",
+    GOOGLE_CLIENT_SECRET: "g-secret",
+  });
+  assert.deepEqual(social.socialProviders, {
+    github: { clientId: "gh-id", clientSecret: "gh-secret" },
+    google: { clientId: "g-id", clientSecret: "g-secret" },
+  });
+
+  assert.throws(
+    () => loadApiEnv({ ...required, RESEND_API_KEY: "re_test" }),
+    /RESEND_API_KEY and AUTH_EMAIL_FROM/,
+  );
+  assert.throws(
+    () => loadApiEnv({ ...required, AUTH_EMAIL_FROM: "not-an-email" }),
+    /AUTH_EMAIL_FROM/,
+  );
+  assert.throws(
+    () => loadApiEnv({ ...required, AUTH_EMAIL_WEBHOOK_SECRET: "secret" }),
+    /AUTH_EMAIL_WEBHOOK_SECRET/,
+  );
+  assert.throws(
+    () => loadApiEnv({ ...required, AUTH_EMAIL_WEBHOOK_URL: "http://mail.example.com/hook" }),
+    /AUTH_EMAIL_WEBHOOK_URL/,
+  );
+  assert.throws(
+    () =>
+      loadApiEnv({
+        ...required,
+        RESEND_API_KEY: "re_test",
+        AUTH_EMAIL_FROM: "Kipivo <noreply@example.com>",
+        AUTH_EMAIL_WEBHOOK_URL: "https://mail.example.com/hook",
+      }),
+    /not both/,
+  );
+
+  const resend = loadApiEnv({
+    ...required,
+    RESEND_API_KEY: "re_test",
+    AUTH_EMAIL_FROM: "Kipivo <noreply@example.com>",
+  });
+  assert.deepEqual(resend.mailer, {
+    kind: "resend",
+    apiKey: "re_test",
+    from: "Kipivo <noreply@example.com>",
+  });
+
+  const webhook = loadDevAuth({
+    AUTH_EMAIL_WEBHOOK_URL: "http://127.0.0.1:4399/mail",
+    AUTH_EMAIL_WEBHOOK_SECRET: "hook-secret",
+  });
+  assert.deepEqual(webhook.mailer, {
+    kind: "webhook",
+    url: "http://127.0.0.1:4399/mail",
+    secret: "hook-secret",
+  });
+});

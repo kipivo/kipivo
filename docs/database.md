@@ -43,6 +43,14 @@ Use [the environment template](../.env.example) for a separately managed databas
 
 Review the migration SQL and confirm the database target before running `pnpm db:migrate`. Production startup requires all three API settings and a reachable database. It leaves schema changes to the explicit migration step. The production build has no in-memory database fallback.
 
+The desktop sign-in migrations add the `device_code` table and index its `user_id` foreign key for cascading deletes. The API removes expired requests when issuing a new code. Approved codes can be redeemed once for an independent session. Treat device codes, session tokens, cookies and authorization headers as secrets. Keep request bodies and credentials out of proxy logs. Set the [desktop web origin](./desktop.md#configure-the-web-origin) to match `BETTER_AUTH_URL`.
+
+## Optional OAuth, account linking and email flows
+
+- **GitHub and Google OAuth**: Set `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and/or `GOOGLE_CLIENT_ID` with `GOOGLE_CLIENT_SECRET`, in the API environment. Register `<BETTER_AUTH_URL>/api/auth/callback/github` and `<BETTER_AUTH_URL>/api/auth/callback/google` with each provider. OAuth tokens are encrypted at rest with `BETTER_AUTH_SECRET`. Same-email account linking is enabled for trusted providers, and users must keep at least one connected sign-in method.
+- **Email verification, password reset and magic links**: Configure either `RESEND_API_KEY` with `AUTH_EMAIL_FROM`, or `AUTH_EMAIL_WEBHOOK_URL` (HTTPS in production, loopback HTTP allowed locally) with an optional `AUTH_EMAIL_WEBHOOK_SECRET`. When configured, the API sends verification emails on sign-up, supports password reset via `/reset-password`, and enables hashed single-use magic-link sign-in. Never log reset, verification or magic-link URLs.
+- **Active sessions and account settings**: Signed-in users can update their name, change or set a password, connect or disconnect OAuth providers, and list or revoke active browser and desktop sessions from the web app without exposing raw session tokens to the browser.
+
 ## Client addresses and rate limits
 
 The web server uses the address of the incoming connection by default. It replaces the `X-Real-IP` header when it forwards a request. The API checks the address of its own peer before passing a single address to [Better Auth](https://better-auth.com/docs/concepts/rate-limit). A direct request uses its connection address. An unknown connection never inherits an address from the request headers.

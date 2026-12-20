@@ -287,3 +287,165 @@ test.describe("Chinese browser", () => {
     await expect(page.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
   });
 });
+
+test("a desktop request survives web sign-up, requires confirmation and can be declined", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const client = { client_id: "kipivo-desktop" };
+  async function start() {
+    const response = await request.post("/api/auth/device/code", {
+      headers: { origin },
+      data: client,
+    });
+    expect(response.status()).toBe(200);
+    const { verification_uri_complete, user_code, device_code } = await response.json();
+    return {
+      link: verification_uri_complete,
+      code: user_code.slice(0, 4) + "-" + user_code.slice(4),
+      exchange: () =>
+        request.post("/api/auth/device/token", {
+          headers: { origin },
+          data: {
+            ...client,
+            device_code,
+            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          },
+        }),
+    };
+  }
+
+  const login = await start();
+  const email = `desktop-${crypto.randomUUID()}@example.test`;
+  await page.setViewportSize({ width: 320, height: 640 });
+  const documentResponse = await page.goto(login.link);
+  expect(documentResponse?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(documentResponse?.headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  const create = page.getByRole("button", { name: "Create account" });
+  await create.click();
+  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(crypto.randomUUID());
+  await create.press("Enter");
+  await expect(page.getByText(login.code)).toBeVisible();
+  await expect(page.getByText(email, { exact: false })).toBeVisible();
+  await page.reload();
+  await changeLanguage(page, "zh-CN");
+  await expect(page.getByText(login.code)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole("button", { name: "验证码一致，确认登录" }).press("Enter");
+  await expect(page.getByRole("status")).toContainText("已确认登录");
+  const approved = await login.exchange();
+  expect(approved.status()).toBe(200);
+  const { access_token } = await approved.json();
+  const headers = { authorization: "Bearer " + access_token, origin };
+  const session = await request.get("/api/auth/get-session", { headers });
+  expect((await session.json())?.user?.email).toBe(email);
+  expect((await request.post("/api/auth/sign-out", { headers, data: {} })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("验证码无效");
+  await expect(page.getByRole("button", { name: "验证码一致，确认登录" })).toHaveCount(0);
+
+  const denied = await start();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/device");
+  await changeLanguage(page, "en");
+  const field = page.getByLabel("Code from Kipivo Desktop");
+  const pasted = `  ${denied.code.toLowerCase().replace("-", " - ")}  `;
+  await field.fill(pasted);
+  await expect(field).toHaveValue(pasted);
+  await field.press("Enter");
+  await expect(page.getByText(denied.code)).toBeVisible();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByRole("status")).toContainText("Sign-in declined");
+  expect((await (await denied.exchange()).json()).error).toBe("access_denied");
+  await page.getByRole("link", { name: "Return to Kipivo" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Ada" })).toBeVisible();
+});
+
+test("account settings update profile, change password, revoke desktop sessions and handle reset links", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const email = `settings-${crypto.randomUUID()}@example.test`;
+  const password = crypto.randomUUID();
+  const nextPassword = crypto.randomUUID();
+
+  // 1. Register and sign in on the web app at a narrow viewport.
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Ada" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  // 2. Rename profile and verify persistence across reload.
+  await page.getByLabel("Name", { exact: true }).fill("Ada Lovelace");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Ada Lovelace" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Welcome, Ada Lovelace" })).toBeVisible();
+
+  // 3. Approve a desktop session, verify it appears under Active sessions, and revoke it remotely.
+  const codeResponse = await request.post("/api/auth/device/code", {
+    headers: { origin },
+    data: { client_id: "kipivo-desktop" },
+  });
+  expect(codeResponse.status()).toBe(200);
+  const { verification_uri_complete, device_code } = await codeResponse.json();
+  await page.goto(verification_uri_complete);
+  await page.getByRole("button", { name: "Codes match, sign in" }).click();
+  await expect(page.getByRole("status")).toContainText("Sign-in approved");
+  const tokenResponse = await request.post("/api/auth/device/token", {
+    headers: { origin },
+    data: {
+      client_id: "kipivo-desktop",
+      device_code,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    },
+  });
+  expect(tokenResponse.status()).toBe(200);
+  const { access_token } = await tokenResponse.json();
+  const desktopHeaders = { authorization: "Bearer " + access_token, origin };
+  expect(
+    (await (await request.get("/api/auth/get-session", { headers: desktopHeaders })).json())?.user
+      ?.email,
+  ).toBe(email);
+
+  await page.goto("/");
+  await expect(page.getByText("This browser")).toBeVisible();
+  await expect(page.getByText("Other device")).toBeVisible();
+  await page.getByRole("button", { name: "Revoke other sessions" }).click();
+  await expect(page.getByRole("status")).toContainText("Signed out 1 other sessions");
+  expect(
+    await (await request.get("/api/auth/get-session", { headers: desktopHeaders })).json(),
+  ).toBeNull();
+
+  // 4. Change password, sign out, and sign back in with the new password.
+  await page.getByLabel("Current password", { exact: true }).fill(password);
+  await page.getByLabel("New password", { exact: true }).fill(nextPassword);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Password updated" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(nextPassword);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Ada Lovelace" })).toBeVisible();
+
+  // 5. Missing/invalid password reset token route shows a localized alert with security headers.
+  const resetResponse = await page.goto("/reset-password?error=INVALID_TOKEN");
+  expect(resetResponse?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(resetResponse?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(page.getByRole("alert")).toContainText("invalid or has expired");
+});

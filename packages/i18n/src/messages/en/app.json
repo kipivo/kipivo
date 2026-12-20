@@ -57,6 +57,32 @@
     "STOPPED": "Stopped.",
     "REPLY_INCOMPLETE": "The reply was incomplete. Please try again.",
     "INTERRUPTED": "The reply was interrupted. Please try again.",
-    "STOP_FAILED": "Couldn’t stop the reply. Try again or reopen Kipivo."
+    "STOP_FAILED": "Couldn’t stop the reply. Try again or reopen Kipivo.",
+    "ACCOUNT_CONFIG": "This build has no valid Kipivo web address. Contact your administrator.",
+    "ACCOUNT_STORAGE": "Couldn’t access the system credential store. Unlock it and retry, or continue with a temporary session.",
+    "ACCOUNT_SIGN_OUT_STORAGE": "Couldn’t remove the saved session. Unlock the system credential store and sign out again.",
+    "ACCOUNT_UNAVAILABLE": "Couldn’t reach Kipivo. Check your connection and try again.",
+    "ACCOUNT_EXPIRED": "The sign-in code expired. Sign in again to get a new code.",
+    "ACCOUNT_DENIED": "Sign-in was declined in your browser.",
+    "ACCOUNT_LIMITED": "Too many requests. Wait a minute and try again.",
+    "ACCOUNT_LOCAL_ONLY": "Signed out on this computer. Kipivo couldn’t revoke the session on the server."
+  },
+  "account": {
+    "signIn": "Sign in",
+    "signOut": "Sign out of desktop",
+    "heading": "Sign in to Kipivo",
+    "profile": "Kipivo account for {email}",
+    "verify": "Check that this code matches the one in your browser before approving.",
+    "retrying": "Waiting for Kipivo to respond. This code is still active. We’ll retry automatically.",
+    "unlock": "Couldn’t check the saved session. Unlock the system credential store and retry.",
+    "opening": "Opening your browser…",
+    "manual": "If the browser didn’t open, go to {url} and enter this code.",
+    "close": "Close",
+    "cancel": "Cancel sign-in",
+    "profileOffline": "Kipivo account",
+    "offline": "Couldn’t verify your saved session. Reconnect to try again or sign out on this computer.",
+    "temporary": "The system couldn’t save your session. You’ll need to sign in again after quitting Kipivo.",
+    "done": "Done",
+    "retryStorage": "Continue sign-in"
   }
 }

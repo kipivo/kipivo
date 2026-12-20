@@ -1,6 +1,6 @@
 # Kipivo
 
-Kipivo is a work in progress. Its Tauri desktop app can ask a local Codex CLI about a project and continue the conversation. Its web app supports email and password accounts through a separate API. You can run either surface on its own.
+Kipivo is a work in progress. Its Tauri desktop app can ask a local Codex CLI about a project and continue the conversation. Its desktop app can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
 
 ## Get started
 
@@ -24,6 +24,8 @@ pnpm dev:desktop
 ```
 
 This opens **Kipivo Dev** with Vite and Cargo's debug executable. The packaged Dev and Prod apps use distinct application IDs and executable names, so you can install them side by side. See [desktop environments](./docs/desktop.md#desktop-environments) for package names and output locations.
+
+To try [desktop sign-in](./docs/desktop.md#sign-in-through-the-browser), keep `pnpm dev:web` running alongside `pnpm dev:desktop`. Choose **Sign in** in Kipivo Dev, sign in or register in the browser, and approve only after comparing the codes. You can skip this step for local chat.
 
 Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current Codex thread. **New chat** starts a fresh conversation in the same folder. Changing folders starts a fresh conversation as well.
 

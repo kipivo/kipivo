@@ -1,6 +1,6 @@
 import { BlockList } from "node:net";
 import { clientIp, clientIpHeader } from "@kipivo/auth/proxy";
-import { createAuth, type AuthSettings } from "@kipivo/auth/server";
+import { configuredSocialProviders, createAuth, type AuthSettings } from "@kipivo/auth/server";
 import type { Database } from "@kipivo/db";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
@@ -10,6 +10,10 @@ const rpcPrefix = "/api/rpc";
 
 export function createApi(db: Database, settings: AuthSettings & { trustedPeers?: BlockList }) {
   const auth = createAuth(db, settings);
+  const capabilities = {
+    providers: configuredSocialProviders(settings.socialProviders),
+    email: Boolean(settings.sendEmail),
+  };
   const peers = settings.trustedPeers ?? new BlockList();
   const rpc = new RPCHandler(router);
   const app = new Hono();
@@ -33,7 +37,7 @@ export function createApi(db: Database, settings: AuthSettings & { trustedPeers?
     const setCookies: string[] = [];
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: rpcPrefix,
-      context: { auth, headers: c.req.raw.headers, setCookies },
+      context: { auth, db, capabilities, headers: c.req.raw.headers, setCookies },
     });
     if (!matched) return c.notFound();
     for (const cookie of setCookies) response.headers.append("set-cookie", cookie);

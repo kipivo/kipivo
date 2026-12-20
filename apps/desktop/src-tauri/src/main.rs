@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
+
 use std::{
     path::PathBuf,
     sync::{Mutex, MutexGuard},
@@ -208,6 +210,10 @@ async fn stop_reply(chat: State<'_, Chat>, channel_id: Option<u32>) -> Result<bo
 fn main() {
     tauri::Builder::default()
         .manage(Chat::default())
+        .setup(|app| {
+            app.manage(account::Account::new(&app.config().identifier));
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -219,6 +225,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            account::account_status,
+            account::start_sign_in,
+            account::cancel_sign_in,
+            account::sign_out,
             new_chat,
             choose_folder,
             send_message,

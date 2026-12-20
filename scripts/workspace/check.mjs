@@ -29,5 +29,5 @@ if (mode === "test") {
     "build",
   ])
     pnpm("run", script);
-  if (mode === "all") pnpm("run", "check:tauri");
+  if (mode === "all") pnpm("run", "check:desktop");
 }

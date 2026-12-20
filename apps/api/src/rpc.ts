@@ -1,25 +1,84 @@
-import type { createAuth } from "@kipivo/auth/server";
-import { contract } from "@kipivo/contract/api";
+import {
+  hasCredentialPassword,
+  listActiveSessions,
+  revokeOtherUserSessions,
+  revokeUserSession,
+  type createAuth,
+} from "@kipivo/auth/server";
+import { contract, type AuthCapabilities } from "@kipivo/contract/api";
+import type { Database } from "@kipivo/db";
 import { implement } from "@orpc/server";
 
-type RpcContext = {
+export type RpcContext = {
   auth: ReturnType<typeof createAuth>;
+  db: Database;
+  capabilities: AuthCapabilities;
   headers: Headers;
   setCookies: string[];
 };
 
 const api = implement(contract).$context<RpcContext>();
 
+async function readSession(context: RpcContext) {
+  const { headers, response } = await context.auth.api.getSession({
+    headers: context.headers,
+    returnHeaders: true,
+  });
+  // Forward renewed and expired cookies when the session is read over RPC.
+  context.setCookies.push(...headers.getSetCookie());
+  return response;
+}
+
 export const router = api.router({
+  authCapabilities: api.authCapabilities.handler(({ context }) => context.capabilities),
   me: api.me.handler(async ({ context }) => {
-    const { headers, response } = await context.auth.api.getSession({
-      headers: context.headers,
-      returnHeaders: true,
-    });
-    // Forward renewed and expired cookies when the session is read over RPC.
-    context.setCookies.push(...headers.getSetCookie());
-    if (!response) return null;
-    const { id, name, email } = response.user;
-    return { id, name, email };
+    const current = await readSession(context);
+    if (!current) return null;
+    const { id, name, email, emailVerified } = current.user;
+    const hasPassword = await hasCredentialPassword(context.db, id);
+    return { id, name, email, emailVerified, hasPassword };
   }),
+  sessions: {
+    list: api.sessions.list.handler(async ({ context, errors }) => {
+      const current = await readSession(context);
+      if (!current) throw errors.UNAUTHORIZED();
+      return listActiveSessions(context.db, current.user.id, current.session.id);
+    }),
+    revoke: api.sessions.revoke.handler(async ({ context, input, errors }) => {
+      const current = await readSession(context);
+      if (!current) throw errors.UNAUTHORIZED();
+      if (input.sessionId === current.session.id) {
+        const { headers } = await context.auth.api.signOut({
+          headers: context.headers,
+          returnHeaders: true,
+        });
+        context.setCookies.push(...headers.getSetCookie());
+        return { current: true };
+      }
+      const revoked = await revokeUserSession(context.db, current.user.id, input.sessionId);
+      if (!revoked) throw errors.NOT_FOUND();
+      return { current: false };
+    }),
+    revokeOthers: api.sessions.revokeOthers.handler(async ({ context, errors }) => {
+      const current = await readSession(context);
+      if (!current) throw errors.UNAUTHORIZED();
+      const count = await revokeOtherUserSessions(context.db, current.user.id, current.session.id);
+      return { count };
+    }),
+  },
+  account: {
+    setPassword: api.account.setPassword.handler(async ({ context, input, errors }) => {
+      const current = await readSession(context);
+      if (!current) throw errors.UNAUTHORIZED();
+      try {
+        await context.auth.api.setPassword({
+          headers: context.headers,
+          body: { newPassword: input.newPassword },
+        });
+      } catch {
+        throw errors.BAD_REQUEST();
+      }
+      return { status: true as const };
+    }),
+  },
 });

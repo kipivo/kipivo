@@ -13,7 +13,7 @@ The workspace uses shared caches for repeatable builds. Each checkout still owns
 
 The [Turbo wrapper](../scripts/workspace/turbo.mjs) uses `$XDG_CACHE_HOME/kipivo/turbo` when configured. Otherwise it uses `~/Library/Caches/kipivo/turbo` on macOS, `%LOCALAPPDATA%\kipivo\turbo` on Windows, or `~/.cache/kipivo/turbo` on Linux. CI defaults to `.turbo/cache`. The task hash includes the operating system, CPU architecture, Node.js version, shared TypeScript configuration and package inputs. The [task graph](../turbo.json) also tracks shared packages, brand assets and route definitions.
 
-The [desktop wrapper](../apps/desktop/scripts/tauri.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. [Dev and Prod installers](./desktop.md#desktop-environments) use separate target directories in each checkout. Native installers and live test results are never restored from the Turbo cache.
+The [desktop wrapper](../apps/desktop/scripts/desktop.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. [Dev and Prod installers](./desktop.md#desktop-environments) use separate target directories in each checkout. Native installers and live test results are never restored from the Turbo cache.
 
 ## Verify a checkout
 

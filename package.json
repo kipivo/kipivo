@@ -36,7 +36,7 @@
     "test:e2e": "node scripts/workspace/browser.mjs test",
     "test:agent": "pnpm --filter desktop test:agent",
     "check:arch": "node scripts/architecture-checks/run.mjs",
-    "check:tauri": "pnpm --filter desktop check:tauri",
+    "check:desktop": "pnpm --filter desktop check:desktop",
     "check:skills": "node scripts/workspace/skills.mjs",
     "check": "node scripts/workspace/check.mjs",
     "check:all": "node scripts/workspace/check.mjs all"

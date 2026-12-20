@@ -1,0 +1,56 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d7620fe7-0558-45ad-9c69-cd2ac1773143",
+  "prevIds": [
+    "c05bb93d-dfe6-424f-92a2-bc68f8003050"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "device_code",
+        "idx_device_code_user"
+      ],
+      "writes": [
+        "s|idx|public.idx_device_code_user",
+        "n|idx|public.idx_device_code_user",
+        "e|idx|public.idx_device_code_user",
+        "n|rel|public.idx_device_code_user"
+      ],
+      "reads": [
+        "n|tbl|public.device_code",
+        "n|sch|public",
+        "n|col|public.device_code.user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "device_code",
+        "name": "idx_device_code_user",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

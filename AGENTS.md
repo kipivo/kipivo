@@ -25,12 +25,12 @@
 
 Run focused checks as you work. Before handing off changes, run `pnpm check` from the repository root. It covers lint, formatting, architecture, skills, migration history, TypeScript, tests, and JavaScript builds. `pnpm check:all` adds Rust formatting, Clippy, and tests.
 
-| Change                  | Additional verification                                                                                                                                                                        |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI                     | Run `pnpm dev Ada`.                                                                                                                                                                            |
-| API, auth, or database  | Run `pnpm --filter api test` and verify relevant requests against a disposable database.                                                                                                       |
-| Web or shared UI        | Run `pnpm test:e2e`. Walk the changed flow in a browser, including keyboard navigation and a narrow viewport. Check shared views in the desktop app too.                                       |
-| Desktop or native crate | Run `pnpm check:tauri` and exercise the operation in `pnpm dev:desktop`. For startup and packaging changes, run `pnpm build:desktop` and open the bundle with the development servers stopped. |
+| Change                  | Additional verification                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CLI                     | Run `pnpm dev Ada`.                                                                                                                                                                              |
+| API, auth, or database  | Run `pnpm --filter api test` and verify relevant requests against a disposable database.                                                                                                         |
+| Web or shared UI        | Run `pnpm test:e2e`. Walk the changed flow in a browser, including keyboard navigation and a narrow viewport. Check shared views in the desktop app too.                                         |
+| Desktop or native crate | Run `pnpm check:desktop` and exercise the operation in `pnpm dev:desktop`. For startup and packaging changes, run `pnpm build:desktop` and open the bundle with the development servers stopped. |
 
 Report what passed and explain the impact of anything left unverified.
 

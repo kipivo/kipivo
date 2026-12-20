@@ -9,6 +9,7 @@ test("preview allows drafting without claiming to have a native agent", async ({
   await expect(composer).toHaveValue(/Explain how/);
   await expect(page.getByRole("button", { name: "Copy prompt" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
   await page.getByRole("radio", { name: "Dark" }).check();
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(composer).toHaveValue("");
@@ -100,6 +101,7 @@ test("the desktop sends a draft, renders inert markdown, follows up and stops", 
             events: { onmessage: (event: object) => void };
           },
         ) {
+          if (command === "account_status") return { state: "signedOut" };
           if (command === "choose_folder") return (folder = "example");
           if (command === "new_chat") return args.clearFolder ? (folder = null) : folder;
           if (command === "stop_reply") {
@@ -177,6 +179,7 @@ test("reloading a busy chat blocks sends until the previous project and thread a
             events: { onmessage(event: object): void };
           },
         ) {
+          if (command === "account_status") return { state: "signedOut" };
           if (command === "new_chat") {
             host.opens = String(Number(host.opens ?? 0) + 1);
             if (host.running) throw "CHAT_BUSY";
@@ -253,6 +256,7 @@ test("an unexpected startup failure keeps the draft and offers a safe retry", as
       isTauri: true,
       __TAURI_INTERNALS__: {
         async invoke(command: string) {
+          if (command === "account_status") return { state: "signedOut" };
           if (command !== "new_chat") throw new Error("Unexpected command");
           if (failed) return null;
           failed = true;
@@ -287,6 +291,7 @@ test("stopping during channel delivery preserves success and a failed stop can b
       __TAURI_INTERNALS__: {
         transformCallback: () => ++nextChannel,
         async invoke(command: string, args: { channelId: number; events: Events; prompt: string }) {
+          if (command === "account_status") return { state: "signedOut" };
           if (command === "new_chat") return null;
           if (command === "send_message") {
             channel = args.events;
@@ -333,4 +338,331 @@ test("stopping during channel delivery preserves success and a failed stop can b
   await expect(page.getByRole("alert")).toContainText("Stopped.");
   await expect(page.getByRole("log")).not.toContainText("Cancelled answer");
   await expect(page.getByRole("log")).toContainText("Completed answer");
+});
+
+test("Escape interrupts a delayed code request without signing out a saved session", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let finish: ((value: object) => void) | undefined;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "new_chat") return null;
+          if (command === "account_status") return { state: "signedOut" };
+          if (command === "start_sign_in") {
+            return new Promise((resolve) => {
+              finish = resolve;
+            });
+          }
+          if (command === "cancel_sign_in") {
+            finish?.({
+              state: "pending",
+              code: "ABCD2345",
+              url: "https://example.test/device",
+              retryMs: 5000,
+              retrying: false,
+            });
+            return { state: "signedOut" };
+          }
+          throw new Error("Unexpected command");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await signIn.click();
+  await expect(page.getByRole("button", { name: "Cancel sign-in" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(signIn).toBeEnabled();
+});
+
+test("browser sign-in, cancellation, recovery and sign-out preserve the local draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.addInitScript(() => {
+    const signedOut = { state: "signedOut" };
+    const pending = {
+      state: "pending",
+      code: "ABCDEFGH",
+      url: "https://example.test/device",
+      retryMs: 70,
+      retrying: false,
+    };
+    const signedIn = {
+      state: "signedIn",
+      temporary: false,
+      user: { name: "Ada", email: "ada@example.test" },
+    };
+    let waiting = false;
+    let attempts = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "new_chat") return null;
+          if (command === "start_sign_in") {
+            attempts++;
+            waiting = true;
+            return pending;
+          }
+          if (command === "account_status") {
+            if (waiting && attempts === 2) {
+              waiting = false;
+              throw "ACCOUNT_DENIED";
+            }
+            if (waiting && attempts === 3) {
+              waiting = false;
+              sessionStorage.authorized = "yes";
+            }
+            return waiting
+              ? { ...pending, retrying: true }
+              : sessionStorage.authorized
+                ? signedIn
+                : signedOut;
+          }
+          if (command === "cancel_sign_in" || command === "sign_out") {
+            waiting = false;
+            if (command === "sign_out") delete sessionStorage.authorized;
+            return signedOut;
+          }
+          throw new Error("Unexpected command");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const draft = page.getByRole("textbox");
+  await draft.fill("Keep this draft");
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await signIn.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("ABCD-EFGH");
+  await expect(dialog).toContainText("https://example.test/device");
+  await expect(dialog).toContainText("retry automatically");
+  await expect(dialog).toContainText("ABCD-EFGH");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(draft).toHaveValue("Keep this draft");
+  await signIn.click();
+  await expect(dialog.getByRole("alert")).toContainText("declined");
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog).toContainText("ada@example.test");
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveValue("Keep this draft");
+  await page.reload();
+  const profile = page.getByRole("button", { name: /ada@example.test/ });
+  await expect(profile).toBeVisible();
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await profile.click();
+  await dialog.getByRole("button", { name: "退出桌面端登录" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "登录", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(480);
+});
+
+test("an offline session can recover, explain temporary storage and sign out locally", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let online = false;
+    window.addEventListener("reconnect", () => {
+      online = true;
+    });
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "new_chat") return null;
+          if (command === "account_status") {
+            return online
+              ? {
+                  state: "signedIn",
+                  temporary: true,
+                  user: { name: "Ada", email: "ada@example.test" },
+                }
+              : { state: "offline" };
+          }
+          if (command === "sign_out") throw "ACCOUNT_LOCAL_ONLY";
+          throw new Error("Unexpected command");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Kipivo account" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Couldn’t verify");
+  await page.evaluate(() => window.dispatchEvent(new Event("reconnect")));
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog).toContainText("after quitting Kipivo");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: /ada@example.test/ }).click();
+  await dialog.getByRole("button", { name: "Sign out of desktop" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("couldn’t revoke");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+});
+
+test("focus refreshes are throttled and a dismissed credential prompt waits for an explicit retry", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    let reads = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "new_chat") return null;
+          if (command !== "account_status") throw new Error("Unexpected command");
+          document.body.dataset.reads = String(++reads);
+          if (reads === 2) {
+            await new Promise<void>((resolve) =>
+              window.addEventListener("dismiss-prompt", () => resolve(), { once: true }),
+            );
+            throw "ACCOUNT_STORAGE";
+          }
+          return {
+            state: "signedIn",
+            temporary: false,
+            user: { name: "Ada", email: "ada@example.test" },
+          };
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const profile = page.getByRole("button", { name: /ada@example.test/ });
+  const body = page.locator("body");
+  const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(profile).toBeEnabled();
+  await focus();
+  await expect(body).toHaveAttribute("data-reads", "1");
+  await page.clock.fastForward(31_000);
+  await focus();
+  await expect(body).toHaveAttribute("data-reads", "2");
+  await page.clock.fastForward(31_000);
+  await focus();
+  await expect(body).toHaveAttribute("data-reads", "2");
+  await page.evaluate(() => window.dispatchEvent(new Event("dismiss-prompt")));
+  await expect(page.locator('dialog [role="alert"]')).toContainText("Unlock");
+  await page.clock.fastForward(31_000);
+  await focus();
+  await expect(body).toHaveAttribute("data-reads", "2");
+  await profile.click();
+  await expect(body).toHaveAttribute("data-reads", "3");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.clock.fastForward(31_000);
+  await focus();
+  await expect(body).toHaveAttribute("data-reads", "4");
+});
+
+for (const offline of [true, false]) {
+  test(`failed credential deletion preserves the ${offline ? "offline" : "signed-in"} account`, async ({
+    page,
+  }) => {
+    await page.addInitScript((offline) => {
+      let locked = true;
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          async invoke(command: string) {
+            if (command === "new_chat") return null;
+            if (command === "account_status") {
+              return offline
+                ? { state: "offline" }
+                : {
+                    state: "signedIn",
+                    temporary: false,
+                    user: { name: "Ada", email: "ada@example.test" },
+                  };
+            }
+            if (command === "sign_out") {
+              if (locked) {
+                locked = false;
+                throw "ACCOUNT_STORAGE";
+              }
+              return { state: "signedOut" };
+            }
+            throw new Error("Unexpected command");
+          },
+        },
+      });
+    }, offline);
+    await page.goto("/");
+    const profile = page.getByRole("button", {
+      name: offline ? "Kipivo account" : /ada@example.test/,
+    });
+    await profile.click();
+    const dialog = page.getByRole("dialog");
+    const signOut = dialog.getByRole("button", { name: "Sign out of desktop" });
+    await signOut.click();
+    await expect(dialog.getByRole("alert")).toContainText("Couldn’t remove the saved session");
+    await expect(signOut).toBeEnabled();
+    if (offline) await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(page.locator('dialog [role="alert"]')).toHaveCount(0);
+    await profile.click();
+    await signOut.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  });
+}
+
+test("a locked credential store permits temporary sign-in and late polls cannot undo cancellation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let waiting = false;
+    let finishPoll: ((status: object) => void) | undefined;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "new_chat") return null;
+          if (command === "account_status") {
+            if (!waiting) throw "ACCOUNT_STORAGE";
+            return new Promise((resolve) => {
+              finishPoll = resolve;
+              document.body.dataset.polling = "yes";
+            });
+          }
+          if (command === "start_sign_in") {
+            waiting = true;
+            return {
+              state: "pending",
+              code: "ABCDEFGH",
+              url: "https://example.test/device",
+              retryMs: 1,
+            };
+          }
+          if (command === "cancel_sign_in") {
+            waiting = false;
+            finishPoll?.({
+              state: "signedIn",
+              temporary: true,
+              user: { name: "Ada", email: "ada@example.test" },
+            });
+            return { state: "signedOut" };
+          }
+          throw new Error("Unexpected command");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await signIn.click();
+  await expect(page.getByRole("alert")).toContainText("credential store");
+  await page.getByRole("button", { name: "Continue sign-in" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-polling", "yes");
+  await page.getByRole("button", { name: "Cancel sign-in" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(signIn).toBeEnabled();
+  await expect(page.getByRole("button", { name: /ada@example.test/ })).toHaveCount(0);
 });

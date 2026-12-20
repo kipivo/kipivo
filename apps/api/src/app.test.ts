@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import type { AuthEmailMessage } from "@kipivo/auth/server";
 import type { ApiClient } from "@kipivo/contract/api";
 import { createTestDatabase } from "@kipivo/db/testing";
 import { createORPCClient } from "@orpc/client";
@@ -51,6 +52,7 @@ test("Better Auth and the oRPC client share a database-backed session", async (t
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { ok: true });
     assert.equal(await rpc().me(), null);
+    assert.deepEqual(await rpc().authCapabilities(), { providers: [], email: false });
   });
 
   await t.test("auth and RPC reject missing or unrelated origins", async () => {
@@ -74,7 +76,13 @@ test("Better Auth and the oRPC client share a database-backed session", async (t
   const session = rpc(cookie);
   const viewer = await session.me();
   assert.ok(viewer?.id);
-  assert.deepEqual(viewer, { id: viewer.id, name, email });
+  assert.deepEqual(viewer, {
+    id: viewer.id,
+    name,
+    email,
+    emailVerified: false,
+    hasPassword: true,
+  });
 
   await t.test("RPC forwards Better Auth's renewed session cookie", async () => {
     await database.exec(`UPDATE "session" SET expires_at = NOW() + INTERVAL '1 day'`);
@@ -96,4 +104,262 @@ test("Better Auth and the oRPC client share a database-backed session", async (t
   const signIn = await post("sign-in/email", { email, password });
   assert.equal(signIn.status, 200);
   assert.deepEqual(await rpc(sessionCookie(signIn)).me(), viewer);
+});
+
+test("account management, session revocation, OAuth linking and email flows work end to end", async (t) => {
+  const database = await createTestDatabase();
+  t.after(() => database.close());
+  const outbox: AuthEmailMessage[] = [];
+  const api = createApi(database.db, {
+    baseURL: origin,
+    secret: randomBytes(32).toString("base64url"),
+    socialProviders: {
+      github: { clientId: "gh-client", clientSecret: "gh-secret" },
+      google: { clientId: "google-client", clientSecret: "google-secret" },
+    },
+    async sendEmail(message) {
+      outbox.push(message);
+    },
+  });
+
+  function authRequest(path: string, data?: object, headers: Record<string, string> = {}) {
+    return api(
+      new Request(origin + "/api/auth/" + path, {
+        method: data ? "POST" : "GET",
+        headers: { origin, "content-type": "application/json", ...headers },
+        body: data ? JSON.stringify(data) : undefined,
+      }),
+    );
+  }
+
+  function rpc(cookie = "") {
+    return createORPCClient<ApiClient>(
+      new RPCLink({
+        origin,
+        url: "/api/rpc",
+        headers: { origin, cookie },
+        fetch: async (url, init) => api(new Request(url, init)),
+      }),
+    );
+  }
+
+  assert.deepEqual(await rpc().authCapabilities(), {
+    providers: ["github", "google"],
+    email: true,
+  });
+
+  await assert.rejects(() => rpc().sessions.list(), { code: "UNAUTHORIZED" });
+
+  // 1. Sign up triggers email verification; verify link marks emailVerified = true.
+  const password = randomBytes(24).toString("base64url");
+  const signUp = await authRequest("sign-up/email", {
+    name: "Ada",
+    email: "ada@example.test",
+    password,
+    callbackURL: "/?verified=1",
+  });
+  assert.equal(signUp.status, 200);
+  const browserCookie = sessionCookie(signUp);
+  const verifyEmail = outbox.find((item) => item.kind === "verify-email");
+  assert.ok(verifyEmail && verifyEmail.to === "ada@example.test");
+
+  const verifiedResponse = await api(
+    new Request(verifyEmail.url, { headers: { cookie: browserCookie } }),
+  );
+  assert.equal(verifiedResponse.status, 302);
+  assert.equal(verifiedResponse.headers.get("location"), "/?verified=1");
+  assert.equal((await rpc(browserCookie).me())?.emailVerified, true);
+
+  // 2. Profile update & change password with revokeOtherSessions.
+  const update = await authRequest(
+    "update-user",
+    { name: "Ada Lovelace" },
+    { cookie: browserCookie },
+  );
+  assert.equal(update.status, 200);
+  assert.equal((await rpc(browserCookie).me())?.name, "Ada Lovelace");
+
+  // Create a second session (simulating another device) and a second user for IDOR checks.
+  const secondSignIn = await authRequest("sign-in/email", {
+    email: "ada@example.test",
+    password,
+  });
+  const otherDeviceCookie = sessionCookie(secondSignIn);
+
+  const graceSignUp = await authRequest("sign-up/email", {
+    name: "Grace",
+    email: "grace@example.test",
+    password: randomBytes(24).toString("base64url"),
+  });
+  const graceCookie = sessionCookie(graceSignUp);
+  const graceSessions = await rpc(graceCookie).sessions.list();
+  assert.equal(graceSessions.length, 1);
+
+  const sessions = await rpc(browserCookie).sessions.list();
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions.filter((item) => item.current).length, 1);
+  // Raw session tokens must never cross the RPC boundary.
+  for (const item of sessions) {
+    assert.equal("token" in item, false);
+  }
+
+  // Cross-user session revocation is rejected.
+  await assert.rejects(
+    () => rpc(browserCookie).sessions.revoke({ sessionId: graceSessions[0]!.id }),
+    { code: "NOT_FOUND" },
+  );
+  assert.ok(await rpc(graceCookie).me());
+
+  // Revoke the other device session remotely.
+  const otherSession = sessions.find((item) => !item.current)!;
+  assert.deepEqual(await rpc(browserCookie).sessions.revoke({ sessionId: otherSession.id }), {
+    current: false,
+  });
+  assert.equal(await rpc(otherDeviceCookie).me(), null);
+
+  // Sign in a third session, then change password revoking other sessions.
+  const thirdDeviceCookie = sessionCookie(
+    await authRequest("sign-in/email", { email: "ada@example.test", password }),
+  );
+  const nextPassword = randomBytes(24).toString("base64url");
+  const changed = await authRequest(
+    "change-password",
+    { currentPassword: password, newPassword: nextPassword, revokeOtherSessions: true },
+    { cookie: browserCookie },
+  );
+  assert.equal(changed.status, 200);
+  const rotatedCookie = sessionCookie(changed);
+  assert.equal(await rpc(thirdDeviceCookie).me(), null);
+  assert.equal((await rpc(rotatedCookie).me())?.name, "Ada Lovelace");
+
+  // 3. OAuth social sign-in & link-social initiation, plus account unlink guardrails.
+  const socialStart = await authRequest("sign-in/social", {
+    provider: "github",
+    callbackURL: "/",
+    disableRedirect: true,
+  });
+  assert.equal(socialStart.status, 200);
+  const socialJson = await socialStart.json();
+  assert.match(socialJson.url, /^https:\/\/github\.com\/login\/oauth\/authorize\?/);
+
+  const linkStart = await authRequest(
+    "link-social",
+    { provider: "google", callbackURL: "/", disableRedirect: true },
+    { cookie: rotatedCookie },
+  );
+  assert.equal(linkStart.status, 200);
+  const linkJson = await linkStart.json();
+  assert.match(linkJson.url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+
+  const accountsResponse = await authRequest("list-accounts", undefined, { cookie: rotatedCookie });
+  assert.equal(accountsResponse.status, 200);
+  const accounts = (await accountsResponse.json()) as Array<{ id: string; providerId: string }>;
+  assert.equal(accounts.length, 1);
+  assert.equal(accounts[0]!.providerId, "credential");
+  // Cannot unlink the only login method.
+  const unlinkLast = await authRequest(
+    "unlink-account",
+    { accountId: accounts[0]!.id },
+    { cookie: rotatedCookie },
+  );
+  assert.equal(unlinkLast.status, 400);
+
+  // Insert a secondary linked OAuth account and verify unlinking works (and cross-user fails).
+  const linkedRowId = randomUUID();
+  const adaViewer = (await rpc(rotatedCookie).me())!;
+  await database.exec(
+    `INSERT INTO "account" ("id", "account_id", "provider_id", "user_id") VALUES ('${linkedRowId}', 'gh-123', 'github', '${adaViewer.id}')`,
+  );
+  const crossUnlink = await authRequest(
+    "unlink-account",
+    { accountId: linkedRowId },
+    { cookie: graceCookie },
+  );
+  assert.equal(crossUnlink.status, 400);
+  const unlinked = await authRequest(
+    "unlink-account",
+    { accountId: linkedRowId },
+    { cookie: rotatedCookie },
+  );
+  assert.equal(unlinked.status, 200);
+
+  // 4. Password reset revokes existing sessions and updates credentials.
+  const resetReq = await authRequest("request-password-reset", {
+    email: "ada@example.test",
+    redirectTo: "/reset-password",
+  });
+  assert.equal(resetReq.status, 200);
+  const resetEmail = outbox.find((item) => item.kind === "reset-password");
+  assert.ok(resetEmail);
+  const resetCallback = await api(new Request(resetEmail.url));
+  assert.equal(resetCallback.status, 302);
+  const resetLocation = new URL(resetCallback.headers.get("location")!);
+  assert.equal(resetLocation.pathname, "/reset-password");
+  const resetToken = resetLocation.searchParams.get("token");
+  assert.ok(resetToken);
+
+  const finalPassword = randomBytes(24).toString("base64url");
+  const resetDone = await authRequest("reset-password", {
+    newPassword: finalPassword,
+    token: resetToken,
+  });
+  assert.equal(resetDone.status, 200);
+  assert.equal(await rpc(rotatedCookie).me(), null, "password reset must revoke existing sessions");
+  assert.equal(
+    (await authRequest("sign-in/email", { email: "ada@example.test", password: finalPassword }))
+      .status,
+    200,
+  );
+
+  // 5. Magic link creates a verified passwordless user, is single-use, and supports setPassword.
+  const magicReq = await authRequest("sign-in/magic-link", {
+    email: "magic@example.test",
+    callbackURL: "/",
+    errorCallbackURL: "/",
+  });
+  assert.equal(magicReq.status, 200);
+  const magicEmail = outbox.find((item) => item.kind === "magic-link");
+  assert.ok(magicEmail && magicEmail.to === "magic@example.test");
+  // Token must be stored hashed in DB rather than plaintext.
+  const rawMagicToken = new URL(magicEmail.url).searchParams.get("token")!;
+  const verificationRows = (await database.db.execute(
+    `SELECT identifier FROM "verification" WHERE identifier LIKE 'magic-link:%'`,
+  )) as { rows: Array<{ identifier: string }> };
+  assert.ok(verificationRows.rows.length > 0);
+  assert.equal(
+    verificationRows.rows.some((row) => String(row.identifier).includes(rawMagicToken)),
+    false,
+  );
+
+  const magicVerify = await api(new Request(magicEmail.url));
+  assert.equal(magicVerify.status, 302);
+  assert.equal(magicVerify.headers.get("location"), origin + "/");
+  const magicCookie = sessionCookie(magicVerify);
+  const magicViewer = await rpc(magicCookie).me();
+  assert.equal(magicViewer?.email, "magic@example.test");
+  assert.equal(magicViewer?.emailVerified, true);
+  assert.equal(magicViewer?.hasPassword, false);
+
+  // Replaying the same magic link fails.
+  const magicReplay = await api(new Request(magicEmail.url));
+  assert.equal(magicReplay.status, 302);
+  assert.match(magicReplay.headers.get("location")!, /error=INVALID_TOKEN/);
+
+  // Passwordless user can add a password once.
+  const addedPassword = randomBytes(24).toString("base64url");
+  assert.deepEqual(await rpc(magicCookie).account.setPassword({ newPassword: addedPassword }), {
+    status: true,
+  });
+  assert.equal((await rpc(magicCookie).me())?.hasPassword, true);
+  await assert.rejects(() => rpc(magicCookie).account.setPassword({ newPassword: addedPassword }), {
+    code: "BAD_REQUEST",
+  });
+
+  // Revoking current session via RPC clears session and returns current: true.
+  const magicSessions = await rpc(magicCookie).sessions.list();
+  assert.equal(magicSessions.length, 1);
+  assert.deepEqual(await rpc(magicCookie).sessions.revoke({ sessionId: magicSessions[0]!.id }), {
+    current: true,
+  });
+  assert.equal(await rpc(magicCookie).me(), null);
 });
