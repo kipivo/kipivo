@@ -1,0 +1,322 @@
+.env.example
+  s_4815ab8ebefa50::t_38aaa2ad525022 11-12,14
+  s_4815ab8ebefa50::t_7a5da958f8a3db 13
+packages/i18n/src/index.ts
+  s_4815ab8ebefa50::t_71f82887b4cb3b 5
+  s_4815ab8ebefa50::t_41e094d8a124b4 1-4,6-8
+packages/i18n/src/catalog.ts
+  s_4815ab8ebefa50::t_b67b5365e5a199 3-4,6
+  s_4815ab8ebefa50::t_d622f34a151d6f 7
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1-2,5
+apps/web/src/routes/__root.tsx
+  s_4815ab8ebefa50::t_71f82887b4cb3b 32,34,57
+  s_4815ab8ebefa50::t_b27e78a5104aeb 1-2,4,6,9-10,12-13,24-28,30,37-41,43-46,52-53,62-64,66-72
+  s_4815ab8ebefa50::t_f67caf9f49d2af 3,49,65
+  s_4815ab8ebefa50::t_3fcc48c7dc8a6b 50,55,61
+  s_4815ab8ebefa50::t_f2bd8ed423247a 42
+  s_4815ab8ebefa50::t_b67b5365e5a199 29,51
+packages/i18n/src/messages/en/app.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1-62
+AGENTS.md
+  s_4815ab8ebefa50::t_58769e89a607ff 15
+  s_4815ab8ebefa50::t_dc8e8cfa944969 42
+packages/i18n/src/desktop.ts
+  s_4815ab8ebefa50::t_71f82887b4cb3b 35,39,45
+  s_4815ab8ebefa50::t_cc8b7f54cace6b 31
+  s_4815ab8ebefa50::t_c8931936ed37fd 8,30,32
+  s_4815ab8ebefa50::t_b67b5365e5a199 3,10,16
+  s_4815ab8ebefa50::t_daafbeefd98cd6 2,7,12,14-15,17-29
+  s_4815ab8ebefa50::t_41e094d8a124b4 4,11,13,34
+  s_4815ab8ebefa50::t_8560708830ace0 33,36-37,44,46
+  s_4815ab8ebefa50::t_ed9e2eb661ace5 38,40-43
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1,5-6,9
+turbo.json
+  s_4815ab8ebefa50::t_91fff25e91ecf8 23-28
+  s_4815ab8ebefa50::t_8d52b1ce168f72 8-11
+packages/auth/src/proxy.test.ts
+  s_4815ab8ebefa50::t_dfc9d609478508 1-32
+packages/i18n/src/messages/zh-CN/common.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1-10
+  s_4815ab8ebefa50::t_b1b0b8b47c0441 11-32
+packages/tsconfig/react.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 4
+packages/i18n/src/messages/en/common.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1-10
+  s_4815ab8ebefa50::t_ace538f6af2bb1 11-32
+packages/auth/src/server.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 5,21-25
+tests/desktop.spec.ts
+  s_4815ab8ebefa50::t_c099989bd1f834 36-38
+  s_4815ab8ebefa50::t_d9e9b6ceadfb2c 73,80-81,105-109,160,164-171,180-192,196-216,218-225,228-229,232-241,243-275,279-299,302-328,332-336
+  s_4815ab8ebefa50::t_fde0b39ffe6bff 3-4,21-23,26-30,32-33,39-46,48-50,58,114,148-151
+  s_4815ab8ebefa50::t_2b95ccebc29b65 161-163,172-179,193-195,276-278,300-301,329-331
+  s_4815ab8ebefa50::t_d7f4aeba85841f 217,226-227,230-231,242
+  s_4815ab8ebefa50::t_3b85c7ee8dd88f 47,51-57,74
+  s_4815ab8ebefa50::t_9c7ba30b42537a 19-20
+  s_4815ab8ebefa50::t_751c671c3bf761 24-25
+  s_4815ab8ebefa50::t_8c97900c713c80 31
+  s_4815ab8ebefa50::t_91485f1f024136 34-35
+  s_4815ab8ebefa50::t_13b219ccc7c931 59-61,70-72
+  s_4815ab8ebefa50::t_6dada8dfa2d14b 75-79
+  s_4815ab8ebefa50::t_2be6c14ba78c17 82
+  s_4815ab8ebefa50::t_bd91e8b36c40c7 147
+  s_4815ab8ebefa50::t_7e0ded1fcb640f 152
+docs/builds.md
+  s_4815ab8ebefa50::t_7263ce0006a249 22-23
+  s_4815ab8ebefa50::t_875b3806c3cf1c 30,32
+  s_4815ab8ebefa50::t_91fff25e91ecf8 16,31
+docs/database.md
+  s_4815ab8ebefa50::t_7a5da958f8a3db 52
+  s_4815ab8ebefa50::t_38aaa2ad525022 45-51,53-54
+packages/i18n/tsconfig.json
+  s_4815ab8ebefa50::t_8c37965fe73159 1-5
+apps/desktop/src/lib/agent.ts
+  s_4815ab8ebefa50::t_8445b9cb88c39a 14-23,26,30,49-50
+  s_4815ab8ebefa50::t_b5ebc753ccdd88 36
+packages/i18n/src/preferences.ts
+  s_4815ab8ebefa50::t_b67b5365e5a199 2,7,12
+  s_4815ab8ebefa50::t_41e094d8a124b4 3
+  s_4815ab8ebefa50::t_daafbeefd98cd6 1,4-6,8-11,13-32
+.github/workflows/ci.yml
+  s_4815ab8ebefa50::t_875b3806c3cf1c 19
+apps/desktop/src/styles.css
+  s_4815ab8ebefa50::t_d7f4aeba85841f 80,193,313-314
+  s_4815ab8ebefa50::t_06e22fa8d6fbac 315
+packages/auth/package.json
+  s_4815ab8ebefa50::t_a286cb9a7932b4 7,11,17-18
+apps/api/src/index.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 12
+crates/agent/src/protocol.rs
+  s_4815ab8ebefa50::t_3e0c99424842bf 4-16,37-38,41,46,54-57,66,72,75,113-136
+apps/web/src/server/locale.server.ts
+  s_4815ab8ebefa50::t_b27e78a5104aeb 1-8
+packages/i18n/package.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 13-14,16
+  s_4815ab8ebefa50::t_cc34a7facef505 15
+  s_4815ab8ebefa50::t_27c350918a2842 25,27
+  s_4815ab8ebefa50::t_d71183be642245 5
+  s_4815ab8ebefa50::t_8c37965fe73159 1-4,6-12,17-24,26,28-33
+.oxlintrc.json
+  s_4815ab8ebefa50::t_787b5433bdd854 37,44
+.github/actions/setup-workspace/action.yml
+  s_4815ab8ebefa50::t_875b3806c3cf1c 10
+apps/web/src/server/api-proxy.test.ts
+  s_4815ab8ebefa50::t_dfc9d609478508 34-35,51-52,62-74,79
+  s_4815ab8ebefa50::t_419c9f1cc4b546 75-78
+  s_4815ab8ebefa50::t_3fc0af6ff4e02d 80-81
+crates/agent/src/executable.rs
+  s_4815ab8ebefa50::t_3e0c99424842bf 9,58,60-61,67
+apps/web/vite.config.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 14
+README.md
+  s_4815ab8ebefa50::t_875b3806c3cf1c 7
+  s_4815ab8ebefa50::t_49c9078c079599 26
+  s_4815ab8ebefa50::t_91fff25e91ecf8 27,42-57
+  s_4815ab8ebefa50::t_7263ce0006a249 36-38
+  s_4815ab8ebefa50::t_fb278eed76b6cb 33-35
+  s_4815ab8ebefa50::t_14ad63fb7a1aee 39
+apps/api/src/env.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 2,22,36
+crates/agent/src/lib.rs
+  s_4815ab8ebefa50::t_3e0c99424842bf 7-8,24,27,30,46,48,50,53,55,67-68,72,75,84,89,94,99,136,140,142-151,153-156,176
+  s_4815ab8ebefa50::t_c79279443225c1 97-98
+  s_4815ab8ebefa50::t_1bc64c5064adf3 141,152
+tests/web.spec.ts
+  s_4815ab8ebefa50::t_8521970d22caba 1-6,8-11,15-26,61-69,78-80,82-83,164-171,173-174,178,185,282,285-286
+  s_4815ab8ebefa50::t_419c9f1cc4b546 86-88,122-124
+  s_4815ab8ebefa50::t_749b47c011cce1 180,182,186-211,213-219,239-240,242-254,256-261
+  s_4815ab8ebefa50::t_c357ab3d1a6e10 70-77,81
+  s_4815ab8ebefa50::t_ca202883c902f0 181,220-238
+  s_4815ab8ebefa50::t_555a4042d73b9e 89-99,101-121,125-131,184
+  s_4815ab8ebefa50::t_4693881f30e489 84,141-142,147,183,262,264-278,289
+  s_4815ab8ebefa50::t_9d667015cf64cc 12-14
+  s_4815ab8ebefa50::t_f0d94900809606 7
+  s_4815ab8ebefa50::t_20b0bb86db737e 85
+  s_4815ab8ebefa50::t_b01f18850a86cc 132-134,138-140
+  s_4815ab8ebefa50::t_03c5e5e71dec78 143-146
+  s_4815ab8ebefa50::t_bd058ca01ef1d2 148-149
+  s_4815ab8ebefa50::t_cdb6c810aef07c 179
+  s_4815ab8ebefa50::t_7ddf704bf3298e 212
+  s_4815ab8ebefa50::t_2112260e22113a 241
+  s_4815ab8ebefa50::t_b5ff45ad7bac5f 255
+  s_4815ab8ebefa50::t_7a8f711ff15997 263
+  s_4815ab8ebefa50::t_987e219b16e96f 279-281
+  s_4815ab8ebefa50::t_ea61d15f21986e 283-284
+  s_4815ab8ebefa50::t_4ad1c04edbbbe8 287-288
+packages/i18n/scripts/generate.test.mjs
+  s_4815ab8ebefa50::t_cc34a7facef505 1-26
+.github/workflows/desktop.yml
+  s_4815ab8ebefa50::t_bd73ce04e917ee 25-31,59,88,91
+  s_4815ab8ebefa50::t_f65b21f5d23553 37,92
+  s_4815ab8ebefa50::t_8c37965fe73159 11
+apps/desktop/scripts/environment.mjs
+  s_4815ab8ebefa50::t_49c9078c079599 1,5,19,29-33,36
+  s_4815ab8ebefa50::t_58769e89a607ff 2-4,6-18,20-28,34-35,37-38
+apps/api/src/rate-limit.test.ts
+  s_4815ab8ebefa50::t_2f1297187367af 1-40
+.agents/skills/kipivo-i18n/agents/openai.yaml
+  s_4815ab8ebefa50::t_e235354c183071 1-4
+apps/api/src/app.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 11,21-24
+  s_4815ab8ebefa50::t_7a5da958f8a3db 1-2,13
+ARCHITECTURE.md
+  s_4815ab8ebefa50::t_b089f4cb1f8d4c 24,29
+  s_4815ab8ebefa50::t_dc8e8cfa944969 19-20,22,28
+  s_4815ab8ebefa50::t_7263ce0006a249 23,26-27
+  s_4815ab8ebefa50::t_38aaa2ad525022 14
+  s_4815ab8ebefa50::t_41e094d8a124b4 21,25,34-48
+.gitignore
+  s_4815ab8ebefa50::t_dc8e8cfa944969 10,22
+  s_4815ab8ebefa50::t_8d52b1ce168f72 44
+.agents/skills/kipivo-i18n/SKILL.md
+  s_4815ab8ebefa50::t_7263ce0006a249 10-12,19-20
+  s_4815ab8ebefa50::t_b089f4cb1f8d4c 17-18,21-22,25
+  s_4815ab8ebefa50::t_dc8e8cfa944969 1-9,13-16,23-24,26-27
+packages/i18n/src/i18n.test.ts
+  s_4815ab8ebefa50::t_cc8b7f54cace6b 12
+  s_4815ab8ebefa50::t_c099989bd1f834 1-2,4-6,15-16,20-22,24,28,30-31,36-38,41-43,52-63,76
+  s_4815ab8ebefa50::t_41e094d8a124b4 7-11,13,23,25,27,29,35,66-69,72-75
+  s_4815ab8ebefa50::t_749b47c011cce1 44-51,64-65,70-71
+  s_4815ab8ebefa50::t_555a4042d73b9e 3,19,32-34,39-40
+  s_4815ab8ebefa50::t_c8931936ed37fd 14
+  s_4815ab8ebefa50::t_b67b5365e5a199 17-18,26
+package.json
+  s_4815ab8ebefa50::t_875b3806c3cf1c 56
+  s_4815ab8ebefa50::t_58769e89a607ff 16-17,37,39
+packages/client/src/agent.ts
+  s_4815ab8ebefa50::t_8dfa03f04ad3ef 9,18,33-37,42-52
+  s_4815ab8ebefa50::t_2b95ccebc29b65 38-41
+docs/desktop.md
+  s_4815ab8ebefa50::t_38aaa2ad525022 14-19
+  s_4815ab8ebefa50::t_91fff25e91ecf8 28-29,31-36,38,42,45
+  s_4815ab8ebefa50::t_49c9078c079599 37,39-41
+  s_4815ab8ebefa50::t_3995c68b82c9f7 30
+packages/auth/src/proxy.ts
+  s_4815ab8ebefa50::t_a286cb9a7932b4 1-9,11-25
+  s_4815ab8ebefa50::t_7a5da958f8a3db 10
+packages/i18n/scripts/generate.mjs
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1,4-8,10,12-17,32
+  s_4815ab8ebefa50::t_cc34a7facef505 2-3,9,11,18-31
+apps/web/src/features/account/account.tsx
+  s_4815ab8ebefa50::t_d71183be642245 3,11-12,20,39-40,44-55,57-59,86-95,154,162,170,196
+  s_4815ab8ebefa50::t_b27e78a5104aeb 10,19,29,61,67,74,80,100,103,106,167,195
+  s_4815ab8ebefa50::t_9d667015cf64cc 68-69
+  s_4815ab8ebefa50::t_71f82887b4cb3b 112,115,123,125-126,138,153,160,168,172,188,199
+  s_4815ab8ebefa50::t_b67b5365e5a199 15
+  s_4815ab8ebefa50::t_419c9f1cc4b546 144-150
+  s_4815ab8ebefa50::t_38e62422293659 96-97
+apps/api/vite.config.ts
+  s_4815ab8ebefa50::t_419c9f1cc4b546 9-15
+apps/desktop/scripts/tauri.mjs
+  s_4815ab8ebefa50::t_58769e89a607ff 3,5,19,38-39
+  s_4815ab8ebefa50::t_49c9078c079599 35-36
+apps/desktop/src/main.tsx
+  s_4815ab8ebefa50::t_8560708830ace0 1-2,8-18,21-23
+pnpm-workspace.yaml
+  s_4815ab8ebefa50::t_875b3806c3cf1c 39
+packages/ui/src/index.tsx
+  s_4815ab8ebefa50::t_f67caf9f49d2af 56-66,70-71,73,75-83,88-92,94-110,116-123
+  s_4815ab8ebefa50::t_47ce8331802822 53-55
+  s_4815ab8ebefa50::t_5189008ba82f33 124-126
+scripts/architecture-checks/run.test.mjs
+  s_4815ab8ebefa50::t_419c9f1cc4b546 57-60
+  s_4815ab8ebefa50::t_15e8508dc28b78 97-105,117,122-134,147-152
+  s_4815ab8ebefa50::t_dfc9d609478508 53-56,61-66
+  s_4815ab8ebefa50::t_e235354c183071 106-113,115-116,118-121,135-146
+  s_4815ab8ebefa50::t_41e094d8a124b4 114
+.agents/skills/kipivo-desktop/SKILL.md
+  s_4815ab8ebefa50::t_91fff25e91ecf8 23-24
+apps/web/package.json
+  s_4815ab8ebefa50::t_8c37965fe73159 16
+packages/i18n/src/messages/zh-CN/app.json
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1-62
+packages/client/src/agent.test.ts
+  s_4815ab8ebefa50::t_62a5de8d1f5e6a 25-27,30-32,36-46,51-64,69
+  s_4815ab8ebefa50::t_2b95ccebc29b65 47-50,65-68
+  s_4815ab8ebefa50::t_b5ebc753ccdd88 29
+.agents/skills/kipivo-api/SKILL.md
+  s_4815ab8ebefa50::t_38aaa2ad525022 20
+apps/desktop/package.json
+  s_4815ab8ebefa50::t_58769e89a607ff 6,9-12
+  s_4815ab8ebefa50::t_8c37965fe73159 17
+.agents/skills/kipivo-node-tooling/SKILL.md
+  s_4815ab8ebefa50::t_58769e89a607ff 21
+packages/i18n/src/react.test.ts
+  s_4815ab8ebefa50::t_b8ca9b31548599 1-5,7-9,11-34
+  s_4815ab8ebefa50::t_b67b5365e5a199 10
+  s_4815ab8ebefa50::t_41e094d8a124b4 6
+apps/desktop/src/features/chat/response.tsx
+  s_4815ab8ebefa50::t_71f82887b4cb3b 36,58-59,64
+  s_4815ab8ebefa50::t_b5ebc753ccdd88 1
+packages/i18n/src/web.ts
+  s_4815ab8ebefa50::t_cc8b7f54cace6b 25-26,28
+  s_4815ab8ebefa50::t_b67b5365e5a199 3,5-6,12-13,19
+  s_4815ab8ebefa50::t_daafbeefd98cd6 2,7,15-18,20-24,27,29-32
+  s_4815ab8ebefa50::t_8d52b1ce168f72 1
+  s_4815ab8ebefa50::t_41e094d8a124b4 4
+  s_4815ab8ebefa50::t_71f82887b4cb3b 10,14
+  s_4815ab8ebefa50::t_06c4cca7bda012 8-9,11
+apps/web/src/server/api-proxy.server.ts
+  s_4815ab8ebefa50::t_7a5da958f8a3db 30
+  s_4815ab8ebefa50::t_a286cb9a7932b4 1,27-29,31-32,39-40
+apps/desktop/src-tauri/src/main.rs
+  s_4815ab8ebefa50::t_81972f70beb815 57-61,74-78,98-100,300-303
+  s_4815ab8ebefa50::t_3e0c99424842bf 9-12,16-19,53,148,158,169,193,235-251
+  s_4815ab8ebefa50::t_16232cdb392254 254-259
+  s_4815ab8ebefa50::t_73251e2384ab78 8,21-25,31-32,38,47,62-69,71-73,79,82-97,101,130-134,149,173,187,197-205,215,253,265,267,269,272-273,276-299,304
+  s_4815ab8ebefa50::t_bd73206e9e2823 20,252
+packages/i18n/src/server.ts
+  s_4815ab8ebefa50::t_41e094d8a124b4 2
+  s_4815ab8ebefa50::t_09f79d64c7e307 1,5
+  s_4815ab8ebefa50::t_2321ce53c86669 3-4,6
+apps/desktop/scripts/environment.test.mjs
+  s_4815ab8ebefa50::t_ba20736a4dc578 52-55
+  s_4815ab8ebefa50::t_49c9078c079599 2,37-51,56-60
+  s_4815ab8ebefa50::t_58769e89a607ff 1,3-36,61
+apps/desktop/src/features/chat/chat.tsx
+  s_4815ab8ebefa50::t_d7f4aeba85841f 321
+  s_4815ab8ebefa50::t_419c9f1cc4b546 32,324
+  s_4815ab8ebefa50::t_b5ebc753ccdd88 8,27-30,33,71,78,98,116,164,185,228,312-313
+  s_4815ab8ebefa50::t_f046029df79a70 22,34-67,72,82-84,86,103-104,111-115,121,128,143-145,148-152,157-160,163,165-170,180,270,282,314,331-332,334-336,346-347
+  s_4815ab8ebefa50::t_2b95ccebc29b65 2-7,337,339-344
+  s_4815ab8ebefa50::t_71f82887b4cb3b 70,88,133,135,179,183,191,202,207,223,233,251-252,271,275,281,290,293,300-301,322,326,333,338,345,350
+  s_4815ab8ebefa50::t_c099989bd1f834 117-119
+  s_4815ab8ebefa50::t_2d44bc54c2727e 31
+  s_4815ab8ebefa50::t_b76a1488c26584 348
+apps/api/src/env.test.ts
+  s_4815ab8ebefa50::t_419c9f1cc4b546 62-65
+  s_4815ab8ebefa50::t_2f1297187367af 50-58,66
+  s_4815ab8ebefa50::t_7a5da958f8a3db 59-61
+scripts/architecture-checks/run.mjs
+  s_4815ab8ebefa50::t_e235354c183071 190-192
+  s_4815ab8ebefa50::t_41e094d8a124b4 188
+  s_4815ab8ebefa50::t_dfc9d609478508 54,163,183
+  s_4815ab8ebefa50::t_787b5433bdd854 11-12,18,35-36,53,56,161,165,187,189
+  s_4815ab8ebefa50::t_35fea070be6e8a 193-194
+scripts/workspace/skills.mjs
+  s_4815ab8ebefa50::t_e235354c183071 8-14
+.claude/skills/kipivo-i18n
+  s_4815ab8ebefa50::t_44e7ca0b76caba 1
+packages/i18n/src/messages/en/shared.json
+  s_4815ab8ebefa50::t_64c626329ecfc2 1-10
+packages/i18n/src/messages/zh-CN/shared.json
+  s_4815ab8ebefa50::t_754fadd51f81b8 1-10
+pnpm-lock.yaml
+  s_4815ab8ebefa50::t_93ffe32b090420 237-239,290-291,351,403,412,425,435-437,465,471,480,489,499-501,513,529,535,544,556,565,572-574,581,596,643,654-681,688,713,947-955,1627-1629,2021-2022,2211-2223,2714-2716,3318-3319,3671-3678,4046-4047,4145,4150,4175,4182,4211,4215,4219,4225,4277,4286,4290,4323,4331,4343,4347,4466,4468,4547,4550,4566-4573,4581,4599,4643,4663,4838-4842,5690,5725,5733,5755,5763,5768,5770
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1f222bdf187e6c4db83ab61d61f1991a5ed2e2f0",
+  "prompts": {},
+  "sessions": {
+    "s_4815ab8ebefa50": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ed0-b42c-70c0-b75e-8ba8dd951cc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
