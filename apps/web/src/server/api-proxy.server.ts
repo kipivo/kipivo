@@ -1,3 +1,4 @@
+import { clientIp, clientIpHeader, trustedProxyIps } from "@kipivo/auth/proxy";
 import { defineEnv, z } from "@voidmix/env";
 
 const origin = z
@@ -23,13 +24,20 @@ const requestHeaders = [
 ];
 
 export async function proxyToApi(request: Request) {
-  const { API_UPSTREAM_URL } = defineEnv({ server: { API_UPSTREAM_URL: origin } });
+  const { API_UPSTREAM_URL, WEB_TRUSTED_PROXY_IPS } = defineEnv({
+    server: {
+      API_UPSTREAM_URL: origin,
+      WEB_TRUSTED_PROXY_IPS: trustedProxyIps.prefault("none"),
+    },
+  });
   const { pathname, search } = new URL(request.url);
   const headers = new Headers();
   for (const name of requestHeaders) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  const ip = clientIp(request, WEB_TRUSTED_PROXY_IPS);
+  if (ip) headers.set(clientIpHeader, ip);
 
   // Keep the incoming Origin for Better Auth. Only the configured server receives cookies.
   const init = {

@@ -5,7 +5,13 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const { version, skills } = JSON.parse(readFileSync(path.join(root, "skills-lock.json"), "utf8"));
-const project = ["kipivo-api", "kipivo-desktop", "kipivo-node-tooling", "kipivo-web"];
+const project = [
+  "kipivo-api",
+  "kipivo-desktop",
+  "kipivo-i18n",
+  "kipivo-node-tooling",
+  "kipivo-web",
+];
 
 function checkLink(file, target) {
   const fullPath = path.join(root, file);

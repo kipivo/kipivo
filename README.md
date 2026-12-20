@@ -4,7 +4,7 @@ Kipivo is a work in progress. Its Tauri desktop app can ask a local Codex CLI ab
 
 ## Get started
 
-Use Node.js 22.22 or newer on the 22.x line, or Node.js 24+. The root [package manifest](./package.json) pins pnpm 12.30.1. If you use [mise](https://mise.jdx.dev/), run `mise install` to install the Node.js, Rust, and sccache versions in [mise.toml](./mise.toml). Install pnpm separately if your shell does not already provide it.
+Use Node.js 24 or later and pnpm 12.30.1 as specified in the root [package manifest](./package.json). If you use [mise](https://mise.jdx.dev/), run `mise install` to install the Node.js, Rust, and sccache versions in [mise.toml](./mise.toml). Install pnpm separately if your shell does not already provide it.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -23,27 +23,38 @@ Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
 pnpm dev:desktop
 ```
 
+This opens **Kipivo Dev** with Vite and Cargo's debug executable. The packaged Dev and Prod apps use distinct application IDs and executable names, so you can install them side by side. See [desktop environments](./docs/desktop.md#desktop-environments) for package names and output locations.
+
 Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current Codex thread. **New chat** starts a fresh conversation in the same folder. Changing folders starts a fresh conversation as well.
 
 Kipivo launches Codex with read-only permissions. The CLI can read local files and send relevant context to the configured model service. Model requests use your Codex account. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
 
+## Change the language
+
+Choose **English** or **简体中文** beside the appearance controls. Switching languages keeps form values, drafts, and the current conversation intact. Messages from you and Codex stay in their original language.
+
+The web app reads the `kipivo.locale` cookie before the browser’s `Accept-Language` header. The desktop app remembers the choice locally and otherwise uses the system language. Both default to English when no supported language matches.
+
+Edit the [JSON catalogs](./packages/i18n/src/messages) in both languages. Use `common.json` for web, `app.json` for desktop and `shared.json` for language and appearance labels. Run `pnpm typecheck` to refresh the English declarations and check translation calls. The [localization guide](./.agents/skills/kipivo-i18n/SKILL.md) covers ICU placeholders and adding languages.
+
 ## Run and check the workspace
 
-| Command                                      | Purpose                                                                                                                    |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev Ada`                               | Run the TypeScript CLI and print `Hello, Ada!`.                                                                            |
-| `pnpm dev:desktop-ui`                        | Preview the desktop interface at [port 1420](http://127.0.0.1:1420). Copy a draft to the clipboard without starting Codex. |
-| `pnpm dev:api`                               | Run only the API and check [its health endpoint](http://127.0.0.1:3101/api/health).                                        |
-| `pnpm build`                                 | Build the API, web server and desktop frontend with Turbo.                                                                 |
-| `pnpm build:desktop`                         | Build and package the native app for the host platform.                                                                    |
-| `pnpm start:api`, `pnpm start:web`           | Serve the built applications in separate terminals after configuring PostgreSQL and Better Auth.                           |
-| `pnpm lint`, `pnpm format:check`             | Run Oxlint and Oxfmt without changing files.                                                                               |
-| `pnpm format`, `pnpm fix`                    | Format files or apply lint fixes followed by formatting.                                                                   |
-| `pnpm typecheck`, `pnpm test`                | Run workspace type checks or automated tests.                                                                              |
-| `pnpm check`                                 | Check formatting, lint, architecture, skills, migrations, types, tests and application builds.                             |
-| `pnpm check:all`                             | Run the complete workspace check plus Rust formatting, Clippy and native tests.                                            |
-| `pnpm test:browser:install`, `pnpm test:e2e` | Install a project-local Chromium runtime, then exercise the web and desktop flows.                                         |
-| `pnpm test:agent`                            | Make two live Codex requests in a disposable sample project. This is opt-in and consumes model usage.                      |
+| Command                                         | Purpose                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev Ada`                                  | Run the TypeScript CLI and print `Hello, Ada!`.                                                                            |
+| `pnpm dev:desktop-ui`                           | Preview the desktop interface at [port 1420](http://127.0.0.1:1420). Copy a draft to the clipboard without starting Codex. |
+| `pnpm dev:api`                                  | Run only the API and check [its health endpoint](http://127.0.0.1:3101/api/health).                                        |
+| `pnpm build`                                    | Build the API, web server and desktop frontend with Turbo.                                                                 |
+| `pnpm build:desktop:dev`                        | Package Kipivo Dev for the host platform.                                                                                  |
+| `pnpm build:desktop`, `pnpm build:desktop:prod` | Package the production app, Kipivo, for the host platform.                                                                 |
+| `pnpm start:api`, `pnpm start:web`              | Serve the built applications in separate terminals after configuring PostgreSQL and Better Auth.                           |
+| `pnpm lint`, `pnpm format:check`                | Run Oxlint and Oxfmt without changing files.                                                                               |
+| `pnpm format`, `pnpm fix`                       | Format files or apply lint fixes followed by formatting.                                                                   |
+| `pnpm typecheck`, `pnpm test`                   | Run workspace type checks or automated tests.                                                                              |
+| `pnpm check`                                    | Check formatting, lint, architecture, skills, migrations, types, tests and application builds.                             |
+| `pnpm check:all`                                | Run the complete workspace check plus Rust formatting, Clippy and native tests.                                            |
+| `pnpm test:browser:install`, `pnpm test:e2e`    | Install a project-local Chromium runtime, then exercise the web and desktop flows.                                         |
+| `pnpm test:agent`                               | Make two live Codex requests in a disposable sample project. This is opt-in and consumes model usage.                      |
 
 Lefthook checks the staged snapshot with Oxlint and Oxfmt before a commit and runs `pnpm check` before a push. Use `pnpm exec lefthook install` to restore missing hooks. See [shared caches and GitHub Actions](./docs/builds.md) for offline checks, CI and platform artifacts.
 
@@ -51,5 +62,5 @@ Lefthook checks the staged snapshot with Oxlint and Oxfmt before a commit and ru
 
 - [Architecture](./ARCHITECTURE.md) maps applications, shared TypeScript packages, Rust crates, and permitted dependencies.
 - [Contributor guidance](./AGENTS.md) describes the conventions, checks and project skills. Documentation and project skills use English.
-- [Project skills](./.agents/skills) include Kipivo workflows for tooling, desktop, web and API development. Claude and Cursor use relative links to these files. pnpm installs additional local skills from approved TanStack, Voidmix UI and Drizzle dependencies.
+- [Project skills](./.agents/skills) include Kipivo workflows for tooling, localization, desktop, web and API development. Claude and Cursor use relative links to these files. pnpm installs additional local skills from approved TanStack, Voidmix UI and Drizzle dependencies.
 - [Third-party notices](./THIRD_PARTY_NOTICES.md) and the [skills lockfile](./skills-lock.json) record vendored skill sources. Run `pnpm check:skills` to verify their hashes and aliases.

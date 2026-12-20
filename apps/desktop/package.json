@@ -3,14 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node ../../scripts/desktop/tauri.mjs dev",
+    "dev": "node scripts/tauri.mjs dev",
     "dev:ui": "vite",
     "build": "vite build",
-    "bundle": "node ../../scripts/desktop/tauri.mjs build",
+    "bundle": "node scripts/tauri.mjs build",
+    "check:tauri": "node scripts/tauri.mjs check",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "test:agent": "node scripts/tauri.mjs agent",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@kipivo/client": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "lucide-react": "catalog:",

@@ -12,7 +12,7 @@
 - Use the pnpm version pinned in the root `package.json`. Include `pnpm-lock.yaml` with dependency changes. Use `workspace:*` for internal packages, `catalog:` for runtime dependencies, and `catalog:dev` for development tools. Keep the root `Cargo.lock` in sync with native dependencies.
 - Name applications in `apps/<name>` after their directory. Name shared packages in `packages/<name>` as `@kipivo/<name>`. Use public package entry points. Applications must not import one another.
 - Extend the appropriate `@kipivo/tsconfig` preset. Use strict TypeScript, `import type` for types, and explicit file extensions for relative imports. Production functions in CLI, Core, Storage, and Daemon take at most three parameters. Group related updates or similar identifiers in a typed input object with named fields.
-- Keep package commands short. Put multi-step automation in `.mjs` files under `scripts/`, grouped by task. Place tests alongside the scripts they cover.
+- Keep package commands short. Put app-specific automation in `apps/<name>/scripts/` and shared automation in the root `scripts/` directory. Use `.mjs` files and place tests next to the scripts they cover.
 - Use `node:test` and place `*.test.ts` files next to the TypeScript code they test. Cover observable behavior with isolated data. Extend the [boundary tests](./scripts/architecture-checks/run.test.mjs) when changing architecture rules.
 
 ## Application boundaries
@@ -39,6 +39,7 @@ Report what passed and explain the impact of anything left unverified.
 - Use [kipivo-node-tooling](./.agents/skills/kipivo-node-tooling/SKILL.md) for pnpm, TypeScript, Lefthook, CI, and troubleshooting failed checks.
 - Use [kipivo-desktop](./.agents/skills/kipivo-desktop/SKILL.md) for Tauri, local agents, and packaging.
 - Use [kipivo-web](./.agents/skills/kipivo-web/SKILL.md) for routes, browser sessions, and shared React views.
+- Use [kipivo-i18n](./.agents/skills/kipivo-i18n/SKILL.md) for translations, locale preferences, and server-rendered language selection.
 - Use [kipivo-api](./.agents/skills/kipivo-api/SKILL.md) for Hono, oRPC, Better Auth, and database work.
 - Consult the pinned [oRPC](./.agents/skills/orpc/SKILL.md), [contract design](./.agents/skills/orpc-contract/SKILL.md), [Turborepo](./.agents/skills/turborepo/SKILL.md), [React](./.agents/skills/vercel-react-best-practices/SKILL.md), and [PostgreSQL](./.agents/skills/supabase-postgres-best-practices/SKILL.md) references as needed. Apply framework-specific guidance only where that framework is in use.
 - Use [find-skills](./.agents/skills/find-skills/SKILL.md) to discover external skills. Treat installation as a separate action and respect the user's requested installation scope.

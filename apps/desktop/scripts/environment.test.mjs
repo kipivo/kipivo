@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import config from "../src-tauri/tauri.conf.json" with { type: "json" };
+import { desktopCommand } from "./environment.mjs";
+
+test("production keeps the original installation and accepts Tauri flags", () => {
+  const flags = ["--ci", "--bundles", "dmg"];
+  assert.equal(config.identifier, "com.kipivo.desktop");
+  assert.equal(config.productName, "Kipivo");
+  assert.deepEqual(desktopCommand("build", []), { args: ["build"] });
+  assert.deepEqual(desktopCommand("build", flags), { args: ["build", ...flags] });
+  assert.deepEqual(desktopCommand("build", ["prod", ...flags]), { args: ["build", ...flags] });
+});
+
+test("the dev server and dev installer share a distinct identity and window geometry", () => {
+  const server = desktopCommand("dev", ["--no-watch"]);
+  assert.equal(server.targetDir, undefined);
+  const [task, option, json, ...flags] = server.args;
+  assert.equal(task, "dev");
+  assert.equal(option, "--config");
+  assert.deepEqual(flags, ["--no-watch"]);
+  const dev = JSON.parse(json);
+  assert.equal(dev.productName, "Kipivo Dev");
+  assert.equal(dev.identifier, "com.kipivo.desktop.dev");
+  assert.equal(dev.mainBinaryName, "kipivo-desktop-dev");
+  assert.deepEqual(dev.app.windows, [{ ...config.app.windows[0], title: "Kipivo Dev" }]);
+  assert.equal(config.app.windows[0].title, "Kipivo");
+  const installer = desktopCommand("build", ["dev", "--ci", "--bundles", "deb"]);
+  assert.equal(installer.targetDir, fileURLToPath(new URL("../../../target/dev", import.meta.url)));
+  assert.deepEqual(installer.args, ["build", "--config", json, "--ci", "--bundles", "deb"]);
+});
+
+test("an unknown environment cannot silently create a production installer", () => {
+  assert.throws(() => desktopCommand("build", ["deev"]), /Unknown desktop environment/);
+});
+
+test("only the dev installer overrides a custom Cargo target directory", () => {
+  const root = fileURLToPath(new URL("../../../custom output/", import.meta.url));
+  assert.equal(desktopCommand("build", ["dev"], root).targetDir, join(root, "dev"));
+  assert.equal(desktopCommand("build", ["prod"], root).targetDir, undefined);
+  assert.equal(desktopCommand("build", [], root).targetDir, undefined);
+  assert.equal(desktopCommand("dev", [], root).targetDir, undefined);
+});
+
+test("relative Cargo target paths stay relative to Tauri's Rust project", () => {
+  const root = join("..", "artifacts");
+  const dev = desktopCommand("build", ["dev"], root);
+  assert.equal(dev.targetDir, join(root, "dev"));
+  const tauri = fileURLToPath(new URL("../src-tauri/", import.meta.url));
+  assert.equal(
+    resolve(tauri, dev.targetDir),
+    fileURLToPath(new URL("../artifacts/dev", import.meta.url)),
+  );
+  assert.equal(desktopCommand("build", ["prod"], root).targetDir, undefined);
+});
+
+test("an empty Cargo target cannot redirect the installer into src-tauri/dev", () => {
+  assert.throws(() => desktopCommand("build", ["dev"], ""), /CARGO_TARGET_DIR/);
+});

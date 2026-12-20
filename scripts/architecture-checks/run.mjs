@@ -8,13 +8,14 @@ import { parseSync, Visitor } from "oxc-parser";
 const dependencies = {
   "apps/api": ["auth", "contract", "db"],
   "apps/cli": ["client", "contract", "link", "protocol", "daemon"],
-  "apps/desktop": ["client", "ui"],
-  "apps/web": ["auth", "contract", "ui"],
+  "apps/desktop": ["client", "i18n", "ui"],
+  "apps/web": ["auth", "contract", "i18n", "ui"],
   "packages/auth": ["db"],
   "packages/client": ["contract", "link", "protocol"],
   "packages/contract": [],
   "packages/core": ["protocol"],
   "packages/db": [],
+  "packages/i18n": [],
   "packages/protocol": [],
   "packages/tsconfig": [],
   "packages/ui": [],
@@ -31,6 +32,8 @@ function isBrowserCompatible(unit, file) {
       return !file.endsWith(".server.ts");
     case "packages/auth":
       return file === "src/client.ts" || file.startsWith("src/client/");
+    case "packages/i18n":
+      return file !== "src/server.ts";
     case "packages/ui":
       return file !== "src/vite.ts";
     default:
@@ -47,7 +50,10 @@ function isServerImport(spec) {
     "postgres",
     "drizzle-orm",
     "@voidmix/drizzle",
+    "@voidmix/intl/server",
+    "@kipivo/auth/proxy",
     "@kipivo/db",
+    "@kipivo/i18n/server",
     "@orpc/server",
     "better-auth/minimal",
     "better-auth/adapters",
@@ -152,11 +158,11 @@ export function checkWorkspaceArchitecture(root) {
           if (target === ".." || target.startsWith(`..${path.sep}`) || path.isAbsolute(target)) {
             errors.push(`${location}: use a public package entry instead of "${spec}"`);
           } else if (
-            unit === "packages/auth" &&
+            (unit === "packages/auth" || unit === "packages/i18n") &&
             browser &&
-            /^src\/server[./]/.test(target.split(path.sep).join("/"))
+            /^src\/(?:server|proxy)(?:[./]|$)/.test(target.split(path.sep).join("/"))
           ) {
-            errors.push(`${location}: keep the server adapter out of the auth client`);
+            errors.push(`${location}: keep the server adapter out of browser code`);
           }
           return;
         }
@@ -174,8 +180,16 @@ export function checkWorkspaceArchitecture(root) {
           errors.push(`${location}: use a public package entry instead of "${spec}"`);
         }
         const entry = expectedEntries[unit]?.[workspace];
-        if (entry && spec !== entry) {
+        if (entry && spec !== entry && spec !== "@kipivo/auth/proxy") {
           errors.push(`${location}: use ${entry} instead of "${spec}"`);
+        }
+        if (
+          (spec === "@kipivo/i18n/web" && unit !== "apps/web") ||
+          (spec === "@kipivo/i18n/desktop" && unit !== "apps/desktop")
+        ) {
+          errors.push(
+            `${location}: use the current application's message catalog instead of "${spec}"`,
+          );
         }
         if (
           unit === "apps/cli" &&

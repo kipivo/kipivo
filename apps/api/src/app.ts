@@ -1,3 +1,5 @@
+import { BlockList } from "node:net";
+import { clientIp, clientIpHeader } from "@kipivo/auth/proxy";
 import { createAuth, type AuthSettings } from "@kipivo/auth/server";
 import type { Database } from "@kipivo/db";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -6,8 +8,9 @@ import { router } from "./rpc.ts";
 
 const rpcPrefix = "/api/rpc";
 
-export function createApi(db: Database, settings: AuthSettings) {
+export function createApi(db: Database, settings: AuthSettings & { trustedPeers?: BlockList }) {
   const auth = createAuth(db, settings);
+  const peers = settings.trustedPeers ?? new BlockList();
   const rpc = new RPCHandler(router);
   const app = new Hono();
 
@@ -15,6 +18,10 @@ export function createApi(db: Database, settings: AuthSettings) {
     if (c.req.method === "POST" && c.req.header("Origin") !== settings.baseURL) {
       return c.json({ error: "INVALID_ORIGIN" }, 403);
     }
+    const ip = clientIp(c.req.raw, peers);
+    const headers = c.req.raw.headers;
+    if (ip) headers.set(clientIpHeader, ip);
+    else headers.delete(clientIpHeader);
     await next();
     c.header("Cache-Control", "no-store");
   });

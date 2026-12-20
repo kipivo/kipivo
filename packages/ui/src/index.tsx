@@ -1,6 +1,7 @@
 import { cn, useTheme } from "@voidmix/ui";
+import { useId } from "react";
 
-export { ThemeProvider } from "@voidmix/ui";
+export { ThemeProvider, VoidmixProvider } from "@voidmix/ui";
 export { Button } from "@voidmix/ui/components/button";
 export { TextField } from "@voidmix/ui/components/text-field";
 
@@ -37,53 +38,94 @@ export function KipivoIcon({ size = 96, className }: { size?: number; className?
 const themes = [
   {
     value: "light",
-    label: "Light",
     path: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   },
   {
     value: "system",
-    label: "System",
     path: "M5 4h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 17v3m-4 0h8",
   },
-  { value: "dark", label: "Dark", path: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" },
+  { value: "dark", path: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" },
 ] as const;
 
-export function ThemePicker() {
-  const { theme: selected = "system", setTheme } = useTheme();
+type Choice = { value: string; label: string; lang?: string; iconPath?: string };
+interface PickerProps {
+  label: string;
+  value: string;
+  options: readonly Choice[];
+  onChange(value: string): void;
+  disabled?: boolean;
+}
+
+interface PreferencesProps {
+  language: PickerProps;
+  theme: Record<(typeof themes)[number]["value"] | "appearance", string>;
+  disabled?: boolean;
+}
+
+function Picker({ label, value, options, onChange, disabled }: PickerProps) {
+  const name = useId();
   return (
     <fieldset
       className="inline-flex gap-0.5 rounded-full border border-line bg-hover p-[3px]"
-      aria-label="Appearance"
+      aria-label={label}
+      disabled={disabled}
     >
-      {themes.map(({ value, label, path }) => (
+      {options.map((option) => (
         <label
-          key={value}
-          title={label}
-          className="relative grid h-7 w-8 pointer-coarse:size-10 place-items-center rounded-full text-secondary hover:text-ink has-checked:bg-surface has-checked:text-ink has-checked:shadow-picker has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+          key={option.value}
+          title={option.label}
+          lang={option.lang}
+          className={cn(
+            "relative grid h-7 place-items-center rounded-full text-secondary hover:text-ink has-checked:bg-surface has-checked:text-ink has-checked:shadow-picker has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent pointer-coarse:h-10",
+            option.iconPath
+              ? "w-8 pointer-coarse:w-10"
+              : "px-2.5 text-[13px] font-medium whitespace-nowrap max-[360px]:px-1.5",
+          )}
         >
           <input
             className="absolute inset-0 size-full cursor-pointer opacity-0"
             type="radio"
-            name="appearance"
-            aria-label={label}
-            checked={selected === value}
-            onChange={() => setTheme(value)}
+            name={name}
+            value={option.value}
+            aria-label={option.label}
+            checked={value === option.value}
+            onChange={() => onChange(option.value)}
           />
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d={path} />
-          </svg>
+          {option.iconPath ? (
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d={option.iconPath} />
+            </svg>
+          ) : (
+            option.label
+          )}
         </label>
       ))}
     </fieldset>
+  );
+}
+
+export function Preferences({ language, theme, disabled = false }: PreferencesProps) {
+  const { theme: selected = "system", setTheme } = useTheme();
+  return (
+    <div className="inline-flex items-center gap-2">
+      <Picker {...language} disabled={disabled} />
+      <Picker
+        disabled={disabled}
+        label={theme.appearance}
+        value={selected}
+        onChange={setTheme}
+        options={themes.map(({ value, path }) => ({ value, label: theme[value], iconPath: path }))}
+      />
+    </div>
   );
 }

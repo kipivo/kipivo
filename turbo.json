@@ -5,6 +5,10 @@
   "tasks": {
     "dev": { "cache": false, "persistent": true },
     "typecheck": { "dependsOn": ["^typecheck"] },
+    "@kipivo/i18n#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": ["src/messages/*/*.d.json.ts"]
+    },
     "web#generate": {
       "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
       "outputs": ["src/routeTree.gen.ts"]
@@ -16,7 +20,12 @@
     },
     "desktop#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!src-tauri/**", "$TURBO_ROOT$/assets/brand/web/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!src-tauri/**",
+        "!scripts/**",
+        "$TURBO_ROOT$/assets/brand/web/**"
+      ],
       "outputs": ["dist/**"]
     },
     "web#build": {

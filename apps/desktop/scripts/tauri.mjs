@@ -1,9 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { desktopCommand } from "./environment.mjs";
 
-const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
-const require = createRequire(new URL("../../apps/desktop/package.json", import.meta.url));
+const desktop = fileURLToPath(new URL("../", import.meta.url));
 const [task, ...args] = process.argv.slice(2);
 const env = process.env;
 
@@ -17,7 +16,7 @@ if (
 const wrapper = env.RUSTC_WRAPPER ?? env.CARGO_BUILD_RUSTC_WRAPPER;
 if (wrapper && /(?:^|[\\/])sccache(?:\.exe)?$/i.test(wrapper)) {
   env.CARGO_INCREMENTAL ??= "0";
-  env.SCCACHE_BASEDIRS ??= fileURLToPath(new URL("../../", import.meta.url));
+  env.SCCACHE_BASEDIRS ??= fileURLToPath(new URL("../../../", import.meta.url));
 }
 
 function cargo(...options) {
@@ -33,8 +32,11 @@ if (task === "check") {
 } else if (task === "agent") {
   cargo("test", "--locked", "-p", "kipivo-agent", "live_conversation", "--", "--ignored");
 } else if (task === "dev" || task === "build") {
+  const command = desktopCommand(task, args, env.CARGO_TARGET_DIR);
+  if (command.targetDir) env.CARGO_TARGET_DIR = command.targetDir;
   process.chdir(desktop);
-  await require("@tauri-apps/cli").run([task, ...args], "tauri");
+  const { run } = await import("@tauri-apps/cli");
+  await run(command.args, "tauri");
 } else {
   throw new Error("Expected dev, build, check, or agent");
 }

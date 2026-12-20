@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Localization"
+  short_description: "Localize web and desktop views with Voidmix Intl"
+  default_prompt: "Use $kipivo-i18n to update the message catalogs and verify the affected view in both languages."

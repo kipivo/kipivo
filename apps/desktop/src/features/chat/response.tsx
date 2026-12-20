@@ -1,3 +1,4 @@
+import { useTranslations } from "@kipivo/i18n/desktop";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import Markdown from "react-markdown";
@@ -32,6 +33,7 @@ const elements = [
 ];
 
 export function Response({ text }: { text: string }) {
+  const t = useTranslations("app");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
 
@@ -53,13 +55,13 @@ export function Response({ text }: { text: string }) {
       </Markdown>
       <button
         className="tool copy"
-        aria-label={copied ? "Copied" : "Copy response"}
-        title="Copy response"
+        aria-label={t(copied ? "copied" : "copyResponse")}
+        title={t("copyResponse")}
         onClick={() => void copy()}
       >
         {copied ? <Check /> : <Copy />}
       </button>
-      {error && <span role="status">Select the text to copy it manually.</span>}
+      {error && <span role="status">{t("copyManually")}</span>}
     </div>
   );
 }

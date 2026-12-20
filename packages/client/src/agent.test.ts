@@ -22,10 +22,48 @@ test("a late event cannot append to a stopped or empty chat", () => {
   const sent = conversation(emptyChat, { type: "send", prompt: "Hello" });
   const stopping = conversation(sent, { type: "stop" });
   const late = { type: "message", text: "Too late" } as const;
-  assert.equal(conversation(stopping, late), stopping);
-  const stopped = conversation(stopping, { type: "failed", reason: "Stopped." });
+  const pending = conversation(stopping, late);
+  assert.deepEqual(pending.messages, sent.messages);
+  const stopped = conversation(pending, { type: "failed", reason: "STOPPED" });
   assert.equal(stopped.phase, "idle");
-  assert.equal(stopped.error, "Stopped.");
+  assert.equal(stopped.error, "STOPPED");
+  assert.deepEqual(stopped.messages, sent.messages);
+  assert.equal(stopped.pending, undefined);
+  assert.equal(conversation(stopped, late), stopped);
   assert.equal(conversation(emptyChat, late), emptyChat);
   assert.equal(conversation(stopped, { type: "send", prompt: "Retry" }).error, null);
+});
+
+test("a completed turn keeps channel messages received after a stop request", () => {
+  const sent = conversation(emptyChat, { type: "send", prompt: "Hello" });
+  const stopping = conversation(sent, { type: "stop" });
+  const first = conversation(stopping, { type: "message", text: "One" });
+  const last = conversation(first, { type: "message", text: "Two" });
+  assert.deepEqual(last.messages, sent.messages);
+  const completed = conversation(last, { type: "done" });
+  assert.equal(completed.phase, "idle");
+  assert.equal(completed.error, null);
+  assert.equal(completed.pending, undefined);
+  assert.deepEqual(
+    completed.messages.map(({ text }) => text),
+    ["Hello", "One", "Two"],
+  );
+  assert.equal(conversation(completed, { type: "resume" }), completed);
+  assert.equal(conversation(completed, { type: "failed", reason: "STOPPED" }), completed);
+});
+
+test("a rejected stop resumes delivery and allows another attempt", () => {
+  const sent = conversation(emptyChat, { type: "send", prompt: "Hello" });
+  const stopping = conversation(sent, { type: "stop" });
+  const pending = conversation(stopping, { type: "message", text: "Before retry" });
+  const resumed = conversation(pending, { type: "resume" });
+  assert.equal(resumed.phase, "waiting");
+  assert.equal(resumed.pending, undefined);
+  const retry = conversation(resumed, { type: "stop" });
+  const late = conversation(retry, { type: "message", text: "After retry" });
+  const stopped = conversation(late, { type: "failed", reason: "STOPPED" });
+  assert.deepEqual(
+    stopped.messages.map(({ text }) => text),
+    ["Hello", "Before retry"],
+  );
 });

@@ -1,0 +1,32 @@
+{
+  "title": "Kipivo 账号",
+  "notFound": "找不到此页面",
+  "returnHome": "返回 Kipivo",
+  "welcome": "欢迎，{name}",
+  "signInHeading": "登录 Kipivo",
+  "createHeading": "创建你的账号",
+  "signIn": "登录",
+  "signOut": "退出登录",
+  "createAccount": "创建账号",
+  "name": "姓名",
+  "email": "邮箱",
+  "password": "密码",
+  "passwordHint": "请使用至少 8 个字符。",
+  "existingAccount": "已有账号？",
+  "newAccount": "还没有账号？",
+  "validation": {
+    "nameRequired": "请输入姓名。",
+    "emailRequired": "请输入邮箱地址。",
+    "emailInvalid": "请输入有效的邮箱地址。",
+    "passwordRequired": "请输入密码。",
+    "passwordShort": "密码至少需要 8 个字符。"
+  },
+  "error": {
+    "unavailable": "无法连接到 Kipivo，请检查网络后重试。",
+    "tooManyAttempts": "尝试次数过多，请稍后再试。",
+    "createAccount": "无法创建账号，请检查填写的信息或尝试登录。",
+    "credentials": "邮箱或密码不正确，请重试。",
+    "session": "无法保持登录状态，请允许使用 Cookie 后重新登录。",
+    "signOut": "未能退出登录，请重试。"
+  }
+}

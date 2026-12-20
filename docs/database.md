@@ -42,3 +42,13 @@ Use [the environment template](../.env.example) for a separately managed databas
 - Set `API_UPSTREAM_URL` on the web server to the internal API origin. The web application forwards same-origin authentication and RPC requests. The browser never needs database credentials or the Better Auth secret.
 
 Review the migration SQL and confirm the database target before running `pnpm db:migrate`. Production startup requires all three API settings and a reachable database. It leaves schema changes to the explicit migration step. The production build has no in-memory database fallback.
+
+## Client addresses and rate limits
+
+The web server uses the address of the incoming connection by default. It replaces the `X-Real-IP` header when it forwards a request. The API checks the address of its own peer before passing a single address to [Better Auth](https://better-auth.com/docs/concepts/rate-limit). A direct request uses its connection address. An unknown connection never inherits an address from the request headers.
+
+- Leave `WEB_TRUSTED_PROXY_IPS` unset when clients connect directly. Behind a reverse proxy, set it to the exact IP addresses of the proxies that connect to the web server. Configure each proxy to overwrite `X-Real-IP` with one verified client address on every request.
+- `API_TRUSTED_PROXY_IPS` defaults to `127.0.0.1,::1` for the local web server. For a separate web host, replace this list with its private source addresses. Restrict API access to those hosts.
+- Both lists take comma-separated IPv4 or IPv6 addresses. Set either variable to `none` to disable trust on that hop. Blank values use the defaults. Wildcards and subnets are rejected. A missing or malformed forwarded address falls back to the connection address.
+
+Verify that sessions from different clients have distinct addresses after deployment. When a proxy address appears for every client, check both lists and the header set by the edge proxy before changing any rate limits.

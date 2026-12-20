@@ -13,6 +13,8 @@
     "build:api": "pnpm build --filter=api",
     "build:desktop-ui": "pnpm build --filter=desktop",
     "build:desktop": "pnpm --filter desktop bundle",
+    "build:desktop:dev": "pnpm --filter desktop bundle dev",
+    "build:desktop:prod": "pnpm --filter desktop bundle prod",
     "start:web": "pnpm --filter web start",
     "start:api": "pnpm --filter api start",
     "db:setup": "node scripts/database/compose.mjs setup",
@@ -32,9 +34,9 @@
     "test": "node scripts/workspace/check.mjs test",
     "test:browser:install": "node scripts/workspace/browser.mjs install",
     "test:e2e": "node scripts/workspace/browser.mjs test",
-    "test:agent": "node scripts/desktop/tauri.mjs agent",
+    "test:agent": "pnpm --filter desktop test:agent",
     "check:arch": "node scripts/architecture-checks/run.mjs",
-    "check:tauri": "node scripts/desktop/tauri.mjs check",
+    "check:tauri": "pnpm --filter desktop check:tauri",
     "check:skills": "node scripts/workspace/skills.mjs",
     "check": "node scripts/workspace/check.mjs",
     "check:all": "node scripts/workspace/check.mjs all"
@@ -51,7 +53,7 @@
     "typescript": "catalog:dev"
   },
   "engines": {
-    "node": "^22.22.0 || >=24"
+    "node": ">=24"
   },
   "packageManager": "pnpm@12.30.1"
 }

@@ -31,6 +31,8 @@ test("forwards the browser origin and cookies to the configured API only", async
       origin: publicOrigin,
       cookie: "session=example",
       "x-forwarded-host": "other.example",
+      "x-real-ip": "192.0.2.7",
+      "x-forwarded-for": "192.0.2.7",
       forwarded: "host=other.example",
     },
     body: "{}",
@@ -46,6 +48,8 @@ test("forwards the browser origin and cookies to the configured API only", async
   assert.equal(sent.headers.get("cookie"), "session=example");
   assert.equal(sent.headers.get("origin"), publicOrigin);
   assert.equal(sent.headers.has("x-forwarded-host"), false);
+  assert.equal(sent.headers.has("x-real-ip"), false);
+  assert.equal(sent.headers.has("x-forwarded-for"), false);
   assert.equal(sent.headers.has("forwarded"), false);
   assert.equal(await sent.text(), "{}");
   assert.deepEqual(received.headers.getSetCookie(), cookies);
@@ -53,6 +57,26 @@ test("forwards the browser origin and cookies to the configured API only", async
   assert.equal(received.headers.has("content-length"), false);
   assert.equal(received.headers.has("content-encoding"), false);
   assert.equal(await received.text(), "ok");
+});
+
+test("the proxy rebuilds client identity from a connection or a trusted edge", async (t) => {
+  const previous = process.env.WEB_TRUSTED_PROXY_IPS;
+  process.env.WEB_TRUSTED_PROXY_IPS = "192.0.2.10";
+  t.after(() => {
+    if (previous === undefined) delete process.env.WEB_TRUSTED_PROXY_IPS;
+    else process.env.WEB_TRUSTED_PROXY_IPS = previous;
+  });
+  const send = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  const headers = { "x-real-ip": "198.51.100.1", "x-forwarded-for": "198.51.100.3" };
+  for (const ip of ["192.0.2.1", "192.0.2.10"]) {
+    await proxyToApi(Object.assign(new Request(publicOrigin + route, { headers }), { ip }));
+  }
+  const forwarded = send.mock.calls.map(({ arguments: [, init] }) => new Headers(init?.headers));
+  assert.deepEqual(
+    forwarded.map((h) => h.get("x-real-ip")),
+    ["192.0.2.1", "198.51.100.1"],
+  );
+  assert.ok(forwarded.every((h) => !h.has("x-forwarded-for")));
 });
 
 test("reports a gateway failure without disclosing the internal address", async (t) => {

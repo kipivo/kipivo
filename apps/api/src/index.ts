@@ -9,5 +9,6 @@ export default defineServerEntry({
   fetch: createApi(client.db, {
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
+    trustedPeers: env.API_TRUSTED_PROXY_IPS,
   }),
 });

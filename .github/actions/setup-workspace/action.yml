@@ -1,9 +1,5 @@
 name: Set up Kipivo
 description: Install the pinned workspace and restore reusable build outputs.
-inputs:
-  node-version:
-    description: Node.js major or exact version
-    default: "24"
 runs:
   using: composite
   steps:
@@ -11,7 +7,7 @@ runs:
     - uses: actions/setup-node@v7
       id: node
       with:
-        node-version: ${{ inputs.node-version }}
+        node-version: "24"
         cache: pnpm
         cache-dependency-path: pnpm-lock.yaml
     - uses: actions/cache@v6

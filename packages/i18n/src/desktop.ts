@@ -1,0 +1,46 @@
+import { createI18n, createReactI18n, defineLocale, detectClientLocale } from "@voidmix/intl";
+import { createElement, type ReactNode } from "react";
+import { catalogOptions, shared } from "./catalog.ts";
+import { storageKey, type Locale } from "./index.ts";
+import en from "./messages/en/app.json" with { type: "json" };
+import zh from "./messages/zh-CN/app.json" with { type: "json" };
+import { preferences } from "./preferences.ts";
+
+const app = { en, "zh-CN": defineLocale<typeof en>()(zh) };
+export const i18n = createI18n({ ...catalogOptions, namespaces: { shared, app } });
+
+const { I18nProvider, useI18n, useLocale, useTranslations } = createReactI18n(i18n);
+export { useLocale, useTranslations };
+
+export function usePreferences() {
+  return preferences(useI18n("shared"));
+}
+
+export function LocaleProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+  return createElement(I18nProvider, {
+    i18n,
+    initialLocale: locale,
+    storage: "localStorage",
+    storageKey,
+    syncTabs: false,
+    children,
+  });
+}
+
+export function getClientLocale() {
+  return detectClientLocale(i18n, { storageKey, storage: "localStorage" });
+}
+
+const { errors } = en;
+type ErrorCode = keyof typeof errors;
+
+// The host sends only public error codes. Never interpolate raw IPC errors into UI messages.
+export function desktopErrorCode(reason: unknown, fallback: ErrorCode = "INTERRUPTED") {
+  return typeof reason === "string" && Object.hasOwn(errors, reason)
+    ? (reason as ErrorCode)
+    : fallback;
+}
+
+export function desktopErrorKey(reason: unknown, fallback: ErrorCode = "INTERRUPTED") {
+  return `errors.${desktopErrorCode(reason, fallback)}` as const;
+}

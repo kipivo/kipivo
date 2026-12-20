@@ -47,3 +47,20 @@ test("local development gets a fresh secret and can override the web origin", ()
   assert.ok(first.BETTER_AUTH_SECRET.length >= 32);
   assert.ok(first.BETTER_AUTH_SECRET !== second.BETTER_AUTH_SECRET);
 });
+
+test("only loopback is trusted by default and overrides replace the list", () => {
+  const local = loadApiEnv(required).API_TRUSTED_PROXY_IPS;
+  assert.equal(local.check("127.0.0.1"), true);
+  assert.equal(local.check("::1", "ipv6"), true);
+  assert.equal(local.check("192.0.2.10"), false);
+  const custom = loadDevAuth({ API_TRUSTED_PROXY_IPS: "192.0.2.10" }).API_TRUSTED_PROXY_IPS;
+  assert.equal(custom.check("127.0.0.1"), false);
+  assert.equal(custom.check("192.0.2.10"), true);
+  const none = loadApiEnv({ ...required, API_TRUSTED_PROXY_IPS: "none" }).API_TRUSTED_PROXY_IPS;
+  assert.equal(none.check("127.0.0.1"), false);
+  assert.equal(none.check("::1", "ipv6"), false);
+  assert.throws(
+    () => loadApiEnv({ ...required, API_TRUSTED_PROXY_IPS: "*" }),
+    /API_TRUSTED_PROXY_IPS/,
+  );
+});

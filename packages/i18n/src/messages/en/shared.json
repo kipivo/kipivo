@@ -1,0 +1,10 @@
+{
+  "language": "Language",
+  "languageName": "English",
+  "theme": {
+    "appearance": "Appearance",
+    "light": "Light",
+    "system": "System",
+    "dark": "Dark"
+  }
+}

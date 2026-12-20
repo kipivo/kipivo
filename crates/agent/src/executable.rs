@@ -6,7 +6,7 @@ use std::{
 };
 use tokio::process::Command;
 
-const UNAVAILABLE: &str = "Install the Codex CLI and run codex login, then reopen Kipivo. You can also set KIPIVO_CODEX_BIN.";
+use crate::AgentError;
 
 fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default())
@@ -55,15 +55,16 @@ fn resolve(bin: Option<OsString>, dirs: &[PathBuf]) -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-pub(crate) fn command(directory: &Path) -> Result<Command, &'static str> {
+pub(crate) fn command(directory: &Path) -> Result<Command, AgentError> {
     let dirs = search_dirs();
-    let bin = resolve(env::var_os("KIPIVO_CODEX_BIN"), &dirs).ok_or(UNAVAILABLE)?;
+    let bin =
+        resolve(env::var_os("KIPIVO_CODEX_BIN"), &dirs).ok_or(AgentError::CodexUnavailable)?;
     let path = env::join_paths(
         bin.parent()
             .into_iter()
             .chain(dirs.iter().map(PathBuf::as_path)),
     )
-    .map_err(|_| UNAVAILABLE)?;
+    .map_err(|_| AgentError::CodexUnavailable)?;
     let mut command = Command::new(&bin);
     command
         .current_dir(directory)

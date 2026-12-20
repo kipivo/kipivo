@@ -6,6 +6,7 @@ export interface Conversation {
   messages: ChatMessage[];
   phase: "idle" | "waiting" | "working" | "stopping";
   error: string | null;
+  pending?: ChatMessage[];
 }
 
 export const emptyChat: Conversation = { messages: [], phase: "idle", error: null };
@@ -14,13 +15,12 @@ type Action =
   | AgentEvent
   | { type: "send"; prompt: string }
   | { type: "stop" }
+  | { type: "resume" }
   | { type: "done" }
   | { type: "failed"; reason: string }
   | { type: "reset" };
 
 export function conversation(state: Conversation, action: Action): Conversation {
-  if (action.type === "failed") return { ...state, phase: "idle", error: action.reason };
-  if (action.type === "done") return { ...state, phase: "idle" };
   if (state.phase === "idle") {
     if (action.type === "reset") return emptyChat;
     if (action.type !== "send" || !action.prompt.trim()) return state;
@@ -30,7 +30,26 @@ export function conversation(state: Conversation, action: Action): Conversation 
       error: null,
     };
   }
-  if (state.phase === "stopping") return state;
+  if (action.type === "resume" && state.phase !== "stopping") return state;
+  if (action.type === "done" || action.type === "failed" || action.type === "resume") {
+    const error = action.type === "failed" ? action.reason : null;
+    return {
+      phase: action.type === "resume" ? "waiting" : "idle",
+      messages:
+        state.pending && error !== "STOPPED"
+          ? [...state.messages, ...state.pending]
+          : state.messages,
+      error,
+    };
+  }
+  if (state.phase === "stopping") {
+    // Stop is a request. The host may have completed before the channel delivered its last message.
+    if (action.type !== "message") return state;
+    return {
+      ...state,
+      pending: [...(state.pending ?? []), { role: "assistant", text: action.text }],
+    };
+  }
   switch (action.type) {
     case "stop":
       return { ...state, phase: "stopping" };

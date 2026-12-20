@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import test from "node:test";
+import { trustedProxyIps } from "@kipivo/auth/proxy";
+import { createTestDatabase } from "@kipivo/db/testing";
+
+test("production sign-up limits are per client and ignore untrusted forwarding headers", async (t) => {
+  // Better Auth reads the environment at module initialization. Node runs this file in isolation.
+  process.env.NODE_ENV = "production";
+  const { createApi } = await import("./app.ts");
+  const database = await createTestDatabase();
+  t.after(() => database.close());
+  const origin = "https://app.example.test";
+  const api = createApi(database.db, {
+    baseURL: origin,
+    secret: randomBytes(32).toString("base64url"),
+    trustedPeers: trustedProxyIps.parse("192.0.2.1"),
+  });
+
+  async function register(ip: string, forwarded: string) {
+    const request = new Request(origin + "/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json", "x-real-ip": forwarded },
+      body: JSON.stringify({
+        name: "Example",
+        email: randomUUID() + "@example.test",
+        password: randomUUID(),
+      }),
+    });
+    const response = await api(Object.assign(request, { ip }));
+    return response.status;
+  }
+
+  for (let n = 1; n <= 4; n++) {
+    assert.equal(await register("192.0.2.1", "198.51.100." + n), 200);
+  }
+  for (let n = 1; n <= 4; n++) {
+    assert.equal(await register("192.0.2.2", "198.51.100." + n), n === 4 ? 429 : 200);
+  }
+});

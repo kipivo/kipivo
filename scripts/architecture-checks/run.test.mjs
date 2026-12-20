@@ -50,6 +50,20 @@ test("the API and the web app use separate authentication entry points", (t) => 
   assert.match(errors.join("\n"), /contract\/api/);
 });
 
+test("only the API and server-side web proxy can import the address resolver", (t) => {
+  const dependencies = { "@kipivo/auth": "workspace:*" };
+  const proxy = 'import { clientIp } from "@kipivo/auth/proxy";';
+  const web = { name: "web", dependencies };
+  assert.deepEqual(
+    check(t, "apps/api", { name: "api", dependencies }, { "src/app.ts": proxy }),
+    [],
+  );
+  assert.deepEqual(check(t, "apps/web", web, { "src/proxy.server.ts": proxy }), []);
+  assert.match(check(t, "apps/web", web, { "src/page.tsx": proxy })[0], /runtime-specific/);
+  const client = { "src/client.ts": 'export * from "./proxy.ts";' };
+  assert.match(check(t, "packages/auth", { name: "@kipivo/auth" }, client)[0], /server adapter/);
+});
+
 test("the browser auth client cannot expose its server adapter or the database", (t) => {
   const sources = {
     "src/server.ts": 'import "@kipivo/db/schema";',
@@ -78,6 +92,62 @@ test("the web proxy can use Node APIs without exposing them to page code", (t) =
   assert.match(errors.join("\n"), /node:fs/);
   assert.match(errors.join("\n"), /better-auth\/adapters\/drizzle/);
   assert.match(errors.join("\n"), /@orpc\/server/);
+});
+
+test("web and desktop share locale settings but load separate catalogs", (t) => {
+  const dependencies = { "@kipivo/i18n": "workspace:*" };
+  const web = { name: "web", dependencies };
+  const desktop = { name: "desktop", dependencies };
+  const root = 'import type { Locale } from "@kipivo/i18n";';
+  const server = 'import "@kipivo/i18n/server";';
+  const webCatalog = 'export * from "@kipivo/i18n/web";';
+  const desktopCatalog = 'await import("@kipivo/i18n/desktop");';
+
+  assert.deepEqual(
+    check(t, "apps/web", web, {
+      "src/index.tsx": root + webCatalog,
+      "src/locale.server.ts": server,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    check(t, "apps/desktop", desktop, { "src/main.tsx": root + desktopCatalog }),
+    [],
+  );
+
+  for (const [app, otherCatalog] of [
+    [web, desktopCatalog],
+    [desktop, webCatalog],
+  ]) {
+    const errors = check(t, `apps/${app.name}`, app, {
+      "src/page.tsx": otherCatalog,
+      "src/locale.ts": server,
+    });
+    assert.equal(errors.length, 2);
+    assert.match(errors.join("\n"), /message catalog/);
+    assert.match(errors.join("\n"), /runtime-specific import "@kipivo\/i18n\/server"/);
+  }
+  const ui = { name: "@kipivo/ui", dependencies };
+  assert.match(check(t, "packages/ui", ui)[0], /forbidden dependency "@kipivo\/i18n"/);
+});
+
+test("only the i18n server adapter can load server helpers", (t) => {
+  const errors = check(
+    t,
+    "packages/i18n",
+    { name: "@kipivo/i18n" },
+    {
+      "src/server.ts": 'import "node:http"; import "@voidmix/intl/server";',
+      "src/index.ts": 'export * from "./server.ts";',
+      "src/web.ts": 'import "@voidmix/intl/server";',
+      "src/desktop.ts": 'import "node:os";',
+      "src/locale.test.ts": 'import "node:test";',
+    },
+  );
+  assert.equal(errors.length, 3);
+  assert.match(errors.join("\n"), /server adapter/);
+  assert.match(errors.join("\n"), /runtime-specific import "@voidmix\/intl\/server"/);
+  assert.match(errors.join("\n"), /runtime-specific import "node:os"/);
 });
 
 test("Tauri stays in the desktop app and Node APIs stay off the device UI", (t) => {

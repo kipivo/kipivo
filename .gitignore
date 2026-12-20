@@ -7,6 +7,7 @@ node_modules/
 !/.agents/skills/find-skills/
 !/.agents/skills/kipivo-api/
 !/.agents/skills/kipivo-desktop/
+!/.agents/skills/kipivo-i18n/
 !/.agents/skills/kipivo-web/
 !/.agents/skills/kipivo-node-tooling/
 !/.agents/skills/orpc/
@@ -18,6 +19,7 @@ node_modules/
 !/.claude/skills/find-skills
 !/.claude/skills/kipivo-api
 !/.claude/skills/kipivo-desktop
+!/.claude/skills/kipivo-i18n
 !/.claude/skills/kipivo-web
 !/.claude/skills/kipivo-node-tooling
 !/.claude/skills/orpc
@@ -39,6 +41,7 @@ target/
 coverage/
 *.tsbuildinfo
 routeTree.gen.ts
+/packages/i18n/src/messages/*/*.d.json.ts
 .tanstack/
 .vite/
 playwright-report/

@@ -1,4 +1,29 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+test.use({ locale: "en-US" });
+
+async function changeLanguage(page: Page, language: "en" | "zh-CN") {
+  const chinese = language === "zh-CN";
+  await page.getByRole("radio", { name: chinese ? "简体中文" : "English" }).check();
+  await expect(page.locator("html")).toHaveAttribute("lang", language);
+  await expect(page).toHaveTitle(chinese ? "Kipivo 账号" : "Kipivo account");
+}
+
+test("server localizes the first document and varies the response by locale inputs", async ({
+  request,
+}) => {
+  const chinese = await request.get("/", { headers: { "accept-language": "zh-CN,en;q=0.7" } });
+  expect(chinese.ok()).toBeTruthy();
+  const vary = chinese.headers().vary?.toLowerCase().split(/,\s*/);
+  expect(vary).toEqual(expect.arrayContaining(["cookie", "accept-language"]));
+  const html = await chinese.text();
+  expect(html).toMatch(/<html\b[^>]*lang="zh-CN"/);
+  expect(html).toContain("<title>Kipivo 账号</title>");
+  expect(html).toContain("登录 Kipivo");
+
+  const fallback = await request.get("/", { headers: { "accept-language": "fr-FR" } });
+  expect(await fallback.text()).toMatch(/<html\b[^>]*lang="en"/);
+});
 
 test("a new account survives reload and can sign out and sign back in", async ({ page }) => {
   const email = `web-${crypto.randomUUID()}@example.test`;
@@ -33,9 +58,95 @@ test("a new account survives reload and can sign out and sign back in", async ({
   await passwordField.fill("incorrect-password");
   await signIn.click();
   await expect(page.getByRole("alert")).toContainText("email or password is incorrect");
-  await passwordField.fill(password);
+  await changeLanguage(page, "zh-CN");
+  await expect(page.getByRole("alert")).toContainText("邮箱或密码不正确");
+  await expect(page.getByLabel("邮箱", { exact: true })).toHaveValue(email);
+  await page.getByLabel("密码", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  const greeting = page.getByRole("heading", { name: "欢迎，Ada" });
+  await expect(greeting).toBeVisible();
+
+  // A saved preference must beat the browser's English Accept-Language on the server too.
+  const hydrationProblem = /hydrat(?:ion|ed|ing)|Minified React error #418/i;
+  let hydrationFailed = false;
+  page.on("console", (message) => {
+    if (message.type() === "error" && hydrationProblem.test(message.text())) hydrationFailed = true;
+  });
+  page.on("pageerror", (error) => {
+    if (hydrationProblem.test(error.message)) hydrationFailed = true;
+  });
+  const response = await page.reload();
+  expect(await response?.text()).toMatch(/<html\b[^>]*lang="zh-CN"/);
+  await expect(greeting).toBeVisible();
+  expect(hydrationFailed).toBe(false);
+  await page.getByRole("button", { name: "退出登录" }).click();
+  await expect(page.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
+});
+
+test("field errors follow the chosen language and focus the first invalid input", async ({
+  page,
+}) => {
+  let submitted = false;
+  await page.route("**/api/auth/**", async (route) => {
+    submitted = true;
+    await route.abort();
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await changeLanguage(page, "zh-CN");
+  const signIn = page.getByRole("button", { name: "登录", exact: true });
+  const email = page.locator("input[name=email]");
+  const password = page.locator("input[name=password]");
   await signIn.click();
-  await expect(welcome).toBeVisible();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription("请输入邮箱地址。");
+  await email.fill("example");
+  await signIn.click();
+  await expect(email).toHaveAccessibleDescription("请输入有效的邮箱地址。");
+  await changeLanguage(page, "en");
+  await expect(email).toHaveAccessibleDescription("Enter a valid email address.");
+  await expect(email).toHaveValue("example");
+  await email.fill("ada@example.test");
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+  await email.press("Enter");
+  await expect(password).toBeFocused();
+  await expect(password).toHaveAccessibleDescription("Enter your password.");
+  await page.getByRole("button", { name: "Create account" }).click();
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("  ");
+  await name.press("Enter");
+  await expect(name).toHaveAccessibleDescription("Enter a name for your account.");
+  await name.fill("Ada");
+  await password.fill("short");
+  await password.press("Enter");
+  await expect(password).toHaveAccessibleDescription(
+    "Use at least 8 characters for your password.",
+  );
+  await changeLanguage(page, "zh-CN");
+  await expect(password).toHaveAccessibleDescription("密码至少需要 8 个字符。");
+  await expect(password).toHaveValue("short");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(submitted).toBe(false);
+});
+
+test("a rate limit notice changes language without resubmitting the form", async ({ page }) => {
+  let submissions = 0;
+  await page.route("**/api/auth/sign-in/email", async (route) => {
+    submissions++;
+    await route.fulfill({
+      status: 429,
+      headers: { "X-Retry-After": "10" },
+      json: { message: "Too many requests" },
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("Email", { exact: true }).fill("local@example.test");
+  await page.getByLabel("Password", { exact: true }).fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Too many attempts");
+  await changeLanguage(page, "zh-CN");
+  await expect(page.getByRole("alert")).toContainText("尝试次数过多");
+  expect(submissions).toBe(1);
 });
 
 test("mobile sign-up fits and remembers appearance choices", async ({ page }) => {
@@ -50,9 +161,129 @@ test("mobile sign-up fits and remembers appearance choices", async ({ page }) =>
   await expect(dark).toBeChecked();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-  await page.getByRole("button", { name: "Show password" }).click();
-  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  await page.getByLabel("Password", { exact: true }).fill("draft-value");
+  await changeLanguage(page, "zh-CN");
+  await expect(page.getByRole("heading", { name: "创建你的账号" })).toBeVisible();
+  await expect(page.getByLabel("姓名", { exact: true })).toHaveValue("Ada");
+  await expect(page.getByLabel("密码", { exact: true })).toHaveValue("draft-value");
+  await page.getByRole("button", { name: "显示密码" }).click();
+  await expect(page.getByLabel("密码", { exact: true })).toHaveAttribute("type", "text");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await changeLanguage(page, "en");
+  await expect(page.getByRole("button", { name: "Hide password" })).toBeVisible();
   await page.getByRole("radio", { name: "System" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("web tabs share language changes without losing an in-progress account form", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  // Simulate a preference cookie expiring while its previous storage value remains.
+  await page.evaluate(() => localStorage.setItem("kipivo.locale", "zh-CN"));
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  await changeLanguage(other, "zh-CN");
+  await expect(page.getByLabel("姓名", { exact: true })).toHaveValue("Ada");
+  await expect(page).toHaveTitle("Kipivo 账号");
+  await changeLanguage(page, "en");
+  await expect(other.getByRole("heading", { name: "Sign in to Kipivo" })).toBeVisible();
+});
+
+test("a late page catches the language selected after its initial HTML was rendered", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  const late = await context.newPage();
+  await late.route(
+    "**/",
+    async (route) => {
+      const response = await route.fetch();
+      await changeLanguage(page, "zh-CN");
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const response = await late.goto("/");
+  expect(await response?.text()).toMatch(/<html\b[^>]*lang="en"/);
+  await expect(late.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
+  await expect(late).toHaveTitle("Kipivo 账号");
+});
+
+test("a restored page catches a missed language change without resetting the form", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  const email = page.locator("input[name=email]");
+  await email.fill("draft@example.test");
+
+  // Simulate a page restored from the back-forward cache after another tab changed the cookie.
+  await context.addCookies([{ name: "kipivo.locale", value: "zh-CN", url: page.url() }]);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await expect(page).toHaveTitle("Kipivo 账号");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(email).toHaveValue("draft@example.test");
+  expect(await page.evaluate(() => localStorage.getItem("kipivo.locale"))).toBeNull();
+});
+
+test("receiving a language update never republishes an old preference", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  const sender = await context.newPage();
+  await sender.goto("/");
+  await sender.evaluate(() => localStorage.setItem("kipivo.locale", "zh-CN"));
+  await expect(page).toHaveTitle("Kipivo 账号");
+  expect((await context.cookies()).some(({ name }) => name === "kipivo.locale")).toBe(false);
+
+  // Replay an earlier event after the latest value is already committed.
+  const saved = await page.evaluate(async () => {
+    const key = "kipivo.locale";
+    window.dispatchEvent(
+      new StorageEvent("storage", { key, newValue: "en", storageArea: localStorage }),
+    );
+    await new Promise(requestAnimationFrame);
+    return localStorage.getItem(key);
+  });
+  expect(saved).toBe("zh-CN");
+  await expect(page).toHaveTitle("Kipivo 账号");
+});
+
+test("language changes stay usable when preference storage is blocked", async ({ page }) => {
+  await page.addInitScript(() => {
+    function blocked(): never {
+      throw new DOMException("Preferences are blocked", "SecurityError");
+    }
+    Object.defineProperty(window, "localStorage", { get: blocked });
+    Object.defineProperty(document, "cookie", { get: blocked, set: blocked });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  await changeLanguage(page, "zh-CN");
+  await expect(page.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
+  await changeLanguage(page, "en");
+});
+
+test.describe("Chinese browser", () => {
+  test.use({ locale: "zh-CN" });
+  test("a missing page keeps its negotiated language when returning home", async ({ page }) => {
+    const response = await page.goto("/missing-page");
+    expect(response?.status()).toBe(404);
+    expect(await response?.text()).toMatch(/<html\b[^>]*lang="zh-CN"/);
+    await expect(page.getByRole("heading", { name: "找不到此页面" })).toBeVisible();
+    await page.getByRole("link", { name: "返回 Kipivo" }).click();
+    await expect(page.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
+  });
 });

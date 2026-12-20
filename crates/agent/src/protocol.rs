@@ -1,8 +1,19 @@
 use serde::Serialize;
 use serde_json::Value;
 
-pub const FAILED: &str =
-    "Codex could not finish the turn. Check your connection and run codex login in a terminal.";
+/// Public IPC codes only. Never include prompts, thread IDs or subprocess errors.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AgentError {
+    InvalidPrompt,
+    FolderUnavailable,
+    CodexUnavailable,
+    CodexStartFailed,
+    CodexTimeout,
+    CodexEventTooLarge,
+    CodexFailed,
+    Stopped,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThreadId(pub(crate) String);
@@ -23,16 +34,16 @@ pub(crate) struct Turn {
 
 impl Turn {
     // Keep tool arguments, command output, internal reasoning and raw errors out of the webview.
-    pub fn parse(&mut self, line: &[u8]) -> Result<Option<Event>, &'static str> {
-        let event: Value = serde_json::from_slice(line).map_err(|_| FAILED)?;
+    pub fn parse(&mut self, line: &[u8]) -> Result<Option<Event>, AgentError> {
+        let event: Value = serde_json::from_slice(line).map_err(|_| AgentError::CodexFailed)?;
         match event["type"].as_str().unwrap_or_default() {
             "thread.started" => {
-                let id = event["thread_id"].as_str().ok_or(FAILED)?;
+                let id = event["thread_id"].as_str().ok_or(AgentError::CodexFailed)?;
                 if !(1..=64).contains(&id.len())
                     || id.starts_with('-')
                     || !id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-')
                 {
-                    return Err(FAILED);
+                    return Err(AgentError::CodexFailed);
                 }
                 self.thread = Some(ThreadId(id.to_owned()));
             }
@@ -40,7 +51,10 @@ impl Turn {
                 return Ok(Some(Event::Working));
             }
             "item.completed" if event["item"]["type"] == "agent_message" => {
-                let text = event["item"]["text"].as_str().ok_or(FAILED)?.trim();
+                let text = event["item"]["text"]
+                    .as_str()
+                    .ok_or(AgentError::CodexFailed)?
+                    .trim();
                 if !text.is_empty() {
                     self.answered = true;
                     return Ok(Some(Event::Message {
@@ -49,16 +63,16 @@ impl Turn {
                 }
             }
             "turn.completed" => self.completed = true,
-            "turn.failed" => return Err(FAILED),
+            "turn.failed" => return Err(AgentError::CodexFailed),
             _ => {}
         }
         Ok(None)
     }
 
-    pub fn finish(self) -> Result<ThreadId, &'static str> {
+    pub fn finish(self) -> Result<ThreadId, AgentError> {
         self.thread
             .filter(|_| self.answered && self.completed)
-            .ok_or(FAILED)
+            .ok_or(AgentError::CodexFailed)
     }
 }
 
@@ -96,15 +110,29 @@ mod tests {
     #[test]
     fn incomplete_or_unsafe_sessions_are_rejected() {
         let mut turn = Turn::default();
-        assert!(
-            turn.parse(br#"{"type":"thread.started","thread_id":"--last"}"#)
-                .is_err()
-        );
-        assert!(
-            turn.parse(br#"{"type":"turn.failed","error":{"message":"private"}}"#)
-                .is_err()
-        );
-        assert!(turn.parse(b"not json").is_err());
-        assert!(turn.finish().is_err());
+        for line in [
+            br#"{"type":"thread.started","thread_id":"--last"}"#.as_slice(),
+            br#"{"type":"turn.failed","error":{"message":"private"}}"#,
+            b"not json",
+        ] {
+            assert_eq!(turn.parse(line), Err(AgentError::CodexFailed));
+        }
+        assert_eq!(turn.finish(), Err(AgentError::CodexFailed));
+    }
+
+    #[test]
+    fn ipc_errors_are_stable_strings() {
+        for (error, code) in [
+            (AgentError::InvalidPrompt, "INVALID_PROMPT"),
+            (AgentError::FolderUnavailable, "FOLDER_UNAVAILABLE"),
+            (AgentError::CodexUnavailable, "CODEX_UNAVAILABLE"),
+            (AgentError::CodexStartFailed, "CODEX_START_FAILED"),
+            (AgentError::CodexTimeout, "CODEX_TIMEOUT"),
+            (AgentError::CodexEventTooLarge, "CODEX_EVENT_TOO_LARGE"),
+            (AgentError::CodexFailed, "CODEX_FAILED"),
+            (AgentError::Stopped, "STOPPED"),
+        ] {
+            assert_eq!(serde_json::to_value(error).unwrap(), code);
+        }
     }
 }

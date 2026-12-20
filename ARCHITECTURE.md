@@ -11,29 +11,41 @@ Kipivo has four entry points. The CLI executes TypeScript with Node.js. The Taur
 
 ## Web and API
 
-1. [TanStack Start](./apps/web/src/routes) renders the web app. Browser calls to `/api/*` pass through a [server-side proxy](./apps/web/src/server/api-proxy.server.ts) to a configured API origin. Keep credentials and upstream configuration on the server. Forward the original request origin and independent session cookies.
+1. [TanStack Start](./apps/web/src/routes) renders the web app. Browser calls to `/api/*` pass through a [server-side proxy](./apps/web/src/server/api-proxy.server.ts) to a configured API origin. Keep credentials and upstream configuration on the server. Forward the original request origin and independent session cookies. The web proxy and API use [the same address resolver](./packages/auth/src/proxy.ts) to supply Better Auth with a single client IP. Each service has its own list of [trusted peers](./docs/database.md#client-addresses-and-rate-limits).
 2. [Nitro and Vite](./apps/api/vite.config.ts) serve the Node.js API. [Hono](./apps/api/src/app.ts) handles `GET /api/health`, delegates `/api/auth/*` to Better Auth, and routes `/api/rpc/*` to [oRPC](./apps/api/src/rpc.ts). Preserve the origin and CSRF checks on writes.
 3. The shared [API contract](./packages/contract/src/api.ts) defines the data crossing the network. For example, `me` resolves the session from request headers and returns the viewer's ID, name, and email or `null`. A procedure must derive the caller's identity from the verified session.
 4. [Better Auth](./packages/auth/src/server.ts) persists account data through the [Drizzle schema](./packages/db/src/schema.ts) in PostgreSQL. The API validates configuration with Voidmix Env and owns connection startup and shutdown. Voidmix Drizzle provides the PostgreSQL client and isolated PGlite databases for local development and tests. Run migrations explicitly against a designated PostgreSQL database.
+
+## Localization
+
+The [i18n package](./packages/i18n) uses `@voidmix/intl` with English (`en`) and Simplified Chinese (`zh-CN`). The root entry exports locale settings and the `Locale` type without loading React or message catalogs.
+
+- Web pages call `useTranslations("common")` from `@kipivo/i18n/web`. Only web `*.server.ts` modules import `@kipivo/i18n/server`. The [root route](./apps/web/src/routes/__root.tsx) passes the request locale to the [web provider](./packages/i18n/src/web.ts) so the HTML and first client render agree.
+- The web provider rechecks the cookie after hydration and when the browser restores a page from history. Local storage notifies other tabs. Receiving tabs apply the latest choice without writing it back.
+- Desktop chat calls `useTranslations("app")` from `@kipivo/i18n/desktop`. Static catalogs support offline rendering without a separate preload.
+- Each [locale directory](./packages/i18n/src/messages) contains `shared.json` for language and appearance labels, `common.json` for the web app, and `app.json` for desktop. Both apps import their JSON statically and load only the namespaces they use.
+- The [type generator](./packages/i18n/scripts/generate.mjs) preserves English string literals in local declarations so TypeScript can infer ICU arguments. Voidmix checks translated keys during type checking and audits placeholders, formats, and tags during tests.
+- Pass translated labels, the selected locale, and a change callback into shared UI components. The application owns the locale preference. `@kipivo/ui` stays independent of message catalogs.
 
 ## Workspace dependencies
 
 The table shows allowed production dependencies in the current workspace. TypeScript package names omit the `@kipivo/` prefix. Application entry points never depend on one another.
 
-| Unit                     | Responsibility                                                    | Allowed workspace dependencies      |
-| ------------------------ | ----------------------------------------------------------------- | ----------------------------------- |
-| `apps/api`               | HTTP routes, RPC handlers, runtime settings, database lifecycle   | `auth/server`, `contract/api`, `db` |
-| `apps/cli`               | Command-line input and output                                     | `client`, `contract`                |
-| `apps/desktop`           | Local conversation UI, Tauri IPC, and Vite assets                 | `client`, `ui`                      |
-| `apps/web`               | Public web pages, account flow, and API forwarding                | `auth/client`, `contract/api`, `ui` |
-| `packages/auth`          | Separate Better Auth browser and server exports                   | `db` on the server                  |
-| `packages/client`        | Runtime-independent client operations                             | `contract`                          |
-| `packages/contract`      | Network schemas and typed oRPC clients                            | None                                |
-| `packages/db`            | PostgreSQL schema, migrations, and test database factory          | None                                |
-| `packages/tsconfig`      | Shared strict TypeScript presets                                  | None                                |
-| `packages/ui`            | Voidmix components, Kipivo branding, themes, and Vite integration | None                                |
-| `apps/desktop/src-tauri` | Rust window host and native commands                              | `kipivo-agent`                      |
-| `crates/agent`           | Codex process management and event parsing                        | None                                |
+| Unit                     | Responsibility                                                      | Allowed workspace dependencies                                                       |
+| ------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `apps/api`               | HTTP routes, RPC handlers, runtime settings, database lifecycle     | `auth/server`, `auth/proxy`, `contract/api`, `db`                                    |
+| `apps/cli`               | Command-line input and output                                       | `client`, `contract`                                                                 |
+| `apps/desktop`           | Local conversation UI, Tauri IPC, and Vite assets                   | `client`, `i18n`, `i18n/desktop`, `ui`                                               |
+| `apps/web`               | Public web pages, account flow, and API forwarding                  | `auth/client`, `auth/proxy`, `contract/api`, `i18n`, `i18n/web`, `i18n/server`, `ui` |
+| `packages/auth`          | Separate Better Auth browser and server exports                     | `db` on the server                                                                   |
+| `packages/client`        | Runtime-independent client operations                               | `contract`                                                                           |
+| `packages/contract`      | Network schemas and typed oRPC clients                              | None                                                                                 |
+| `packages/db`            | PostgreSQL schema, migrations, and test database factory            | None                                                                                 |
+| `packages/i18n`          | Locale configuration, request helpers, and per-app message catalogs | None                                                                                 |
+| `packages/tsconfig`      | Shared strict TypeScript presets                                    | None                                                                                 |
+| `packages/ui`            | Voidmix components, Kipivo branding, themes, and Vite integration   | None                                                                                 |
+| `apps/desktop/src-tauri` | Rust window host and native commands                                | `kipivo-agent`                                                                       |
+| `crates/agent`           | Codex process management and event parsing                          | None                                                                                 |
 
 Use `@kipivo/tsconfig` as a development dependency. Keep Tauri calls in the desktop app, server adapters out of browser modules, and app-specific state out of shared UI. The Vite configuration consumes `@kipivo/ui/vite` separately from the runtime components. The root [Cargo workspace](./Cargo.toml) manages native packages and one lockfile. Put additional independent Rust libraries under `crates/<name>` when they have an actual consumer.
 

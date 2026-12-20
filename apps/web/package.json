@@ -13,6 +13,7 @@
   "dependencies": {
     "@kipivo/auth": "workspace:*",
     "@kipivo/contract": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@orpc/client": "catalog:",
     "@tanstack/react-router": "catalog:",

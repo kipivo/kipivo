@@ -17,6 +17,7 @@ description: Develop or debug Kipivo's Nitro and Hono API, oRPC contracts, Bette
 - Define oRPC inputs and outputs in [the public contract](../../../packages/contract/src/api.ts). Implement them in [the router](../../../apps/api/src/rpc.ts), then update typed callers. Check the installed oRPC version before adopting an example. The client, contract, and server use the same v2 prerelease.
 - Delegate `/api/auth/*` to Better Auth. Read the session through `@kipivo/auth/server` using the original request headers. Return only the fields the client needs. Forward each renewed or expired session cookie independently.
 - For a failed browser POST, compare its origin with `BETTER_AUTH_URL`, including the scheme, hostname, and port. Follow the web proxy through to Hono. Keep both the origin check and Better Auth's CSRF protections enabled.
+- For per-client rate limits, check the [trusted peers](../../../docs/database.md#client-addresses-and-rate-limits) on both hops. Preserve the connection address for every untrusted sender and keep the `@kipivo/auth/proxy` entry on the server.
 
 ## Verify persistence and authentication
 

@@ -13,11 +13,13 @@ The workspace uses shared caches for repeatable builds. Each checkout still owns
 
 The [Turbo wrapper](../scripts/workspace/turbo.mjs) uses `$XDG_CACHE_HOME/kipivo/turbo` when configured. Otherwise it uses `~/Library/Caches/kipivo/turbo` on macOS, `%LOCALAPPDATA%\kipivo\turbo` on Windows, or `~/.cache/kipivo/turbo` on Linux. CI defaults to `.turbo/cache`. The task hash includes the operating system, CPU architecture, Node.js version, shared TypeScript configuration and package inputs. The [task graph](../turbo.json) also tracks shared packages, brand assets and route definitions.
 
-The [desktop wrapper](../scripts/desktop/tauri.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. Each checkout has its own Cargo target directory. Native installers and live test results are never restored from the Turbo cache.
+The [desktop wrapper](../apps/desktop/scripts/tauri.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. [Dev and Prod installers](./desktop.md#desktop-environments) use separate target directories in each checkout. Native installers and live test results are never restored from the Turbo cache.
 
 ## Verify a checkout
 
 Run `pnpm install --frozen-lockfile`, then `pnpm check`. Run `pnpm check:all` on a machine with the [desktop prerequisites](./desktop.md). Run `pnpm build` twice to see Turbo reuse outputs. An edit to `packages/ui/src/theme.css` should invalidate web and desktop builds while preserving the API build.
+
+Before archiving a build from a checkout that has switched revisions, run `pnpm build --force`. Restoring cached output over an existing directory can leave unreferenced files from an earlier build.
 
 `pnpm test:browser:install` installs the Chromium headless shell. By default `pnpm test:e2e` starts fresh development servers on loopback ports 4310, 4311 and 4312, generates an ephemeral authentication secret and uses an isolated PGlite database. Existing listeners are never reused. Browser tests use test accounts and mock native IPC. They make no live Codex calls.
 
@@ -25,9 +27,9 @@ To test the production outputs, first run `pnpm build` and apply migrations to a
 
 ## GitHub Actions
 
-- [CI](../.github/workflows/ci.yml) runs the workspace checks on Node.js 22 and 24. Its browser job runs the built servers against a disposable PostgreSQL 17 service, migrates the database, and checks the account and desktop flows in Chromium.
-- [Desktop](../.github/workflows/desktop.yml) checks Rust and creates one installer per platform. Each runner caches Cargo downloads and uses the GitHub Actions backend for sccache. Download installers from the workflow run for seven days.
-- The [shared setup action](../.github/actions/setup-workspace/action.yml) installs the pinned package manager, caches the pnpm store and restores Turbo outputs by platform, Node version and dependency graph. Turbo verifies individual task hashes before reusing output.
+- [CI](../.github/workflows/ci.yml) runs the workspace checks. Its browser job runs the built servers against a disposable PostgreSQL 17 service, migrates the database, and checks the account and desktop flows in Chromium.
+- [Desktop](../.github/workflows/desktop.yml) checks Rust and creates one installer per platform. Pull requests and pushes to `canary` build Dev. Pushes to `main` build Prod. For a manual run, choose `dev` or `prod`. Each runner caches Cargo downloads and uses the GitHub Actions backend for sccache. Download `Kipivo-<environment>-<os>-<arch>` from the workflow run for seven days.
+- Both workflows use the [shared setup action](../.github/actions/setup-workspace/action.yml) to install Node.js 24 and the pinned pnpm version, cache the pnpm store and restore Turbo outputs by platform, Node version and dependency graph. Turbo verifies individual task hashes before reusing output.
 - Both workflows can be dispatched manually. They have read-only repository permissions and require no model credentials, deployment keys or production database access. They do not publish releases.
 
 Keep secrets outside build inputs. Supply database and authentication settings at server startup as described in [database setup](./database.md). If you add frontend environment variables that change build output, declare their names in the appropriate Turbo task and treat those values as public.

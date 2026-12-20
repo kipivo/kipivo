@@ -1,0 +1,32 @@
+{
+  "title": "Kipivo account",
+  "notFound": "Page not found",
+  "returnHome": "Return to Kipivo",
+  "welcome": "Welcome, {name}",
+  "signInHeading": "Sign in to Kipivo",
+  "createHeading": "Create your account",
+  "signIn": "Sign in",
+  "signOut": "Sign out",
+  "createAccount": "Create account",
+  "name": "Name",
+  "email": "Email",
+  "password": "Password",
+  "passwordHint": "Use at least 8 characters.",
+  "existingAccount": "Already have an account?",
+  "newAccount": "New to Kipivo?",
+  "validation": {
+    "nameRequired": "Enter a name for your account.",
+    "emailRequired": "Enter your email address.",
+    "emailInvalid": "Enter a valid email address.",
+    "passwordRequired": "Enter your password.",
+    "passwordShort": "Use at least 8 characters for your password."
+  },
+  "error": {
+    "unavailable": "Couldn’t reach Kipivo. Check your connection and try again.",
+    "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+    "createAccount": "Couldn’t create your account. Check the details or try signing in.",
+    "credentials": "The email or password is incorrect. Try again.",
+    "session": "Couldn’t open your session. Allow cookies and try signing in.",
+    "signOut": "Couldn’t sign out. Try again."
+  }
+}

@@ -4,8 +4,8 @@ mod protocol;
 
 use std::{path::Path, time::Duration};
 
-pub use protocol::{Event, ThreadId};
-use protocol::{FAILED, Turn};
+use protocol::Turn;
+pub use protocol::{AgentError, Event, ThreadId};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, Command},
@@ -14,7 +14,6 @@ use tokio::{
 };
 
 const MAX_EVENT: u64 = 8 * 1024 * 1024;
-const STOPPED: &str = "Stopped.";
 
 pub async fn send(
     directory: &Path,
@@ -22,13 +21,13 @@ pub async fn send(
     prompt: &str,
     cancel: watch::Receiver<bool>,
     emit: impl FnMut(Event) -> bool,
-) -> Result<ThreadId, &'static str> {
+) -> Result<ThreadId, AgentError> {
     let prompt = prompt.trim();
     if prompt.is_empty() || prompt.chars().count() > 16_000 {
-        return Err("Send a message with 1 to 16,000 characters.");
+        return Err(AgentError::InvalidPrompt);
     }
     if !directory.is_dir() {
-        return Err("The folder is unavailable. Choose another folder.");
+        return Err(AgentError::FolderUnavailable);
     }
     let mut cmd = executable::command(directory)?;
     if let Some(thread) = thread {
@@ -44,18 +43,16 @@ async fn run(
     prompt: &str,
     mut cancel: watch::Receiver<bool>,
     emit: impl FnMut(Event) -> bool,
-) -> Result<ThreadId, &'static str> {
+) -> Result<ThreadId, AgentError> {
     if *cancel.borrow() {
-        return Err(STOPPED);
+        return Err(AgentError::Stopped);
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|_| "Could not start Codex. Check your local CLI installation.")?;
+    let mut child = cmd.spawn().map_err(|_| AgentError::CodexStartFailed)?;
     let result = tokio::select! {
         biased;
-        _ = cancel.changed() => Err(STOPPED),
+        _ = cancel.changed() => Err(AgentError::Stopped),
         turn = timeout(Duration::from_secs(600), exchange(&mut child, prompt, emit)) =>
-            turn.unwrap_or(Err("Codex timed out. Try a shorter question.")),
+            turn.unwrap_or(Err(AgentError::CodexTimeout)),
     };
     if result.is_err() {
         terminate(&mut child).await;
@@ -67,15 +64,15 @@ async fn exchange(
     child: &mut Child,
     prompt: &str,
     mut emit: impl FnMut(Event) -> bool,
-) -> Result<ThreadId, &'static str> {
-    let mut stdin = child.stdin.take().ok_or(FAILED)?;
+) -> Result<ThreadId, AgentError> {
+    let mut stdin = child.stdin.take().ok_or(AgentError::CodexFailed)?;
     stdin
         .write_all(prompt.as_bytes())
         .await
-        .map_err(|_| FAILED)?;
+        .map_err(|_| AgentError::CodexFailed)?;
     drop(stdin);
 
-    let mut output = BufReader::new(child.stdout.take().ok_or(FAILED)?);
+    let mut output = BufReader::new(child.stdout.take().ok_or(AgentError::CodexFailed)?);
     let mut turn = Turn::default();
     let mut line = Vec::new();
     loop {
@@ -84,21 +81,22 @@ async fn exchange(
             .take(MAX_EVENT)
             .read_until(b'\n', &mut line)
             .await
-            .map_err(|_| FAILED)?;
+            .map_err(|_| AgentError::CodexFailed)?;
         if count == 0 {
             break;
         }
         if count as u64 == MAX_EVENT {
-            return Err("Codex returned an oversized event. Try a smaller request.");
+            return Err(AgentError::CodexEventTooLarge);
         }
         if let Some(event) = turn.parse(&line)?
             && !emit(event)
         {
-            return Err(STOPPED);
+            return Err(AgentError::Stopped);
         }
     }
-    if !child.wait().await.map_err(|_| FAILED)?.success() {
-        return Err(FAILED);
+    let status = child.wait().await.map_err(|_| AgentError::CodexFailed)?;
+    if !status.success() {
+        return Err(AgentError::CodexFailed);
     }
     turn.finish()
 }
@@ -135,8 +133,25 @@ mod tests {
         let (_stop, cancel) = watch::channel(false);
         for prompt in [" ".to_string(), "x".repeat(16_001)] {
             let result = send(Path::new("."), None, &prompt, cancel.clone(), |_| true).await;
-            assert!(result.unwrap_err().starts_with("Send a message"));
+            assert_eq!(result, Err(AgentError::InvalidPrompt));
         }
+    }
+
+    #[tokio::test]
+    async fn invalid_resources_return_codes_without_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+        let (_stop, cancel) = watch::channel(false);
+        assert_eq!(
+            send(&missing, None, "hello", cancel.clone(), |_| true).await,
+            Err(AgentError::FolderUnavailable)
+        );
+        // Reject before exec. Under emulation a missing file may instead fail in the child.
+        let invalid = Command::new("invalid\0executable");
+        assert_eq!(
+            run(invalid, "hello", cancel, |_| true).await,
+            Err(AgentError::CodexStartFailed)
+        );
     }
 
     #[cfg(unix)]
@@ -158,7 +173,7 @@ mod tests {
             timeout(Duration::from_secs(3), run(cmd, "hello", cancel, |_| true))
                 .await
                 .unwrap(),
-            Err(STOPPED)
+            Err(AgentError::Stopped)
         );
     }
 

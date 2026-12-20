@@ -1,0 +1,33 @@
+{
+  "name": "@kipivo/i18n",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./desktop": "./src/desktop.ts",
+    "./server": "./src/server.ts",
+    "./web": "./src/web.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "postinstall": "pnpm generate",
+    "test": "node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "typecheck": "pnpm generate && tsc --noEmit"
+  },
+  "dependencies": {
+    "@voidmix/intl": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:dev"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

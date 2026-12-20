@@ -11,7 +11,7 @@ const publicDir = resolve(import.meta.dirname, "../../assets/brand/web");
 
 export default defineConfig(({ command, mode }) => {
   if (command === "serve") {
-    const keys = ["API_UPSTREAM_URL", "WEB_PORT"];
+    const keys = ["API_UPSTREAM_URL", "WEB_PORT", "WEB_TRUSTED_PROXY_IPS"];
     const values = loadEnv(mode, resolve(import.meta.dirname, "../.."), keys);
     for (const key of keys) {
       if (values[key] !== undefined) process.env[key] ??= values[key];

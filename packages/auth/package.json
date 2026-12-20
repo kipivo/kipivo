@@ -4,15 +4,18 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./proxy": "./src/proxy.ts",
     "./server": "./src/server.ts"
   },
   "scripts": {
+    "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@kipivo/db": "workspace:*",
     "better-auth": "catalog:",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",

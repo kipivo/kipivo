@@ -6,7 +6,13 @@ import { API_PORT } from "./src/port.ts";
 
 export default defineConfig(({ command, mode }) => {
   if (command === "serve") {
-    const keys = ["API_PORT", "DATABASE_URL", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET"];
+    const keys = [
+      "API_PORT",
+      "DATABASE_URL",
+      "BETTER_AUTH_URL",
+      "BETTER_AUTH_SECRET",
+      "API_TRUSTED_PROXY_IPS",
+    ];
     const loaded = loadEnv(mode, resolve(import.meta.dirname, "../.."), keys);
     for (const key of keys) {
       if (loaded[key] !== undefined) process.env[key] ??= loaded[key];

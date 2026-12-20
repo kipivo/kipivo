@@ -34,13 +34,14 @@
     },
     {
       "files": [
-        "packages/{client,contract,core,protocol,ui}/src/**/*.{ts,tsx}",
+        "packages/{client,contract,core,i18n,protocol,ui}/src/**/*.{ts,tsx}",
         "packages/auth/src/client.ts",
         "apps/desktop/src/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "**/*.{test,spec}.{ts,tsx}",
         "**/test-support/**",
+        "packages/i18n/src/server.ts",
         "packages/ui/src/vite.ts"
       ],
       "plugins": ["eslint", "import"],

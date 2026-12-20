@@ -1,18 +1,23 @@
 import { authClient } from "@kipivo/auth/client";
 import type { ApiClient, Viewer } from "@kipivo/contract/api";
+import { type AccountError, type ValidationError, useTranslations } from "@kipivo/i18n/web";
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { useEffect, useState, type SubmitEvent } from "react";
 
 const api = createORPCClient<ApiClient>(new RPCLink({ url: "/api/rpc" }));
-const unavailable = "Couldn’t reach Kipivo. Check your connection and try again.";
+
+type Field = "name" | "email" | "password";
+type FieldError = { field: Field; message: ValidationError };
 
 export function Account() {
+  const t = useTranslations("common");
   const [viewer, setViewer] = useState<Viewer | null>();
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<AccountError | null>(null);
+  const [invalid, setInvalid] = useState<FieldError | null>(null);
   const busy = pending || viewer === undefined;
 
   useEffect(() => {
@@ -21,7 +26,7 @@ export function Account() {
       (current) => setViewer(current),
       () => {
         if (controller.signal.aborted) return;
-        setError(unavailable);
+        setError("unavailable");
         setViewer(null);
       },
     );
@@ -31,64 +36,83 @@ export function Account() {
   async function authenticate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
     const email = String(fields.get("email")).trim();
     const password = String(fields.get("password"));
     const name = String(fields.get("name") ?? "").trim();
-    if (creating && !name) {
-      setError("Enter a name for your account.");
-      return;
+    function rejectField(field: Field, message: ValidationError) {
+      setError(null);
+      setInvalid({ field, message });
+      const control = form.elements.namedItem(field);
+      if (control instanceof HTMLInputElement) control.focus();
     }
+    // Keep the browser's email grammar while presenting errors in the app's language.
+    if (creating && !name) return rejectField("name", "nameRequired");
+    if (!email) return rejectField("email", "emailRequired");
+    const address = form.elements.namedItem("email");
+    if (address instanceof HTMLInputElement && address.validity.typeMismatch) {
+      return rejectField("email", "emailInvalid");
+    }
+    if (!password) return rejectField("password", "passwordRequired");
+    if (creating && password.length < 8) return rejectField("password", "passwordShort");
+    setInvalid(null);
     setPending(true);
-    setError("");
+    setError(null);
     try {
       const result = creating
         ? await authClient.signUp.email({ email, password, name })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
-        if (result.error.status >= 500) setError(unavailable);
-        else if (result.error.status === 429)
-          setError("Too many attempts. Try again in a few minutes.");
-        else
-          setError(
-            creating
-              ? "Couldn’t create your account. Check the details or try signing in."
-              : "The email or password is incorrect. Try again.",
-          );
+        if (result.error.status >= 500) setError("unavailable");
+        else if (result.error.status === 429) setError("tooManyAttempts");
+        else setError(creating ? "createAccount" : "credentials");
         return;
       }
       const current = await api.me();
       if (!current) {
-        setError("Couldn’t open your session. Allow cookies and try signing in.");
+        setError("session");
         return;
       }
       setViewer(current);
       setCreating(false);
     } catch {
-      setError(unavailable);
+      setError("unavailable");
     } finally {
       setPending(false);
     }
+  }
+
+  function fieldProps(name: Field) {
+    return {
+      name,
+      required: true,
+      disabled: busy,
+      error: invalid?.field === name ? t(`validation.${invalid.message}`) : undefined,
+      onChange: () => {
+        if (invalid?.field === name) setInvalid(null);
+      },
+    };
   }
 
   async function signOut() {
     setPending(true);
-    setError("");
+    setError(null);
     try {
       const result = await authClient.signOut();
-      if (result.error) setError("Couldn’t sign out. Try again.");
+      if (result.error) setError("signOut");
       else setViewer(null);
     } catch {
-      setError(unavailable);
+      setError("unavailable");
     } finally {
       setPending(false);
     }
   }
 
-  const action = creating ? "Create account" : "Sign in";
+  const action = creating ? t("createAccount") : t("signIn");
   const alert = error && (
     <p role="alert" className="text-center text-sm text-accent">
-      {error}
+      {t(`error.${error}`)}
     </p>
   );
   return (
@@ -96,10 +120,10 @@ export function Account() {
       <KipivoIcon size={84} className="mx-auto" />
       <h1 className="mt-4 text-center text-[1.875rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
         {viewer
-          ? `Welcome, ${viewer.name}`
+          ? t("welcome", { name: viewer.name })
           : creating
-            ? "Create your account"
-            : "Sign in to Kipivo"}
+            ? t("createHeading")
+            : t("signInHeading")}
       </h1>
       {viewer ? (
         <div className="text-center">
@@ -111,43 +135,43 @@ export function Account() {
             onClick={signOut}
             matchField
           >
-            Sign out
+            {t("signOut")}
           </Button>
           {alert}
         </div>
       ) : (
         <>
-          <form method="post" className="mt-8 grid gap-5" aria-busy={busy} onSubmit={authenticate}>
+          <form
+            method="post"
+            noValidate
+            className="mt-8 grid gap-5"
+            aria-busy={busy}
+            onSubmit={authenticate}
+          >
             {creating && (
               <TextField
-                label="Name"
-                name="name"
+                label={t("name")}
+                {...fieldProps("name")}
                 autoComplete="name"
                 maxLength={80}
-                required
-                disabled={busy}
               />
             )}
             <TextField
-              label="Email"
+              label={t("email")}
               type="email"
-              name="email"
+              {...fieldProps("email")}
               autoComplete="email"
               autoCapitalize="none"
-              required
-              disabled={busy}
             />
             <TextField
-              key={action}
-              label="Password"
+              key={creating ? "new-password" : "current-password"}
+              label={t("password")}
               type="password"
-              name="password"
+              {...fieldProps("password")}
               autoComplete={creating ? "new-password" : "current-password"}
-              hint={creating ? "Use at least 8 characters." : undefined}
+              hint={creating ? t("passwordHint") : undefined}
               minLength={creating ? 8 : undefined}
               maxLength={128}
-              required
-              disabled={busy}
             />
             {alert}
             <Button
@@ -161,17 +185,18 @@ export function Account() {
             </Button>
           </form>
           <p className="mt-5 text-center text-sm text-secondary">
-            {creating ? "Already have an account?" : "New to Kipivo?"}{" "}
+            {creating ? t("existingAccount") : t("newAccount")}{" "}
             <button
               type="button"
               className="cursor-pointer rounded-sm py-2 font-medium text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-wait"
               disabled={busy}
               onClick={() => {
                 setCreating(!creating);
-                setError("");
+                setError(null);
+                setInvalid(null);
               }}
             >
-              {creating ? "Sign in" : "Create account"}
+              {creating ? t("signIn") : t("createAccount")}
             </button>
           </p>
         </>

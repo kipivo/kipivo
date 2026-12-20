@@ -77,7 +77,7 @@
 }
 
 .welcome main {
-  justify-content: center;
+  justify-content: safe center;
   overflow-y: auto;
 }
 
@@ -190,6 +190,7 @@
   line-height: 1.5;
 }
 .notice {
+  flex: none;
   min-height: 18px;
   margin-top: 10px;
 }
@@ -309,6 +310,9 @@
     width: 68px;
     height: 68px;
   }
+  .welcome .composer textarea {
+    max-height: 22vh;
+  }
   .workspace footer {
     padding-block: 8px;
   }
@@ -329,6 +333,11 @@
   }
   .actions {
     gap: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .workspace header {
+    padding-inline: 4px 8px;
   }
 }
 @media (max-height: 440px) {
