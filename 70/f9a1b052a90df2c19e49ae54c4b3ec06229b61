@@ -1,0 +1,152 @@
+apps/desktop/src/features/account/use-desktop-account.ts
+  s_3b012dbcff749c::t_4e169857df4c24 3,16,19-20,34-37,122
+apps/desktop/src/lib/account/device.ts
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 142-143
+  s_3b012dbcff749c::t_fcbd444090cee0 139-141
+docs/desktop.md
+  s_3b012dbcff749c::t_5d8a653ba032bd 14-15,54,60,64
+packages/i18n/src/messages/en/app.json
+  s_3b012dbcff749c::t_4e169857df4c24 83
+packages/auth/src/server.ts
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 257-261
+  s_3b012dbcff749c::t_af7b771d92c99f 109,113-130,149-172,210-224,236-256,262-263
+  s_3b012dbcff749c::t_1df39f1efd17d5 264
+apps/api/src/device.test.ts
+  s_3b012dbcff749c::t_eb18e8a89bfe53 5,261-262,303-308
+  s_3b012dbcff749c::t_18727f25df5f94 8,41,62,81,132-135,148,154,241,246-247,252-255
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 161-166,179-182,186-191,248-251
+  s_3b012dbcff749c::t_5489ab4b558026 175-178,183-185,192-195
+tests/auth-window.ts
+  s_3b012dbcff749c::t_1a7bc319d70c71 1-9,13-20
+  s_3b012dbcff749c::t_a84c66f00115e9 10-12
+packages/i18n/src/messages/en/common.json
+  s_3b012dbcff749c::t_fcbd444090cee0 31
+tests/web.spec.ts
+  s_3b012dbcff749c::t_0d521729ad49b5 497-506,511-515
+  s_3b012dbcff749c::t_78a794b7d6784d 507-510
+  s_3b012dbcff749c::t_18727f25df5f94 311,423,425,434,443
+  s_3b012dbcff749c::t_1a7bc319d70c71 2,395-402,411,494
+  s_3b012dbcff749c::t_f4cc042024a579 83-93,95-99
+apps/desktop/src/features/account/desktop-account.tsx
+  s_3b012dbcff749c::t_4e169857df4c24 14,68-69
+apps/web/src/features/account/account.tsx
+  s_3b012dbcff749c::t_fcbd444090cee0 188-189
+apps/desktop/src-tauri/src/account/tests.rs
+  s_3b012dbcff749c::t_fdbbae9e6b8db6 112,121-122,124,126
+  s_3b012dbcff749c::t_d015e356ddfd4f 149
+  s_3b012dbcff749c::t_270f3916908796 162,176
+packages/i18n/src/messages/zh-CN/app.json
+  s_3b012dbcff749c::t_4e169857df4c24 83
+apps/desktop/src-tauri/src/account.rs
+  s_3b012dbcff749c::t_fdbbae9e6b8db6 6,51,78-81,85-87,178-180,208,216,219,235
+  s_3b012dbcff749c::t_e2e9b9d983afd1 82-84
+apps/desktop/src-tauri/src/chat/session.rs
+  s_3b012dbcff749c::t_5026ac79c76ed4 225,241-242,244-245
+  s_3b012dbcff749c::t_45ff9e8338d4fc 243
+scripts/workspace/isolated-auth.test.mjs
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 21-30
+  s_3b012dbcff749c::t_3f9cd6af3086f2 9-10
+  s_3b012dbcff749c::t_f23504c7d4ed19 17-20
+  s_3b012dbcff749c::t_f4cc042024a579 1-8,11-16,31-35
+scripts/architecture-checks/native.test.mjs
+  s_3b012dbcff749c::t_5026ac79c76ed4 27-28,53-58
+  s_3b012dbcff749c::t_34d6453ed619d3 59-60
+apps/api/src/app.ts
+  s_3b012dbcff749c::t_76d728777ba221 5,20-22
+playwright.config.ts
+  s_3b012dbcff749c::t_f23504c7d4ed19 18,38-43
+  s_3b012dbcff749c::t_a2be8bd936590a 3,11-13,49,55
+docs/local-runtime.md
+  s_3b012dbcff749c::t_5eca4495b98bf2 66,72,80,82
+docs/database.md
+  s_3b012dbcff749c::t_d4b81c53764335 50-51
+scripts/architecture-checks/native.mjs
+  s_3b012dbcff749c::t_5026ac79c76ed4 9,38
+apps/web/src/features/account/account-settings.tsx
+  s_3b012dbcff749c::t_5489ab4b558026 130
+  s_3b012dbcff749c::t_fcbd444090cee0 5,21,129,295-298
+apps/desktop/scripts/environment.test.mjs
+  s_3b012dbcff749c::t_f23504c7d4ed19 15,22
+apps/desktop/src/lib/account/session.ts
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 158-162
+  s_3b012dbcff749c::t_4e169857df4c24 21,188-194,210,213,232,236,238,243,251
+crates/agent/Cargo.toml
+  s_3b012dbcff749c::t_3a4729826e38e6 8-14
+  s_3b012dbcff749c::t_5026ac79c76ed4 20-21
+apps/api/src/desktop.ts
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 27-28
+  s_3b012dbcff749c::t_fcbd444090cee0 19-20,22-26
+apps/desktop/src-tauri/src/chat/session/tests.rs
+  s_3b012dbcff749c::t_5026ac79c76ed4 200-227
+  s_3b012dbcff749c::t_72ef1e515568b5 199
+apps/api/src/test-support/database.ts
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 12-14
+  s_3b012dbcff749c::t_eb18e8a89bfe53 10-11,15-23
+crates/agent/src/codex/executable.rs
+  s_3b012dbcff749c::t_45ff9e8338d4fc 69-70,101-105,109-115,120-127,133,142-143
+  s_3b012dbcff749c::t_e2e9b9d983afd1 106-108,128-132,134-141
+  s_3b012dbcff749c::t_7b5c7c4d07f128 144
+ARCHITECTURE.md
+  s_3b012dbcff749c::t_76d728777ba221 29
+  s_3b012dbcff749c::t_5cf5146f7e5adc 12,22,32
+  s_3b012dbcff749c::t_f15a64dd8c9974 33
+apps/api/src/env.ts
+  s_3b012dbcff749c::t_a2be8bd936590a 80,86,159
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 81-85
+apps/desktop/src/lib/account/session.test.ts
+  s_3b012dbcff749c::t_5489ab4b558026 228,237,247-249
+  s_3b012dbcff749c::t_d015e356ddfd4f 515,517-528,532-560
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 529-531
+  s_3b012dbcff749c::t_72b97c618d0af9 250-251,516
+apps/api/src/app.test.ts
+  s_3b012dbcff749c::t_eb18e8a89bfe53 8,135-138,141-147,156-165,169-172,176,186-200,204-211
+  s_3b012dbcff749c::t_b3368797a3664f 37,43-47,177-183
+  s_3b012dbcff749c::t_5489ab4b558026 166-168
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 62,131,139-140,148-155,173-175,184-185,201-203,334
+packages/i18n/src/messages/zh-CN/common.json
+  s_3b012dbcff749c::t_fcbd444090cee0 31
+apps/api/src/rate-limit.test.ts
+  s_3b012dbcff749c::t_18727f25df5f94 44
+apps/api/src/env.test.ts
+  s_3b012dbcff749c::t_f4cc042024a579 3-8,58-62,74-81
+  s_3b012dbcff749c::t_a2511cb5c9e4a1 55-57,63-73
+  s_3b012dbcff749c::t_68d7fc08ad2913 82-83
+packages/contract/src/api.ts
+  s_3b012dbcff749c::t_76d728777ba221 34
+apps/desktop/scripts/environment.mjs
+  s_3b012dbcff749c::t_a2be8bd936590a 4,13
+apps/api/vite.config.ts
+  s_3b012dbcff749c::t_a2be8bd936590a 5,10-11
+tests/desktop.spec.ts
+  s_3b012dbcff749c::t_a84c66f00115e9 921-926
+  s_3b012dbcff749c::t_1a7bc319d70c71 2
+  s_3b012dbcff749c::t_d015e356ddfd4f 410,450,762-787
+  s_3b012dbcff749c::t_1f4fb97d390014 788
+scripts/workspace/isolated-auth.json
+  s_3b012dbcff749c::t_f23504c7d4ed19 2-3
+  s_3b012dbcff749c::t_a2be8bd936590a 1,4-14
+crates/agent/src/codex.rs
+  s_3b012dbcff749c::t_e2e9b9d983afd1 98-101,240-242,245-248,253-258,271-273,276-279,285-287,289-294
+  s_3b012dbcff749c::t_87714ba2e50af5 229-239,243-244,249-252,259-270,274-275,280-284,288,295-296,323
+  s_3b012dbcff749c::t_64ea2b4c35f316 6,10,29,41-42,44-57,63,71,75,78-82,88-97,102-108,118,143-146,149-152,154,156-167,172,174
+apps/api/src/rpc.ts
+  s_3b012dbcff749c::t_fcbd444090cee0 51,53,55-56
+Cargo.lock
+  s_3b012dbcff749c::t_2268920bdb49be 1037-1051,1059,1127,1866-1867,2675-2687
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "70f9a1b052a90df2c19e49ae54c4b3ec06229b61",
+  "prompts": {},
+  "sessions": {
+    "s_3b012dbcff749c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29165-22d1-7aa3-815c-e8555798d9e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
