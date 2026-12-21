@@ -23,12 +23,13 @@ const maxFileBytes = 1024 * 1024;
 // Keep filesystem errors and absolute paths out of the model's transcript.
 async function execute(
   signal: AbortSignal | undefined,
-  run: () => Promise<string>,
+  run: () => Promise<string | AgentToolResult>,
 ): Promise<AgentToolResult> {
   signal?.throwIfAborted();
   try {
-    const text = await run();
-    return { content: [{ type: "text", text }], details: undefined };
+    const result = await run();
+    if (typeof result !== "string") return result;
+    return { content: [{ type: "text", text: result }], details: undefined };
   } catch {
     throw new Error(
       "Operation failed. Check the relative path, file type, size and permissions. Links and private configuration paths are restricted.",
@@ -145,7 +146,13 @@ export function projectTools(root: string, access: Access) {
       execute(signal, async () => {
         const original = await read(path);
         if (!original.includes(before) || original.indexOf(before) !== original.lastIndexOf(before))
-          return "No changes. The expected text must match exactly once.";
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "No changes. The expected text must match exactly once." },
+            ],
+            details: undefined,
+          };
         return write(
           path,
           original.replace(before, () => after),

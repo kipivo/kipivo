@@ -189,3 +189,26 @@ test("a runaway tool loop stops at the request limit and rolls back only the fai
     ["system", "user"],
   );
 });
+
+test("an ambiguous edit leaves the file intact and marks the timeline step as failed", async () => {
+  let count = 0;
+  const { kernel, root, events } = await setup((_body, response) => {
+    if (++count === 1)
+      stream(response, {
+        name: "edit",
+        args: { path: "example.txt", before: "same", after: "other" },
+      });
+    else stream(response, ["Please clarify."]);
+  }, true);
+  const file = join(root, "example.txt");
+  await writeFile(file, "same\nsame");
+  assert.equal(await kernel.prompt("edit the matching text"), undefined);
+  assert.equal(await readFile(file, "utf8"), "same\nsame");
+  assert.deepEqual(
+    events.filter((event) => event.type === "step"),
+    [
+      { type: "step", sequence: 1, kind: "edit", status: "running" },
+      { type: "step", sequence: 1, kind: "edit", status: "failed" },
+    ],
+  );
+});
