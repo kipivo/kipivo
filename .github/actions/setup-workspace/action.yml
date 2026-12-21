@@ -19,8 +19,9 @@ runs:
       uses: actions/cache@v6
       with:
         path: .turbo/cache
-        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.sha }}
+        key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.workflow }}-${{ github.sha }}
         restore-keys: |
+          turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.workflow }}-
           turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
           turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-
     - shell: bash

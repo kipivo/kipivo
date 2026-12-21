@@ -178,7 +178,9 @@ Set `CARGO_TARGET_DIR` once to choose a shared output root. Prod writes to `<roo
 
 ## Package and verify
 
-Run `pnpm check:desktop`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS. The [desktop workflow](../.github/workflows/desktop.yml) builds a macOS DMG, a Windows NSIS installer and a Debian package on their host systems.
+Run `pnpm check:desktop`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS.
+
+The [Desktop workflow](../.github/workflows/desktop.yml) runs native checks on pushes and relevant pull requests. To build and upload a macOS DMG, a Windows NSIS installer and a Debian package, select **Actions → Desktop → Run workflow** and choose `dev` or `prod`.
 
 Local macOS bundles use [ad-hoc signing](https://v2.tauri.app/distribute/sign/macos/). Public distribution requires the appropriate platform signing credentials and Apple notarization. The workflow stores test artifacts without publishing a release.
 

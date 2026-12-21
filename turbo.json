@@ -14,6 +14,39 @@
       "outputs": ["src/routeTree.gen.ts"]
     },
     "web#typecheck": { "dependsOn": ["^typecheck", "generate"] },
+    "desktop#check:desktop": {
+      "inputs": [
+        "src-tauri/**",
+        "!src-tauri/gen/**",
+        "!src-tauri/target/**",
+        "contracts/ipc.json",
+        "src/lib/*.bindings.gen.ts",
+        "scripts/desktop.mjs",
+        "scripts/environment.mjs",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/crates/**",
+        "$TURBO_ROOT$/assets/brand/desktop/**",
+        "$TURBO_ROOT$/scripts/architecture-checks/native.mjs",
+        "$TURBO_ROOT$/scripts/workspace/isolated-auth.json",
+        "$TURBO_ROOT$/scripts/workspace/turbo.mjs",
+        "$TURBO_ROOT$/mise.toml"
+      ],
+      "env": ["KIPIVO_RUST_VERSION", "KIPIVO_WEB_URL", "RUSTFLAGS", "CARGO_BUILD_TARGET"],
+      "passThroughEnv": [
+        "CARGO_HOME",
+        "CARGO_TARGET_DIR",
+        "CARGO_INCREMENTAL",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "RUSTC_WRAPPER",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+        "SCCACHE_*",
+        "ACTIONS_CACHE_URL",
+        "ACTIONS_RESULTS_URL",
+        "ACTIONS_RUNTIME_TOKEN"
+      ]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".output/**"]
