@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { normalizePath } from "vite";
 import { defineConfig } from "vitest/config";
 
 const root = import.meta.dirname;
@@ -21,19 +22,28 @@ const projects = globSync("{apps,packages}/*/package.json", { cwd: root }).map((
 
 export default defineConfig({
   envDir: false,
+  plugins: [
+    {
+      name: "kipivo:watch-migrations",
+      configureVitest({ project, vitest }) {
+        if (project.name !== "api" || !vitest.config.watch) return;
+        // PGlite reads SQL from disk. Notify the fixture so Vitest follows its active importers.
+        const fixture = normalizePath(resolve(project.config.root, "src/test-support/database.ts"));
+        const { watcher } = vitest.vite;
+        watcher.on("all", (_, file) => {
+          if (/\/packages\/db\/drizzle\/[^/]+\/migration\.sql$/.test(normalizePath(file))) {
+            watcher.emit("change", fixture);
+          }
+        });
+      },
+    },
+  ],
   test: {
     env: { NODE_ENV: "test" },
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     projects: [
       { root: scripts, test: { name: "scripts", include: ["**/*.test.mjs"] } },
       ...projects,
-    ],
-    // PGlite reads SQL from disk, outside Vite's import graph.
-    watchTriggerPatterns: [
-      {
-        pattern: /\/packages\/db\/drizzle\/[^/]+\/migration\.sql$/,
-        testsToRun: () => globSync("apps/api/src/**/*.test.{ts,tsx}", { cwd: root }),
-      },
     ],
     coverage: {
       provider: "v8",

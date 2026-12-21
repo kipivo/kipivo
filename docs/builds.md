@@ -21,7 +21,7 @@ The [desktop wrapper](../apps/desktop/scripts/desktop.mjs) uses sccache when ins
 
 - `pnpm --filter desktop test` and `pnpm test --project desktop` run the same tests.
 - `pnpm test:watch --project @kipivo/client` reruns affected client tests as files change.
-- `pnpm test:watch --project api` also reruns API tests when you add or edit a Drizzle migration SQL file.
+- `pnpm test:watch --project api` reruns the selected tests that use the database fixture when you add, edit or remove a Drizzle migration SQL file.
 - `pnpm test apps/api/src/device.test.ts -t "the shipped desktop client"` runs one case against an isolated PGlite database. The [database fixture](../apps/api/src/test-support/database.ts) closes the instance after each test.
 - `pnpm test:coverage` prints V8 coverage and writes `coverage/vitest/coverage-summary.json`. It includes application, package and script sources, even files that no test imported. It excludes tests, test helpers, declarations and generated bindings.
 - `pnpm test:coverage --project desktop` limits both tests and coverage to the desktop package. Use `--project scripts` to check root automation alone.
