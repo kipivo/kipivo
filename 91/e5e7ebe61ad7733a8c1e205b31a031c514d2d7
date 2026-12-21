@@ -1,0 +1,137 @@
+apps/desktop/src/features/chat/use-chat.ts
+  s_fd11b98bb881e1::t_53437154a63487 138,147,155,218
+  s_fd11b98bb881e1::t_f7e795e0e84804 10,88,136
+apps/desktop/src-tauri/src/chat/session/tests.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 16,201,213-214,270,284,295,302,338
+  s_fd11b98bb881e1::t_0d07204dc9ed84 217-219,255-261,278-279,339-349
+  s_fd11b98bb881e1::t_567b256d6b9c56 303-308
+docs/local-runtime.md
+  s_fd11b98bb881e1::t_f7e795e0e84804 64
+  s_fd11b98bb881e1::t_82b0e20e336f93 43-44,55,59-63,65-76,90,100-102,106,108,118,125
+apps/desktop/src-tauri/src/chat/session.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 7,52,65,133,143,152
+  s_fd11b98bb881e1::t_567b256d6b9c56 227-228,235
+  s_fd11b98bb881e1::t_455393acf217ef 226,229-233
+apps/desktop/src-tauri/src/main.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 38
+crates/agent/src/executable.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 10
+  s_fd11b98bb881e1::t_2019596c4f3b1b 85-89,110-114,128-141,143,145-156
+  s_fd11b98bb881e1::t_98091eb7d16048 157-162,165,170-174,195,225,237,244-246,359-361,404,442,463-467,504,550-572,576-582
+crates/agent/src/lib.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 14,60
+  s_fd11b98bb881e1::t_455393acf217ef 63-65,70,80,86-92,118
+  s_fd11b98bb881e1::t_58d8f3365a9bd7 93-96
+packages/i18n/src/messages/en/app.json
+  s_fd11b98bb881e1::t_455393acf217ef 35,53,57
+apps/desktop/src/lib/agent/interactive.ts
+  s_fd11b98bb881e1::t_53437154a63487 2,14,18,33,42
+  s_fd11b98bb881e1::t_febb9f8c5af357 30
+apps/desktop/src-tauri/src/chat/tests.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 15,20,25,151,166
+  s_fd11b98bb881e1::t_455393acf217ef 16,30-32
+apps/desktop/src/lib/agent/pi.ts
+  s_fd11b98bb881e1::t_53437154a63487 10,20,26-36,38,40-42,44-45,188
+  s_fd11b98bb881e1::t_a64cb31cbd8fce 43
+scripts/architecture-checks/native.mjs
+  s_fd11b98bb881e1::t_2019596c4f3b1b 9,44
+apps/desktop/src/lib/agent/pi.test.ts
+  s_fd11b98bb881e1::t_0d07204dc9ed84 22,28,34,73,384,390,403-404,461,471-497
+apps/desktop/src/lib/agent/session.test.ts
+  s_fd11b98bb881e1::t_0d07204dc9ed84 88,131,272
+vitest.config.ts
+  s_fd11b98bb881e1::t_567b256d6b9c56 46-47,49
+  s_fd11b98bb881e1::t_e11affb0cb4e4c 48
+apps/desktop/contracts/ipc.json
+  s_fd11b98bb881e1::t_455393acf217ef 40
+  s_fd11b98bb881e1::t_f7e795e0e84804 10,43
+apps/desktop/src/lib/ipc.test.ts
+  s_fd11b98bb881e1::t_455393acf217ef 43
+  s_fd11b98bb881e1::t_f7e795e0e84804 6,29,49,52,105
+apps/desktop/src/features/chat/access-menu.tsx
+  s_fd11b98bb881e1::t_f7e795e0e84804 4,10,13,17
+apps/desktop/src/features/chat/chat.tsx
+  s_fd11b98bb881e1::t_53437154a63487 72,76-82
+crates/agent/src/pi-workspace.test.mjs
+  s_fd11b98bb881e1::t_567b256d6b9c56 1-51
+packages/i18n/src/messages/zh-CN/app.json
+  s_fd11b98bb881e1::t_455393acf217ef 35,53,57
+apps/desktop/src/lib/agent/transport.ts
+  s_fd11b98bb881e1::t_f7e795e0e84804 6,74-75
+crates/agent/src/process/tests.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 11,204
+  s_fd11b98bb881e1::t_455393acf217ef 238
+  s_fd11b98bb881e1::t_6db72082b765c5 239-243
+apps/desktop/src/features/chat/model-icon.tsx
+  s_fd11b98bb881e1::t_d8388121943aa9 1,6,11,13-15,17,21-24
+  s_fd11b98bb881e1::t_faaaf1fccce10b 25-40
+apps/desktop/src/features/chat/model-picker.tsx
+  s_fd11b98bb881e1::t_53437154a63487 3,24,69-70,73,229
+  s_fd11b98bb881e1::t_414008df24b806 30,181,183
+  s_fd11b98bb881e1::t_d8388121943aa9 157,165,168,175,297,316,345-349,354,365
+  s_fd11b98bb881e1::t_f8a26d7b2db4c1 166
+apps/desktop/src/lib/agent/acp.ts
+  s_fd11b98bb881e1::t_53437154a63487 54-57
+  s_fd11b98bb881e1::t_9352a64c64434d 58-62,64
+crates/agent/src/process.rs
+  s_fd11b98bb881e1::t_2019596c4f3b1b 64
+crates/agent/src/pi-workspace.mjs
+  s_fd11b98bb881e1::t_567b256d6b9c56 1-65
+scripts/architecture-checks/native.test.mjs
+  s_fd11b98bb881e1::t_2019596c4f3b1b 31
+  s_fd11b98bb881e1::t_567b256d6b9c56 48-49
+apps/desktop/src/lib/agent/session.ts
+  s_fd11b98bb881e1::t_f7e795e0e84804 8,11
+  s_fd11b98bb881e1::t_53437154a63487 80,90,97-105,114,121
+apps/desktop/src/lib/agent/history.test.ts
+  s_fd11b98bb881e1::t_0d07204dc9ed84 69,71,73,80,83
+apps/desktop/src-tauri/src/chat.rs
+  s_fd11b98bb881e1::t_f7e795e0e84804 7,29,32,37,41,45,49,53
+  s_fd11b98bb881e1::t_455393acf217ef 38,42,46,50
+crates/agent/Cargo.toml
+  s_fd11b98bb881e1::t_2019596c4f3b1b 18
+apps/desktop/src/lib/agent.ts
+  s_fd11b98bb881e1::t_f7e795e0e84804 6
+tests/desktop.spec.ts
+  s_fd11b98bb881e1::t_d8388121943aa9 572,586-587,604
+  s_fd11b98bb881e1::t_3c983efe605c77 382-395
+  s_fd11b98bb881e1::t_414008df24b806 455-456,494-495,497,500,502,540-543,588-590,592-593
+  s_fd11b98bb881e1::t_f7e795e0e84804 290,419,703,780-788,791,827
+  s_fd11b98bb881e1::t_cf3683333281fc 10,602-603,620,624,843,855-856,917-918,927-928,944,977-978,1032,1056-1057,1244
+apps/desktop/src/lib/agent/history.ts
+  s_fd11b98bb881e1::t_53437154a63487 69,89
+.agents/skills/kipivo-desktop/SKILL.md
+  s_fd11b98bb881e1::t_28c66c92b2809d 23
+ARCHITECTURE.md
+  s_fd11b98bb881e1::t_587c6a5be0f4e2 10,12,14
+README.md
+  s_fd11b98bb881e1::t_f4b71f143a1d22 32,34
+apps/desktop/src/lib/chat.bindings.gen.ts
+  s_9aa2cdd22fd037::t_bb8858d4c66768 13,67,69,78,80
+docs/desktop.md
+  s_fd11b98bb881e1::t_784c996550aa9b 18,20,22,24,28,32-34,36,50,76,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "91e5e7ebe61ad7733a8c1e205b31a031c514d2d7",
+  "prompts": {},
+  "sessions": {
+    "s_9aa2cdd22fd037": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-a660-7990-9089-5f17ac2ee5ad",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_fd11b98bb881e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29815-b6a9-79a1-b1ad-32f7b003528d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
