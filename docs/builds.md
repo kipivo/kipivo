@@ -43,4 +43,6 @@ To test the production outputs, first run `pnpm build` and apply migrations to a
 - Both workflows use the [shared setup action](../.github/actions/setup-workspace/action.yml) to install Node.js 24 and the pinned pnpm version, cache the pnpm store and restore Turbo outputs by platform, Node version and dependency graph. Turbo verifies individual task hashes before reusing output.
 - Both workflows can be dispatched manually. They have read-only repository permissions and require no model credentials, deployment keys or production database access. They do not publish releases.
 
+Windows packages for pushes and manual runs on `canary` and `main` use the custom runner label `win-ci-01`. Assign this label only to the Windows x64 build server. The service runs as a local administrator, so pull requests and manual runs on other refs use GitHub-hosted Windows runners. Keep Git for Windows with Bash, PowerShell 7, Rustup, MSVC x64 build tools, the Windows SDK and WebView2 available to the service. Restart the idle service after changing its PATH.
+
 Keep secrets outside build inputs. Supply database and authentication settings at server startup as described in [database setup](./database.md). If you add frontend environment variables that change build output, declare their names in the appropriate Turbo task and treat those values as public.

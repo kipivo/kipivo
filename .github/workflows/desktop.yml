@@ -43,7 +43,7 @@ jobs:
   package:
     name: ${{ matrix.bundle }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.os == 'win-ci-01' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +54,8 @@ jobs:
           - os: ubuntu-24.04
             bundle: deb
             artifact: deb/*.deb
-          - os: windows-latest
+          # Keep pull requests and arbitrary dispatch refs off the persistent administrator host.
+          - os: ${{ (github.ref == 'refs/heads/canary' || github.ref == 'refs/heads/main') && github.event_name != 'pull_request' && 'win-ci-01' || 'windows-latest' }}
             bundle: nsis
             artifact: nsis/*.exe
     env:
