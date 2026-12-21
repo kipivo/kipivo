@@ -1,0 +1,26 @@
+package.json
+  s_fd11b98bb881e1::t_1fbf95f013b274 19
+docs/desktop.md
+  s_fd11b98bb881e1::t_1fbf95f013b274 185-186,188-190
+  s_fd11b98bb881e1::t_7e18616d790eb0 187
+Cargo.toml
+  s_fd11b98bb881e1::t_7e18616d790eb0 7-12
+README.md
+  s_fd11b98bb881e1::t_1fbf95f013b274 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "19fcae023d5aa14aced0bf74cbcbf5f80dd46d90",
+  "prompts": {},
+  "sessions": {
+    "s_fd11b98bb881e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29815-b6a9-79a1-b1ad-32f7b003528d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
