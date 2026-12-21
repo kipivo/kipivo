@@ -25,6 +25,12 @@ on:
     branches: [canary, main]
   workflow_dispatch:
     inputs:
+      platform:
+        description: Desktop platform to package
+        type: choice
+        required: true
+        default: windows
+        options: [windows, macos, linux, all]
       environment:
         description: Desktop app to package
         type: choice
@@ -36,29 +42,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ inputs.environment || 'auto' }}
+  group: desktop-${{ github.ref }}-${{ inputs.environment || 'auto' }}-${{ inputs.platform || 'windows' }}
   cancel-in-progress: true
 
 jobs:
   package:
-    name: ${{ matrix.bundle }} on ${{ matrix.os }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Package' || 'Check' }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'win-ci-01' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            bundle: dmg
-            artifact: dmg/*.dmg
-          - os: ubuntu-24.04
-            bundle: deb
-            artifact: deb/*.deb
-          # Keep pull requests and arbitrary dispatch refs off the persistent administrator host.
-          - os: ${{ (github.ref == 'refs/heads/canary' || github.ref == 'refs/heads/main') && github.event_name != 'pull_request' && 'win-ci-01' || 'windows-latest' }}
-            bundle: nsis
-            artifact: nsis/*.exe
+        # Only trusted branch runs can use the persistent Windows administrator host.
+        os: >-
+          ${{ fromJSON(
+            inputs.platform == 'macos' && '["macos-latest"]' ||
+            inputs.platform == 'linux' && '["ubuntu-24.04"]' ||
+            format(
+              inputs.platform == 'all' && '["{0}","macos-latest","ubuntu-24.04"]' || '["{0}"]',
+              (github.ref == 'refs/heads/canary' || github.ref == 'refs/heads/main') &&
+              github.event_name != 'pull_request' && 'win-ci-01' || 'windows-latest'
+            )
+          ) }}
     env:
+      BUNDLE: ${{ matrix.os == 'macos-latest' && 'dmg' || matrix.os == 'ubuntu-24.04' && 'deb' || 'nsis' }}
+      ARTIFACT: ${{ matrix.os == 'macos-latest' && 'dmg/*.dmg' || matrix.os == 'ubuntu-24.04' && 'deb/*.deb' || 'nsis/*.exe' }}
       DESKTOP_ENV: ${{ inputs.environment || (github.ref == 'refs/heads/main' && 'prod' || 'dev') }}
       KIPIVO_WEB_URL: ${{ vars.KIPIVO_WEB_URL }}
       CARGO_INCREMENTAL: "0"
@@ -112,14 +120,14 @@ jobs:
       - uses: mozilla-actions/sccache-action@v0.0.11
       - name: Check native code and generated IPC bindings
         run: pnpm check:desktop
-      - name: Build ${{ matrix.bundle }} installer
+      - name: Build desktop installer
         if: github.event_name == 'workflow_dispatch'
-        run: pnpm build:desktop:${{ env.DESKTOP_ENV }} --ci --bundles ${{ matrix.bundle }}
+        run: pnpm build:desktop:${{ env.DESKTOP_ENV }} --ci --bundles ${{ env.BUNDLE }}
       - name: Upload installer
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: Kipivo-${{ env.DESKTOP_ENV }}-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ env.CARGO_TARGET_DIR || 'target' }}${{ env.DESKTOP_ENV == 'dev' && '/dev' || '' }}/release/bundle/${{ matrix.artifact }}
+          path: ${{ env.CARGO_TARGET_DIR || 'target' }}${{ env.DESKTOP_ENV == 'dev' && '/dev' || '' }}/release/bundle/${{ env.ARTIFACT }}
           if-no-files-found: error
           retention-days: 7
