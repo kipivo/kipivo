@@ -5,7 +5,7 @@ inputs:
     description: Restore and save pnpm and Turbo caches through GitHub Actions.
     default: "true"
   native-only:
-    description: Install only Turbo for the native checks on the persistent Windows runner.
+    description: Install only Turbo for desktop checks and skip the full pnpm store cache.
     default: "false"
 runs:
   using: composite
@@ -16,8 +16,8 @@ runs:
       id: node
       with:
         node-version: "24"
-        cache: ${{ inputs.github-cache == 'true' && 'pnpm' || '' }}
-        package-manager-cache: ${{ inputs.github-cache }}
+        cache: ${{ inputs.github-cache == 'true' && inputs.native-only != 'true' && 'pnpm' || '' }}
+        package-manager-cache: ${{ inputs.github-cache == 'true' && inputs.native-only != 'true' }}
         cache-dependency-path: pnpm-lock.yaml
     - if: inputs.github-cache == 'true'
       uses: actions/cache@v6

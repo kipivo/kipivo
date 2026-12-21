@@ -89,7 +89,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           github-cache: ${{ matrix.os != 'win-ci-01' }}
-          native-only: ${{ matrix.os == 'win-ci-01' && github.event_name == 'push' }}
+          native-only: ${{ github.event_name != 'workflow_dispatch' }}
       - if: runner.os == 'Linux'
         name: Install Tauri system libraries
         run: |
