@@ -1,0 +1,31 @@
+docs/builds.md
+  s_fd11b98bb881e1::t_b983e7bfd14a5c 18-19,44,48,50
+.github/actions/setup-workspace/action.yml
+  s_fd11b98bb881e1::t_63df7c7c768663 22,24
+.github/workflows/desktop.yml
+  s_fd11b98bb881e1::t_4b02240c19b08d 114-119
+docs/desktop.md
+  s_fd11b98bb881e1::t_afab3c3c579f3d 181-183
+package.json
+  s_fd11b98bb881e1::t_7eb7129895fb31 42
+scripts/workspace/turbo.mjs
+  s_fd11b98bb881e1::t_8ead79ed8a2bd1 1,19-21
+turbo.json
+  s_fd11b98bb881e1::t_d6884192174535 17-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "58136e255456e1764254fb28a91d74448bcdb695",
+  "prompts": {},
+  "sessions": {
+    "s_fd11b98bb881e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29815-b6a9-79a1-b1ad-32f7b003528d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
