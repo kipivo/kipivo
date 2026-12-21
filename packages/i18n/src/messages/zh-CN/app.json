@@ -148,7 +148,7 @@
     "planDraft": "请帮我为以下功能制定一个简洁、可测试的实现方案："
   },
   "errors": {
-    "KIPIVO_UNAVAILABLE": "无法启动内置智能体。请安装 Node.js 22 或更高版本，再重新打开应用。",
+    "KIPIVO_UNAVAILABLE": "无法启动内置智能体。请安装 Node.js 22.19 或更高版本，再重新打开应用。",
     "KIPIVO_START_FAILED": "内置智能体启动失败，请检查 Node.js 安装。",
     "KIPIVO_CONFIG": "请检查接口地址、密钥、模型 ID 和本机配置目录的权限。远程接口需使用 HTTPS 并填写密钥。",
     "KIPIVO_FAILED": "模型请求失败。请检查服务商、模型 ID 和密钥，确认接口支持流式回复及工具调用。",

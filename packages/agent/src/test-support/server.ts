@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import { onTestFinished } from "vitest";
 
 export type Request = {
@@ -12,7 +12,9 @@ export type Request = {
   tools?: { function: { name: string } }[];
 };
 
-export async function endpoint(handle: (body: Request, response: ServerResponse) => void) {
+export async function endpoint(
+  handle: (body: Request, response: ServerResponse, headers: IncomingHttpHeaders) => void,
+) {
   const server = createServer(async (request, response) => {
     if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
       response.writeHead(404).end();
@@ -20,7 +22,7 @@ export async function endpoint(handle: (body: Request, response: ServerResponse)
     }
     let raw = "";
     for await (const chunk of request.setEncoding("utf8")) raw += chunk;
-    handle(JSON.parse(raw), response);
+    handle(JSON.parse(raw), response, request.headers);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

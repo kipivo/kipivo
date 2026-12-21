@@ -148,7 +148,7 @@
     "planDraft": "Help me plan a small, testable implementation of "
   },
   "errors": {
-    "KIPIVO_UNAVAILABLE": "The built-in agent is unavailable. Install Node.js 22 or later and reopen the app.",
+    "KIPIVO_UNAVAILABLE": "The built-in agent is unavailable. Install Node.js 22.19 or later and reopen the app.",
     "KIPIVO_START_FAILED": "Couldn’t start the built-in agent. Check the Node.js installation.",
     "KIPIVO_CONFIG": "Check the base URL, API key, model ID and local profile permissions. Remote endpoints require HTTPS and an API key.",
     "KIPIVO_FAILED": "Model request failed. Check the provider, model ID, API key and support for streaming and tool calls.",

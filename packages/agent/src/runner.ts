@@ -82,6 +82,11 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
 }
 
 async function main() {
+  // The SDK also reads custom headers, organization IDs and debug logging
+  // from the shell. This dedicated child only uses the selected local profile.
+  for (const name of Object.keys(process.env)) {
+    if (/^OPENAI_/i.test(name)) delete process.env[name];
+  }
   const [, , mode, profile] = process.argv;
   if (!profile) throw new Error();
   if (mode === "settings") {
