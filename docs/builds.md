@@ -49,6 +49,8 @@ Windows jobs for pushes and manual runs on `canary` and `main` use the custom ru
 
 On `win-ci-01`, the Desktop job keeps the pnpm store, Turbo outputs, Cargo downloads, Cargo targets and a 2 GB sccache under `$env:RUNNER_WORKSPACE\desktop-cache-v1` alongside the checkout. This avoids transferring cache archives to GitHub. Checkout still cleans the repository and pnpm installs from the frozen lockfile.
 
+On pushes, `win-ci-01` uses Node 24's Corepack to reuse the pinned pnpm version. The job creates temporary shims and installs only the root Turbo dependency with `pnpm install --frozen-lockfile --filter 'kipivo>turbo' --fail-if-no-match`. The native check script uses Node built-ins and Cargo. Manual packaging runs install the full workspace for the Tauri CLI and frontend build.
+
 After checkout and before installing dependencies, [Windows cache maintenance](../scripts/workspace/windows-cache.mjs) checks free space on the runner workspace volume. With at least 12 GiB free it skips directory scans. Below that threshold it checks the other environment’s release target, Turbo, the current release target and the shared debug target in order. It removes a directory only if it exceeds 3 GiB, 256 MiB, 3 GiB or 5 GiB respectively. It checks free space after each removal and stops at 12 GiB.
 
 Below 10 GiB the other environment’s release target is expendable regardless of size. If space remains below 10 GiB after checking targets, the job also checks the Cargo registry (1.5 GiB limit) and pnpm store (2 GiB limit). The job warns below 12 GiB and stops before installation if less than 8 GiB remains. Check the volume for other disk usage before retrying. The bounded sccache stays available for recompilation.

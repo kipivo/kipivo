@@ -4,10 +4,14 @@ inputs:
   github-cache:
     description: Restore and save pnpm and Turbo caches through GitHub Actions.
     default: "true"
+  native-only:
+    description: Install only Turbo for the native checks on the persistent Windows runner.
+    default: "false"
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@v6
+    - if: inputs.native-only != 'true'
+      uses: pnpm/action-setup@v6
     - uses: actions/setup-node@v7
       id: node
       with:
@@ -24,5 +28,18 @@ runs:
           turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.workflow }}-
           turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
           turbo-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-
-    - shell: bash
+    - name: Use the pinned pnpm through Node 24 Corepack
+      if: inputs.native-only == 'true'
+      shell: pwsh
+      run: |
+        $bin = Join-Path $env:RUNNER_TEMP 'kipivo-corepack'
+        New-Item -ItemType Directory -Force -Path $bin | Out-Null
+        corepack enable --install-directory $bin pnpm
+        $bin >> $env:GITHUB_PATH
+    - name: Install Turbo for native checks
+      if: inputs.native-only == 'true'
+      shell: pwsh
+      run: pnpm install --frozen-lockfile --filter 'kipivo>turbo' --fail-if-no-match
+    - if: inputs.native-only != 'true'
+      shell: bash
       run: pnpm install --frozen-lockfile
