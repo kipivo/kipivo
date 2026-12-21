@@ -5,6 +5,7 @@ export const Route = createFileRoute("/api/$")({
   server: {
     handlers: {
       GET: ({ request }) => proxyToApi(request),
+      OPTIONS: ({ request }) => proxyToApi(request),
       POST: ({ request }) => proxyToApi(request),
     },
   },

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./client/desktop": "./src/client/desktop.ts",
     "./proxy": "./src/proxy.ts",
     "./server": "./src/server.ts"
   },

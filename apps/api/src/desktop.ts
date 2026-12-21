@@ -1,0 +1,53 @@
+import type { MiddlewareHandler } from "hono";
+
+const routes = new Map([
+  ["/api/auth/device/code", { method: "POST", bearer: false }],
+  ["/api/auth/device/token", { method: "POST", bearer: false }],
+  ["/api/auth/get-session", { method: "GET", bearer: true }],
+  ["/api/auth/sign-out", { method: "POST", bearer: true }],
+]);
+
+export function checkOrigin(baseURL: string): MiddlewareHandler {
+  const desktop = new Set(["tauri://localhost", "http://tauri.localhost"]);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).hostname)) {
+    desktop.add("http://127.0.0.1:1420");
+  }
+  return async (c, next) => {
+    const origin = c.req.header("Origin");
+    const { method } = c.req;
+    const reject = () => c.json({ error: "INVALID_ORIGIN" }, 403);
+    if (!origin || !desktop.has(origin)) {
+      if (method === "OPTIONS" || (method === "POST" && origin !== baseURL)) return reject();
+      return next();
+    }
+
+    // Device approval and all cookie-backed operations stay on the public website.
+    const route = routes.get(new URL(c.req.url).pathname);
+    if (!route || c.req.header("Cookie") !== undefined) return reject();
+    if (method === "OPTIONS") {
+      const requested = c.req.header("Access-Control-Request-Headers");
+      const allowed = route.bearer ? ["content-type", "authorization"] : ["content-type"];
+      if (
+        c.req.header("Access-Control-Request-Method") !== route.method ||
+        requested?.split(",").some((name) => !allowed.includes(name.trim().toLowerCase()))
+      )
+        return reject();
+      c.header("Access-Control-Allow-Methods", route.method);
+      c.header("Access-Control-Allow-Headers", allowed.join(", "));
+      c.header("Cache-Control", "no-store");
+    } else {
+      const auth = c.req.header("Authorization");
+      if (
+        method !== route.method ||
+        (route.bearer ? !/^Bearer \S+$/i.test(auth ?? "") : auth !== undefined)
+      )
+        return reject();
+      await next();
+      c.header("Set-Cookie", undefined);
+      c.header("Access-Control-Expose-Headers", "Retry-After, X-Retry-After");
+    }
+    c.header("Vary", "Origin", { append: true });
+    c.header("Access-Control-Allow-Origin", origin);
+    if (method === "OPTIONS") return c.body(null, 204);
+  };
+}

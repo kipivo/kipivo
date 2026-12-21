@@ -369,6 +369,7 @@ test("a desktop request survives web sign-up, requires confirmation and can be d
 
 test("account settings update profile, change password, revoke desktop sessions and handle reset links", async ({
   page,
+  playwright,
   request,
   baseURL,
 }) => {
@@ -406,7 +407,7 @@ test("account settings update profile, change password, revoke desktop sessions 
   await page.getByRole("button", { name: "Codes match, sign in" }).click();
   await expect(page.getByRole("status")).toContainText("Sign-in approved");
   const tokenResponse = await request.post("/api/auth/device/token", {
-    headers: { origin },
+    headers: { origin, "user-agent": "Kipivo-Desktop/1.0" },
     data: {
       client_id: "kipivo-desktop",
       device_code,
@@ -421,11 +422,37 @@ test("account settings update profile, change password, revoke desktop sessions 
       ?.email,
   ).toBe(email);
 
+  // A browser containing the product name is still a separate browser session.
+  const browserName = "ExampleBrowser/1.0 (Kipivo Help)";
+  const otherBrowser = await playwright.request.newContext({ baseURL, userAgent: browserName });
+  try {
+    const signedIn = await otherBrowser.post("/api/auth/sign-in/email", {
+      headers: { origin },
+      data: { email, password },
+    });
+    expect(signedIn.status()).toBe(200);
+  } finally {
+    await otherBrowser.dispose();
+  }
+
   await page.goto("/");
-  await expect(page.getByText("This browser")).toBeVisible();
-  await expect(page.getByText("Other device")).toBeVisible();
+  // The desktop token exchange identifies the device independently of the approving browser.
+  const sessions = page.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Revoke", exact: true }),
+  });
+  const current = sessions.getByText("This browser", { exact: true });
+  await expect(sessions).toHaveCount(3);
+  await expect(current).toBeVisible();
+  await expect(sessions.getByText("Kipivo Desktop", { exact: true })).toBeVisible();
+  await sessions.filter({ hasText: browserName }).getByRole("button", { name: "Revoke" }).click();
+  await expect(sessions).toHaveCount(2);
+  await expect(sessions.getByText("Kipivo Desktop", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Revoke other sessions" }).click();
-  await expect(page.getByRole("status")).toContainText("Signed out 1 other sessions");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Signed out 1 other sessions" }),
+  ).toBeVisible();
+  await expect(sessions).toHaveCount(1);
+  await expect(current).toBeVisible();
   expect(
     await (await request.get("/api/auth/get-session", { headers: desktopHeaders })).json(),
   ).toBeNull();

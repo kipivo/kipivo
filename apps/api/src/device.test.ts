@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createDesktopAuthClient } from "@kipivo/auth/client/desktop";
 import { createApi } from "./app.ts";
 import { databaseTest } from "./test-support/database.ts";
 
@@ -65,6 +66,69 @@ const test = databaseTest
     return { api, request, register, start };
   })
   .extend("browser", ({ device }) => device.register("ada"));
+
+test("only device and bearer operations accept a cookie-free desktop origin", async ({
+  database,
+  device: { api, request },
+  browser,
+}) => {
+  const prod = createApi(database.db, {
+    baseURL: "https://app.example.test",
+    secret: randomUUID(),
+  });
+  const dev = "http://127.0.0.1:1420";
+  const desktop = "tauri://localhost";
+  function preflight(from: string, path: string, method = "POST", headers = "content-type") {
+    return new Request(origin + "/api/" + path, {
+      method: "OPTIONS",
+      headers: {
+        origin: from,
+        "access-control-request-method": method,
+        "access-control-request-headers": headers,
+      },
+    });
+  }
+  for (const from of [desktop, "http://tauri.localhost", dev]) {
+    for (const [path, method] of [
+      ["device/code", "POST"],
+      ["device/token", "POST"],
+      ["sign-out", "POST"],
+      ["get-session", "GET"],
+    ] as const) {
+      const headers = path.startsWith("device/") ? "content-type" : "authorization, content-type";
+      const response = await api(preflight(from, "auth/" + path, method, headers));
+      assert.equal(response.status, 204);
+      assert.equal(response.headers.get("access-control-allow-origin"), from);
+      assert.equal(response.headers.get("access-control-allow-methods"), method);
+      assert.ok(!response.headers.has("access-control-allow-credentials"));
+    }
+  }
+  assert.equal((await prod(preflight(dev, "auth/device/code"))).status, 403);
+  for (const invalid of [
+    preflight("null", "auth/device/code"),
+    preflight("tauri://localhost.other.test", "auth/device/code"),
+    preflight("http://127.0.0.1:1421", "auth/device/code"),
+    preflight(desktop, "auth/get-session"),
+    preflight(desktop, "auth/device/code", "POST", "x-other"),
+    preflight(desktop, "auth/device/approve"),
+    preflight(desktop, "auth/device/deny"),
+    preflight(desktop, "auth/sign-in/email"),
+    preflight(desktop, "rpc/me"),
+  ]) {
+    const response = await api(invalid);
+    assert.equal(response.status, 403);
+    assert.ok(!response.headers.has("access-control-allow-origin"));
+  }
+  for (const path of ["sign-out", "device/approve", "sign-in/email", "device/code"]) {
+    assert.equal((await request(path, {}, { ...browser, origin: desktop })).status, 403);
+  }
+  assert.equal((await request("sign-out", {}, { origin: desktop })).status, 403);
+  assert.equal(
+    (await request("get-session", undefined, { origin: desktop, ...browser })).status,
+    403,
+  );
+  assert.equal((await request("device/approve", {}, { origin: desktop })).status, 403);
+});
 
 test("only the public desktop client can request an unbound code", async ({
   device: { api, request },
@@ -151,5 +215,52 @@ test("desktop authorization uses an independent, revocable Better Auth session",
   assert.equal(current?.session.userAgent, "Kipivo-Desktop/1.0");
   assert.equal((await request("sign-out", {}, desktop)).status, 200);
   assert.ok((await session()) === null);
+  assert.equal((await (await request("get-session", undefined, browser)).json()).user.name, "ada");
+});
+
+test("the shipped desktop client can restore and revoke its own bearer session", async ({
+  device: { api, request },
+  browser,
+}) => {
+  const from = "tauri://localhost";
+  const webview: typeof fetch = async (url, init) => {
+    const req = new Request(url, init);
+    assert.equal(req.credentials, "omit");
+    assert.equal(req.redirect, "error");
+    assert.equal(req.cache, "no-store");
+    req.headers.set("origin", from);
+    req.headers.set("user-agent", "Kipivo-Desktop/0.1.0");
+    const response = await api(req);
+    assert.equal(response.headers.get("access-control-allow-origin"), from);
+    assert.ok(!response.headers.has("set-cookie"));
+    assert.ok(!response.headers.has("set-auth-token"));
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response;
+  };
+  const auth = createDesktopAuthClient(origin, webview);
+  const { data: codes } = await auth.device.code(client);
+  assert.ok(codes);
+  assert.equal(
+    (await request("device?user_code=" + codes.user_code, undefined, browser)).status,
+    200,
+  );
+  assert.equal(
+    (await request("device/approve", { userCode: codes.user_code }, browser)).status,
+    200,
+  );
+  const { data } = await auth.device.token({
+    ...client,
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    device_code: codes.device_code,
+  });
+  assert.ok(data?.access_token);
+  const fetchOptions = { auth: { type: "Bearer", token: data.access_token } } as const;
+  const restored = createDesktopAuthClient(origin, webview);
+  const { data: viewer } = await restored.getSession({ fetchOptions });
+  assert.equal(viewer?.user.name, "ada");
+  assert.equal(viewer?.session.userAgent, "Kipivo-Desktop/0.1.0");
+  assert.ok((await restored.signOut({ fetchOptions })).data?.success);
+  const after = await auth.getSession({ fetchOptions });
+  assert.ok(!after.error && after.data === null);
   assert.equal((await (await request("get-session", undefined, browser)).json()).user.name, "ada");
 });

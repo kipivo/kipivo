@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { BlockList } from "node:net";
 import { beforeEach, expect, test, vi } from "vitest";
 import { proxyToApi } from "./api-proxy.server.ts";
 
@@ -59,6 +60,34 @@ test("forwards the browser origin and cookies to the configured API only", async
   assert.equal(await received.text(), "ok");
 });
 
+test("desktop preflights preserve the exact origin, method and requested headers", async () => {
+  const headers = {
+    origin: "tauri://localhost",
+    "access-control-request-method": "POST",
+    "access-control-request-headers": "authorization, content-type",
+  };
+  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, {
+      status: 204,
+      headers: { "access-control-allow-origin": headers.origin, vary: "Origin" },
+    }),
+  );
+  const response = await proxyToApi(
+    new Request(publicOrigin + "/api/auth/sign-out", {
+      method: "OPTIONS",
+      headers,
+    }),
+  );
+  const [, init] = send.mock.calls[0]!;
+  assert.equal(init?.method, "OPTIONS");
+  for (const [name, value] of Object.entries(headers)) {
+    assert.equal(new Headers(init?.headers).get(name), value);
+  }
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), headers.origin);
+  assert.equal(response.headers.get("vary"), "Origin");
+});
+
 test("the proxy rebuilds client identity from a connection or a trusted edge", async () => {
   vi.stubEnv("WEB_TRUSTED_PROXY_IPS", "192.0.2.10");
   const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
@@ -79,4 +108,45 @@ test("reports a gateway failure without disclosing the internal address", async 
   const received = await proxyToApi(new Request(publicOrigin + "/api/health"));
   assert.equal(received.status, 502);
   assert.deepEqual(await received.json(), { error: "API_UNAVAILABLE" });
+});
+
+test("the proxy reuses validated settings but reads identity and cookies per request", async () => {
+  vi.stubEnv("API_UPSTREAM_URL", "https://first.example.test");
+  vi.stubEnv("WEB_TRUSTED_PROXY_IPS", "192.0.2.20");
+  const register = vi.spyOn(BlockList.prototype, "addAddress");
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
+  const forward = (id: number) =>
+    proxyToApi(
+      Object.assign(
+        new Request(publicOrigin + route, {
+          headers: { "x-real-ip": "198.51.100." + id, cookie: "example=" + id },
+        }),
+        { ip: "192.0.2.20" },
+      ),
+    );
+  await forward(1);
+  await forward(2);
+  expect(register).toHaveBeenCalledTimes(1);
+  vi.stubEnv("API_UPSTREAM_URL", "https://second.example.test");
+  await forward(3);
+  vi.stubEnv("WEB_TRUSTED_PROXY_IPS", "none");
+  await forward(4);
+  assert.deepEqual(
+    send.mock.calls.map(([url, init]) => {
+      const headers = new Headers(init?.headers);
+      return [new URL(String(url)).hostname, headers.get("x-real-ip"), headers.get("cookie")];
+    }),
+    [
+      ["first.example.test", "198.51.100.1", "example=1"],
+      ["first.example.test", "198.51.100.2", "example=2"],
+      ["second.example.test", "198.51.100.3", "example=3"],
+      ["second.example.test", "192.0.2.20", "example=4"],
+    ],
+  );
+  vi.stubEnv("WEB_TRUSTED_PROXY_IPS", "*");
+  await assert.rejects(forward(5));
+  vi.stubEnv("WEB_TRUSTED_PROXY_IPS", "none");
+  vi.stubEnv("API_UPSTREAM_URL", "https://invalid.example.test/path");
+  await assert.rejects(forward(6));
+  expect(send).toHaveBeenCalledTimes(4);
 });

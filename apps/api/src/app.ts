@@ -4,6 +4,7 @@ import { configuredSocialProviders, createAuth, type AuthSettings } from "@kipiv
 import type { Database } from "@kipivo/db";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
+import { checkOrigin } from "./desktop.ts";
 import { router } from "./rpc.ts";
 
 const rpcPrefix = "/api/rpc";
@@ -18,10 +19,7 @@ export function createApi(db: Database, settings: AuthSettings & { trustedPeers?
   const rpc = new RPCHandler(router);
   const app = new Hono();
 
-  app.use("/api/*", async (c, next) => {
-    if (c.req.method === "POST" && c.req.header("Origin") !== settings.baseURL) {
-      return c.json({ error: "INVALID_ORIGIN" }, 403);
-    }
+  app.use("/api/*", checkOrigin(settings.baseURL), async (c, next) => {
     const ip = clientIp(c.req.raw, peers);
     const headers = c.req.raw.headers;
     if (ip) headers.set(clientIpHeader, ip);

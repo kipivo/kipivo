@@ -12,6 +12,8 @@ const origin = z
 
 const requestHeaders = [
   "accept",
+  "access-control-request-headers",
+  "access-control-request-method",
   "authorization",
   "content-type",
   "cookie",
@@ -23,13 +25,26 @@ const requestHeaders = [
   "user-agent",
 ];
 
-export async function proxyToApi(request: Request) {
-  const { API_UPSTREAM_URL, WEB_TRUSTED_PROXY_IPS } = defineEnv({
+function readSettings(upstream: string | undefined, peers: string | undefined) {
+  const env = defineEnv({
+    runtimeEnv: { API_UPSTREAM_URL: upstream, WEB_TRUSTED_PROXY_IPS: peers },
     server: {
       API_UPSTREAM_URL: origin,
       WEB_TRUSTED_PROXY_IPS: trustedProxyIps.prefault("none"),
     },
   });
+  return { upstream, peers, env };
+}
+
+let settings: ReturnType<typeof readSettings> | undefined;
+
+export async function proxyToApi(request: Request) {
+  const { API_UPSTREAM_URL: upstream, WEB_TRUSTED_PROXY_IPS: peers } = process.env;
+  // Reuse only validated configuration. A changed, invalid value must fail before forwarding.
+  if (!settings || settings.upstream !== upstream || settings.peers !== peers) {
+    settings = readSettings(upstream, peers);
+  }
+  const { API_UPSTREAM_URL, WEB_TRUSTED_PROXY_IPS } = settings.env;
   const { pathname, search } = new URL(request.url);
   const headers = new Headers();
   for (const name of requestHeaders) {
@@ -49,8 +64,8 @@ export async function proxyToApi(request: Request) {
     redirect: "manual",
   } as const;
   try {
-    const upstream = await fetch(API_UPSTREAM_URL + pathname + search, init);
-    const outgoing = new Headers(upstream.headers);
+    const response = await fetch(API_UPSTREAM_URL + pathname + search, init);
+    const outgoing = new Headers(response.headers);
     // Fetch decodes response bodies and the web server owns transfer framing.
     for (const header of [
       "content-encoding",
@@ -61,7 +76,7 @@ export async function proxyToApi(request: Request) {
       outgoing.delete(header);
     }
     outgoing.set("cache-control", "no-store");
-    return new Response(upstream.body, { status: upstream.status, headers: outgoing });
+    return new Response(response.body, { status: response.status, headers: outgoing });
   } catch {
     return Response.json(
       { error: "API_UNAVAILABLE" },

@@ -21,9 +21,9 @@ interface AccountSettingsProps {
 }
 
 function summarizeClient(userAgent: string | null) {
-  if (!userAgent) return null;
-  if (/kipivo/i.test(userAgent)) return "Kipivo Desktop";
-  const cleaned = userAgent.trim();
+  const cleaned = userAgent?.trim();
+  if (!cleaned) return null;
+  if (/^Kipivo-Desktop\/\S+$/i.test(cleaned)) return "Kipivo Desktop";
   return cleaned.length > 64 ? cleaned.slice(0, 61) + "…" : cleaned;
 }
 
