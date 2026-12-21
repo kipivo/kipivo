@@ -77,7 +77,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
                 cmd: name.into(),
                 callback: CallbackFn(0),
                 error: CallbackFn(1),
-                url: "tauri://localhost".parse().unwrap(),
+                url: window.url().unwrap(),
                 body: InvokeBody::Json(body),
                 headers: Default::default(),
                 invoke_key: INVOKE_KEY.into(),
