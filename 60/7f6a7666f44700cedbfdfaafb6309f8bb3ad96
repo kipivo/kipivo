@@ -1,0 +1,22 @@
+README.md
+  s_3b012dbcff749c::t_70d929c99a8d4e 3-4
+.devin/wiki.json
+  s_3b012dbcff749c::t_4c0ba5f8efa5fc 40,58
+  s_3b012dbcff749c::t_70d929c99a8d4e 1-39,41-57,59-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "607f6a7666f44700cedbfdfaafb6309f8bb3ad96",
+  "prompts": {},
+  "sessions": {
+    "s_3b012dbcff749c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29165-22d1-7aa3-815c-e8555798d9e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
