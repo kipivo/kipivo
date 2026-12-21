@@ -1,0 +1,70 @@
+apps/desktop/src/lib/agent.ts
+  s_2ee110f108b73a::t_f6379797d2100e 6-7
+apps/desktop/src/lib/agent/kipivo.ts
+  s_2ee110f108b73a::t_3bf6cb57b86cf0 37,90-101
+  s_2ee110f108b73a::t_121d4779985abb 10,102
+apps/desktop/src-tauri/src/chat/project.rs
+  s_2ee110f108b73a::t_f56bac02cb45fc 48-49,227-228,231-234,242,246-247
+  s_2ee110f108b73a::t_c53d7d109b4d8b 229-230,235-241
+packages/client/src/agent.ts
+  s_2ee110f108b73a::t_f6379797d2100e 45,70
+apps/desktop/src/lib/agent/steps.ts
+  s_2ee110f108b73a::t_61113a012dbd23 128-129
+apps/desktop/src/lib/agent/acp-messages.ts
+  s_2ee110f108b73a::t_61113a012dbd23 22-32
+apps/desktop/src-tauri/src/chat/project/tests.rs
+  s_2ee110f108b73a::t_c53d7d109b4d8b 110-116,120-121
+apps/desktop/src/lib/chat.bindings.gen.ts
+  s_2ee110f108b73a::t_c53d7d109b4d8b 103,105
+apps/desktop/src-tauri/src/chat/project/review.rs
+  s_2ee110f108b73a::t_c53d7d109b4d8b 23-26
+apps/desktop/src/lib/agent/session.ts
+  s_2ee110f108b73a::t_f6379797d2100e 3,13-17,19,72-74,76,89,166-172,174-177,221-222
+  s_2ee110f108b73a::t_50ea31f99dc351 110-140,215
+  s_2ee110f108b73a::t_3e3072b50868ac 18,75,173
+packages/agent/src/kernel.ts
+  s_2ee110f108b73a::t_3bf6cb57b86cf0 16-19,21,44-45,82-100,102-103,161-162
+  s_2ee110f108b73a::t_b907a8d4dc0924 20,101
+apps/desktop/src/lib/ipc.test.ts
+  s_2ee110f108b73a::t_20c190ab312148 109-110
+packages/agent/src/kernel.test.ts
+  s_2ee110f108b73a::t_3bf6cb57b86cf0 39-41
+apps/desktop/src/lib/agent/acp.test.ts
+  s_2ee110f108b73a::t_61113a012dbd23 292-306,308-309,311-324
+  s_2ee110f108b73a::t_12fce5a637e136 307,310
+apps/desktop/src/lib/agent/models.ts
+  s_2ee110f108b73a::t_f6379797d2100e 29,165-169,171
+  s_2ee110f108b73a::t_bf1432d566275f 170
+apps/desktop/src-tauri/src/chat/tests.rs
+  s_2ee110f108b73a::t_a66d3c6dc321f5 198-200,204-207,209-213,216-231,236-239
+  s_2ee110f108b73a::t_304de2ca3609b8 189-197,201-203,208,214-215,232-235,240
+apps/desktop/src-tauri/src/chat/session/tests.rs
+  s_2ee110f108b73a::t_36d0c1fef5dd90 393-396,440
+  s_2ee110f108b73a::t_ff5b3cd26753f4 397-439
+apps/desktop/src/lib/agent/history.ts
+  s_2ee110f108b73a::t_f6379797d2100e 6,66-68,70,72,76-77,79
+  s_2ee110f108b73a::t_494ead5b8c5f5d 69
+apps/desktop/src/lib/agent/pi.ts
+  s_2ee110f108b73a::t_f6379797d2100e 10,43,85,98
+apps/desktop/src/lib/agent/demo.ts
+  s_2ee110f108b73a::t_50ea31f99dc351 51
+apps/desktop/src/lib/agent/session.test.ts
+  s_2ee110f108b73a::t_a7dae6890a486e 297-327,329-336,338-341,343,345-352,354
+  s_2ee110f108b73a::t_db8511a9f14152 328,337,342,344,353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3ab915d5682641f8632a81031d28c5f7b7c56fdb",
+  "prompts": {},
+  "sessions": {
+    "s_2ee110f108b73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29909-7ac3-7c70-b9f6-a850ef4ff61b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}

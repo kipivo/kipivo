@@ -1,0 +1,98 @@
+apps/desktop/src-tauri/src/chat.rs
+  s_2ee110f108b73a::t_e0e49db517edbf 74-76
+  s_2ee110f108b73a::t_7649e466edc616 3-4,7-8,22,24-27,38-39,46-48,52-54,62-64,77-80,106,133-134
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 23,28-37,40-45,49-51,55-61,65-73,81-105,107-132
+  s_2ee110f108b73a::t_7e3a4218ab2b16 135
+packages/client/src/agent.ts
+  s_2ee110f108b73a::t_289752b6559273 10-20,24,53,99
+apps/desktop/src/lib/agent/codex.ts
+  s_2ee110f108b73a::t_9e9b5e199e003b 3,11,45,48-51
+ARCHITECTURE.md
+  s_2ee110f108b73a::t_eaf2ad7e579950 17-19
+apps/desktop/src/lib/agent/steps.ts
+  s_2ee110f108b73a::t_7728460541b862 1-14,16-32,34-44,46-138,140-143
+  s_2ee110f108b73a::t_ce011d6e5fc8bd 45
+  s_2ee110f108b73a::t_54a32d97835126 15,33,139
+apps/desktop/src-tauri/src/chat/tests.rs
+  s_2ee110f108b73a::t_83ae2945393d7c 114,173-178
+  s_2ee110f108b73a::t_eaf2ad7e579950 14-21
+apps/desktop/src/lib/chat.bindings.gen.ts
+  s_2ee110f108b73a::t_87cf931293b9ba 18-23,74-89,99-106,170-180
+  s_2ee110f108b73a::t_97ef829d5ae964 181
+apps/desktop/src-tauri/src/chat/session/tests.rs
+  s_2ee110f108b73a::t_ab1bd7dec76fc3 78-81,86-89
+  s_2ee110f108b73a::t_83ae2945393d7c 73-77,82-85,90-96
+  s_2ee110f108b73a::t_4fcd8abb349c5a 72
+apps/desktop/src-tauri/src/chat/session.rs
+  s_2ee110f108b73a::t_e0e49db517edbf 262
+  s_2ee110f108b73a::t_736fddbc90df93 8,11-23,26,160,243-245,252-253,265-268,279
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 24,70,241-242,246-251,254-261,263-264,269-278
+  s_2ee110f108b73a::t_a5ff88294c03b9 25,27
+apps/desktop/src/lib/agent/steps.test.ts
+  s_2ee110f108b73a::t_cc2fae886aeab7 1-7,9-16,18-23,25,28-39,41-45,47-58,60-62,64,67-83,85-87
+  s_2ee110f108b73a::t_62a056b5ca5f55 8,17,24,26-27,40,46,59,63,65-66,84
+apps/desktop/src/lib/agent/transport.ts
+  s_2ee110f108b73a::t_83ae2945393d7c 9,82-91
+  s_2ee110f108b73a::t_156dcbad7bdeda 92
+apps/desktop/src-tauri/src/chat/project/review.rs
+  s_2ee110f108b73a::t_39031e30258d98 2-3,11,13-14,21-22,24,29-30,33,42,46,62-64,69-70,99,108-110,120-121,136-137,165-166
+  s_2ee110f108b73a::t_7649e466edc616 68
+  s_2ee110f108b73a::t_e0e49db517edbf 9-10,17,23,35-39,43,45,50-53,61,93,103,114,139-140,143-158,161-163
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 1,4-8,12,15-16,18-20,25-28,31-32,34,40-41,44,47-49,54,56-60,65-67,71-92,94-98,100-102,104-107,112-113,115-119,122-135,138,141-142,164
+  s_2ee110f108b73a::t_02909a8f1ded72 55,159-160
+  s_2ee110f108b73a::t_f18563ebb148f9 111
+apps/desktop/src-tauri/src/main.rs
+  s_2ee110f108b73a::t_7649e466edc616 38,40-41,70
+apps/desktop/src/lib/agent.ts
+  s_2ee110f108b73a::t_83ae2945393d7c 7
+apps/desktop/src-tauri/src/chat/project.rs
+  s_2ee110f108b73a::t_5295638a89a783 1-2,8-10,14,17-19,22-23,26,31-32,35,54-55,67-68,89-90,93-94,98-101,109,116,119,124,141-144,149-150,152,166,185,208-209,215,229,236,240,250-251,257,263-267
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 3-7,11-13,15-16,20-21,24-25,27-30,33-34,36-53,56-66,69-88,91-92,95-97,102-108,110-115,117-118,120-123,125-140,145-148,151,153-165,167-184,186-207,210-214,216-228,230-235,237-239,241-249,252-256,258-262
+apps/desktop/src/lib/ipc.test.ts
+  s_2ee110f108b73a::t_eaf2ad7e579950 6,48-54
+  s_2ee110f108b73a::t_83ae2945393d7c 26,28-29,33,35-36,121-126
+apps/desktop/src-tauri/Cargo.toml
+  s_2ee110f108b73a::t_ca757a157b3258 11-12
+  s_2ee110f108b73a::t_7649e466edc616 17,27-28
+  s_2ee110f108b73a::t_32162fcf7bbf5c 29
+apps/desktop/contracts/ipc.json
+  s_2ee110f108b73a::t_eaf2ad7e579950 51-56
+  s_2ee110f108b73a::t_83ae2945393d7c 11-22
+apps/desktop/src-tauri/src/chat/project/review/anchored.rs
+  s_2ee110f108b73a::t_057593bf9dcc2b 1-18,22-29,33-34,37-40,45-53
+  s_2ee110f108b73a::t_02909a8f1ded72 19-21,30-32,35-36,41-44
+apps/desktop/src-tauri/src/chat/project/tests.rs
+  s_2ee110f108b73a::t_02909a8f1ded72 117-140
+  s_2ee110f108b73a::t_7649e466edc616 1-3,14-17
+  s_2ee110f108b73a::t_ab1bd7dec76fc3 19-23,26,29-53,55-62,66-68,70,72-76,78-79,81-82,86-89,92-105,107-112,114-115
+  s_2ee110f108b73a::t_c496d1aa878981 18,24-25,27-28,54,63-65,69,71,77,80,83-85,90-91,106,113,116
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 4-13
+apps/desktop/src-tauri/src/chat/library.rs
+  s_2ee110f108b73a::t_c3bdc007bfdbe2 1-3,9-30,35,47-48,51-53,59-60,67-68,73-74,76-82,84,102-103,106,108,110-111,113-120,126,134,143,145,147-148
+  s_2ee110f108b73a::t_c1ff0a9962fe6f 4-8,31-34,36-46,49,54-58,61-66,69-72,75,83,85-101,104-105,107,109,112,121-125,127-133,135-142,144,146
+  s_2ee110f108b73a::t_ab605020c262e6 50
+Cargo.lock
+  s_2ee110f108b73a::t_b8801da5ed9c12 436-437,738-746,1330-1340,1463-1465,1864-1873,1946-1947,1951,1954,2010-2021,2041-2052,4288-4293
+apps/desktop/src/lib/agent/acp-messages.ts
+  s_2ee110f108b73a::t_cf284cae80d8f4 6-10,35-37
+apps/desktop/src/lib/agent/acp.ts
+  s_2ee110f108b73a::t_a4439c9bab7862 18,29-31,61,74
+apps/desktop/src/lib/agent/pi-messages.ts
+  s_2ee110f108b73a::t_f3e07e8ffe11be 4,9,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "68f2d3edbfa04c7b2247d6b1bda82c11ae1197fb",
+  "prompts": {},
+  "sessions": {
+    "s_2ee110f108b73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29909-7ac3-7c70-b9f6-a850ef4ff61b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
