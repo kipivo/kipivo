@@ -1,0 +1,22 @@
+.github/workflows/desktop.yml
+  s_fd11b98bb881e1::t_b91c2d027a2070 28-33,45,50,56-57,59-60,68-69,123,125,131
+  s_fd11b98bb881e1::t_ef636d5e0b1f3e 58,61-66
+docs/builds.md
+  s_fd11b98bb881e1::t_ef636d5e0b1f3e 44,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "de2f13e88a8a2d7afc5a86ec07fb2e7fa2918600",
+  "prompts": {},
+  "sessions": {
+    "s_fd11b98bb881e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29815-b6a9-79a1-b1ad-32f7b003528d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
