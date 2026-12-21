@@ -1911,6 +1911,7 @@ dependencies = [
  "glob",
  "keyring-core",
  "kipivo-agent",
+ "rustix",
  "serde",
  "serde_json",
  "specta",

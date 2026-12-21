@@ -3,14 +3,18 @@ import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/deskt
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   agent,
+  builtinModel,
+  providerSettings,
   defaultModel,
   discoverModels,
   selectModel,
   sourceKey,
   type ChatAccess,
   type ModelSelection,
+  type ProviderInfo,
   type Turn,
 } from "../../lib/agent.ts";
+import { isDesktop } from "../../lib/runtime.ts";
 
 type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
 
@@ -18,6 +22,7 @@ type Startup = "opening" | "ready" | "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "STOP_FA
 
 function useChatStartup() {
   const [startup, setStartup] = useState<Startup>(agent ? "opening" : "ready");
+  const [profiles, setProfiles] = useState<ProviderInfo[]>([]);
   const opening = useRef(false);
   const open = useCallback(async (stopPrevious: boolean) => {
     // Strict Mode can replay the effect before the first IPC call resolves.
@@ -35,6 +40,14 @@ function useChatStartup() {
       }
       // A reload loses all visible context. Clear both the native thread and its folder.
       const folder = await agent.newChat(true, "codex");
+      if (isDesktop && folder === null) {
+        // An unavailable local runtime must not block external models.
+        const saved = await providerSettings({ type: "list" }).catch(() => []);
+        if (saved?.[0]) {
+          await agent.switchSource(builtinModel(saved[0]));
+          setProfiles(saved);
+        }
+      }
       setStartup(folder === null ? "ready" : "CHAT_UNAVAILABLE");
     } catch (reason) {
       setStartup(reason === "CHAT_BUSY" ? "CHAT_BUSY" : "CHAT_UNAVAILABLE");
@@ -46,7 +59,7 @@ function useChatStartup() {
     void open(false);
   }, [open]);
   const stopPrevious = startup === "CHAT_BUSY" || startup === "STOP_FAILED";
-  return { startup, stopPrevious, retry: () => void open(stopPrevious) };
+  return { startup, stopPrevious, retry: () => void open(stopPrevious), profiles, setProfiles };
 }
 
 function useModelCatalog(ready: boolean) {
@@ -79,9 +92,10 @@ function useModelCatalog(ready: boolean) {
 
 export function useChat() {
   const { locale } = useLocale();
-  const { startup, stopPrevious, retry } = useChatStartup();
+  const { startup, stopPrevious, retry, profiles, setProfiles } = useChatStartup();
   const [transcript, dispatch] = useReducer(conversation, emptyChat);
-  const catalog = useModelCatalog(startup === "ready");
+  const external = useModelCatalog(startup === "ready");
+  const catalog = { ...external, models: [...profiles.map(builtinModel), ...external.models] };
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
   const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
@@ -136,6 +150,7 @@ export function useChat() {
   function changeAccess(next: ChatAccess) {
     return change(async () => {
       if (!agent || kind === "acp" || next === access) return;
+      if (kind === "kipivo") dispatch({ type: "forgetUsage" });
       if (await agent.requestAccess(next, locale)) {
         setAccess(next);
         setNotice(null);
@@ -153,10 +168,27 @@ export function useChat() {
     void change(async () => {
       if (!agent) return;
       await agent.switchSource(next.model);
+      dispatch({ type: "forgetUsage" });
       setChosen(next);
       setNotice(null);
       input.current?.focus();
     }, "CHAT_UNAVAILABLE");
+  }
+
+  async function applyProfiles(items: ProviderInfo[], useFirst: boolean) {
+    if (!agent || busy || blocked || changePending.current || active.current) throw "CHAT_BUSY";
+    const removed =
+      kind === "kipivo" && !items.some((item) => item.id === selection.model.connectionId);
+    if (useFirst || removed) {
+      const model = items[0]
+        ? builtinModel(items[0])
+        : (external.models[0] ?? defaultModel("codex"));
+      await agent.switchSource(model);
+      dispatch({ type: "forgetUsage" });
+      setChosen(selectModel(model));
+    }
+    setProfiles(items);
+    setNotice(null);
   }
 
   function reset(mode: "new" | "choose" | "clear") {
@@ -232,6 +264,31 @@ export function useChat() {
     }
   }
 
+  async function compact() {
+    if (
+      !agent ||
+      !transcript.usage?.canCompact ||
+      busy ||
+      blocked ||
+      active.current ||
+      changePending.current
+    )
+      return;
+    setNotice(null);
+    try {
+      const turn = agent.compact(dispatch);
+      active.current = turn;
+      dispatch({ type: "compacting" });
+      await turn.finished;
+    } catch (reason) {
+      setNotice(desktopErrorKey(reason, "KIPIVO_COMPACTION_FAILED"));
+    } finally {
+      active.current = null;
+      stopping.current = null;
+      dispatch({ type: "done" });
+    }
+  }
+
   async function stop() {
     const turn = active.current;
     if (!agent || !turn || stopping.current === turn) return;
@@ -252,6 +309,8 @@ export function useChat() {
 
   return {
     canChat: !!agent,
+    applyProfiles,
+    compact,
     catalog: {
       ...catalog,
       refreshModels() {

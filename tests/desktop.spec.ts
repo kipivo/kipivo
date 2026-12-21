@@ -1982,6 +1982,26 @@ for (const offline of [true, false]) {
   });
 }
 
+test("an unreadable local session offers permission guidance in both languages", async ({
+  page,
+}) => {
+  const host = await desktopHost(page, "http://127.0.0.1:4310");
+  host.load = async () => false;
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("Check permissions");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await page.reload();
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("检查访问权限");
+  await expect(dialog.getByRole("button", { name: "继续登录" })).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(host.writes).toBe(0);
+});
+
 test("a locked credential store permits temporary sign-in and late polls cannot undo cancellation", async ({
   page,
 }) => {

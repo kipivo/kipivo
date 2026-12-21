@@ -3,6 +3,8 @@ import { useId } from "react";
 
 export { MotionRoot, ThemeProvider, VoidmixProvider } from "@voidmix/ui";
 export { Button } from "@voidmix/ui/components/button";
+export { Dialog } from "@voidmix/ui/components/dialog";
+export { SecretField } from "@voidmix/ui/settings-fields";
 export { DropdownMenu } from "@voidmix/ui/components/dropdown-menu";
 export { Popover } from "@voidmix/ui/components/popover";
 export { TextField } from "@voidmix/ui/components/text-field";

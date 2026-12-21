@@ -11,6 +11,7 @@ const icons = {
 
 export type AccessProps = {
   access: ChatAccess;
+  builtin?: boolean;
   disabled: boolean;
   hasFolder: boolean;
   menu?: { open: boolean; onOpenChange: (open: boolean) => void };
@@ -20,6 +21,7 @@ export type AccessProps = {
 
 export default function AccessMenu({
   compact = false,
+  builtin = false,
   access,
   disabled,
   hasFolder,
@@ -33,7 +35,13 @@ export default function AccessMenu({
     const ModeIcon = icons[mode];
     return {
       label: t(mode),
-      description: t(`permissions.${mode}`),
+      description: t(
+        builtin && mode === "fullAccess"
+          ? "permissions.builtinFull"
+          : builtin && mode === "workspaceWrite"
+            ? "permissions.builtinWrite"
+            : `permissions.${mode}`,
+      ),
       icon: <ModeIcon />,
       checked: access === mode,
       disabled: disabled || (!hasFolder && mode !== "readOnly"),

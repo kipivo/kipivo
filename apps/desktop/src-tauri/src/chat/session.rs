@@ -79,6 +79,7 @@ pub(super) struct Selection {
 
 #[derive(Default)]
 pub struct Session {
+    pub(super) profile: Option<PathBuf>,
     picker: Arc<tokio::sync::Mutex<()>>,
     state: Mutex<State>,
 }
@@ -105,6 +106,13 @@ impl Drop for Lease<'_> {
 }
 
 impl Session {
+    pub fn new(profile: Option<PathBuf>) -> Self {
+        Self {
+            profile,
+            ..Self::default()
+        }
+    }
+
     fn lock(&self) -> Result<MutexGuard<'_, State>, ChatError> {
         self.state.lock().map_err(|_| ChatError::ChatUnavailable)
     }
@@ -267,7 +275,7 @@ impl Session {
             },
         };
         let mut sent = 0u32;
-        let result = kipivo_agent::run(directory, job, cancel, |frame| {
+        let result = kipivo_agent::run(directory, job, self.profile.clone(), cancel, |frame| {
             if sent == u32::MAX || !deliver(frame) {
                 return false;
             }

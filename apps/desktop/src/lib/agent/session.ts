@@ -1,23 +1,26 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { createCodex } from "./codex.ts";
 import { createHistory, promptLimit } from "./history.ts";
+import { createKipivo } from "./kipivo.ts";
 import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.ts";
 import type { Transport } from "./transport.ts";
 
-export type AgentKind = "codex" | "pi" | "acp";
+export type ExternalKind = "codex" | "pi" | "acp";
+export type AgentKind = "kipivo" | ExternalKind;
 export type ChatAccess = Parameters<Transport["requestAccess"]>[0];
 export type Receive = (event: AgentEvent) => void;
 export type Turn = { finished: Promise<void>; stop(): Promise<boolean> };
 type TurnOptions = { access?: ChatAccess; selection?: ModelSelection };
 export interface Provider {
   send(prompt: string, receive: Receive, options?: TurnOptions): Turn;
+  compact?(receive: Receive): Turn;
   close?(): Promise<void>;
 }
 
 type Binding = { kind: AgentKind; provider: Provider; seen: number; source?: string };
 
 export function createSession(transport: Transport, acpAvailable: boolean) {
-  const choices: readonly AgentKind[] = acpAvailable ? ["codex", "pi", "acp"] : ["codex", "pi"];
+  const choices: readonly ExternalKind[] = acpAvailable ? ["codex", "pi", "acp"] : ["codex", "pi"];
   let current: Binding = { kind: "codex", provider: createCodex(transport), seen: 0 };
   let savedCodex: Binding | undefined;
   let history = createHistory();
@@ -25,6 +28,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   let changing = false;
 
   async function make(next: AgentKind) {
+    if (next === "kipivo") return createKipivo(transport);
     if (next === "codex") return createCodex(transport);
     if (next === "pi") {
       const { createPi } = await import("./pi.ts");
@@ -81,7 +85,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     return change(async () => {
       const source = sourceKey(model);
       if (current.source === source) return;
-      // Only Codex has an independent resume handle. Pi and ACP own the one
+      // Only Codex has an independent resume handle. Other sources share one
       // interactive slot and must receive a fresh transcript after being closed.
       const next =
         model.kind === "codex" && savedCodex
@@ -96,9 +100,9 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   const requestAccess: Transport["requestAccess"] = (access, locale) => {
     return change(async () => {
       if (current.kind === "acp") throw "ACCESS_REQUIRED";
-      // Pi fixes its tools at launch. Release the native slot before the dialog,
+      // The interactive coding agents fix their tools at launch. Release the native slot before the dialog,
       // then rebuild from completed turns on the next send, even after cancellation.
-      if (current.kind === "pi") {
+      if (current.kind === "pi" || current.kind === "kipivo") {
         const provider = await make(current.kind);
         await current.provider.close?.();
         current = { ...current, provider, seen: 0 };
@@ -141,8 +145,22 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     };
   };
 
+  function compact(receive: Receive): Turn {
+    if (active || changing) throw "CHAT_BUSY";
+    if (!current.provider.compact) throw "CHAT_UNAVAILABLE";
+    const turn = current.provider.compact(receive);
+    active = turn;
+    return {
+      finished: turn.finished.finally(() => {
+        active = undefined;
+      }),
+      stop: () => (active === turn ? turn.stop() : Promise.resolve(false)),
+    };
+  }
+
   return {
     choices,
+    compact,
     requestAccess,
     sendMessage,
     switchSource,

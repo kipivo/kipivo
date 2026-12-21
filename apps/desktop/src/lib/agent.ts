@@ -6,6 +6,7 @@ import { isDesktop, isDesktopWeb } from "./runtime.ts";
 export type { AgentKind, ChatAccess, Turn } from "./agent/session.ts";
 
 export {
+  builtinModel,
   defaultModel,
   discoverModels,
   effortNames,
@@ -17,6 +18,8 @@ export {
   type ChatModel,
   type ModelSelection,
 } from "./agent/models.ts";
+
+export { providerSettings, type ProviderInfo, type SaveProvider } from "./agent/transport.ts";
 
 declare global {
   interface Window {

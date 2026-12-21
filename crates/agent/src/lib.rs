@@ -4,7 +4,7 @@ mod process;
 pub mod pty;
 
 pub use executable::external_configured;
-pub use process::{model_catalog, run};
+pub use process::{model_catalog, provider_settings, run};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -60,6 +60,9 @@ pub enum Launch {
         access: ChatAccess,
         model: Option<ModelSettings>,
     },
+    Kipivo {
+        access: ChatAccess,
+    },
     Pi {
         access: ChatAccess,
     },
@@ -67,6 +70,7 @@ pub enum Launch {
 }
 
 pub enum Interactive {
+    Kipivo(ChatAccess),
     Pi(ChatAccess),
     External,
 }
@@ -86,7 +90,8 @@ pub enum Job {
 impl Job {
     pub fn chat_access(&self) -> Option<ChatAccess> {
         match self {
-            Self::Once { access, .. } | Self::Interactive(Interactive::Pi(access), _) => {
+            Self::Once { access, .. }
+            | Self::Interactive(Interactive::Pi(access) | Interactive::Kipivo(access), _) => {
                 Some(*access)
             }
             Self::Interactive(Interactive::External, _) => None,
@@ -115,6 +120,7 @@ impl Launch {
                 },
                 None,
             ),
+            Self::Kipivo { access } => interactive(Interactive::Kipivo(access)),
             Self::Pi { access } => interactive(Interactive::Pi(access)),
             Self::External {} => interactive(Interactive::External),
         }

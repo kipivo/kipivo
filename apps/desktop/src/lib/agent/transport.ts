@@ -7,11 +7,12 @@ import {
   type DialogLocale,
   type Frame,
   type Launch,
+  type ProviderAction,
 } from "../chat.bindings.gen.ts";
 
 // Map generic process failures to provider-specific messages in the client.
 export function processError(kind: Launch["kind"], reason: unknown) {
-  const prefix = { codex: "CODEX", external: "ACP", pi: "PI" } as const;
+  const prefix = { codex: "CODEX", external: "ACP", pi: "PI", kipivo: "KIPIVO" } as const;
   switch (reason) {
     case "PROCESS_UNAVAILABLE":
       return `${prefix[kind]}_UNAVAILABLE` as const;
@@ -64,6 +65,16 @@ function start(launch: Launch, receive: (frame: Frame) => void) {
     stop: () => commands.stopReply(id),
   };
 }
+
+export async function providerSettings(action: ProviderAction) {
+  try {
+    return await commands.providerSettings(action);
+  } catch (error) {
+    throw error === "PROCESS_FAILED" ? "KIPIVO_CONFIG" : processError("kipivo", error);
+  }
+}
+export type ProviderInfo = Awaited<ReturnType<typeof providerSettings>>[number];
+export type SaveProvider = Extract<ProviderAction, { type: "save" }>;
 
 export const modelCatalog = (source: CatalogSource) => commands.modelCatalog(source);
 

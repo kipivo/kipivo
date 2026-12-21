@@ -20,16 +20,32 @@ pub async fn model_catalog(
     let cmd = tokio::task::spawn_blocking(move || executable::catalog(&directory, source))
         .await
         .map_err(|_| AgentError::ProcessStartFailed)??;
-    read_catalog(cmd).await
+    read_catalog(cmd, None).await
 }
 
-async fn read_catalog(cmd: Command) -> Result<Vec<u8>, AgentError> {
+pub async fn provider_settings(
+    directory: PathBuf,
+    profile: PathBuf,
+    request: Vec<u8>,
+) -> Result<Vec<u8>, AgentError> {
+    let (cmd, _script) =
+        tokio::task::spawn_blocking(move || executable::builtin(&directory, &profile, "settings"))
+            .await
+            .map_err(|_| AgentError::ProcessStartFailed)??;
+    read_catalog(cmd, Some(request)).await
+}
+
+async fn read_catalog(cmd: Command, request: Option<Vec<u8>>) -> Result<Vec<u8>, AgentError> {
     use AgentError::ProcessFailed;
     let mut tree = ProcessTree::spawn(cmd)?;
     let child = tree.child.inner_mut();
     let mut output = child.stdout().take().ok_or(ProcessFailed)?.take(MAX_LINE);
     let mut bytes = Vec::new();
     let read = async {
+        if let Some(request) = request {
+            let mut input = child.stdin().take().ok_or(ProcessFailed)?;
+            input.write_all(&request).await.map_err(|_| ProcessFailed)?;
+        }
         output
             .read_to_end(&mut bytes)
             .await
@@ -57,6 +73,7 @@ async fn read_catalog(cmd: Command) -> Result<Vec<u8>, AgentError> {
 pub async fn run(
     directory: PathBuf,
     job: Job,
+    profile: Option<PathBuf>,
     mut cancel: watch::Receiver<bool>,
     emit: impl FnMut(Frame) -> bool,
 ) -> Result<(), AgentError> {
@@ -65,7 +82,7 @@ pub async fn run(
         biased;
         _ = cancel.changed() => return Err(AgentError::Stopped),
         prepared = tokio::task::spawn_blocking(move || {
-            executable::command(&directory, &job).map(|cmd| (cmd, job))
+            executable::command(&directory, &job, profile.as_deref()).map(|cmd| (cmd, job))
         }) => prepared.map_err(|_| AgentError::ProcessStartFailed)??,
     };
     execute(cmd, job, cancel, emit).await

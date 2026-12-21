@@ -1,0 +1,166 @@
+import {
+  cancelGrace,
+  maxReplyLength,
+  openInteractive,
+  promptTimeout,
+  startTimeout,
+} from "./interactive.ts";
+import { parseRecord } from "./records.ts";
+import type { ChatAccess, Provider, Receive, Turn } from "./session.ts";
+import type { Transport } from "./transport.ts";
+
+type Request = { type: "prompt"; text: string; provider: string } | { type: "compact" };
+
+function connect(transport: Transport, access: ChatAccess) {
+  let id = 0;
+  let active:
+    | { finish: (reason?: string) => void; record(value: Record<string, unknown>): void }
+    | undefined;
+  const child = openInteractive(
+    transport,
+    { kind: "kipivo", access },
+    {
+      closed: (reason) => active?.finish(reason),
+      line(line) {
+        const value = parseRecord(line);
+        if (!value) throw "KIPIVO_FAILED";
+        if (value.id === id) active?.record(value);
+      },
+    },
+  );
+
+  function run(request: Request, receive: Receive): Turn {
+    if (active) throw "CHAT_BUSY";
+    if (child.failure) throw "KIPIVO_DISCONNECTED";
+    const current = ++id;
+    const completion = Promise.withResolvers<void>();
+    let sent = false;
+    let stopping = false;
+    let visible = false;
+    let size = 0;
+    let timer = setTimeout(() => child.disconnect("KIPIVO_TIMEOUT"), startTimeout);
+    function finish(reason?: string) {
+      if (id !== current || !active) return;
+      active = undefined;
+      clearTimeout(timer);
+      if (reason) completion.reject(reason);
+      else completion.resolve();
+    }
+
+    function record(value: Record<string, unknown>) {
+      switch (value.type) {
+        case "done": {
+          const error = value.error;
+          if (error === undefined)
+            return finish(request.type === "prompt" && !visible ? "REPLY_INCOMPLETE" : undefined);
+          if (
+            error === "STOPPED" ||
+            error === "KIPIVO_CONFIG" ||
+            error === "KIPIVO_LIMIT" ||
+            error === "KIPIVO_COMPACTION_FAILED" ||
+            error === "REPLY_INCOMPLETE" ||
+            error === "KIPIVO_FAILED"
+          )
+            return finish(error);
+          break;
+        }
+        case "usage": {
+          const { used, window, estimated, compactions, canCompact } = value;
+          if (
+            typeof used === "number" &&
+            Number.isSafeInteger(used) &&
+            used >= 0 &&
+            typeof window === "number" &&
+            Number.isSafeInteger(window) &&
+            window > 0 &&
+            typeof estimated === "boolean" &&
+            typeof compactions === "number" &&
+            Number.isSafeInteger(compactions) &&
+            compactions >= 0 &&
+            typeof canCompact === "boolean"
+          )
+            return receive({
+              type: "usage",
+              usage: { used, window, estimated, compactions, canCompact },
+            });
+          break;
+        }
+        case "working":
+        case "compacting":
+          return receive({ type: value.type });
+        case "message":
+        case "delta":
+        case "replace":
+          if (request.type !== "prompt" || typeof value.text !== "string") break;
+          size += value.text.length;
+          if (size > maxReplyLength) throw "EVENT_TOO_LARGE";
+          visible ||= !!value.text.trim();
+          return receive({ type: value.type, text: value.text });
+      }
+      throw "KIPIVO_FAILED";
+    }
+    active = { finish, record };
+    void child.started.then(async () => {
+      if (current !== id || !active) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => child.disconnect("KIPIVO_TIMEOUT"), promptTimeout);
+      sent = true;
+      try {
+        await child.write(JSON.stringify({ id: current, ...request }));
+      } catch {
+        if (active && current === id) child.disconnect("KIPIVO_FAILED");
+      }
+    });
+    async function stop() {
+      if (!active || current !== id || stopping) return false;
+      stopping = true;
+      clearTimeout(timer);
+      if (!sent) child.disconnect("STOPPED");
+      else {
+        timer = setTimeout(() => child.disconnect("STOPPED"), cancelGrace);
+        try {
+          await child.write(JSON.stringify({ id: current, type: "abort" }));
+        } catch {
+          if (active && current === id) child.disconnect("STOPPED");
+        }
+      }
+      return true;
+    }
+    return { finished: completion.promise, stop };
+  }
+  return {
+    run,
+    access,
+    close: child.close,
+    get failed() {
+      return !!child.failure;
+    },
+  };
+}
+
+export function createKipivo(transport: Transport): Provider {
+  let peer: ReturnType<typeof connect> | undefined;
+  let hasHistory = false;
+  return {
+    send(text, receive, { access = "readOnly", selection } = {}) {
+      const provider = selection?.model.connectionId;
+      if (!provider) throw "KIPIVO_CONFIG";
+      if (!peer || (peer.failed && !hasHistory)) peer = connect(transport, access);
+      if (peer.access !== access) throw "ACCESS_REQUIRED";
+      const turn = peer.run({ type: "prompt", text, provider }, receive);
+      return {
+        ...turn,
+        finished: turn.finished.then(() => {
+          hasHistory = true;
+        }),
+      };
+    },
+    compact(receive) {
+      if (!peer || !hasHistory) throw "CHAT_UNAVAILABLE";
+      return peer.run({ type: "compact" }, receive);
+    },
+    async close() {
+      await peer?.close();
+    },
+  };
+}

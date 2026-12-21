@@ -8,6 +8,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	newChat: (clearFolder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder }, options),
+	providerSettings: (action: ProviderAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo[]>("provider_settings", { action }, options),
 	modelCatalog: (source: CatalogSource, options?: InvokeOptions) => __TAURI_INVOKE<Catalog_Serialize>("model_catalog", { source }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
 	requestChatAccess: (access: ChatAccess, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_chat_access", { access, locale }, options),
@@ -75,9 +76,9 @@ export type Frame = { type: "ready"; cwd: string } | { type: "stdout"; line: str
 
 export type Launch = Launch_Serialize | Launch_Deserialize;
 
-export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: ChatAccess; model?: ModelSettings_Deserialize | null } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
+export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: ChatAccess; model?: ModelSettings_Deserialize | null } | { kind: "kipivo"; access: ChatAccess } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
 
-export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: ChatAccess; model: ModelSettings_Serialize | null } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
+export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: ChatAccess; model: ModelSettings_Serialize | null } | { kind: "kipivo"; access: ChatAccess } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
 
 export type Level = {
 	effort: string,
@@ -117,6 +118,21 @@ export type Model_Serialize = {
 	default_reasoning_level: string | null,
 	supported_reasoning_levels: Level[],
 	additional_speed_tiers: string[],
+};
+
+export type ProviderAction = ProviderAction_Serialize | ProviderAction_Deserialize;
+
+export type ProviderAction_Deserialize = { type: "list" } | { type: "save"; id?: string | null; name: string; model: string; baseUrl: string; contextWindow: number; apiKey?: string | null } | { type: "remove"; id: string };
+
+export type ProviderAction_Serialize = { type: "list" } | { type: "save"; id: string | null; name: string; model: string; baseUrl: string; contextWindow: number; apiKey: string | null } | { type: "remove"; id: string };
+
+export type ProviderInfo = {
+	id: string,
+	name: string,
+	model: string,
+	baseUrl: string,
+	contextWindow: number,
+	hasKey: boolean,
 };
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";

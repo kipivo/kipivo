@@ -18,7 +18,10 @@ fn codex_job(prompt: &str) -> Job {
 async fn rejects_empty_or_long_prompts_before_launch() {
     let (_stop, cancel) = watch::channel(false);
     for prompt in [" ".to_string(), "x".repeat(16_001)] {
-        let result = run(".".into(), codex_job(&prompt), cancel.clone(), |_| true).await;
+        let result = run(".".into(), codex_job(&prompt), None, cancel.clone(), |_| {
+            true
+        })
+        .await;
         assert_eq!(result, Err(AgentError::InvalidPrompt));
     }
 }
@@ -29,7 +32,7 @@ async fn invalid_resources_return_codes_without_paths() {
     let missing = dir.path().join("missing");
     let (_stop, cancel) = watch::channel(false);
     assert_eq!(
-        run(missing, codex_job("hello"), cancel.clone(), |_| true).await,
+        run(missing, codex_job("hello"), None, cancel.clone(), |_| true).await,
         Err(AgentError::FolderUnavailable)
     );
     // Reject before exec. Under emulation a missing file may instead fail in the child.
@@ -204,25 +207,31 @@ async fn live_conversation() {
             access: crate::ChatAccess::ReadOnly,
         }
         .prepare();
-        run(dir.path().to_path_buf(), job, cancel.clone(), |frame| {
-            let Frame::Stdout { line } = frame else {
-                return false;
-            };
-            let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
-                return false;
-            };
-            if value["type"] == "thread.started" {
-                id = value["thread_id"].as_str().map(str::to_owned);
-            }
-            if value["type"] == "item.completed" && value["item"]["type"] == "agent_message" {
-                answer = value["item"]["text"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned();
-            }
-            true
-        })
+        run(
+            dir.path().to_path_buf(),
+            job,
+            None,
+            cancel.clone(),
+            |frame| {
+                let Frame::Stdout { line } = frame else {
+                    return false;
+                };
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
+                    return false;
+                };
+                if value["type"] == "thread.started" {
+                    id = value["thread_id"].as_str().map(str::to_owned);
+                }
+                if value["type"] == "item.completed" && value["item"]["type"] == "agent_message" {
+                    answer = value["item"]["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned();
+                }
+                true
+            },
+        )
         .await
         .unwrap();
         assert!(id.is_some() && (thread.is_none() || id == thread));
@@ -236,6 +245,9 @@ async fn live_conversation() {
 #[tokio::test]
 async fn duplex_stdio_exchanges_opaque_lines_until_stopped() {
     for launch in [
+        Launch::Kipivo {
+            access: crate::ChatAccess::ReadOnly,
+        },
         Launch::Pi {
             access: crate::ChatAccess::ReadOnly,
         },
@@ -292,15 +304,46 @@ async fn catalog_output_is_bounded_and_requires_a_clean_exit() {
         cmd
     };
     assert_eq!(
-        read_catalog(command("printf example")).await.unwrap(),
+        read_catalog(command("printf example"), None).await.unwrap(),
         b"example"
     );
     assert_eq!(
-        read_catalog(command("printf partial; exit 2")).await,
+        read_catalog(command("printf partial; exit 2"), None).await,
         Err(AgentError::ProcessFailed)
     );
     assert_eq!(
-        read_catalog(command("yes model")).await,
+        read_catalog(command("yes model"), None).await,
         Err(AgentError::EventTooLarge)
     );
+}
+
+#[tokio::test]
+async fn bundled_provider_settings_round_trip_only_public_metadata() {
+    // Standalone cargo builds have no JavaScript artifact. Desktop checks embed it.
+    if option_env!("KIPIVO_AGENT_BUNDLE").is_none() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("profile");
+    let invoke = |request| provider_settings(temp.path().into(), root.clone(), request);
+    let list = br#"{"type":"list"}"#;
+    assert_eq!(invoke(list.to_vec()).await.unwrap(), b"[]");
+    let save = serde_json::json!({
+        "type": "save", "name": "fixture", "model": "example",
+        "baseUrl": "https://model.example.test/v1", "contextWindow": 8192,
+        "apiKey": "synthetic"
+    });
+    let reply = invoke(serde_json::to_vec(&save).unwrap()).await.unwrap();
+    let public: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(public[0]["hasKey"], true);
+    assert_eq!(public[0]["model"], "example");
+    assert!(public[0].get("apiKey").is_none());
+    let stored = invoke(list.to_vec()).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&stored).unwrap(),
+        public
+    );
+    let remove = serde_json::json!({ "type": "remove", "id": public[0]["id"] });
+    let result = invoke(serde_json::to_vec(&remove).unwrap()).await.unwrap();
+    assert_eq!(result, b"[]");
 }

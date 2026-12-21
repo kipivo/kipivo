@@ -214,6 +214,9 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
     let full = ChatAccess::FullAccess;
     let denied = |access| {
         matches!(
+            session.reserve(1, Launch::Kipivo { access }),
+            Err(ChatError::AccessRequired)
+        ) && matches!(
             session.reserve(1, Launch::Pi { access }),
             Err(ChatError::AccessRequired)
         ) && matches!(
@@ -255,6 +258,7 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
     for launch in [
         with_access(write),
         Launch::External {},
+        Launch::Kipivo { access: write },
         Launch::Pi { access: write },
         with_access(write),
     ] {
@@ -275,7 +279,11 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
     assert!(denied(write));
     assert!(session.request_access(full, async |_| true).await.unwrap());
     assert!(denied(write));
-    for launch in [Launch::Pi { access: full }, with_access(full)] {
+    for launch in [
+        Launch::Kipivo { access: full },
+        Launch::Pi { access: full },
+        with_access(full),
+    ] {
         let (lease, folder, _, _) = session.reserve(3, launch).unwrap();
         assert_eq!(folder.as_ref(), Some(&project));
         drop(lease);
@@ -300,7 +308,11 @@ async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approva
     let approve = || session.request_access(write, async |_| true);
     let assert_revoked = || {
         for mode in [write, ChatAccess::FullAccess] {
-            for launch in [with_access(mode), Launch::Pi { access: mode }] {
+            for launch in [
+                with_access(mode),
+                Launch::Kipivo { access: mode },
+                Launch::Pi { access: mode },
+            ] {
                 assert!(matches!(
                     session.reserve(1, launch),
                     Err(ChatError::AccessRequired)
@@ -336,7 +348,11 @@ async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approva
         assert_revoked();
     }
     for access in [write, ChatAccess::FullAccess] {
-        for launch in [with_access(access), Launch::Pi { access }] {
+        for launch in [
+            with_access(access),
+            Launch::Kipivo { access },
+            Launch::Pi { access },
+        ] {
             session
                 .request_access(access, async |_| true)
                 .await

@@ -55,6 +55,7 @@ impl Boundary {
                         | "tauri"
                         | "Chat"
                         | "Codex"
+                        | "Kipivo"
                         | "Pi"
                         | "External"
                         | "reqwest"
@@ -65,7 +66,8 @@ impl Boundary {
                     || matches!(path, "kipivo_agent::*" | "super::scratch_folder")
                     || path.starts_with("std::process::")
                     || path.starts_with("tokio::process::")
-                    || parts.any(|part| matches!(part, "Codex" | "Pi" | "External" | "pty"))
+                    || parts
+                        .any(|part| matches!(part, "Codex" | "Kipivo" | "Pi" | "External" | "pty"))
             }
         };
         if forbidden {
@@ -191,6 +193,7 @@ fn checks_grouped_imports_aliases_and_qualified_paths_without_matching_comments_
         (Layer::Chat, "use kipivo_agent::pty::Terminal;"),
         (Layer::Session, "use kipivo_agent::pty as shell;"),
         (Layer::Session, "fn leak() { Launch::Pi {}; }"),
+        (Layer::Session, "fn leak() { Launch::Kipivo {}; }"),
         (Layer::Terminal, "use kipivo_agent::Launch;"),
         (Layer::Terminal, "use crate::chat::start_agent;"),
         (Layer::Terminal, "use crate::account::Credentials;"),

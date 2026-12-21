@@ -1,11 +1,11 @@
 # Desktop development
 
-The desktop app uses React and Vite in a Tauri 2 WebView. A [TypeScript session](../apps/desktop/src/lib/agent/session.ts) coordinates the Codex, Pi and ACP providers. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and process slot. The [Rust agent crate](../crates/agent) launches the selected process and transports bounded lines over stdio. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for state ownership and IPC.
+The desktop app uses React and Vite in a Tauri 2 WebView. A [TypeScript session](../apps/desktop/src/lib/agent/session.ts) coordinates the built-in runtime, Codex, Pi and ACP providers. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and process slot. The [Rust agent crate](../crates/agent) launches the selected process and transports bounded lines over stdio. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for state ownership and IPC.
 
 ## Run the app
 
 1. Install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/), Rust with Clippy and rustfmt, and the workspace dependencies. The [mise configuration](../mise.toml) pins the development toolchain.
-2. Set up the agent you plan to use. For the default [Codex CLI](https://developers.openai.com/codex/cli/), check `codex --version` and `codex login status`. Run `codex login` if needed. You can also [use Pi](#use-pi-in-chat) or [configure ACP](#use-an-external-acp-agent). Keep credentials out of the frontend environment.
+2. [Connect a model directly](#use-the-built-in-agent) or set up an external tool. For the [Codex CLI](https://developers.openai.com/codex/cli/), check `codex --version` and `codex login status`. Run `codex login` if needed. You can also [use Pi](#use-pi-in-chat) or [configure ACP](#use-an-external-acp-agent). Keep credentials out of the frontend environment.
 3. Run `pnpm dev:desktop`. Tauri starts Vite at `http://127.0.0.1:1420`. Stop any desktop preview first.
 4. Choose a project you trust. Try asking which file starts the application and follow up by asking how it is tested. Use **Stop reply** to interrupt a turn. Use **Edit prompt** after a failed turn to revise and resend the question.
 
@@ -13,11 +13,22 @@ The desktop searches the process PATH and common installation directories, inclu
 
 On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
 
+## Use the built-in agent
+
+The built-in agent needs Node.js 22 or later on the computer. The desktop bundle includes the TypeScript runtime and Pi libraries. No Pi installation or Kipivo account is needed. Set `KIPIVO_NODE_BIN` to an absolute Node executable path if the desktop launcher cannot find it. Use Node.js 24 or later for workspace development.
+
+1. Open **Model providers** in the chat header. Choose a preset or **Add a custom provider**. Enter a name, model ID, API base URL and context window in tokens. The endpoint must implement streaming OpenAI Chat Completions and tool calls. Use its API root, such as `http://127.0.0.1:11434/v1`, without the `/chat/completions` suffix.
+2. Enter an API key. Only loopback endpoints can omit the key or use HTTP. Choose **Save and use**. Saving selects the connection and makes it the initial selection on the next launch. The first message tests the connection. The settings list lets you edit or remove a connection. Editing the base URL requires a new key for a remote service.
+3. Choose a folder and send a request. The built-in agent can list directories and read UTF-8 text files up to 1 MiB. Either native write grant also enables project edits and file creation. These tools stay inside the project even under full access. They have no shell tool. File contents and chat messages may reach your chosen model.
+4. After a reply, open **Context usage** in the header. The panel shows the reported token total or a local estimate, the configured window and completed compactions. **Compact** asks the same model to summarize earlier messages. Automatic compaction starts as the input budget fills. Both operations may consume model quota and leave the visible transcript intact.
+
+Provider keys are stored in plain text in `~/.kipivo-dev/providers.json` for Dev and `~/.kipivo/providers.json` for Prod. The files are independent of account sessions and survive sign-out. On Unix, new files use mode `0600`. Use trusted local profiles and endpoints. To remove a key, edit the provider and choose **Remove provider**.
+
 ## Choose a model
 
 Open the model name in the composer. Use the left rail to browse a source or favorites. The Pi icon groups all Pi providers. Open **+** to browse one provider. Search across providers by model name, provider or tool. For example, `pi` lists the models configured through Pi, and `pi gemini` narrows them to Gemini. Matching names from different providers show their source. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
 
-For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project, draft and permissions.
+When no built-in provider is configured, the picker starts with visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project, draft and permissions.
 
 Switching alone sends no messages. Your next send automatically shares completed questions and visible replies, which may include code. When you return to a resumable thread, Kipivo supplies only the turns it missed. Other sources receive the available conversation again when they restart. To keep earlier messages private, start a new chat before sending.
 
@@ -29,11 +40,11 @@ If discovery is unavailable, **Default model** uses the Codex CLI default and **
 
 In the desktop app, choose a folder, then open the lock next to Send or **File permissions** in the model picker. Check the project path in the native confirmation dialog before allowing writes. Cancelling keeps the current permissions. Changing permissions keeps the conversation and draft.
 
-- **Read-only** is the default. Codex and Pi can inspect files and suggest changes. You can return to this mode at any time between replies.
+- **Read-only** is the default. The built-in agent, Codex and Pi can inspect files and suggest changes. You can return to this mode at any time between replies.
 - **Workspace write** lets Codex edit project files and run commands under its `workspace-write` sandbox for this chat. Codex can also allow writes to temporary directories. Pi can create and edit project files without shell access.
 - **Full access** allows Codex and Pi to edit files and run commands without a sandbox. Commands can use the network and change or delete files outside the project with your OS permissions.
 
-Codex and Pi share the same setting across models, providers and replies, including stopped or failed replies. To revoke access, open the permission menu and choose **Read-only**. Choosing or removing a folder, starting a new chat or reloading the window resets both agents to read-only. Choosing a folder starts a new conversation and keeps your draft. Stopping a reply or revoking access does not undo changes already made. The browser preview has no permission selector.
+The built-in agent, Codex and Pi share the same setting across models, providers and replies, including stopped or failed replies. To revoke access, open the permission menu and choose **Read-only**. Choosing or removing a folder, starting a new chat or reloading the window resets the grant to read-only. Choosing a folder starts a new conversation and keeps your draft. Stopping a reply or revoking access does not undo changes already made. The browser preview has no permission selector.
 
 ## Use Pi in chat
 
@@ -119,25 +130,24 @@ Each code lasts ten minutes. The desktop retries automatically if the connection
 
 New desktop sessions appear as **Kipivo Desktop** in the web account's device list. The name identifies the client software. Check the session time before revoking a session if you use several computers.
 
-Kipivo saves its desktop session in macOS Keychain, Windows Credential Manager or Linux Secret Service. Unlock the credential store if prompted. If it cannot be read, **Continue sign-in** retries access and allows a temporary sign-in without overwriting an unreadable entry. If the store remains unavailable or rejects the initial write, the app keeps the new session in WebView memory until you reload or quit and displays a notice. It never writes a plaintext fallback file.
+### Desktop session files
 
-Only confirmed saves can restore a session. The next startup discards any unfinished save. Unlock the store and retry if cleanup fails. Desktop credentials issued before device sessions were marked separately require a new sign-in. You can revoke an old session from your web account.
+The native app saves the desktop bearer token in an **unencrypted local file**. Keep these files private. Never copy them into a project, logs or a bug report. Each web origin has its own file. The application ID selects the profile even when both builds use the same website.
 
-The app checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. If the credential store is locked, automatic checks pause. Unlock the store and select your account to retry. On Linux, you can start Secret Service and retry without restarting Kipivo. If the server confirms a session has expired, the app clears the displayed account even when the credential store refuses deletion. Select **Continue sign-in** to retry or use a temporary session.
+| App                                | Session directory         | Example file                      |
+| ---------------------------------- | ------------------------- | --------------------------------- |
+| Kipivo Dev, including packaged Dev | `~/.kipivo-dev/sessions/` | `http-127.0.0.1-3100.token`       |
+| Kipivo                             | `~/.kipivo/sessions/`     | `https-app.example.com-443.token` |
 
-Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If another instance has switched accounts, Kipivo refreshes the displayed account and leaves the replacement session intact. Check the new email before signing out again. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server cannot confirm revocation, the app reports that only local sign-out succeeded. Check active sessions in the web app and revoke the device there. The browser and Codex CLI keep their own sessions.
+`~` is the current user's home directory, including on Windows. On macOS and Linux, Kipivo creates private directories (`0700`) and files (`0600`). It leaves other files in an existing profile alone. Sign in once after switching from the system credential store or an earlier data directory. Kipivo does not copy those credentials. Revoke old desktop sessions from the web account if needed.
 
-### Test without the system credential store
+Kipivo checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. Only confirmed saves can restore a session. A new host discards unfinished saves. If storage is inaccessible, fix the permissions and select your account to retry. **Continue sign-in** also allows a temporary session in WebView memory without overwriting an unreadable file. Reloading or quitting clears that temporary session.
 
-Start a local test website with `pnpm dev:web` using an empty `DATABASE_URL` for a disposable database. In another terminal, explicitly enable temporary storage for the desktop development process.
+Choose your account and **Sign out of desktop** to remove the matching file and request server revocation. If another instance switched accounts, Kipivo refreshes the displayed account and leaves the replacement intact. If local deletion fails, restore access and sign out again. If the server cannot confirm revocation after local deletion, revoke the device from your web account. The browser, other environments and local agents keep their own sessions.
 
-```sh
-KIPIVO_DEV_TOKEN_STORE=temporary pnpm dev:desktop
-```
+For a disposable test, keep `pnpm dev:web` running while restarting `pnpm dev:desktop`. Restarting an API backed by in-memory PGlite discards its accounts and sessions. For longer tests, use a [persistent development database](./database.md).
 
-Use a disposable account. This mode stores the bearer value in a temporary file without encryption. The native host holds the only file handle. Reloading the WebView can restore the session during the same run. Signing out closes the file and attempts server revocation. The operating system removes the file when the last handle closes, including on process exit. Quitting alone does not revoke a server session.
-
-This option requires a debug development host, a `.dev` application ID and a loopback website. Packaged applications exclude the temporary backend. An unavailable system credential store never enables it automatically.
+Only a debug Dev host connected to a loopback website accepts `KIPIVO_DEV_TOKEN_STORE` overrides. Use `keyring` to test the system store or `temporary` for a file removed on process exit. The default is `file`. Packaged apps always use the session directories above.
 
 ### Configure the web origin
 

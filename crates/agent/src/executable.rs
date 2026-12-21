@@ -30,7 +30,10 @@ fn search_dirs() -> Vec<PathBuf> {
         dirs.extend(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]);
         if let Some(home) = env::home_dir() {
             dirs.extend([home.join(".local/bin"), home.join(".cargo/bin")]);
-            if let Ok(nodes) = home.join(".nvm/versions/node").read_dir() {
+            for base in [".local/share/mise/installs/node", ".nvm/versions/node"] {
+                let Ok(nodes) = home.join(base).read_dir() else {
+                    continue;
+                };
                 let mut versions: Vec<_> = nodes.flatten().map(|v| v.path()).collect();
                 versions.sort_by_cached_key(|p| {
                     p.file_name()
@@ -85,6 +88,7 @@ fn resolve(name: &str, bin: Option<OsString>, dirs: &[PathBuf]) -> Option<PathBu
 pub(super) fn command(
     directory: &Path,
     job: &Job,
+    profile: Option<&Path>,
 ) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
     let cmd = match job {
         Job::Once {
@@ -107,11 +111,52 @@ pub(super) fn command(
         Job::Interactive(Interactive::External, _) => {
             external(directory, env::var_os(EXTERNAL_BIN))
         }
+        Job::Interactive(Interactive::Kipivo(access), _) => {
+            check_workspace(directory, *access)?;
+            let mode = match access {
+                ChatAccess::ReadOnly => "readOnly",
+                ChatAccess::WorkspaceWrite => "workspaceWrite",
+                ChatAccess::FullAccess => "fullAccess",
+            };
+            return builtin(
+                directory,
+                profile.ok_or(AgentError::ProcessUnavailable)?,
+                mode,
+            );
+        }
         Job::Interactive(Interactive::Pi(access), _) => {
             return pi(directory, *access, env::var_os("KIPIVO_PI_BIN"));
         }
     }?;
     Ok((cmd, None))
+}
+
+// The renderer cannot select a script, runtime flags, profile directory or environment.
+pub(super) fn builtin(
+    directory: &Path,
+    profile: &Path,
+    mode: &str,
+) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
+    use std::io::Write;
+    let bundle = include_bytes!(concat!(env!("OUT_DIR"), "/agent.mjs"));
+    if bundle.is_empty() || !profile.is_absolute() {
+        return Err(AgentError::ProcessUnavailable);
+    }
+    let mut command = installed(directory, "node", env::var_os("KIPIVO_NODE_BIN"))?;
+    let mut file = tempfile::Builder::new()
+        .suffix(".mjs")
+        .tempfile()
+        .map_err(|_| AgentError::ProcessStartFailed)?;
+    file.write_all(bundle)
+        .map_err(|_| AgentError::ProcessStartFailed)?;
+    let path = file.into_temp_path();
+    command
+        .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_PATH")
+        .arg(&path)
+        .arg(mode)
+        .arg(profile);
+    Ok((command, Some(path)))
 }
 
 fn external(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError> {

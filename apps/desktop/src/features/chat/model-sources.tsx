@@ -1,5 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { ArrowLeft, Check, ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, KeyRound, RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { sourceKey, type ChatModel } from "../../lib/agent.ts";
 import { ModelIcon } from "./model-icon.tsx";
@@ -22,12 +22,14 @@ export function ModelSources({
   refreshModels,
   back,
   browse,
+  manageProviders,
 }: {
   current: string;
   refreshing: boolean;
   refreshModels: () => Promise<void>;
   groups: ReturnType<typeof groupSources>;
   back: () => void;
+  manageProviders: () => void;
   browse: (key: string) => void;
 }) {
   const t = useTranslations("app");
@@ -91,6 +93,15 @@ export function ModelSources({
         </div>
         <div className="mt-2 border-t border-line px-2 pt-3">
           <h3 className="font-medium">{t("models.add")}</h3>
+          <button
+            type="button"
+            className="tool -ml-2 mt-1 text-accent"
+            aria-haspopup="dialog"
+            onClick={manageProviders}
+          >
+            <KeyRound size={15} />
+            {t("providers.title")}
+          </button>
           <p className="mt-1 text-[13px] text-secondary">{t("models.setup")}</p>
         </div>
       </div>

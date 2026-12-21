@@ -13,6 +13,7 @@ const dependencies = {
   "apps/cli": ["client", "contract", "link", "protocol", "daemon"],
   "apps/desktop": ["auth", "client", "i18n", "ui"],
   "apps/web": ["auth", "contract", "i18n", "ui"],
+  "packages/agent": [],
   "packages/auth": ["db"],
   "packages/client": ["contract", "link", "protocol"],
   "packages/contract": [],
@@ -50,6 +51,9 @@ function isServerImport(spec) {
   if (isBuiltin(spec) || spec.startsWith("node:") || spec.startsWith("bun:")) return true;
   return [
     "bun",
+    "@earendil-works/pi-agent-core",
+    "@earendil-works/pi-ai",
+    "@earendil-works/pi-schema",
     "postgres",
     "drizzle-orm",
     "@voidmix/drizzle",

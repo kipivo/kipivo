@@ -1,27 +1,12 @@
-//! An explicit local development substitute for an unavailable OS credential store.
+//! Process-scoped file for explicit local development tests.
+use super::{AccountError, Result, Slot};
 use std::{
     fs::File,
     io::{Read, Seek, Write},
 };
 
-use super::{AccountError, Backend, Result, Slot};
-
 #[derive(Default)]
 pub(super) struct Temporary(Option<File>);
-
-pub(super) fn select(identifier: &str, origin: Option<&str>, mode: Option<&str>) -> Backend {
-    if mode == Some("temporary")
-        && identifier.ends_with(".dev")
-        && origin
-            .and_then(|site| tauri::Url::parse(site).ok())
-            .is_some_and(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
-    {
-        eprintln!("Kipivo Dev is using a temporary credential file for this process.");
-        Backend::Temporary(Temporary::default())
-    } else {
-        Backend::Keyring
-    }
-}
 
 impl Slot for Temporary {
     fn read(&mut self) -> Result<Option<String>> {

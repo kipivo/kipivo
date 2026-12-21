@@ -13,6 +13,7 @@ fn process_frames_and_launch_profiles_match_the_contract() {
     assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
     let launches = ipc::samples!(Launch {
         Codex { prompt: String::new(), resume: None, access: ChatAccess::ReadOnly, model: None },
+        Kipivo { access: ChatAccess::ReadOnly },
         Pi { access: ChatAccess::ReadOnly },
         External {},
     });

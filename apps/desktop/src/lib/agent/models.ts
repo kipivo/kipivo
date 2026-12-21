@@ -1,5 +1,5 @@
-import type { AgentKind } from "./session.ts";
-import { modelCatalog, type Transport } from "./transport.ts";
+import type { AgentKind, ExternalKind } from "./session.ts";
+import { modelCatalog, type ProviderInfo, type Transport } from "./transport.ts";
 
 type Launch = Extract<Parameters<Transport["start"]>[0], { kind: "codex" }>;
 export type Effort = NonNullable<NonNullable<Launch["model"]>["effort"]>;
@@ -25,6 +25,7 @@ export type ChatModel = {
   levels: Effort[];
   defaultEffort: Effort | null;
   supportsFast: boolean;
+  connectionId?: string;
 };
 
 export type ModelSelection = { model: ChatModel; effort: Effort | null; fast: boolean };
@@ -41,12 +42,23 @@ export function defaultModel(kind: AgentKind): ChatModel {
   };
 }
 
+export function builtinModel(profile: ProviderInfo): ChatModel {
+  return {
+    ...defaultModel("kipivo"),
+    id: profile.model,
+    name: profile.model,
+    provider: profile.name,
+    connectionId: profile.id,
+  };
+}
+
 export function sourceKey(model: ChatModel) {
+  if (model.kind === "kipivo") return "kipivo/" + model.connectionId;
   return model.kind === "pi" ? model.kind + "/" + model.provider : model.kind;
 }
 
 export function modelKey(model: ChatModel) {
-  return JSON.stringify([model.kind, model.provider, model.id]);
+  return JSON.stringify([model.kind, model.connectionId ?? model.provider, model.id]);
 }
 
 export function selectModel(model: ChatModel): ModelSelection {
@@ -71,6 +83,7 @@ const providerNames = new Map([
 
 // Keep provider identities distinct even when they serve the same model.
 export function providerName(model: ChatModel) {
+  if (model.kind === "kipivo") return model.provider;
   if (model.kind === "codex") return "OpenAI";
   return providerNames.get(model.provider) ?? modelName(model.provider);
 }
@@ -154,7 +167,7 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
   return [...models.values()];
 }
 
-export async function discoverModels(kind: AgentKind) {
+export async function discoverModels(kind: ExternalKind) {
   if (kind !== "acp") {
     try {
       const models = catalogModels(await modelCatalog(kind));

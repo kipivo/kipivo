@@ -28,7 +28,7 @@ export default defineConfig({
     { name: "web", testMatch: "web.spec.ts" },
     {
       name: "desktop",
-      testMatch: "desktop.spec.ts",
+      testMatch: ["desktop.spec.ts", "desktop-agent.spec.ts"],
       use: { baseURL: desktop, viewport: { width: 920, height: 620 } },
     },
   ],

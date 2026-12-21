@@ -35,8 +35,22 @@ macro_rules! desktop_commands {
 desktop_commands! {
     R;
     account { load_token, save_token, confirm_token_save, delete_token }
-    chat { new_chat, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply }
+    chat { new_chat, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply }
     terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
+}
+
+fn profile_directory(
+    identifier: &str,
+    home: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    // Packaged Dev builds use release optimization too. The identifier selects the profile.
+    let root = if identifier.ends_with(".dev") {
+        ".kipivo-dev"
+    } else {
+        ".kipivo"
+    };
+    home.filter(|path| path.is_absolute())
+        .map(|home| home.join(root))
 }
 
 fn main() {
@@ -47,13 +61,13 @@ fn main() {
             "Object.defineProperty(window, '__KIPIVO_WEB_ORIGIN__', {{value: {}}});Object.defineProperty(window, '__KIPIVO_EXTERNAL_AGENT__', {{value: {}}});",
             serde_json::json!(origin), kipivo_agent::external_configured()
         ))
-        .manage(chat::Chat::default())
         .manage(terminal::Terminals::default())
         .setup(move |app| {
+            app.manage(chat::Chat::new(profile_directory(&app.config().identifier, app.path().home_dir().ok())));
             app.manage(account::Credentials::new(
                 &app.config().identifier,
                 origin.clone(),
-                app.path().app_local_data_dir().ok(),
+                app.path().home_dir().ok(),
             ));
             if let Some(origin) = origin {
                 app.add_capability(webview::verification_capability(&origin))?;

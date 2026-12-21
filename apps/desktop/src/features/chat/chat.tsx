@@ -9,13 +9,16 @@ import {
   GitCompare,
   ListTree,
   PenSquare,
+  Settings2,
   Square,
   X,
 } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
 import { useChat } from "./use-chat.ts";
 
+const ContextPanel = lazy(() => import("./context-panel.tsx"));
+const ProviderSettings = lazy(() => import("./provider-settings.tsx"));
 const ModelPicker = lazy(() => import("./model-picker.tsx"));
 const Response = lazy(() => import("./response.tsx"));
 
@@ -38,8 +41,11 @@ type ChatProps = {
 export function Chat({ account, terminal }: ChatProps) {
   const t = useTranslations("app");
   const preferences = usePreferences();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const {
     canChat,
+    applyProfiles,
+    compact,
     catalog,
     selection,
     changeModel,
@@ -53,7 +59,7 @@ export function Chat({ account, terminal }: ChatProps) {
     folder,
     notice,
     reset,
-    transcript: { messages, phase, error },
+    transcript: { messages, phase, error, usage },
     history,
     follow,
     composer: { input, draft, copied, write, send, stop },
@@ -79,7 +85,9 @@ export function Chat({ account, terminal }: ChatProps) {
       ? "demoHint"
       : kind === "acp"
         ? "acpDisclaimer"
-        : hints[access];
+        : kind === "kipivo" && access !== "readOnly"
+          ? "permissions.builtinHint"
+          : hints[access];
   return (
     <div className="flex h-dvh flex-col text-sm leading-[1.55]">
       <header className="flex flex-wrap items-center justify-between pt-4.5 pr-6 pb-2.5 pl-4 max-sm:px-2 narrow:px-1 short:pt-2.5 short:pb-0 max-sm:[&_.tool]:px-1.5 narrow:[&_button.tool]:px-1.25">
@@ -93,12 +101,46 @@ export function Chat({ account, terminal }: ChatProps) {
             <PenSquare /> <span className="max-[540px]:sr-only">{t("newChat")}</span>
           </button>
         </div>
-        <div className="flex items-center gap-2 max-sm:gap-1 sm:min-w-0 sm:flex-1 sm:justify-end">
+        <div className="ml-auto flex items-center gap-2 max-sm:gap-1">
+          {kind === "kipivo" && usage && (
+            <Suspense fallback={null}>
+              <ContextPanel
+                model={selection.model}
+                usage={usage}
+                disabled={blocked || busy}
+                compact={compact}
+              />
+            </Suspense>
+          )}
+          {isDesktop && (
+            <button
+              type="button"
+              className="tool"
+              aria-haspopup="dialog"
+              title={t("providers.title")}
+              aria-label={t("providers.title")}
+              disabled={busy || blocked}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2 max-sm:gap-1 sm:min-w-0 sm:pl-2 max-sm:pl-1 narrow:pl-0">
           {terminal?.toggle}
           <Preferences {...preferences} />
           {account}
         </div>
       </header>
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <ProviderSettings
+            selected={selection.model.connectionId}
+            apply={applyProfiles}
+            close={() => setSettingsOpen(false)}
+          />
+        </Suspense>
+      )}
       <main
         hidden={maximized}
         className={`flex min-h-0 flex-1 flex-col items-center ${empty ? "justify-center-safe overflow-y-auto [@media(height<=440px)]:justify-start" : ""}`}
@@ -152,7 +194,7 @@ export function Chat({ account, terminal }: ChatProps) {
               {busy && (
                 <p className="text-[13px] text-secondary motion-safe:animate-breathe" role="status">
                   {t(
-                    kind === "acp" && phase === "working"
+                    (kind === "acp" || kind === "kipivo") && phase === "working"
                       ? "activity.usingTool"
                       : `activity.${phase}`,
                   )}
@@ -238,9 +280,11 @@ export function Chat({ account, terminal }: ChatProps) {
                     {...catalog}
                     selection={selection}
                     onChange={changeModel}
+                    onManageProviders={() => setSettingsOpen(true)}
                     hasHistory={!empty}
                     permissions={{
                       access,
+                      builtin: kind === "kipivo",
                       disabled: busy || blocked,
                       hasFolder: folder !== null,
                       onChange: changeAccess,

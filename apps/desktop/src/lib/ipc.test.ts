@@ -26,6 +26,7 @@ test("generated chat, terminal and credential commands are separate", async () =
     "chooseFolder",
     "modelCatalog",
     "newChat",
+    "providerSettings",
     "requestChatAccess",
     "startAgent",
     "stopReply",
@@ -40,6 +41,7 @@ test("the bridge covers every launch and process frame", () => {
   } satisfies { [E in Frame as E["type"]]: E };
   const launches = {
     codex: { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
+    kipivo: { kind: "kipivo", access: "readOnly" },
     pi: { kind: "pi", access: "readOnly" },
     external: { kind: "external" },
   } satisfies { [E in Launch as E["kind"]]: E };
@@ -60,7 +62,7 @@ test("every public IPC error has a distinct code and a message in each desktop l
   for (const locale of locales) {
     const t = i18n.createTranslator(locale, "app", {});
     for (const raw of codes) {
-      for (const profile of ["codex", "pi", "external"] as const) {
+      for (const profile of ["codex", "pi", "kipivo", "external"] as const) {
         const code = processError(profile, raw);
         assert.notEqual(code, "INTERRUPTED");
         if (raw.startsWith("PROCESS_"))
@@ -91,7 +93,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { transport, modelCatalog } = await import("./agent/transport.ts");
+  const { transport, modelCatalog, providerSettings } = await import("./agent/transport.ts");
   const { terminal } = await import("./terminal.ts");
   let child: ReturnType<typeof transport.start>;
   const commands = {
@@ -99,6 +101,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     save_token: () => credentials.save("example"),
     confirm_token_save: () => credentials.confirm(1),
     delete_token: () => credentials.delete("example"),
+    provider_settings: () => providerSettings({ type: "list" }),
     model_catalog: () => modelCatalog("codex"),
     new_chat: () => transport.reset(false),
     choose_folder: transport.choose,

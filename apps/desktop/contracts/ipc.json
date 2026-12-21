@@ -5,6 +5,7 @@
     "confirm_token_save": { "args": { "writeId": 1 }, "ok": null },
     "delete_token": { "args": { "token": "example" }, "ok": true },
     "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
+    "provider_settings": { "args": { "action": { "type": "list" } }, "ok": [] },
     "model_catalog": { "args": { "source": "codex" }, "ok": { "models": [] } },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
     "request_chat_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
@@ -37,6 +38,7 @@
   },
   "launches": {
     "codex": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly", "model": null },
+    "kipivo": { "kind": "kipivo", "access": "readOnly" },
     "pi": { "kind": "pi", "access": "readOnly" },
     "external": { "kind": "external" }
   },

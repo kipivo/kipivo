@@ -583,3 +583,27 @@ test("chat views and the entry cannot access an agent stream or protocol directl
   assert.equal(errors.length, 2);
   assert.ok(errors.every((error) => error.includes("inside the desktop agent adapter")));
 });
+
+test("the local runtime owns the Pi SDK and stays out of renderer bundles", (t) => {
+  const imports = {
+    "src/kernel.ts":
+      'import { Agent } from "@earendil-works/pi-agent-core"; import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions"; import { obj } from "@earendil-works/pi-schema";',
+  };
+  const manifest = { name: "@kipivo/agent" };
+  assert.deepEqual(check(t, "packages/agent", manifest, imports), []);
+  const desktop = check(
+    t,
+    "apps/desktop",
+    { name: "desktop", dependencies: { "@kipivo/agent": "workspace:*" } },
+    imports,
+    { "packages/agent": manifest },
+  );
+  assert.match(desktop.join("\n"), /forbidden dependency "@kipivo\/agent"/);
+  assert.equal(desktop.filter((message) => message.includes("runtime-specific import")).length, 3);
+  assert.match(
+    check(t, "packages/agent", { ...manifest, dependencies: { "@kipivo/ui": "workspace:*" } }).join(
+      "\n",
+    ),
+    /forbidden dependency/,
+  );
+});

@@ -1,7 +1,7 @@
 use super::*;
 use crate::ipc;
 use serde_json::json;
-use std::sync::LazyLock;
+use std::{fs, sync::LazyLock};
 
 impl Credentials {
     async fn save_confirmed(&self, token: &str) {
@@ -17,7 +17,7 @@ impl Credentials {
             ..Self::with_backend(
                 identifier,
                 Some(origin.into()),
-                Some(root.path().join(identifier)),
+                Some(root.path().to_owned()),
                 Backend::Keyring,
             )
         }
@@ -101,7 +101,7 @@ async fn separate_hosts_cannot_read_a_provisional_save_or_delete_a_replacement()
     assert!(!first.delete("pending".into()).await.unwrap());
     assert!(first.load().await.unwrap().as_deref() == Some("replacement"));
     assert_eq!(
-        fs::metadata(directory.path().join("shared/keyring.lock"))
+        fs::metadata(directory.path().join(".kipivo/sessions/.lock"))
             .unwrap()
             .len(),
         0
@@ -282,26 +282,249 @@ async fn reject_invalid_bearer_values_before_touching_the_keyring() {
     }
 }
 
+mod session_files {
+    use super::*;
+
+    const DEV: &str = "com.kipivo.desktop.dev";
+    const PROD: &str = "com.kipivo.desktop";
+    const LOCAL: &str = "http://127.0.0.1:3100";
+    const SITE: &str = "https://app.example.test";
+    const FILE: &str = ".kipivo-dev/sessions/http-127.0.0.1-3100.token";
+
+    fn host(root: &tempfile::TempDir, origin: &str) -> Credentials {
+        let backend = Backend::select(DEV, Some(origin), None);
+        assert!(matches!(backend, Backend::File));
+        let mut store = Credentials::with_backend(
+            DEV,
+            Some(origin.into()),
+            Some(root.path().to_owned()),
+            backend,
+        );
+        store.entry = |_, _| panic!("a file session must not touch the keyring");
+        store
+    }
+
+    #[test]
+    fn only_a_local_debug_host_can_override_file_storage() {
+        for mode in [None, Some("file"), Some("temporary"), Some("keyring")] {
+            for (identifier, origin) in [
+                (PROD, LOCAL),
+                (PROD, SITE),
+                (DEV, SITE),
+                (DEV, "https://localhost.other.test"),
+            ] {
+                assert!(matches!(
+                    Backend::select(identifier, Some(origin), mode),
+                    Backend::File
+                ));
+            }
+        }
+        #[cfg(all(dev, debug_assertions))]
+        assert!(matches!(
+            Backend::select(DEV, Some(LOCAL), Some("keyring")),
+            Backend::Keyring
+        ));
+        #[cfg(not(all(dev, debug_assertions)))]
+        assert!(matches!(
+            Backend::select(DEV, Some(LOCAL), Some("keyring")),
+            Backend::File
+        ));
+    }
+
+    #[tokio::test]
+    async fn packaged_environments_have_independent_homes_even_at_the_same_site() {
+        let root = tempfile::tempdir().unwrap();
+        let open = |id| {
+            let mut store = Credentials::new(id, Some(SITE.into()), Some(root.path().to_owned()));
+            store.entry = |_, _| panic!("a packaged app must not touch the keyring");
+            store
+        };
+        let prod_path = root
+            .path()
+            .join(".kipivo/sessions/https-app.example.test-443.token");
+        let dev_path = root
+            .path()
+            .join(".kipivo-dev/sessions/https-app.example.test-443.token");
+        let dev = open(DEV);
+        let id = dev.save("dev".into()).await.unwrap();
+        assert!(dev_path.is_file());
+        assert!(!root.path().join(".kipivo").exists());
+        open(PROD).save_confirmed("prod").await;
+        dev.confirm(id).await.unwrap();
+        drop(dev);
+        assert!(open(DEV).load().await.unwrap().as_deref() == Some("dev"));
+        assert!(open(PROD).load().await.unwrap().as_deref() == Some("prod"));
+        assert!(!open(PROD).delete("dev".into()).await.unwrap());
+        assert!(open(DEV).delete("dev".into()).await.unwrap());
+        assert!(!dev_path.exists());
+        assert!(prod_path.is_file());
+        assert!(open(PROD).delete("prod".into()).await.unwrap());
+        assert!(!prod_path.exists());
+    }
+
+    #[tokio::test]
+    async fn missing_home_or_unconfigured_site_cannot_fall_back_to_the_working_directory() {
+        for home in [None, Some(PathBuf::from("relative"))] {
+            let store = Credentials::new(PROD, Some(SITE.into()), home);
+            assert!(matches!(store.load().await, Err(AccountError::Storage)));
+            assert_eq!(
+                store.save("example".into()).await,
+                Err(AccountError::Storage)
+            );
+        }
+        let root = tempfile::tempdir().unwrap();
+        let store = Credentials::new(PROD, None, Some(root.path().to_owned()));
+        assert!(matches!(store.load().await, Err(AccountError::Config)));
+        assert!(root.path().read_dir().unwrap().next().is_none());
+    }
+
+    #[tokio::test]
+    async fn confirmed_session_survives_restart_only_for_its_origin_until_sign_out() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(FILE);
+        host(&root, LOCAL).save_confirmed("example").await;
+        assert!(path.is_file());
+        assert!(!root.path().join(".kipivo").exists());
+        for other in [
+            "http://localhost:3100",
+            "http://[::1]:3100",
+            "http://127.0.0.1:3101",
+            "https://127.0.0.1:3100",
+        ] {
+            assert!(host(&root, other).load().await.unwrap().is_none());
+        }
+        let reopened = host(&root, LOCAL);
+        assert!(reopened.load().await.unwrap().as_deref() == Some("example"));
+        assert!(!reopened.delete("previous".into()).await.unwrap());
+        assert_eq!(
+            reopened.save("another".into()).await,
+            Err(AccountError::Storage)
+        );
+        assert!(reopened.delete("example".into()).await.unwrap());
+        assert!(!path.exists());
+        assert!(host(&root, LOCAL).load().await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn concurrent_hosts_cannot_restore_or_replace_an_unconfirmed_file() {
+        let root = tempfile::tempdir().unwrap();
+        let first = host(&root, LOCAL);
+        let second = host(&root, LOCAL);
+        let receipt = first.save("unfinished".into()).await.unwrap();
+        assert!(matches!(second.load().await, Err(AccountError::Storage)));
+        assert_eq!(
+            second.save("other".into()).await,
+            Err(AccountError::Storage)
+        );
+        drop(first);
+        assert_eq!(second.confirm(receipt).await, Err(AccountError::Storage));
+        assert!(second.load().await.unwrap().is_none());
+        assert!(!root.path().join(FILE).exists());
+        let pending = second.save("cancelled".into()).await.unwrap();
+        assert!(second.delete("cancelled".into()).await.unwrap());
+        assert_eq!(second.confirm(pending).await, Err(AccountError::Storage));
+        second.save_confirmed("replacement").await;
+        assert!(host(&root, LOCAL).load().await.unwrap().as_deref() == Some("replacement"));
+    }
+
+    #[tokio::test]
+    async fn malformed_session_files_are_never_used_or_overwritten() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(FILE);
+        let store = host(&root, LOCAL);
+        store.save_confirmed("example").await;
+        for invalid in ["invalid value", "pending:", &"a".repeat(5000)] {
+            fs::write(&path, invalid).unwrap();
+            assert!(matches!(store.load().await, Err(AccountError::Storage)));
+            assert_eq!(store.save("other".into()).await, Err(AccountError::Storage));
+            assert!(fs::read_to_string(&path).unwrap() == invalid);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_profile_can_contain_other_files_but_must_not_redirect_session_writes() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join(".kipivo");
+        let store = Credentials::new(PROD, Some(SITE.into()), Some(root.path().to_owned()));
+        symlink(root.path(), &profile).unwrap();
+        assert!(matches!(store.load().await, Err(AccountError::Storage)));
+        assert!(!root.path().join("sessions").exists());
+        fs::remove_file(&profile).unwrap();
+
+        fs::create_dir(&profile).unwrap();
+        fs::set_permissions(&profile, fs::Permissions::from_mode(0o755)).unwrap();
+        let existing = profile.join("settings");
+        fs::write(&existing, "untouched").unwrap();
+        store.save_confirmed("example").await;
+        assert!(store.delete("example".into()).await.unwrap());
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "untouched");
+        assert_eq!(
+            profile.metadata().unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        let lock = profile.join("sessions/.lock");
+        fs::remove_file(&lock).unwrap();
+        symlink(existing, &lock).unwrap();
+        assert_eq!(store.save("other".into()).await, Err(AccountError::Storage));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn losing_directory_access_during_confirmation_releases_the_receipt() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let store = host(&root, LOCAL);
+        let receipt = store.save("unfinished".into()).await.unwrap();
+        let directory = root.path().join(".kipivo-dev/sessions");
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(store.confirm(receipt).await, Err(AccountError::Storage));
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(store.confirm(receipt).await, Err(AccountError::Storage));
+        assert!(host(&root, LOCAL).load().await.unwrap().is_none());
+        assert!(!root.path().join(FILE).exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn local_credentials_are_private_and_reject_links_or_shared_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(FILE);
+        let directory = path.parent().unwrap();
+        let store = host(&root, LOCAL);
+        store.save_confirmed("example").await;
+        assert_eq!(
+            directory.metadata().unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(store.load().await, Err(AccountError::Storage)));
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let copy = root.path().join("copy");
+        fs::hard_link(&path, &copy).unwrap();
+        assert!(matches!(store.load().await, Err(AccountError::Storage)));
+        fs::remove_file(&path).unwrap();
+        symlink(&copy, &path).unwrap();
+        assert!(matches!(store.load().await, Err(AccountError::Storage)));
+        fs::remove_file(&path).unwrap();
+        fs::remove_file(directory.join(".lock")).unwrap();
+        fs::remove_dir(directory).unwrap();
+        symlink(root.path(), directory).unwrap();
+        assert_eq!(store.save("other".into()).await, Err(AccountError::Storage));
+    }
+}
+
 #[cfg(all(dev, debug_assertions))]
 #[tokio::test]
 async fn temporary_files_require_explicit_local_development_and_end_with_the_host() {
     let local = Some("http://127.0.0.1:3100");
     let enabled = Some("temporary");
-    for (identifier, origin, mode) in [
-        ("test", local, enabled),
-        ("test.dev", None, enabled),
-        ("test.dev", Some("https://app.example.test"), enabled),
-        ("test.dev", Some("https://localhost.other.test"), enabled),
-        ("test.dev", local, None),
-        ("test.dev", local, Some("unexpected")),
-    ] {
-        assert!(matches!(
-            temporary::select(identifier, origin, mode),
-            Backend::Keyring
-        ));
-    }
     let launch = || {
-        let backend = temporary::select("test.dev", local, enabled);
+        let backend = Backend::select("test.dev", local, enabled);
         assert!(matches!(backend, Backend::Temporary(_)));
         let mut store =
             Credentials::with_backend("test.dev", local.map(str::to_owned), None, backend);

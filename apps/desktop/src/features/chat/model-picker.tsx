@@ -22,6 +22,7 @@ type Props = {
   refreshModels: () => Promise<void>;
   selection: ModelSelection;
   onChange: (selection: ModelSelection) => void;
+  onManageProviders: () => void;
   hasHistory: boolean;
   permissions: AccessProps;
 };
@@ -148,6 +149,7 @@ function Panel({
   refreshModels,
   selection,
   onChange,
+  onManageProviders,
   permissions,
   close,
 }: Props & { close: () => void }) {
@@ -163,9 +165,11 @@ function Panel({
   const list = useRef<HTMLDivElement>(null);
   const sources = groupSources(models, source);
   // Pi providers share one rail icon. The source manager can still filter a single provider.
-  const tabs = new Map(Array.from(sources.values(), ({ model }) => [model.kind, model]));
+  const tabs = new Map<string, ChatModel>(
+    Array.from(sources.values(), ({ model }) => [model.kind, model]),
+  );
   const active =
-    filter === "favorites" || filter === "pi" || sources.has(filter) ? filter : model.kind;
+    filter === "favorites" || tabs.has(filter) || sources.has(filter) ? filter : model.kind;
   const looking = query.trim().toLowerCase();
   const results = models.filter((item) =>
     looking
@@ -261,6 +265,10 @@ function Panel({
         current={sourceKey(model)}
         refreshing={refreshing}
         refreshModels={refreshModels}
+        manageProviders={() => {
+          close();
+          onManageProviders();
+        }}
         browse={show}
         back={() => setManaging(false)}
       />
@@ -299,8 +307,12 @@ function Panel({
                 type="button"
                 key={key}
                 className={rail}
-                aria-label={key === "pi" ? "Pi" : source(item)}
-                title={key === "pi" ? "Pi" : source(item)}
+                aria-label={
+                  key === "kipivo" ? t("providers.builtin") : key === "pi" ? "Pi" : source(item)
+                }
+                title={
+                  key === "kipivo" ? t("providers.builtin") : key === "pi" ? "Pi" : source(item)
+                }
                 aria-pressed={active === key || sources.get(active)?.model.kind === key}
                 onClick={() => show(key)}
               >
@@ -344,7 +356,9 @@ function Panel({
               const starred = favorites.has(key);
               const provider =
                 duplicates.has(name(item)) ||
-                (item.kind === "pi" && item.provider && active !== sourceKey(item))
+                ((item.kind === "pi" || item.kind === "kipivo") &&
+                  item.provider &&
+                  active !== sourceKey(item))
                   ? source(item)
                   : null;
               const label = provider ? name(item) + " · " + provider : name(item);

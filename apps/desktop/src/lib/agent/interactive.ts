@@ -7,7 +7,7 @@ export const promptTimeout = 600_000;
 export const cancelGrace = 2_000;
 export const maxReplyLength = 8 * 1024 * 1024;
 
-type Peer = Required<Provider> & { readonly retryable?: boolean };
+type Peer = Provider & Required<Pick<Provider, "close">> & { readonly retryable?: boolean };
 
 // Only retry setup on the next explicit send. Never replay a prompt or silently
 // replace an established conversation.
@@ -27,10 +27,12 @@ export function interactiveProvider(connect: (access: ChatAccess) => Peer): Prov
 // One process per conversation. Only the provider interprets records on its channel.
 export function openInteractive(
   transport: Transport,
-  launch: Extract<Parameters<Transport["start"]>[0], { kind: "external" | "pi" }>,
+  launch: Extract<Parameters<Transport["start"]>[0], { kind: "external" | "pi" | "kipivo" }>,
   sink: { line(line: string): void; closed(code: string): void },
 ) {
-  const fallback = launch.kind === "pi" ? "PI_FAILED" : "ACP_FAILED";
+  const fallback = ({ pi: "PI_FAILED", kipivo: "KIPIVO_FAILED", external: "ACP_FAILED" } as const)[
+    launch.kind
+  ];
   let ready!: (cwd?: string) => void;
   const started = new Promise<string | undefined>((resolve) => {
     ready = resolve;

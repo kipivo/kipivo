@@ -1,9 +1,10 @@
 //! Credential storage. The WebView cannot choose a backend, service, account name or file.
+mod file;
 #[cfg(all(dev, debug_assertions))]
 mod temporary;
 
 use std::{
-    fs::{self, File, TryLockError},
+    fs::{File, TryLockError},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -32,6 +33,7 @@ type Result<T> = std::result::Result<T, AccountError>;
 // ':' cannot occur in a bearer token. Keep the provisional state in the same
 // credential as the secret so a lost process (and its lock) cannot commit it.
 const PENDING: &str = "pending:";
+const MAX_TOKEN_LEN: usize = 4096;
 
 trait Slot {
     fn read(&mut self) -> Result<Option<String>>;
@@ -39,12 +41,35 @@ trait Slot {
     fn clear(&mut self) -> Result<()>;
 }
 
-#[derive(Default)]
 enum Backend {
-    #[default]
+    File,
     Keyring,
     #[cfg(all(dev, debug_assertions))]
     Temporary(temporary::Temporary),
+}
+
+impl Backend {
+    fn select(identifier: &str, origin: Option<&str>, mode: Option<&str>) -> Self {
+        // Only a local debugging session can opt out of the environment's file store.
+        if cfg!(all(dev, debug_assertions))
+            && identifier.ends_with(".dev")
+            && mode.is_some()
+            && origin
+                .and_then(|site| tauri::Url::parse(site).ok())
+                .is_some_and(|url| {
+                    matches!(url.scheme(), "http" | "https")
+                        && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+                })
+        {
+            return match mode {
+                Some("file") => Self::File,
+                #[cfg(all(dev, debug_assertions))]
+                Some("temporary") => Self::Temporary(temporary::Temporary::default()),
+                _ => Self::Keyring,
+            };
+        }
+        Self::File
+    }
 }
 
 struct Write {
@@ -64,17 +89,10 @@ struct Storage {
     lock: Option<File>,
 }
 
-// All processes using this application identifier share the OS credential store.
+// All processes using this application identifier share the persistent store.
 // The lock file stays empty. A competing host must not wait on another host's OS prompt.
-fn lock_keyring(directory: &Path) -> Result<File> {
-    fs::create_dir_all(directory).map_err(|_| AccountError::Storage)?;
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(directory.join("keyring.lock"))
-        .map_err(|_| AccountError::Storage)?;
+fn lock_store(directory: &Path) -> Result<File> {
+    let file = file::open_lock(directory)?;
     // Allow short overlapping reads, but never wait indefinitely on another OS prompt.
     for delay in [5, 10, 20, 40] {
         match file.try_lock() {
@@ -98,28 +116,25 @@ pub struct Credentials {
 }
 
 impl Credentials {
-    pub fn new(identifier: &str, origin: Option<String>, directory: Option<PathBuf>) -> Self {
+    pub fn new(identifier: &str, origin: Option<String>, home: Option<PathBuf>) -> Self {
         #[cfg(all(dev, debug_assertions))]
-        let backend = temporary::select(
-            identifier,
-            origin.as_deref(),
-            std::env::var("KIPIVO_DEV_TOKEN_STORE").ok().as_deref(),
-        );
+        let mode = std::env::var("KIPIVO_DEV_TOKEN_STORE").ok();
         #[cfg(not(all(dev, debug_assertions)))]
-        let backend = Backend::Keyring;
-        Self::with_backend(identifier, origin, directory, backend)
+        let mode: Option<String> = None;
+        let backend = Backend::select(identifier, origin.as_deref(), mode.as_deref());
+        Self::with_backend(identifier, origin, home, backend)
     }
 
     fn with_backend(
         identifier: &str,
         origin: Option<String>,
-        directory: Option<PathBuf>,
+        home: Option<PathBuf>,
         backend: Backend,
     ) -> Self {
         Self {
             identifier: identifier.into(),
             origin,
-            directory,
+            directory: crate::profile_directory(identifier, home),
             // Secret Service may start after the desktop app. Reconnect on each attempt.
             entry: |service, origin| Store::new()?.build(service, origin, None),
             gate: Arc::new(Mutex::new(Storage {
@@ -146,27 +161,39 @@ impl Credentials {
                 writes,
                 lock,
             } = &mut *storage;
-            match backend {
+            // Pass open failures to the operation too. A failed confirmation or
+            // cancellation must still consume its receipt and release the lock.
+            fn slot(value: &mut Result<impl Slot>) -> Result<&mut dyn Slot> {
+                match value {
+                    Ok(value) => Ok(value),
+                    Err(error) => Err(*error),
+                }
+            }
+            let mut acquire = || {
+                let sessions = file::sessions(directory.as_deref().ok_or(AccountError::Storage)?)?;
+                if lock.is_none() {
+                    *lock = Some(lock_store(&sessions)?);
+                }
+                Ok(sessions)
+            };
+            let result = match backend {
                 Backend::Keyring => {
-                    // Keep the file locked across a provisional save until confirmation or rollback.
-                    let guard = match lock.take() {
-                        Some(file) => file,
-                        None => lock_keyring(directory.as_deref().ok_or(AccountError::Storage)?)?,
-                    };
-                    let mut slot = entry(&service, &origin);
-                    let slot = slot
-                        .as_mut()
-                        .map_err(|_| AccountError::Storage)
-                        .map(|slot| slot as &mut dyn Slot);
-                    let result = action(slot, writes);
-                    if writes.pending.is_some() {
-                        *lock = Some(guard);
-                    }
-                    result
+                    let mut value = acquire()
+                        .and_then(|_| entry(&service, &origin).map_err(|_| AccountError::Storage));
+                    action(slot(&mut value), writes)
+                }
+                Backend::File => {
+                    let mut value =
+                        acquire().and_then(|directory| file::SessionFile::new(directory, &origin));
+                    action(slot(&mut value), writes)
                 }
                 #[cfg(all(dev, debug_assertions))]
-                Backend::Temporary(slot) => action(Ok(slot), writes),
+                Backend::Temporary(value) => action(Ok(value), writes),
+            };
+            if writes.pending.is_none() {
+                *lock = None;
             }
+            result
         })
         .await
         .map_err(|_| AccountError::Storage)?
@@ -247,7 +274,7 @@ impl Credentials {
 }
 
 fn validate(token: &str) -> Result<()> {
-    if (1..=4096).contains(&token.len())
+    if (1..=MAX_TOKEN_LEN).contains(&token.len())
         && token
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-._~+/=".contains(&byte))

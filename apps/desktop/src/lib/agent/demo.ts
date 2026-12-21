@@ -48,6 +48,9 @@ export function createDemoAgent() {
 
   return {
     choices: [],
+    compact() {
+      throw "CHAT_UNAVAILABLE";
+    },
     requestAccess: async () => false,
     switchSource: async () => {},
     chooseFolder,
