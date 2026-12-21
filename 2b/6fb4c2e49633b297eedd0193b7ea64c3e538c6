@@ -1,0 +1,25 @@
+.github/workflows/desktop.yml
+  s_8e17a877b88f5e::t_df137c9c667c2e 71-73
+docs/builds.md
+  s_8e17a877b88f5e::t_1b231e01caab8b 46,48-52
+scripts/workspace/windows-cache.mjs
+  s_8e17a877b88f5e::t_177344ff04b1dc 1-98
+scripts/workspace/windows-cache.test.mjs
+  s_8e17a877b88f5e::t_01a2bf7793174f 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2b6fb4c2e49633b297eedd0193b7ea64c3e538c6",
+  "prompts": {},
+  "sessions": {
+    "s_8e17a877b88f5e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29714-c5a0-7202-8471-e975aa1265c7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
