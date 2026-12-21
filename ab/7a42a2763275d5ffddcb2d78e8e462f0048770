@@ -1,0 +1,19 @@
+apps/desktop/src-tauri/src/chat/tests.rs
+  s_8e17a877b88f5e::t_c4542516556358 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ab7a42a2763275d5ffddcb2d78e8e462f0048770",
+  "prompts": {},
+  "sessions": {
+    "s_8e17a877b88f5e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29714-c5a0-7202-8471-e975aa1265c7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
