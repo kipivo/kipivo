@@ -1,0 +1,66 @@
+apps/desktop/src/lib/agent/history.test.ts
+  s_e9eb3855f7fa85::t_1346c6d9959489 6-9,39-42,52-55,59-62,82-85,96-97
+  s_e9eb3855f7fa85::t_5eb28d52d8ed35 1-5,10-38,43-51,56-58,63-81,86-95,98-100
+docs/desktop.md
+  s_e9eb3855f7fa85::t_1346c6d9959489 20-24,46,60,66
+apps/desktop/src/lib/agent/session.test.ts
+  s_e9eb3855f7fa85::t_b9a250ac444655 248-300
+packages/i18n/src/messages/zh-CN/app.json
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 29-31,113-114
+  s_e9eb3855f7fa85::t_b9a250ac444655 124-126,128-130
+packages/i18n/src/i18n.test.ts
+  s_e9eb3855f7fa85::t_b8903f7492695f 45-46
+apps/desktop/src/lib/agent/pi.test.ts
+  s_e9eb3855f7fa85::t_dc8c9aa4ac0ddb 27,32,72,381-384,387-396,401-407,412-460
+  s_e9eb3855f7fa85::t_1346c6d9959489 385-386,397-400,408-411
+docs/local-runtime.md
+  s_e9eb3855f7fa85::t_1346c6d9959489 102-109,116-117
+tests/desktop.spec.ts
+  s_e9eb3855f7fa85::t_1346c6d9959489 15,681-801,1042-1043
+  s_e9eb3855f7fa85::t_e7eaa4cbd44e66 812,816-822
+  s_e9eb3855f7fa85::t_b8903f7492695f 495,944-946,978,982,1015,1035-1041,1049,1133,1136
+  s_e9eb3855f7fa85::t_f2f8b7cf22a68c 802-811,813-815,823-833
+apps/desktop/src/lib/agent/demo.ts
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 52-53
+apps/desktop/src/lib/agent/history.ts
+  s_e9eb3855f7fa85::t_1346c6d9959489 41-42,72-74,88-91
+  s_e9eb3855f7fa85::t_dd05b23b06f32f 1-15,19-31,33-40,45,61-71,75-87,93-100
+  s_e9eb3855f7fa85::t_230ae8c0dcd124 43-44,46-60
+  s_e9eb3855f7fa85::t_30f074785b58cf 16-18,32,92
+README.md
+  s_e9eb3855f7fa85::t_1346c6d9959489 32
+packages/i18n/src/messages/en/app.json
+  s_e9eb3855f7fa85::t_b9a250ac444655 124-126,128-130
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 29-31,113-114
+apps/desktop/src/features/chat/use-chat.ts
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 129,131-142,145,153,241
+  s_e9eb3855f7fa85::t_dbea9c481600af 182-191,203,209-210,214
+  s_e9eb3855f7fa85::t_e4194a9fc46855 195-202
+apps/desktop/src/features/chat/model-picker.tsx
+  s_e9eb3855f7fa85::t_1346c6d9959489 207-210,413-414
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 19-20,143,412,423
+apps/desktop/src/lib/agent/session.ts
+  s_e9eb3855f7fa85::t_8e7131f489feb8 48-61,71,92
+  s_e9eb3855f7fa85::t_9d28a9db0a484f 3-4,17-18,21-23,73-75,80-87,93-98,101,109,111-112,116-118,144-147
+  s_e9eb3855f7fa85::t_1346c6d9959489 88-91,113-114,119-126,129-135
+ARCHITECTURE.md
+  s_e9eb3855f7fa85::t_1346c6d9959489 10
+apps/desktop/src/features/chat/chat.tsx
+  s_e9eb3855f7fa85::t_91cdafceccbf6f 46,236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f4bbc39ffb4e5105a853e291996c3b98eb399e03",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
