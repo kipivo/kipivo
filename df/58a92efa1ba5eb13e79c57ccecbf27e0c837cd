@@ -1,0 +1,21 @@
+docs/builds.md
+  s_3b012dbcff749c::t_c96aeba3801a61 24
+vitest.config.ts
+  s_3b012dbcff749c::t_c96aeba3801a61 3,25-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "df58a92efa1ba5eb13e79c57ccecbf27e0c837cd",
+  "prompts": {},
+  "sessions": {
+    "s_3b012dbcff749c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29165-22d1-7aa3-815c-e8555798d9e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
