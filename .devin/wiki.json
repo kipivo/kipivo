@@ -1,0 +1,66 @@
+{
+  "repo_notes": [
+    {
+      "content": "Write in English for contributors. Start with README.md and ARCHITECTURE.md, then verify each diagram and code link against the indexed revision. Show only components that exist in that revision. Keep future designs from docs/local-runtime.md out of current runtime diagrams."
+    },
+    {
+      "content": "Trace local workspace operations separately from account requests. Label process boundaries, the direction of calls and the owner of each piece of state. Use synthetic examples and omit credentials, user prompts and workspace contents."
+    }
+  ],
+  "pages": [
+    {
+      "title": "Architecture Overview",
+      "purpose": "Map apps/cli, apps/desktop, apps/web and apps/api to their runtimes and shared packages. Diagram a local chat turn and a web account request side by side. Explain which features work without a running account service."
+    },
+    {
+      "title": "Monorepo and Shared Packages",
+      "parent": "Architecture Overview",
+      "purpose": "Use pnpm-workspace.yaml, Cargo.toml and scripts/architecture-checks to explain allowed dependencies and public entry points. Follow apps/cli into packages/client and show how packages/ui and packages/i18n support both interfaces, including server-side locale selection."
+    },
+    {
+      "title": "Desktop and Tauri IPC",
+      "purpose": "Trace a chat action from apps/desktop/src/main.tsx through feature hooks, runtime adapters and generated bindings to apps/desktop/src-tauri/src/main.rs. Explain command registration, event delivery, native permission checks and the capabilities of each browser preview mode."
+    },
+    {
+      "title": "Local Terminal",
+      "parent": "Desktop and Tauri IPC",
+      "purpose": "Follow a terminal tab through apps/desktop/src/features/terminal, apps/desktop/src/lib/terminal.ts, apps/desktop/src-tauri/src/terminal.rs and crates/agent/src/pty.rs. Cover working directory selection, shell permissions, input, output, resizing and cleanup."
+    },
+    {
+      "title": "Codex, Pi and ACP",
+      "purpose": "Compare how the adapters in apps/desktop/src/lib/agent start or resume a conversation, translate provider events and stop a turn. Show how the native chat session and crates/agent/src/process.rs manage subprocesses and how packages/client/src/agent.ts builds the visible transcript."
+    },
+    {
+      "title": "Models, Permissions and Conversation History",
+      "parent": "Codex, Pi and ACP",
+      "purpose": "Trace model discovery and a source switch through apps/desktop/src/lib/agent/models.ts, apps/desktop/src/lib/agent/history.ts and apps/desktop/src/lib/agent/session.ts. Explain what persists across turns and folder changes, and where each provider enforces permissions."
+    },
+    {
+      "title": "Better Auth and Desktop Sign-In",
+      "purpose": "Diagram device authorization, browser approval, polling and restoration. Follow apps/desktop/src/lib/account, apps/web/src/features/account/device-approval.tsx, apps/api/src/desktop.ts and packages/auth/src/server.ts. Show when the desktop client calls Better Auth over HTTP and when it uses IPC to save, confirm or remove credentials in apps/desktop/src-tauri/src/account.rs. Cover cancellation and storage failures."
+    },
+    {
+      "title": "Browser Accounts and Session Management",
+      "parent": "Better Auth and Desktop Sign-In",
+      "purpose": "Trace sign-in, optional OAuth linking and email flows from apps/web/src/features/account to packages/auth. Explain how browser cookies and desktop credentials are kept separate, how apps/api/src/rpc.ts lists and revokes sessions, and how clients report unconfirmed sign-out."
+    },
+    {
+      "title": "Web, API and oRPC",
+      "purpose": "Trace a request from TanStack Start routes through apps/web/src/server/api-proxy.server.ts to Hono in apps/api/src/app.ts. Show how authentication and RPC requests are routed, how packages/contract/src/api.ts connects callers to handlers, and where origin and proxy settings apply."
+    },
+    {
+      "title": "Database and Migrations",
+      "parent": "Web, API and oRPC",
+      "purpose": "Diagram the relationships in packages/db/src/schema.ts. Follow database startup in apps/api/src/database.ts and explain when Kipivo uses PGlite or PostgreSQL. Use docs/database.md and packages/db to explain migration history, database selection and test isolation."
+    },
+    {
+      "title": "Development and Testing",
+      "purpose": "Use package.json, docs/desktop.md and scripts/workspace/check.mjs to explain how to run each app and choose the right checks for a change. Compare the Vitest projects in vitest.config.ts, the Playwright suites in tests/ and native Rust tests. Identify which tests simulate native operations or require an external service."
+    },
+    {
+      "title": "Builds and Continuous Integration",
+      "parent": "Development and Testing",
+      "purpose": "Follow JavaScript builds, native checks and desktop packaging through docs/builds.md, apps/desktop/scripts and .github/workflows. Explain cache inputs, development and production application identities, and which workflows produce installers."
+    }
+  ]
+}
