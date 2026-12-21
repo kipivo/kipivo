@@ -1,0 +1,56 @@
+apps/api/src/desktop.ts
+  s_3b012dbcff749c::t_3fdd9e1d9797f0 33-34,43-44
+  s_3b012dbcff749c::t_70f1d5950ab3bc 1-32,35-42,45-53
+packages/auth/package.json
+  s_3b012dbcff749c::t_dbb92df9bc3944 7
+apps/web/src/features/account/account-settings.tsx
+  s_3b012dbcff749c::t_d31b1e00ea5a19 26
+  s_3b012dbcff749c::t_3110401fb0a788 24-25
+tests/web.spec.ts
+  s_3b012dbcff749c::t_dda8dcb16e0921 451-453
+  s_3b012dbcff749c::t_8206ddd0e536e0 440-443,445,454-455
+  s_3b012dbcff749c::t_3110401fb0a788 372,425-437,444,446-448
+  s_3b012dbcff749c::t_bf66f55f502b92 410,439,449
+apps/web/src/server/api-proxy.server.ts
+  s_3b012dbcff749c::t_0af9f6a1c82a26 28-30,36-47,67-68,79
+  s_3b012dbcff749c::t_3214c1b491fcd1 15-16
+apps/api/src/device.test.ts
+  s_3b012dbcff749c::t_de5cd549ef2856 132,220
+  s_3b012dbcff749c::t_3fdd9e1d9797f0 129,246
+  s_3b012dbcff749c::t_dbb92df9bc3944 3
+  s_3b012dbcff749c::t_04d8c05b4fc63b 265-266
+  s_3b012dbcff749c::t_40731e2a900a1b 70-128,130-131,221-245,247-264
+apps/web/src/routes/api.$.ts
+  s_3b012dbcff749c::t_3214c1b491fcd1 8
+apps/api/src/app.ts
+  s_3b012dbcff749c::t_70f1d5950ab3bc 7,22
+packages/auth/src/client/desktop.ts
+  s_3b012dbcff749c::t_dbb92df9bc3944 1-17,25-29
+  s_3b012dbcff749c::t_5216c14288d9b5 18-22
+  s_3b012dbcff749c::t_23e3bad8194843 23-24
+apps/web/src/server/api-proxy.test.ts
+  s_3b012dbcff749c::t_2bef73f0b7dadc 118-126,134,136-145
+  s_3b012dbcff749c::t_2ed008cbff5fdc 63,69-73,81,113-117,129-130,132,135,146,148-149,151
+  s_3b012dbcff749c::t_3b78d56d6f0ee9 64-68,82-90
+  s_3b012dbcff749c::t_1752a63e07d8c4 2,112,127-128,131,133,147,150
+  s_3b012dbcff749c::t_3fdd9e1d9797f0 74-80
+  s_3b012dbcff749c::t_04d8c05b4fc63b 152
+ARCHITECTURE.md
+  s_3b012dbcff749c::t_662d9b7849713c 18,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1cfc139ad2c4df91b1518c225357eb4d82c683c9",
+  "prompts": {},
+  "sessions": {
+    "s_3b012dbcff749c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29165-22d1-7aa3-815c-e8555798d9e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
