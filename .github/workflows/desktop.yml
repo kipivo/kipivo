@@ -26,13 +26,17 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: Desktop platform to package
+        description: Desktop platform to check
         type: choice
         required: true
         default: windows
         options: [windows, macos, linux, all]
+      package:
+        description: Build and upload installers
+        type: boolean
+        default: false
       environment:
-        description: Desktop app to package
+        description: Installer environment (only when packaging)
         type: choice
         required: true
         default: dev
@@ -42,12 +46,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ inputs.environment || 'auto' }}-${{ inputs.platform || 'windows' }}
+  group: desktop-${{ github.ref }}-${{ inputs.platform || 'windows' }}-${{ inputs.package && inputs.environment || github.event_name }}
   cancel-in-progress: true
 
 jobs:
   package:
-    name: ${{ github.event_name == 'workflow_dispatch' && 'Package' || 'Check' }} on ${{ matrix.os }}
+    name: ${{ inputs.package && 'Package' || 'Check' }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'win-ci-01' && 90 || 45 }}
     strategy:
@@ -67,7 +71,7 @@ jobs:
     env:
       BUNDLE: ${{ matrix.os == 'macos-latest' && 'dmg' || matrix.os == 'ubuntu-24.04' && 'deb' || 'nsis' }}
       ARTIFACT: ${{ matrix.os == 'macos-latest' && 'dmg/*.dmg' || matrix.os == 'ubuntu-24.04' && 'deb/*.deb' || 'nsis/*.exe' }}
-      DESKTOP_ENV: ${{ inputs.environment || (github.ref == 'refs/heads/main' && 'prod' || 'dev') }}
+      DESKTOP_ENV: ${{ inputs.package && inputs.environment || (github.ref == 'refs/heads/main' && 'prod' || 'dev') }}
       KIPIVO_WEB_URL: ${{ vars.KIPIVO_WEB_URL }}
       CARGO_INCREMENTAL: "0"
       RUSTC_WRAPPER: sccache
@@ -97,7 +101,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           github-cache: ${{ matrix.os != 'win-ci-01' }}
-          native-only: ${{ github.event_name != 'workflow_dispatch' }}
+          native-only: ${{ !inputs.package }}
       - if: runner.os == 'Linux'
         name: Install Tauri system libraries
         run: |
@@ -121,10 +125,10 @@ jobs:
       - name: Check native code and generated IPC bindings
         run: pnpm check:desktop
       - name: Build desktop installer
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.package
         run: pnpm build:desktop:${{ env.DESKTOP_ENV }} --ci --bundles ${{ env.BUNDLE }}
       - name: Upload installer
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.package
         uses: actions/upload-artifact@v7
         with:
           name: Kipivo-${{ env.DESKTOP_ENV }}-${{ runner.os }}-${{ runner.arch }}
