@@ -1,17 +1,17 @@
-import type { AgentEvent } from "@kipivo/client/agent";
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
+import { createDemoAgent } from "./agent/demo.ts";
+import { commands, type Event as AgentEvent } from "./chat.bindings.gen.ts";
+import { isDesktop, isDesktopWeb } from "./runtime.ts";
 
-export const isDesktop = isTauri();
-
-export function chooseFolder() {
-  return invoke<string | null>("choose_folder");
+function chooseFolder() {
+  return commands.chooseFolder();
 }
 
-export function newChat(clearFolder = false) {
-  return isDesktop ? invoke<string | null>("new_chat", { clearFolder }) : Promise.resolve(null);
+function newChat(clearFolder = false) {
+  return commands.newChat(clearFolder);
 }
 
-export function sendMessage(prompt: string, receive: (event: AgentEvent) => void) {
+function sendMessage(prompt: string, receive: (event: AgentEvent) => void) {
   const events = new Channel<AgentEvent>();
   return { channelId: events.id, finished: deliver(prompt, events, receive) };
 }
@@ -30,7 +30,7 @@ async function deliver(
   };
   try {
     // A large payload can still be in transit when the command itself has returned.
-    const sent = await invoke<number>("send_message", { prompt, events });
+    const sent = await commands.sendMessage(prompt, events);
     if (received === sent) return;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject("REPLY_INCOMPLETE"), 10_000);
@@ -46,6 +46,14 @@ async function deliver(
   }
 }
 
-export function stopReply(channelId: number | null) {
-  return invoke<boolean>("stop_reply", { channelId });
+function stopReply(channelId: number | null) {
+  return commands.stopReply(channelId);
 }
+
+const nativeAgent = { chooseFolder, newChat, sendMessage, stopReply };
+export type Turn = ReturnType<typeof sendMessage>;
+export const agent: typeof nativeAgent | null = isDesktop
+  ? nativeAgent
+  : isDesktopWeb
+    ? createDemoAgent()
+    : null;

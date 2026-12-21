@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { checkNativeArchitecture } from "../../../scripts/architecture-checks/native.mjs";
 import { desktopCommand } from "./environment.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -26,9 +27,30 @@ function cargo(...options) {
 }
 
 if (task === "check") {
+  const metadata = execFileSync(
+    "cargo",
+    ["metadata", "--format-version", "1", "--no-deps", "--locked", "--offline"],
+    { cwd: desktop, encoding: "utf8" },
+  );
+  const errors = checkNativeArchitecture(JSON.parse(metadata));
+  if (errors.length) {
+    console.error(errors.join("\n"));
+    process.exit(1);
+  }
   cargo("fmt", "--all", "--check");
   cargo("clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings");
   cargo("test", "--workspace", "--locked");
+} else if (task === "generate") {
+  cargo(
+    "test",
+    "--locked",
+    "-p",
+    "kipivo-desktop",
+    "ipc::generate_typescript_bindings",
+    "--",
+    "--ignored",
+    "--exact",
+  );
 } else if (task === "agent") {
   cargo("test", "--locked", "-p", "kipivo-agent", "live_conversation", "--", "--ignored");
 } else if (task === "dev" || task === "build") {
@@ -38,5 +60,5 @@ if (task === "check") {
   const { run } = await import("@tauri-apps/cli");
   await run(command.args, "tauri");
 } else {
-  throw new Error("Expected dev, build, check, or agent");
+  throw new Error("Expected dev, build, check, generate, or agent");
 }

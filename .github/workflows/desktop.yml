@@ -7,10 +7,12 @@ on:
       - apps/desktop/**
       - assets/brand/**
       - crates/**
+      - packages/auth/**
       - packages/client/**
       - packages/i18n/**
       - packages/ui/**
       - packages/tsconfig/**
+      - scripts/architecture-checks/**
       - scripts/workspace/**
       - .github/actions/setup-workspace/**
       - .github/workflows/desktop.yml
@@ -85,7 +87,8 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-
       - uses: mozilla-actions/sccache-action@v0.0.11
-      - run: pnpm check:desktop
+      - name: Check native code and generated IPC bindings
+        run: pnpm check:desktop
       - run: pnpm build:desktop:${{ env.DESKTOP_ENV }} --ci --bundles ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v7
         with:

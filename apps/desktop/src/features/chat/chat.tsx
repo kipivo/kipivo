@@ -1,10 +1,4 @@
-import { conversation, emptyChat } from "@kipivo/client/agent";
-import {
-  desktopErrorCode,
-  desktopErrorKey,
-  usePreferences,
-  useTranslations,
-} from "@kipivo/i18n/desktop";
+import { desktopErrorKey, usePreferences, useTranslations } from "@kipivo/i18n/desktop";
 import { KipivoIcon, Preferences } from "@kipivo/ui";
 import {
   ArrowUp,
@@ -19,10 +13,10 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { chooseFolder, isDesktop, newChat, sendMessage, stopReply } from "../../lib/agent.ts";
-import { DesktopAccount } from "../account/desktop-account.tsx";
+import type { ReactNode } from "react";
+import { isDesktopWeb } from "../../lib/runtime.ts";
 import { Response } from "./response.tsx";
+import { useChat } from "./use-chat.ts";
 
 const ideas = [
   { icon: CodeXml, label: "explain", draft: "explainDraft" },
@@ -30,147 +24,26 @@ const ideas = [
   { icon: ListTree, label: "plan", draft: "planDraft" },
 ] as const;
 
-type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
-
-type Startup = "opening" | "ready" | "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "STOP_FAILED";
-
-function useChatStartup() {
-  const [startup, setStartup] = useState<Startup>(isDesktop ? "opening" : "ready");
-  const opening = useRef(false);
-  const open = useCallback(async (stopPrevious: boolean) => {
-    // Strict Mode can replay the effect before the first IPC call resolves.
-    if (opening.current) return;
-    opening.current = true;
-    setStartup("opening");
-    try {
-      if (stopPrevious) {
-        try {
-          await stopReply(null);
-        } catch {
-          setStartup("STOP_FAILED");
-          return;
-        }
-      }
-      // A reload loses all visible context. Clear both the native thread and its folder.
-      const folder = await newChat(true);
-      setStartup(folder === null ? "ready" : "CHAT_UNAVAILABLE");
-    } catch (reason) {
-      setStartup(reason === "CHAT_BUSY" ? "CHAT_BUSY" : "CHAT_UNAVAILABLE");
-    } finally {
-      opening.current = false;
-    }
-  }, []);
-  useEffect(() => {
-    if (isDesktop) void open(false);
-  }, [open]);
-  const stopPrevious = startup === "CHAT_BUSY" || startup === "STOP_FAILED";
-  return { startup, stopPrevious, retry: () => void open(stopPrevious) };
-}
-
-export function Chat() {
+export function Chat({ account }: { account: ReactNode }) {
   const t = useTranslations("app");
   const preferences = usePreferences();
-  const { startup, stopPrevious, retry } = useChatStartup();
-  const [{ messages, phase, error }, dispatch] = useReducer(conversation, emptyChat);
-  const [folder, setFolder] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [choosing, setChoosing] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const history = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
-  const active = useRef<ReturnType<typeof sendMessage> | null>(null);
-  const stopping = useRef<ReturnType<typeof sendMessage> | null>(null);
-  const resetting = useRef(false);
+  const {
+    canChat,
+    startup,
+    stopPrevious,
+    retry,
+    blocked,
+    folder,
+    notice,
+    reset,
+    transcript: { messages, phase, error },
+    history,
+    follow,
+    composer: { input, draft, copied, write, send, stop },
+  } = useChat();
   const busy = phase !== "idle";
-  const blocked = startup !== "ready" || choosing;
   const empty = messages.length === 0;
-  const sendLabel = t(isDesktop ? "send" : "copyPrompt");
-
-  useEffect(() => {
-    const element = history.current;
-    if (element && follow.current) element.scrollTop = element.scrollHeight;
-  }, [messages, phase]);
-
-  function write(value: string) {
-    setDraft(value);
-    setCopied(false);
-    setNotice(null);
-    input.current?.focus();
-  }
-
-  async function reset(mode: "new" | "choose" | "clear") {
-    if (busy || blocked || active.current || resetting.current) return;
-    resetting.current = true;
-    setChoosing(true);
-    try {
-      const next = mode === "choose" ? await chooseFolder() : await newChat(mode === "clear");
-      if (mode === "choose" && next === null) return;
-      dispatch({ type: "reset" });
-      setFolder(next);
-      if (mode === "new") write("");
-      else {
-        setNotice(null);
-        input.current?.focus();
-      }
-    } catch (reason) {
-      setNotice(
-        desktopErrorKey(reason, mode === "choose" ? "FOLDER_OPEN_FAILED" : "CHAT_UNAVAILABLE"),
-      );
-    } finally {
-      resetting.current = false;
-      setChoosing(false);
-    }
-  }
-
-  async function send() {
-    const prompt = draft.trim();
-    if (busy || blocked || active.current || resetting.current || !prompt) return;
-    if (!isDesktop) {
-      try {
-        await navigator.clipboard.writeText(prompt);
-        setCopied(true);
-        setNotice("promptCopied");
-      } catch {
-        setNotice("copyPromptManually");
-      }
-      return;
-    }
-    follow.current = true;
-    dispatch({ type: "send", prompt });
-    write("");
-    try {
-      const turn = sendMessage(prompt, dispatch);
-      active.current = turn;
-      await turn.finished;
-      dispatch({ type: "done" });
-    } catch (reason) {
-      dispatch({ type: "failed", reason: desktopErrorCode(reason) });
-    } finally {
-      active.current = null;
-      stopping.current = null;
-      setNotice(null);
-    }
-  }
-
-  async function stop() {
-    const turn = active.current;
-    if (!turn || stopping.current === turn) return;
-    stopping.current = turn;
-    setNotice(null);
-    dispatch({ type: "stop" });
-    try {
-      if (await stopReply(turn.channelId)) return;
-    } catch (reason) {
-      if (active.current === turn) setNotice(desktopErrorKey(reason, "STOP_FAILED"));
-    }
-    // A late stop response must never affect the next turn.
-    if (active.current === turn) {
-      stopping.current = null;
-      dispatch({ type: "resume" });
-    }
-  }
+  const sendLabel = t(canChat ? "send" : "copyPrompt");
 
   return (
     <div className={empty ? "workspace welcome" : "workspace talking"}>
@@ -185,7 +58,7 @@ export function Chat() {
         </button>
         <div className="flex items-center gap-2">
           <Preferences {...preferences} />
-          {isDesktop && <DesktopAccount />}
+          {account}
         </div>
       </header>
       <main>
@@ -215,7 +88,7 @@ export function Chat() {
                     <>
                       <h2>
                         <KipivoIcon size={29} />
-                        Codex
+                        {isDesktopWeb ? t("preview") : "Codex"}
                       </h2>
                       <Response text={message.text} />
                     </>
@@ -266,7 +139,7 @@ export function Chat() {
             }}
           />
           <div className="actions">
-            {isDesktop ? (
+            {canChat ? (
               <div className="folder">
                 <button
                   type="button"
@@ -317,7 +190,7 @@ export function Chat() {
                 aria-label={sendLabel}
                 disabled={!draft.trim() || blocked}
               >
-                {isDesktop ? <ArrowUp /> : copied ? <Check size={17} /> : <Copy size={17} />}
+                {canChat ? <ArrowUp /> : copied ? <Check size={17} /> : <Copy size={17} />}
               </button>
             )}
           </div>
@@ -351,7 +224,7 @@ export function Chat() {
           </div>
         )}
       </main>
-      <footer>{t(isDesktop ? "disclaimer" : "previewHint")}</footer>
+      <footer>{t(isDesktopWeb ? "demoHint" : canChat ? "disclaimer" : "previewHint")}</footer>
     </div>
   );
 }

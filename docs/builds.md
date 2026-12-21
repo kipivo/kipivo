@@ -32,7 +32,7 @@ Run `pnpm install --frozen-lockfile`, then `pnpm check`. Run `pnpm check:all` on
 
 Before archiving a build from a checkout that has switched revisions, run `pnpm build --force`. Restoring cached output over an existing directory can leave unreferenced files from an earlier build.
 
-`pnpm test:browser:install` installs the Chromium headless shell. By default `pnpm test:e2e` starts fresh development servers on loopback ports 4310, 4311 and 4312, generates an ephemeral authentication secret and uses an isolated PGlite database. Existing listeners are never reused. Browser tests use test accounts and mock native IPC. They make no live Codex calls.
+`pnpm test:browser:install` installs the Chromium headless shell. By default `pnpm test:e2e` starts fresh development servers on loopback ports 4310, 4311 and 1420, generates an ephemeral authentication secret and uses an isolated PGlite database. Existing listeners are never reused. Browser tests use test accounts and mock native IPC. They make no live Codex calls.
 
 To test the production outputs, first run `pnpm build` and apply migrations to a disposable PostgreSQL database with `pnpm db:migrate`. Set `KIPIVO_E2E_DATABASE_URL` to that database URL when running `pnpm test:e2e`. This mode writes test accounts to the supplied database. Keep it separate from development and production data.
 

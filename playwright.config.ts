@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 
 const web = "http://127.0.0.1:4310";
 const api = "http://127.0.0.1:4311";
-const desktop = "http://127.0.0.1:4312";
+const desktop = "http://127.0.0.1:1420";
 const database = process.env.KIPIVO_E2E_DATABASE_URL;
 const server = { reuseExistingServer: false, timeout: 120_000 };
 const env = {
@@ -45,8 +45,8 @@ export default defineConfig({
     {
       ...server,
       command: database
-        ? "pnpm --filter desktop exec vite preview --port 4312 --strictPort"
-        : "pnpm dev:desktop-ui --port 4312",
+        ? "pnpm --filter desktop exec vite preview --port 1420 --strictPort"
+        : "pnpm dev:desktop-ui --port 1420",
       url: desktop,
     },
   ],

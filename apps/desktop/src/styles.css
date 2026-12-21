@@ -34,6 +34,7 @@
 .workspace header {
   padding: 18px 24px 10px 16px;
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .tool,
@@ -335,9 +336,12 @@
     gap: 8px;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 400px) {
   .workspace header {
-    padding-inline: 4px 8px;
+    padding-inline: 4px;
+  }
+  .workspace header button.tool {
+    padding-inline: 5px;
   }
 }
 @media (max-height: 440px) {

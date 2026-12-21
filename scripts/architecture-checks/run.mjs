@@ -1,14 +1,17 @@
-import { globSync, readFileSync } from "node:fs";
+import { globSync, readFileSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync, Visitor } from "oxc-parser";
+import { desktopBindings, desktopImportError, importsInvoke, nativeReexports } from "./desktop.mjs";
+import { resolveLocalImport } from "./resolve.mjs";
+import { isRouteHandlerImport } from "./web.mjs";
 
 // Allowed production dependencies, without the @kipivo/ prefix.
 const dependencies = {
   "apps/api": ["auth", "contract", "db"],
   "apps/cli": ["client", "contract", "link", "protocol", "daemon"],
-  "apps/desktop": ["client", "i18n", "ui"],
+  "apps/desktop": ["auth", "client", "i18n", "ui"],
   "apps/web": ["auth", "contract", "i18n", "ui"],
   "packages/auth": ["db"],
   "packages/client": ["contract", "link", "protocol"],
@@ -23,17 +26,17 @@ const dependencies = {
 
 const expectedEntries = {
   "apps/api": { "@kipivo/auth": "@kipivo/auth/server", "@kipivo/contract": "@kipivo/contract/api" },
+  "apps/desktop": { "@kipivo/auth": "@kipivo/auth/client/desktop" },
   "apps/web": { "@kipivo/auth": "@kipivo/auth/client", "@kipivo/contract": "@kipivo/contract/api" },
 };
 
 function isBrowserCompatible(unit, file) {
   switch (unit) {
     case "apps/web":
-      return !file.endsWith(".server.ts");
+      return !file.startsWith("src/server/") && !/\.server\.[cm]?[jt]sx?$/.test(file);
     case "packages/auth":
-      return file === "src/client.ts" || file.startsWith("src/client/");
     case "packages/i18n":
-      return file !== "src/server.ts";
+      return !/^src\/(?:server|proxy)(?:[./]|$)/.test(file);
     case "packages/ui":
       return file !== "src/vite.ts";
     default:
@@ -55,6 +58,7 @@ function isServerImport(spec) {
     "@kipivo/db",
     "@kipivo/i18n/server",
     "@orpc/server",
+    "@tanstack/react-start/server",
     "better-auth/minimal",
     "better-auth/adapters",
     "@kipivo/ui/vite",
@@ -67,16 +71,17 @@ function hasEntry(pkg, spec) {
   return Object.hasOwn(pkg.exports ?? {}, key);
 }
 
-function visitImports(file, source, check) {
+function parseModule(file, source) {
   const { program, errors } = parseSync(file, source);
   if (errors.length) throw new Error(`${file}: ${errors[0].message}`);
+  const imports = new Map();
 
   function visit(node) {
     const specifier = node.source ?? node.arguments?.[0] ?? node.expression;
     if (typeof specifier?.value === "string") {
-      check(specifier.value, node.type === "ImportExpression");
+      imports.set(node, specifier.value);
     } else if (specifier?.type === "TemplateLiteral" && !specifier.expressions.length) {
-      check(specifier.quasis[0].value.cooked, node.type === "ImportExpression");
+      imports.set(node, specifier.quasis[0].value.cooked);
     }
   }
 
@@ -91,6 +96,7 @@ function visitImports(file, source, check) {
       if (node.callee.name === "require") visit(node);
     },
   }).visit(program);
+  return { program, imports };
 }
 
 export function checkWorkspaceArchitecture(root) {
@@ -102,7 +108,7 @@ export function checkWorkspaceArchitecture(root) {
   const packages = new Map(manifests.map(({ pkg }) => [pkg.name, pkg]));
   for (const { manifest, pkg } of manifests) {
     const unit = path.dirname(manifest).split(path.sep).join("/");
-    const dir = path.join(root, unit);
+    const dir = realpathSync.native(path.join(root, unit));
     const isApp = unit.startsWith("apps/");
     const expected = (isApp ? "" : "@kipivo/") + path.basename(unit);
     if (pkg.name !== expected) errors.push(`${manifest}: expected name "${expected}"`);
@@ -140,31 +146,46 @@ export function checkWorkspaceArchitecture(root) {
       }
     }
 
+    const visited = new Set();
     for (const relative of globSync("src/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}", { cwd: dir })) {
-      const file = relative.split(path.sep).join("/");
+      const fullPath = realpathSync.native(path.join(dir, relative));
+      const file = path.relative(dir, fullPath).split(path.sep).join("/");
+      if (!file.startsWith("src/")) {
+        errors.push(`${unit}/${relative}: keep source files inside the package src directory`);
+        continue;
+      }
+      if (visited.has(file)) continue;
+      visited.add(file);
       if (
         /\.(test|spec)\.[^.]+$/.test(file) ||
         file.includes("/test-support/") ||
         file === "src/routeTree.gen.ts"
       )
         continue;
-      const fullPath = path.join(dir, file);
       const browser = isBrowserCompatible(unit, file);
-      visitImports(file, readFileSync(fullPath, "utf8"), (raw, dynamic) => {
+      const location = `${unit}/${file}`;
+      const module = parseModule(file, readFileSync(fullPath, "utf8"));
+      for (const [node, raw] of module.imports) {
         const spec = raw.split("?", 1)[0];
-        const location = `${unit}/${file}`;
         if (spec.startsWith(".") || path.isAbsolute(spec)) {
-          const target = path.relative(dir, path.resolve(path.dirname(fullPath), spec));
+          const resolved = resolveLocalImport(fullPath, spec);
+          const target = path.relative(dir, resolved);
+          const local = target.split(path.sep).join("/");
           if (target === ".." || target.startsWith(`..${path.sep}`) || path.isAbsolute(target)) {
             errors.push(`${location}: use a public package entry instead of "${spec}"`);
+          } else if (unit === "apps/desktop") {
+            // Preserve the resolved identity when tracing aliases and re-exports below.
+            if (desktopBindings.has(local)) module.imports.set(node, local);
+            const problem = desktopImportError(file, local);
+            if (problem) errors.push(`${location}: ${problem} ("${spec}")`);
           } else if (
-            (unit === "packages/auth" || unit === "packages/i18n") &&
             browser &&
-            /^src\/(?:server|proxy)(?:[./]|$)/.test(target.split(path.sep).join("/"))
+            !isBrowserCompatible(unit, local) &&
+            !(unit === "apps/web" && isRouteHandlerImport(file, local, node, module.program))
           ) {
             errors.push(`${location}: keep the server adapter out of browser code`);
           }
-          return;
+          continue;
         }
         if (packages.has(spec.split("/")[0])) {
           errors.push(`${location}: applications cannot be imported as packages`);
@@ -180,7 +201,8 @@ export function checkWorkspaceArchitecture(root) {
           errors.push(`${location}: use a public package entry instead of "${spec}"`);
         }
         const entry = expectedEntries[unit]?.[workspace];
-        if (entry && spec !== entry && spec !== "@kipivo/auth/proxy") {
+        const proxy = spec === "@kipivo/auth/proxy" && (unit === "apps/api" || unit === "apps/web");
+        if (entry && spec !== entry && !proxy) {
           errors.push(`${location}: use ${entry} instead of "${spec}"`);
         }
         if (
@@ -194,7 +216,7 @@ export function checkWorkspaceArchitecture(root) {
         if (
           unit === "apps/cli" &&
           workspace === "@kipivo/daemon" &&
-          !(dynamic && file === "src/commands/serve.ts")
+          !(node.type === "ImportExpression" && file === "src/commands/serve.ts")
         ) {
           errors.push(`${location}: only commands/serve.ts may dynamically import @kipivo/daemon`);
         }
@@ -202,12 +224,39 @@ export function checkWorkspaceArchitecture(root) {
           errors.push(`${location}: inject "${spec}" through a Core port`);
         }
         if (
+          unit === "apps/desktop" &&
+          workspace === "@kipivo/auth" &&
+          !/^src\/lib\/account[./]/.test(file)
+        ) {
+          errors.push(`${location}: use the desktop account adapter for authentication`);
+        }
+        if (
+          unit === "apps/desktop" &&
+          spec.startsWith("@tauri-apps/") &&
+          !file.startsWith("src/lib/")
+        ) {
+          errors.push(`${location}: import "${spec}" only in desktop src/lib/ adapters`);
+        }
+        if (
           (browser && isServerImport(spec)) ||
           (unit !== "apps/desktop" && spec.startsWith("@tauri-apps/"))
         ) {
           errors.push(`${location}: runtime-specific import "${spec}"`);
         }
-      });
+      }
+      if (unit === "apps/desktop" && file.startsWith("src/lib/")) {
+        const exposed = nativeReexports(module);
+        for (const spec of exposed) {
+          errors.push(`${location}: expose a desktop operation instead of re-exporting "${spec}"`);
+        }
+        if (!desktopBindings.has(file)) {
+          for (const [node, spec] of module.imports) {
+            if (!exposed.has(spec) && importsInvoke(node, spec)) {
+              errors.push(`${location}: use the generated commands instead of a raw Tauri invoke`);
+            }
+          }
+        }
+      }
     }
   }
   return errors;

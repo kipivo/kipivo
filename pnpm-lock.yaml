@@ -228,6 +228,9 @@ catalogs:
     '@tauri-apps/api':
       specifier: 2.13.0
       version: 2.13.0
+    '@tauri-apps/plugin-opener':
+      specifier: 2.7.3
+      version: 2.7.3
     '@voidmix/drizzle':
       specifier: 0.5.1
       version: 0.5.1
@@ -304,6 +307,9 @@ catalogs:
     drizzle-kit:
       specifier: 1.0.0-rc.6
       version: 1.0.0-rc.6
+    enhanced-resolve:
+      specifier: 5.27.3
+      version: 5.27.3
     lefthook:
       specifier: 2.3.3
       version: 2.3.3
@@ -358,6 +364,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: catalog:dev
         version: 5.1.2(vitest@5.1.2)
+      enhanced-resolve:
+        specifier: catalog:dev
+        version: 5.27.3
       lefthook:
         specifier: catalog:dev
         version: 2.3.3
@@ -447,6 +456,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@kipivo/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@kipivo/client':
         specifier: workspace:*
         version: link:../../packages/client
@@ -459,6 +471,9 @@ importers:
       '@tauri-apps/api':
         specifier: 'catalog:'
         version: 2.13.0
+      '@tauri-apps/plugin-opener':
+        specifier: 'catalog:'
+        version: 2.7.3
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -2006,6 +2021,9 @@ packages:
     resolution: {integrity: sha512-vWZwWKQonYVj82KWxLXXfY4v6wao53t+yFaDvwe+widsox7UJ2yJlzM/RKPFRyjNABkg9RTG6m7QprmZuyHk7g==}
     engines: {node: '>= 10'}
     hasBin: true
+
+  '@tauri-apps/plugin-opener@2.7.3':
+    resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
 
   '@turbo/darwin-64@2.11.17':
     resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
@@ -4592,6 +4610,10 @@ snapshots:
       '@tauri-apps/cli-win32-arm64-msvc': 2.13.1
       '@tauri-apps/cli-win32-ia32-msvc': 2.13.1
       '@tauri-apps/cli-win32-x64-msvc': 2.13.1
+
+  '@tauri-apps/plugin-opener@2.7.3':
+    dependencies:
+      '@tauri-apps/api': 2.13.0
 
   '@turbo/darwin-64@2.11.17':
     optional: true

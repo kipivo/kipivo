@@ -5,18 +5,23 @@
   "scripts": {
     "dev": "node scripts/desktop.mjs dev",
     "dev:ui": "vite",
+    "dev:web": "node scripts/web.mjs",
+    "generate": "node scripts/desktop.mjs generate",
     "build": "vite build",
     "bundle": "node scripts/desktop.mjs build",
     "check:desktop": "node scripts/desktop.mjs check",
     "test": "pnpm -w run test --project desktop",
     "test:agent": "node scripts/desktop.mjs agent",
+    "test:web": "pnpm -w run test:e2e --config tests/desktop-web.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kipivo/auth": "workspace:*",
     "@kipivo/client": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",
+    "@tauri-apps/plugin-opener": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

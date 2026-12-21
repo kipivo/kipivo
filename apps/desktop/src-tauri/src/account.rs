@@ -1,595 +1,315 @@
+//! Credential storage. The WebView cannot choose a backend, service, account name or file.
+#[cfg(all(dev, debug_assertions))]
+mod temporary;
+
 use std::{
-    sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
+    fs::{self, File},
+    path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[cfg(target_os = "macos")]
 use apple_native_keyring_store::keychain::Store;
 use keyring_core::{Entry, Error, api::CredentialStoreApi};
-use reqwest::{Client, StatusCode, Url, redirect::Policy};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde::Serialize;
 use tauri::State;
-use tokio::sync::{Mutex, watch};
+use tokio::sync::Mutex;
 #[cfg(windows)]
 use windows_native_keyring_store::Store;
 #[cfg(all(unix, not(target_os = "macos")))]
 use zbus_secret_service_keyring_store::Store;
 
-const CLIENT: &str = "kipivo-desktop";
-const CONFIG: &str = "ACCOUNT_CONFIG";
-const NETWORK: &str = "ACCOUNT_UNAVAILABLE";
-const STORAGE: &str = "ACCOUNT_STORAGE";
-const EXPIRED: &str = "ACCOUNT_EXPIRED";
-const LIMITED: &str = "ACCOUNT_LIMITED";
-type Result<T> = std::result::Result<T, &'static str>;
-
-fn web_origin(value: Option<&str>, dev: bool) -> Result<String> {
-    let value = value
-        .filter(|value| !value.is_empty())
-        .or(dev.then_some("http://127.0.0.1:3100"))
-        .ok_or(CONFIG)?;
-    let url = Url::parse(value).map_err(|_| CONFIG)?;
-    let origin = url.origin().ascii_serialization();
-    let local = dev
-        && url.scheme() == "http"
-        && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    if (url.scheme() != "https" && !local) || (value != origin && value != format!("{origin}/")) {
-        return Err(CONFIG);
-    }
-    Ok(origin)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+pub enum AccountError {
+    #[serde(rename = "ACCOUNT_CONFIG")]
+    Config,
+    #[serde(rename = "ACCOUNT_STORAGE")]
+    Storage,
 }
 
-struct Site {
-    origin: String,
-    identifier: String,
-    http: Client,
-    entry: fn(&str, &str) -> keyring_core::Result<Entry>,
-}
+type Result<T> = std::result::Result<T, AccountError>;
 
-impl Site {
-    fn new(identifier: &str) -> Result<Self> {
-        let origin = web_origin(option_env!("KIPIVO_WEB_URL"), identifier.ends_with(".dev"))?;
-        let http = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .redirect(Policy::none())
-            .build()
-            .map_err(|_| NETWORK)?;
-        Ok(Self {
-            origin,
-            identifier: identifier.into(),
-            http,
-            // Secret Service may start after the desktop app. Reconnect on each attempt.
-            entry: |service, origin| Store::new()?.build(service, origin, None),
-        })
-    }
+// ':' cannot occur in a bearer token. Keep the provisional state in the same
+// credential as the secret so a lost process (and its lock) cannot commit it.
+const PENDING: &str = "pending:";
 
-    // Keychain calls can block on the OS unlock dialog. Scope entries to this build and site.
-    async fn credential<T: Send + 'static>(
-        &self,
-        action: impl FnOnce(Entry) -> keyring_core::Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let service = self.identifier.clone();
-        let origin = self.origin.clone();
-        let entry = self.entry;
-        tauri::async_runtime::spawn_blocking(move || action(entry(&service, &origin)?))
-            .await
-            .map_err(|_| STORAGE)?
-            .map_err(|_| STORAGE)
-    }
-
-    async fn read(&self) -> Result<Option<String>> {
-        self.credential(|entry| match entry.get_password() {
-            Ok(token) => Ok(Some(token)),
-            Err(Error::NoEntry) => Ok(None),
-            Err(error) => Err(error),
-        })
-        .await
-    }
-
-    async fn clear(&self) -> Result<()> {
-        self.credential(|entry| match entry.delete_credential() {
-            Err(Error::NoEntry) => Ok(()),
-            result => result,
-        })
-        .await
-    }
-
-    fn post(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http
-            .post(format!("{}/api/auth/{path}", self.origin))
-            .header("Origin", &self.origin)
-    }
-
-    async fn viewer(&self, token: &str, temporary: bool) -> AccountStatus {
-        #[derive(Deserialize)]
-        struct Session {
-            user: Viewer,
-        }
-        // Only an authoritative null session invalidates a saved credential.
-        let Ok(response) = self
-            .http
-            .get(format!("{}/api/auth/get-session", self.origin))
-            .bearer_auth(token)
-            .send()
-            .await
-        else {
-            return AccountStatus::Offline;
-        };
-        if response.status() != StatusCode::OK {
-            return AccountStatus::Offline;
-        }
-        match response.json::<Option<Session>>().await {
-            Err(_) => AccountStatus::Offline,
-            Ok(Some(session)) => AccountStatus::SignedIn {
-                user: session.user,
-                temporary,
-            },
-            Ok(None) => AccountStatus::SignedOut,
-        }
-    }
-
-    async fn revoke(&self, token: &str) -> Result<()> {
-        let response = self
-            .post("sign-out")
-            .bearer_auth(token)
-            .json(&json!({}))
-            .send()
-            .await
-            .map_err(|_| NETWORK)?;
-        #[derive(Deserialize)]
-        struct SignedOut {
-            success: bool,
-        }
-        if !response.status().is_success()
-            || !response
-                .json::<SignedOut>()
-                .await
-                .is_ok_and(|value| value.success)
-        {
-            return Err(NETWORK);
-        }
-        Ok(())
-    }
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct Viewer {
-    name: String,
-    email: String,
-}
-
-#[derive(Serialize)]
-#[serde(
-    tag = "state",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum AccountStatus {
-    SignedOut,
-    Offline,
-    Pending {
-        code: String,
-        url: String,
-        retry_ms: u64,
-        retrying: bool,
-    },
-    SignedIn {
-        user: Viewer,
-        temporary: bool,
-    },
-}
-
-#[derive(Deserialize)]
-struct Codes {
-    device_code: String,
-    user_code: String,
-    expires_in: u64,
-    interval: u64,
-}
-
-struct Pending {
-    device_code: String,
-    code: String,
-    expires: Instant,
-    interval: Duration,
-    // None reserves the only in-flight exchange for this code.
-    next: Option<Instant>,
-    backoff: Duration,
-}
-
-impl Pending {
-    fn new(codes: Codes, now: Instant) -> Result<Self> {
-        if codes.user_code.len() != 8
-            || !codes
-                .user_code
-                .bytes()
-                .all(|c| b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(&c))
-            || codes.device_code.is_empty()
-            || !(1..=600).contains(&codes.expires_in)
-            || !(1..=codes.expires_in).contains(&codes.interval)
-        {
-            return Err(NETWORK);
-        }
-        let interval = Duration::from_secs(codes.interval);
-        Ok(Self {
-            device_code: codes.device_code,
-            code: codes.user_code,
-            expires: now + Duration::from_secs(codes.expires_in),
-            interval,
-            next: Some(now + interval),
-            backoff: Duration::ZERO,
-        })
-    }
-
-    fn status(&self, origin: &str) -> AccountStatus {
-        let now = Instant::now();
-        AccountStatus::Pending {
-            code: self.code.clone(),
-            url: format!("{origin}/device"),
-            retrying: !self.backoff.is_zero(),
-            retry_ms: self
-                .next
-                .unwrap_or(now + self.interval)
-                .min(self.expires)
-                .saturating_duration_since(now)
-                .as_millis() as u64
-                + 1,
-        }
-    }
-
-    fn schedule(&mut self, now: Instant, retry_after: Option<Duration>) {
-        self.backoff = match retry_after {
-            Some(_) => (self.backoff.max(self.interval) * 2).min(Duration::from_secs(60)),
-            None => Duration::ZERO,
-        };
-        let delay = self
-            .interval
-            .max(self.backoff)
-            .max(retry_after.unwrap_or_default());
-        self.next = Some(now + delay.min(self.expires.saturating_duration_since(now)));
-    }
-}
-
-enum Poll {
-    Pending,
-    SlowDown,
-    Retry(Duration),
-    Authorized {
-        token: String,
-        status: AccountStatus,
-    },
-}
-
-impl Site {
-    async fn issue(&self) -> Result<Pending> {
-        let response = self
-            .post("device/code")
-            .json(&json!({ "client_id": CLIENT }))
-            .send()
-            .await
-            .map_err(|_| NETWORK)?;
-        match response.status() {
-            StatusCode::OK => (),
-            StatusCode::TOO_MANY_REQUESTS => return Err(LIMITED),
-            _ => return Err(NETWORK),
-        }
-        let codes = response.json().await.map_err(|_| NETWORK)?;
-        Pending::new(codes, Instant::now())
-    }
-
-    async fn exchange(&self, device_code: &str) -> Result<Poll> {
-        #[derive(Deserialize)]
-        struct Token {
-            access_token: String,
-        }
-        #[derive(Deserialize)]
-        struct Failure {
-            error: String,
-        }
-
-        let Ok(response) = self
-            .post("device/token")
-            .json(&json!({
-                "client_id": CLIENT,
-                "device_code": device_code,
-                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-            }))
-            .send()
-            .await
-        else {
-            return Ok(Poll::Retry(Duration::ZERO));
-        };
-        match response.status() {
-            StatusCode::OK => {
-                let Ok(Token {
-                    access_token: token,
-                }) = response.json::<Token>().await
-                else {
-                    return Ok(Poll::Retry(Duration::ZERO));
-                };
-                if token.is_empty() {
-                    return Err(NETWORK);
-                }
-                let status = self.viewer(&token, false).await;
-                Ok(Poll::Authorized { token, status })
-            }
-            StatusCode::BAD_REQUEST => {
-                let Ok(failure) = response.json::<Failure>().await else {
-                    return Ok(Poll::Retry(Duration::ZERO));
-                };
-                match failure.error.as_str() {
-                    "authorization_pending" => Ok(Poll::Pending),
-                    "slow_down" => Ok(Poll::SlowDown),
-                    "expired_token" | "invalid_grant" => Err(EXPIRED),
-                    "access_denied" => Err("ACCOUNT_DENIED"),
-                    _ => Err(NETWORK),
-                }
-            }
-            status
-                if status.is_server_error()
-                    || matches!(
-                        status,
-                        StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT
-                    ) =>
-            {
-                // Better Auth uses X-Retry-After. A reverse proxy may send Retry-After.
-                let seconds = ["retry-after", "x-retry-after"]
-                    .iter()
-                    .filter_map(|name| response.headers().get(*name)?.to_str().ok()?.parse().ok())
-                    .max()
-                    .unwrap_or(0);
-                Ok(Poll::Retry(Duration::from_secs(seconds)))
-            }
-            _ => Err(NETWORK),
-        }
-    }
+trait Slot {
+    fn read(&mut self) -> Result<Option<String>>;
+    fn write(&mut self, value: &str) -> Result<()>;
+    fn clear(&mut self) -> Result<()>;
 }
 
 #[derive(Default)]
-enum Login {
+enum Backend {
     #[default]
-    Idle,
-    Waiting {
-        request: Pending,
-        persist: bool,
-    },
-    Temporary(String),
+    Keyring,
+    #[cfg(all(dev, debug_assertions))]
+    Temporary(temporary::Temporary),
 }
 
-impl Login {
-    async fn restore(&mut self, site: &Site) -> Result<AccountStatus> {
-        if let Self::Temporary(token) = self {
-            let status = site.viewer(token, true).await;
-            if matches!(status, AccountStatus::SignedOut) {
-                *self = Self::Idle;
-            }
-            return Ok(status);
-        }
-        let Some(token) = site.read().await? else {
-            return Ok(AccountStatus::SignedOut);
+struct Write {
+    receipt: Option<u32>,
+    token: String,
+}
+
+#[derive(Default)]
+struct Writes {
+    next_id: u32,
+    pending: Option<Write>,
+}
+
+impl Writes {
+    // Invalidate before checking storage availability. A late confirmation must
+    // never commit a write once its owner cancelled or the next page tried to load.
+    fn abandon(&mut self, token: Option<&str>) -> bool {
+        let Some(write) = self.pending.as_mut() else {
+            return false;
         };
-        let status = site.viewer(&token, false).await;
-        if matches!(status, AccountStatus::SignedOut) {
-            site.clear().await?;
+        if token.is_some_and(|token| token != write.token) {
+            return false;
         }
-        Ok(status)
+        write.receipt = None;
+        true
     }
 }
 
-pub struct Account {
-    site: Result<Site>,
-    // Serialize credential changes, but let cancellation proceed during the exchange.
-    login: Mutex<Login>,
-    cancel: watch::Sender<u64>,
-    aborted: AtomicU64,
+struct Storage {
+    backend: Backend,
+    writes: Writes,
+    lock: Option<File>,
 }
 
-impl Account {
-    pub fn new(identifier: &str) -> Self {
+// All processes using this application identifier share the OS credential store.
+// The lock file stays empty. A competing host must not wait on another host's OS prompt.
+fn lock_keyring(directory: &Path) -> Result<File> {
+    fs::create_dir_all(directory).map_err(|_| AccountError::Storage)?;
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("keyring.lock"))
+        .map_err(|_| AccountError::Storage)?;
+    file.try_lock().map_err(|_| AccountError::Storage)?;
+    Ok(file)
+}
+
+pub struct Credentials {
+    identifier: String,
+    origin: Option<String>,
+    directory: Option<PathBuf>,
+    entry: fn(&str, &str) -> keyring_core::Result<Entry>,
+    gate: Arc<Mutex<Storage>>,
+}
+
+impl Credentials {
+    pub fn new(identifier: &str, origin: Option<String>, directory: Option<PathBuf>) -> Self {
+        #[cfg(all(dev, debug_assertions))]
+        let backend = temporary::select(
+            identifier,
+            origin.as_deref(),
+            std::env::var("KIPIVO_DEV_TOKEN_STORE").ok().as_deref(),
+        );
+        #[cfg(not(all(dev, debug_assertions)))]
+        let backend = Backend::Keyring;
+        Self::with_backend(identifier, origin, directory, backend)
+    }
+
+    fn with_backend(
+        identifier: &str,
+        origin: Option<String>,
+        directory: Option<PathBuf>,
+        backend: Backend,
+    ) -> Self {
         Self {
-            site: Site::new(identifier),
-            login: Mutex::new(Login::Idle),
-            cancel: watch::channel(0).0,
-            aborted: AtomicU64::new(0),
+            identifier: identifier.into(),
+            origin,
+            directory,
+            // Secret Service may start after the desktop app. Reconnect on each attempt.
+            entry: |service, origin| Store::new()?.build(service, origin, None),
+            gate: Arc::new(Mutex::new(Storage {
+                backend,
+                writes: Writes::default(),
+                lock: None,
+            })),
         }
     }
 
-    fn site(&self) -> Result<&Site> {
-        self.site.as_ref().map_err(|error| *error)
-    }
-
-    async fn cancel_sign_in(&self) -> Result<AccountStatus> {
-        // Cancelling a code request must never delete a previously saved credential.
-        let mut id = 0;
-        self.cancel.send_modify(|n| {
-            *n += 1;
-            id = *n;
-        });
-        let mut state = self.login.lock().await;
-        if matches!(*state, Login::Waiting { .. }) {
-            *state = Login::Idle;
-            return Ok(AccountStatus::SignedOut);
-        }
-        if self.aborted.load(Ordering::Acquire) >= id {
-            return Ok(AccountStatus::SignedOut);
-        }
-        // Redemption or startup restore may already have found a session before Cancel.
-        state.restore(self.site()?).await
-    }
-
-    async fn start_sign_in(&self) -> Result<AccountStatus> {
-        let site = self.site()?;
-        let mut cancelled = self.cancel.subscribe();
-        let mut state = self.login.lock().await;
-        if let Login::Waiting { request: login, .. } = &*state
-            && login.expires > Instant::now()
-        {
-            return Ok(login.status(&site.origin));
-        }
-        // A locked store may already contain a session. Never replace an unreadable entry.
-        let persist = match state.restore(site).await {
-            Ok(AccountStatus::SignedOut) => true,
-            Err(STORAGE) => false,
-            result => return result,
-        };
-        let login = tokio::select! {
-            biased;
-            _ = cancelled.changed() => {
-                self.aborted.store(*cancelled.borrow(), Ordering::Release);
-                return Ok(AccountStatus::SignedOut);
-            }
-            result = site.issue() => match result {
-                Ok(login) => login,
-                Err(error) => {
-                    if cancelled.has_changed().unwrap_or(false) {
-                        self.aborted
-                            .store(*cancelled.borrow_and_update(), Ordering::Release);
+    async fn access<T: Send + 'static>(
+        &self,
+        action: impl FnOnce(Result<&mut dyn Slot>, &mut Writes) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let service = self.identifier.clone();
+        let origin = self.origin.clone().ok_or(AccountError::Config)?;
+        let directory = self.directory.clone();
+        let entry = self.entry;
+        // Keep the permit in the worker even if the WebView closes during an OS prompt.
+        let mut storage = self.gate.clone().lock_owned().await;
+        tauri::async_runtime::spawn_blocking(move || {
+            let Storage {
+                backend,
+                writes,
+                lock,
+            } = &mut *storage;
+            match backend {
+                Backend::Keyring => {
+                    // Keep the file locked across a provisional save until confirmation or rollback.
+                    let guard = match lock.take() {
+                        Some(file) => file,
+                        None => lock_keyring(directory.as_deref().ok_or(AccountError::Storage)?)?,
+                    };
+                    let mut slot = entry(&service, &origin);
+                    let slot = slot
+                        .as_mut()
+                        .map_err(|_| AccountError::Storage)
+                        .map(|slot| slot as &mut dyn Slot);
+                    let result = action(slot, writes);
+                    if writes.pending.is_some() {
+                        *lock = Some(guard);
                     }
-                    return Err(error);
+                    result
                 }
-            },
-        };
-        // Never follow a URL supplied by the API or WebView. Only the public user code leaves Rust.
-        let url = format!("{}/device?user_code={}", site.origin, login.code);
-        // The desktop also shows the manual entry URL in case the system has no default browser.
-        let _ = tauri::async_runtime::spawn_blocking(move || open::that_detached(url)).await;
-        let status = login.status(&site.origin);
-        *state = Login::Waiting {
-            request: login,
-            persist,
-        };
-        Ok(status)
+                #[cfg(all(dev, debug_assertions))]
+                Backend::Temporary(slot) => action(Ok(slot), writes),
+            }
+        })
+        .await
+        .map_err(|_| AccountError::Storage)?
     }
 
-    async fn status(&self) -> Result<AccountStatus> {
-        let site = self.site()?;
-        let mut state = self.login.lock().await;
-        let Login::Waiting { request, .. } = &mut *state else {
-            return state.restore(site).await;
-        };
-        let now = Instant::now();
-        if now >= request.expires {
-            *state = Login::Idle;
-            return Err(EXPIRED);
-        }
-        if request.next.is_none_or(|next| next > now) {
-            return Ok(request.status(&site.origin));
-        }
-        request.next = None;
-        let code = request.device_code.clone();
-        drop(state);
-
-        let result = site.exchange(&code).await;
-        let mut state = self.login.lock().await;
-        let now = Instant::now();
-        let (request, persist) = match &mut *state {
-            Login::Waiting { request, persist }
-                if request.device_code == code && now < request.expires =>
-            {
-                (request, *persist)
-            }
-            _ => {
-                // A cancelled, expired or superseded exchange must never install a session.
-                let expired =
-                    matches!(&*state, Login::Waiting {request, ..} if request.device_code == code);
-                if expired {
-                    *state = Login::Idle;
+    async fn load(&self) -> Result<Option<String>> {
+        self.access(|slot, writes| {
+            // A new WebView or host may load before the previous page confirmed its save.
+            writes.abandon(None);
+            let slot = slot?;
+            let saved = match slot.read()? {
+                Some(value) if value.starts_with(PENDING) => {
+                    slot.clear()?;
+                    None
                 }
-                drop(state);
-                if let Ok(Poll::Authorized { token, .. }) = result {
-                    let _ = site.revoke(&token).await;
+                Some(token) => {
+                    validate(&token)?;
+                    Some(token)
                 }
-                return if expired {
-                    Err(EXPIRED)
-                } else {
-                    Ok(AccountStatus::SignedOut)
-                };
-            }
-        };
-        let (token, mut status) = match result {
-            Ok(Poll::Authorized { token, status }) => (token, status),
-            Ok(outcome) => {
-                let retry = match outcome {
-                    Poll::Retry(delay) => Some(delay),
-                    Poll::SlowDown => {
-                        request.interval += Duration::from_secs(5);
-                        None
-                    }
-                    _ => None,
-                };
-                request.schedule(now, retry);
-                return Ok(request.status(&site.origin));
-            }
-            Err(error) => {
-                *state = Login::Idle;
-                return Err(error);
-            }
-        };
-        *state = Login::Idle;
-        if matches!(status, AccountStatus::SignedOut) {
-            return Err(EXPIRED);
-        }
-        // A failed write falls back to native memory, never a plaintext file.
-        if persist {
-            let secret = token.clone();
-            if site
-                .credential(move |entry| entry.set_password(&secret))
-                .await
-                .is_ok()
-            {
-                return Ok(status);
-            }
-        }
-        *state = Login::Temporary(token);
-        if let AccountStatus::SignedIn { temporary, .. } = &mut status {
-            *temporary = true;
-        }
-        Ok(status)
+                None => None,
+            };
+            writes.pending = None;
+            Ok(saved)
+        })
+        .await
     }
 
-    async fn sign_out(&self) -> Result<AccountStatus> {
-        let site = self.site()?;
-        let mut state = self.login.lock().await;
-        let token = match std::mem::take(&mut *state) {
-            Login::Waiting { .. } => None,
-            Login::Temporary(token) => Some(token),
-            Login::Idle => {
-                let token = site.read().await?;
-                if token.is_some() {
-                    site.clear().await?;
-                }
-                token
+    async fn save(&self, token: String) -> Result<u32> {
+        validate(&token)?;
+        self.access(move |slot, writes| {
+            let slot = slot?;
+            if writes.pending.is_some() || slot.read()?.is_some() {
+                return Err(AccountError::Storage);
             }
-        };
-        drop(state);
-        if let Some(token) = token {
-            site.revoke(&token)
-                .await
-                .map_err(|_| "ACCOUNT_LOCAL_ONLY")?;
-        }
-        Ok(AccountStatus::SignedOut)
+            let id = writes.next_id.checked_add(1).ok_or(AccountError::Storage)?;
+            slot.write(&format!("{PENDING}{token}"))?;
+            writes.next_id = id;
+            writes.pending = Some(Write {
+                receipt: Some(id),
+                token,
+            });
+            Ok(id)
+        })
+        .await
+    }
+
+    async fn confirm(&self, write_id: u32) -> Result<()> {
+        self.access(move |slot, writes| {
+            let write = writes
+                .pending
+                .as_mut()
+                .filter(|write| write.receipt == Some(write_id))
+                .ok_or(AccountError::Storage)?;
+            // A receipt is single-use, including a failed attempt to promote its value.
+            write.receipt = None;
+            let slot = slot?;
+            let saved = slot.read()?;
+            if saved.as_deref().and_then(|v| v.strip_prefix(PENDING)) != Some(&write.token) {
+                return Err(AccountError::Storage);
+            }
+            slot.write(&write.token)?;
+            writes.pending = None;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn delete(&self, token: String) -> Result<bool> {
+        validate(&token)?;
+        self.access(move |slot, writes| {
+            let abandoned = writes.abandon(Some(&token));
+            let slot = slot?;
+            let matches = slot
+                .read()?
+                .is_some_and(|value| value.strip_prefix(PENDING).unwrap_or(&value) == token);
+            if matches {
+                slot.clear()?;
+            }
+            if abandoned {
+                writes.pending = None;
+            }
+            Ok(matches)
+        })
+        .await
     }
 }
 
-#[tauri::command]
-pub async fn start_sign_in(account: State<'_, Account>) -> Result<AccountStatus> {
-    account.start_sign_in().await
+fn validate(token: &str) -> Result<()> {
+    if (1..=4096).contains(&token.len())
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._~+/=".contains(&byte))
+    {
+        Ok(())
+    } else {
+        Err(AccountError::Storage)
+    }
+}
+
+impl Slot for Entry {
+    fn read(&mut self) -> Result<Option<String>> {
+        match self.get_password() {
+            Ok(value) => Ok(Some(value)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(_) => Err(AccountError::Storage),
+        }
+    }
+
+    fn write(&mut self, value: &str) -> Result<()> {
+        self.set_password(value).map_err(|_| AccountError::Storage)
+    }
+
+    fn clear(&mut self) -> Result<()> {
+        match self.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(_) => Err(AccountError::Storage),
+        }
+    }
 }
 
 #[tauri::command]
-pub async fn cancel_sign_in(account: State<'_, Account>) -> Result<AccountStatus> {
-    account.cancel_sign_in().await
+pub async fn load_token(credentials: State<'_, Credentials>) -> Result<Option<String>> {
+    credentials.load().await
 }
 
 #[tauri::command]
-pub async fn account_status(account: State<'_, Account>) -> Result<AccountStatus> {
-    account.status().await
+pub async fn save_token(credentials: State<'_, Credentials>, token: String) -> Result<u32> {
+    credentials.save(token).await
 }
 
 #[tauri::command]
-pub async fn sign_out(account: State<'_, Account>) -> Result<AccountStatus> {
-    account.sign_out().await
+pub async fn confirm_token_save(credentials: State<'_, Credentials>, write_id: u32) -> Result<()> {
+    credentials.confirm(write_id).await
+}
+
+#[tauri::command]
+pub async fn delete_token(credentials: State<'_, Credentials>, token: String) -> Result<bool> {
+    credentials.delete(token).await
 }
 
 #[cfg(test)]

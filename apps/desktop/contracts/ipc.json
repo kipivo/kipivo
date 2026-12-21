@@ -1,0 +1,33 @@
+{
+  "commands": {
+    "load_token": { "args": {}, "ok": null },
+    "save_token": { "args": { "token": "example" }, "ok": 1 },
+    "confirm_token_save": { "args": { "writeId": 1 }, "ok": null },
+    "delete_token": { "args": { "token": "example" }, "ok": true },
+    "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
+    "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
+    "send_message": {
+      "args": { "prompt": "", "events": "__CHANNEL__:42" },
+      "error": "INVALID_PROMPT"
+    },
+    "stop_reply": { "args": { "channelId": 42 }, "ok": false }
+  },
+  "events": {
+    "working": { "type": "working" },
+    "message": { "type": "message", "text": "Hello" }
+  },
+  "errors": {
+    "chat": ["CHAT_BUSY", "CHAT_UNAVAILABLE", "FOLDER_OPEN_FAILED", "SCRATCH_CREATE_FAILED"],
+    "agent": [
+      "INVALID_PROMPT",
+      "FOLDER_UNAVAILABLE",
+      "CODEX_UNAVAILABLE",
+      "CODEX_START_FAILED",
+      "CODEX_TIMEOUT",
+      "CODEX_EVENT_TOO_LARGE",
+      "CODEX_FAILED",
+      "STOPPED"
+    ],
+    "account": ["ACCOUNT_CONFIG", "ACCOUNT_STORAGE"]
+  }
+}

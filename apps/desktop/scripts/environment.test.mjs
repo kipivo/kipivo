@@ -3,7 +3,29 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
-import { desktopCommand } from "./environment.mjs";
+import { desktopCommand, desktopWebEnv } from "./environment.mjs";
+
+test("desktop web development isolates the site, database and account integrations", () => {
+  const env = {
+    WEB_PORT: "5555",
+    API_PORT: "5556",
+    API_UPSTREAM_URL: "https://api.example.test",
+    BETTER_AUTH_URL: "https://app.example.test",
+    DATABASE_URL: "unused",
+    GITHUB_CLIENT_ID: "unused",
+    AUTH_EMAIL_WEBHOOK_URL: "https://example.test/",
+    PATH: "/example",
+  };
+  const dev = desktopWebEnv(env);
+  assert.equal(dev.DATABASE_URL, "");
+  assert.equal(dev.BETTER_AUTH_URL, `http://127.0.0.1:${dev.WEB_PORT}`);
+  assert.equal(dev.API_UPSTREAM_URL, `http://127.0.0.1:${dev.API_PORT}`);
+  assert.equal(dev.GITHUB_CLIENT_ID, "");
+  assert.equal(dev.AUTH_EMAIL_WEBHOOK_URL, "");
+  assert.ok(dev.BETTER_AUTH_SECRET !== desktopWebEnv(env).BETTER_AUTH_SECRET);
+  assert.equal(dev.PATH, env.PATH);
+  assert.equal(env.DATABASE_URL, "unused");
+});
 
 test("production keeps the original installation and accepts Tauri flags", () => {
   const flags = ["--ci", "--bundles", "dmg"];

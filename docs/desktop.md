@@ -1,15 +1,47 @@
 # Desktop development
 
-The desktop app uses React and Vite in a Tauri 2 WebView. The [host](../apps/desktop/src-tauri/src/main.rs) owns the folder picker and active conversation. The [Rust agent crate](../crates/agent) launches the local Codex CLI and forwards public messages and work status through a Tauri channel. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory.
+The desktop app uses React and Vite in a Tauri 2 WebView. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and call an [in-memory session](../apps/desktop/src-tauri/src/chat/session.rs). The [Rust agent crate](../crates/agent) launches the local Codex CLI and forwards public messages and work status through a Tauri channel. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for IPC, state ownership and provider boundaries.
 
 ## Run the app
 
 1. Install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/), Rust with Clippy and rustfmt, and the workspace dependencies. The [mise configuration](../mise.toml) pins the development toolchain.
 2. Check `codex --version` and `codex login status`. Install the [Codex CLI](https://developers.openai.com/codex/cli/) or run `codex login` if needed. Do not put credentials in the frontend environment.
-3. Run `pnpm dev:desktop`. Tauri starts Vite at `http://127.0.0.1:1420`. Stop any standalone `pnpm dev:desktop-ui` preview first.
+3. Run `pnpm dev:desktop`. Tauri starts Vite at `http://127.0.0.1:1420`. Stop any desktop preview first.
 4. Choose a project you trust. Try asking which file starts the application and follow up by asking how it is tested. Use **Stop reply** to interrupt a turn. Use **Edit prompt** after a failed turn to revise and resend the question.
 
 The desktop searches the process PATH and common installation directories, including Homebrew and nvm on macOS. For a nonstandard installation, set `KIPIVO_CODEX_BIN` to an absolute executable path in the environment that starts the app. A desktop launcher may have a different PATH from your terminal.
+
+## Develop in a browser
+
+Run `pnpm dev:web` inside `apps/desktop`, or use either command from the repository root.
+
+```sh
+pnpm --filter desktop dev:web
+pnpm dev:desktop-web
+```
+
+Open [the desktop UI](http://127.0.0.1:1420). One command starts three Vite servers with hot reload. The desktop page uses port 1420, the website uses 3100 and the API uses 3101. Stop any existing services on those ports first. Press **Ctrl+C** to stop all three.
+
+- Choose **Sign in**. The approval page opens in a new tab. If the browser blocks it, use the link below the code. Create a disposable account, compare the codes and approve. The desktop bearer token stays in the current tab's memory. Reloading clears it, while the website keeps its own cookie. Choose **Sign out of desktop** before reloading to revoke the device session.
+- The API uses in-memory PGlite even when the workspace has a configured database. Restarting it discards test accounts. The launcher disables external email delivery and social login.
+- **Choose folder** cycles through sample folder names. Send and stop a simulated reply or start a new chat. This page has no native IPC, file access or Codex process. Use `pnpm dev:desktop` to test those operations. For layout and draft editing alone, `pnpm dev:desktop-ui` starts only Vite.
+
+To run the browser checks, stop the development command first. Install Chromium once with `pnpm test:browser:install`, then run `pnpm --filter desktop test:web`. The tests start their own disposable environment and stop it on completion.
+
+## Generate IPC bindings
+
+The [Rust command list](../apps/desktop/src-tauri/src/main.rs) drives both the Tauri handler and the TypeScript bindings. Register commands there and derive `specta::Type` on public payloads and errors. After changing a command or a channel event, run the following from the repository root.
+
+```sh
+pnpm --filter desktop generate
+pnpm --filter desktop typecheck
+pnpm --filter desktop test
+pnpm check:desktop
+```
+
+Commit the [chat bindings](../apps/desktop/src/lib/chat.bindings.gen.ts), [account bindings](../apps/desktop/src/lib/account.bindings.gen.ts) and [shared event type](../packages/client/src/agent-event.gen.ts) with the Rust change. The browser and TypeScript builds use these files directly and need no Rust toolchain. Each adapter can import only its own command group. The architecture checks enforce this rule. The shared reducer imports just the event type.
+
+Keep the [wire examples](../apps/desktop/contracts/ipc.json) in sync with public inputs, results and errors. The adapter tests exercise the examples against a simulated host. The native checks run the registered handlers in Tauri's mock runtime and compare freshly generated files with the checked-in copies. A missing or stale file fails CI without rewriting the source tree.
 
 ## Sign in through the browser
 
@@ -17,13 +49,29 @@ The desktop searches the process PATH and common installation directories, inclu
 2. Sign in or create an account in the system browser. If it does not open, visit the address shown in the app and enter the eight-character code.
 3. Check the account email and compare the code with your own desktop window. Choose **Codes match, sign in** only if both are correct. Decline unexpected requests. Return to the desktop app and allow a few seconds for the account to appear.
 
-Each code lasts ten minutes. The desktop retries automatically if the connection drops or the server asks it to slow down. **Cancel sign-in** stops a pending sign-in even while the app is waiting for the server. If you decline or the code expires, start again from the app.
+Each code lasts ten minutes. The desktop retries automatically if the connection drops or the server asks it to slow down. Press **Esc** or choose **Cancel sign-in** to close the dialog immediately and continue editing. Cancellation preserves any established session. If you reload before a save is confirmed, the host removes the unfinished write before restoring a session. A browser page that is already open can be closed without approving the request. If you decline or the code expires, start again from the app.
 
-Kipivo saves its desktop session in macOS Keychain, Windows Credential Manager or Linux Secret Service. Unlock the credential store if prompted. If it cannot be read, **Continue sign-in** retries access and allows a temporary sign-in without overwriting an unreadable entry. If the store remains unavailable or rejects a write, the app keeps the new session in native memory until you quit and displays a notice. It never writes a plaintext fallback file.
+New desktop sessions appear as **Kipivo Desktop** in the web account's device list. The name identifies the client software. Check the session time before revoking a session if you use several computers.
 
-The app checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. If the credential store is locked, automatic checks pause. Unlock the store and select your account to retry. On Linux, you can start Secret Service and retry without restarting Kipivo.
+Kipivo saves its desktop session in macOS Keychain, Windows Credential Manager or Linux Secret Service. Unlock the credential store if prompted. If it cannot be read, **Continue sign-in** retries access and allows a temporary sign-in without overwriting an unreadable entry. If the store remains unavailable or rejects the initial write, the app keeps the new session in WebView memory until you reload or quit and displays a notice. It never writes a plaintext fallback file.
 
-Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server is unreachable, the app reports that only local sign-out succeeded. The browser and Codex CLI keep their own sessions.
+Only confirmed saves can restore a session. If you quit before confirmation or the store refuses confirmation, the next startup discards the unfinished save. Unlock the store and retry if cleanup fails.
+
+The app checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. If the credential store is locked, automatic checks pause. Unlock the store and select your account to retry. On Linux, you can start Secret Service and retry without restarting Kipivo. If the server confirms a session has expired, the app clears the displayed account even when the credential store refuses deletion. Select **Continue sign-in** to retry or use a temporary session.
+
+Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If another instance has switched accounts, Kipivo refreshes the displayed account and leaves the replacement session intact. Check the new email before signing out again. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server is unreachable, the app reports that only local sign-out succeeded. The browser and Codex CLI keep their own sessions.
+
+### Test without the system credential store
+
+Start a local test website with `pnpm dev:web` using an empty `DATABASE_URL` for a disposable database. In another terminal, explicitly enable temporary storage for the desktop development process.
+
+```sh
+KIPIVO_DEV_TOKEN_STORE=temporary pnpm dev:desktop
+```
+
+Use a disposable account. This mode stores the bearer value in a temporary file without encryption. The native host holds the only file handle. Reloading the WebView can restore the session during the same run. Signing out closes the file and attempts server revocation. The operating system removes the file when the last handle closes, including on process exit. Quitting alone does not revoke a server session.
+
+This option requires a debug development host, a `.dev` application ID and a loopback website. Packaged applications exclude the temporary backend. An unavailable system credential store never enables it automatically.
 
 ### Configure the web origin
 
@@ -34,11 +82,13 @@ KIPIVO_WEB_URL=http://127.0.0.1:3200 pnpm dev:desktop
 KIPIVO_WEB_URL=https://app.example.com pnpm build:desktop:prod
 ```
 
+The WebView calls the public web origin through Better Auth with cookies omitted. The API allows the bundled origins `tauri://localhost` and `http://tauri.localhost`. The Vite origin `http://127.0.0.1:1420` is supported with a loopback website. For a remote website use a bundled build. Proxies must forward `OPTIONS`, `Origin`, preflight headers and `Authorization`.
+
 Set the public `KIPIVO_WEB_URL` repository variable for the Desktop workflow. Changing the origin requires a rebuild. Keep database credentials and the Better Auth secret on the API server. When upgrading an existing database, apply the [device authorization migration](./database.md#use-an-existing-postgresql-server) before enabling desktop sign-in.
 
 ## Recover a chat
 
-**New chat** clears the conversation and keeps the visible folder. Reloading the window clears both the conversation and its folder. The editor accepts drafts while the host resets, and sending stays disabled until the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
+**New chat** clears the conversation and the old draft, and keeps the visible folder. Reloading the window clears both the conversation and its folder. You can type while the host resets. The editor keeps those edits and enables sending once the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
 
 Stopping targets the active reply. If Codex already finished and the final message is still in transit, the completed reply appears in the transcript. A confirmed cancellation shows **Stopped**.
 

@@ -1,5 +1,6 @@
-/** Public events emitted by crates/agent. Native thread IDs stay in the host. */
-export type AgentEvent = { type: "working" } | { type: "message"; text: string };
+import type { Event as AgentEvent } from "./agent-event.gen.ts";
+
+export type { AgentEvent };
 export type ChatMessage = { role: "user" | "assistant"; text: string };
 
 export interface Conversation {

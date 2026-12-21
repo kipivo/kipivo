@@ -6,7 +6,7 @@ use std::{
 };
 use tokio::process::Command;
 
-use crate::AgentError;
+use super::{AgentError, ThreadId};
 
 fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default())
@@ -55,10 +55,17 @@ fn resolve(bin: Option<OsString>, dirs: &[PathBuf]) -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-pub(crate) fn command(directory: &Path) -> Result<Command, AgentError> {
+pub(super) fn command(directory: &Path, thread: Option<&ThreadId>) -> Result<Command, AgentError> {
+    prepare(directory, thread, env::var_os("KIPIVO_CODEX_BIN"))
+}
+
+fn prepare(
+    directory: &Path,
+    thread: Option<&ThreadId>,
+    binary: Option<OsString>,
+) -> Result<Command, AgentError> {
     let dirs = search_dirs();
-    let bin =
-        resolve(env::var_os("KIPIVO_CODEX_BIN"), &dirs).ok_or(AgentError::CodexUnavailable)?;
+    let bin = resolve(binary, &dirs).ok_or(AgentError::CodexUnavailable)?;
     let path = env::join_paths(
         bin.parent()
             .into_iter()
@@ -82,6 +89,11 @@ pub(crate) fn command(directory: &Path) -> Result<Command, AgentError> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    if let Some(thread) = thread {
+        command.args(["resume", &thread.0]);
+    }
+    // The prompt is sent over stdin. Never pass it as a command or an argument.
+    command.arg("-");
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(windows)]
@@ -92,6 +104,31 @@ pub(crate) fn command(directory: &Path) -> Result<Command, AgentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_turns_use_the_same_read_only_policy_and_stdin() {
+        let binary = env::current_exe().unwrap();
+        let thread = ThreadId("123-ab".into());
+        for handle in [None, Some(&thread)] {
+            let command = prepare(Path::new("."), handle, Some(binary.clone().into())).unwrap();
+            let mut expected = vec![
+                "exec",
+                "--json",
+                "--sandbox",
+                "read-only",
+                "--ignore-user-config",
+                "--ignore-rules",
+                "--skip-git-repo-check",
+            ];
+            if handle.is_some() {
+                expected.extend(["resume", "123-ab"]);
+            }
+            expected.push("-");
+            let command = command.as_std();
+            assert_eq!(command.get_program(), binary);
+            assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        }
+    }
 
     #[test]
     fn only_absolute_overrides_are_allowed() {
