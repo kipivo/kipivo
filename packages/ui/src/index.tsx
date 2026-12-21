@@ -3,6 +3,7 @@ import { useId } from "react";
 
 export { ThemeProvider, VoidmixProvider } from "@voidmix/ui";
 export { Button } from "@voidmix/ui/components/button";
+export { DropdownMenu } from "@voidmix/ui/components/dropdown-menu";
 export { TextField } from "@voidmix/ui/components/text-field";
 
 export function KipivoIcon({ size = 96, className }: { size?: number; className?: string }) {

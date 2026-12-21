@@ -12,6 +12,7 @@ fn codex() -> Launch {
     Launch::Codex {
         prompt: "test".into(),
         resume: None,
+        access: CodexAccess::ReadOnly,
     }
 }
 
@@ -24,6 +25,7 @@ impl Session {
         let (stopped, _) = watch::channel(false);
         self.lock().unwrap().active = Some(Active {
             id,
+            may_write: false,
             cancel,
             stopped: stopped.clone(),
             input: None,
@@ -193,4 +195,143 @@ async fn only_a_confirmed_current_selection_closes_an_idle_interactive_process()
     let (_lease, folder, ..) = session.reserve(2, Launch::External {}).unwrap();
     assert_eq!(folder, Some(project));
     assert!(session.write(1, "stale".into()).is_err());
+}
+
+fn with_access(access: CodexAccess) -> Launch {
+    Launch::Codex {
+        prompt: "test".into(),
+        resume: Some("ab-12".into()),
+        access,
+    }
+}
+
+#[tokio::test]
+async fn access_requires_a_picked_project_and_native_confirmation() {
+    let session = Session::default();
+    let write = CodexAccess::WorkspaceWrite;
+    let full = CodexAccess::FullAccess;
+    let denied = |access| {
+        matches!(
+            session.reserve(1, with_access(access)),
+            Err(ChatError::AccessRequired)
+        )
+    };
+    for mode in [write, full] {
+        assert!(denied(mode));
+        assert_eq!(
+            session
+                .request_access(mode, async |_| panic!("no project"))
+                .await,
+            Err(ChatError::AccessRequired)
+        );
+    }
+    let project = PathBuf::from("example");
+    session
+        .select_folder(session.begin_selection().unwrap(), project.clone())
+        .await
+        .unwrap();
+    assert!(denied(write));
+    assert!(denied(full));
+    assert!(
+        !session
+            .request_access(write, async |_| false)
+            .await
+            .unwrap()
+    );
+    assert!(denied(write));
+    assert!(
+        session
+            .request_access(write, async |path| path == project)
+            .await
+            .unwrap()
+    );
+    assert!(!session.request_access(full, async |_| false).await.unwrap());
+    assert!(denied(full));
+    for id in [1, 2] {
+        let (lease, folder, _, _) = session.reserve(id, with_access(write)).unwrap();
+        assert_eq!(folder.as_ref(), Some(&project));
+        assert_eq!(
+            session.request_access(full, async |_| true).await,
+            Err(ChatError::ChatBusy)
+        );
+        drop(lease);
+    }
+    session
+        .request_access(CodexAccess::ReadOnly, async |_| {
+            panic!("no confirmation for read-only")
+        })
+        .await
+        .unwrap();
+    assert!(denied(write));
+    assert!(session.request_access(full, async |_| true).await.unwrap());
+    assert!(denied(write));
+    for id in 3..=5 {
+        let (lease, folder, _, _) = session.reserve(id, with_access(full)).unwrap();
+        assert_eq!(folder.as_ref(), Some(&project));
+        drop(lease);
+    }
+    session
+        .request_access(CodexAccess::ReadOnly, async |_| unreachable!())
+        .await
+        .unwrap();
+    assert!(denied(full));
+    assert!(denied(write));
+    drop(session.reserve(6, codex()).unwrap());
+}
+
+#[tokio::test]
+async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approvals() {
+    let session = Session::default();
+    let write = CodexAccess::WorkspaceWrite;
+    session
+        .select_folder(session.begin_selection().unwrap(), "first".into())
+        .await
+        .unwrap();
+    let approve = || session.request_access(write, async |_| true);
+    let assert_revoked = || {
+        for mode in [write, CodexAccess::FullAccess] {
+            assert!(matches!(
+                session.reserve(1, with_access(mode)),
+                Err(ChatError::AccessRequired)
+            ));
+        }
+    };
+    approve().await.unwrap();
+    session.reset(false).unwrap();
+    assert_revoked();
+    approve().await.unwrap();
+    session
+        .select_folder(session.begin_selection().unwrap(), "second".into())
+        .await
+        .unwrap();
+    assert_revoked();
+    for reload in [true, false] {
+        let (permit, decision) = tokio::sync::oneshot::channel();
+        let mut request =
+            pin!(session.request_access(write, async move |_| decision.await.unwrap()));
+        assert!(poll_once(request.as_mut()).is_pending());
+        assert!(matches!(
+            session.begin_selection(),
+            Err(ChatError::ChatBusy)
+        ));
+        if reload {
+            session.page_started();
+        } else {
+            session.reset(false).unwrap();
+        }
+        permit.send(true).unwrap();
+        assert_eq!(request.await, Err(ChatError::AccessRequired));
+        assert_revoked();
+    }
+    for access in [write, CodexAccess::FullAccess] {
+        session
+            .request_access(access, async |_| true)
+            .await
+            .unwrap();
+        let (lease, _, _, cancel) = session.reserve(4, with_access(access)).unwrap();
+        session.page_started();
+        assert!(*cancel.borrow());
+        drop(lease);
+        assert_revoked();
+    }
 }

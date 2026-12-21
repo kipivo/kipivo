@@ -35,7 +35,7 @@ macro_rules! desktop_commands {
 desktop_commands! {
     R;
     account { load_token, save_token, confirm_token_save, delete_token }
-    chat { new_chat, choose_folder::<R>, start_agent::<R>, write_agent, stop_reply }
+    chat { new_chat, choose_folder::<R>, request_codex_access::<R>, start_agent::<R>, write_agent, stop_reply }
     terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
 }
 
@@ -68,6 +68,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .on_page_load(|webview, page| {
             if webview.label() == "main" && matches!(page.event(), PageLoadEvent::Started) {
+                webview.state::<chat::Chat>().page_started();
                 webview.state::<terminal::Terminals>().reset();
             }
         })

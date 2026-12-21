@@ -13,6 +13,16 @@ The desktop searches the process PATH and common installation directories, inclu
 
 On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
 
+## Choose Codex permissions
+
+In the desktop app, choose a folder, then open **Read-only** next to Send. Check the project path in the native confirmation dialog before allowing writes. Cancelling keeps the current permissions. Changing permissions keeps the conversation and draft.
+
+- **Read-only** is the default. Codex can inspect files and suggest changes. You can return to this mode at any time between replies.
+- **Workspace write** lets Codex edit project files and run commands under its `workspace-write` sandbox for this chat. Codex can also allow writes to temporary directories.
+- **Full access** runs every subsequent message in this chat without the Codex sandbox. Commands can use the network and change or delete files outside the project with your OS permissions.
+
+Both write modes remain active after a completed, stopped or failed reply. To revoke access, open the permission menu and choose **Read-only**. Choosing or removing a folder, starting a new chat, switching agents or reloading the window also resets Codex to read-only. Choosing a folder starts a new conversation and keeps your draft. Stopping a reply or revoking access does not undo changes already made. The browser preview has no permission selector.
+
 ## Use Pi in chat
 
 1. Install the [Pi CLI](https://pi.dev/) and check `pi --version`. This integration was tested with Pi 1.10.0. For an npm installation, use `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
@@ -49,7 +59,7 @@ In the desktop app, click **Terminal** or press **Ctrl + backtick**. The first t
 
 Use **New terminal** for up to four independent shells. **Maximize terminal** gives a full-screen program more space. **Hide terminal** keeps the shells running. **Close terminal and stop its shell** ends the active shell. After `exit`, you can read the last output and choose **Restart shell**. Reloading the window or quitting the app closes the sessions.
 
-The local shell runs with your OS account permissions. It can change files and run programs, including an installed `pi` CLI. The **Read-only** label applies to the Codex chat. Terminal traffic stays out of the conversation. Your shell and the programs you run can maintain their own history and network connections. Opening a terminal needs no account or agent configuration. Browser previews have no terminal.
+The local shell runs with your OS account permissions. It can change files and run programs, including an installed `pi` CLI. Changing Codex permissions has no effect on the terminal. Terminal traffic stays out of the conversation. Your shell and the programs you run can maintain their own history and network connections. Opening a terminal needs no account or agent configuration. Browser previews have no terminal.
 
 For a native smoke test, use a disposable folder. Verify the current directory and terminal size, resize the window, interrupt a foreground command with **Ctrl+C**, then hide and reopen the panel. Check that closing one tab leaves the other responsive and that quitting releases its shell.
 
@@ -137,7 +147,7 @@ Stopping targets the active reply. If the agent already finished and the final m
 ## Understand the trust boundary
 
 - The native picker chooses the directory. Without a project, the CLI starts in a scratch folder under the local application data directory. The working directory gives the CLI context. Read-only mode does not confine reads to that folder.
-- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with a read-only sandbox. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
+- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with the [selected sandbox profile](#choose-codex-permissions) on every turn, including follow-ups. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
 - The main WebView can start a local shell and send arbitrary keystrokes. Treat code running there as trusted local code. Keep untrusted scripts, HTML and remote navigation out of the window. Terminal output cannot invoke the opener or request clipboard access through escape sequences.
 - The configured model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps its transcript in memory. Pi chat uses an in-memory session. Codex and external agents can persist their own session files for follow-ups. Resetting the visible chat does not delete those files.
 - One turn can run at a time. The app limits prompts to 16,000 characters and stops a turn after ten minutes. It filters raw tool output, diagnostics and internal events. Public Markdown responses cannot fetch remote images or navigate the WebView.

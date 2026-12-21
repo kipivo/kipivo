@@ -6,7 +6,7 @@ use std::{
 };
 use tokio::process::Command;
 
-use super::{AgentError, Interactive, Job};
+use super::{AgentError, CodexAccess, Interactive, Job};
 
 const EXTERNAL_BIN: &str = "KIPIVO_ACP_BIN";
 
@@ -67,13 +67,18 @@ fn resolve(name: &str, bin: Option<OsString>, dirs: &[PathBuf]) -> Option<PathBu
 
 pub(super) fn command(directory: &Path, job: &Job) -> Result<Command, AgentError> {
     match job {
-        Job::Once { input, resume } => {
+        Job::Once {
+            input,
+            resume,
+            access,
+        } => {
             if input.trim().is_empty() || input.chars().count() > 16_000 {
                 return Err(AgentError::InvalidPrompt);
             }
             codex(
                 directory,
                 resume.as_deref(),
+                *access,
                 env::var_os("KIPIVO_CODEX_BIN"),
             )
         }
@@ -137,9 +142,10 @@ fn installed(
 fn codex(
     directory: &Path,
     resume: Option<&str>,
+    access: CodexAccess,
     binary: Option<OsString>,
 ) -> Result<Command, AgentError> {
-    // The only variable argument must be one identifier, never a flag or path.
+    // The resume argument must be one identifier, never a flag or path.
     if let Some(id) = resume
         && (!(1..=64).contains(&id.len())
             || id.starts_with('-')
@@ -147,12 +153,22 @@ fn codex(
     {
         return Err(AgentError::ProcessFailed);
     }
+    // Recheck the picker's canonical path before granting writes, including on resume.
+    if access != CodexAccess::ReadOnly
+        && directory.canonicalize().ok().as_deref() != Some(directory)
+    {
+        return Err(AgentError::FolderUnavailable);
+    }
     let mut command = installed(directory, "codex", binary)?;
     command.args([
         "exec",
         "--json",
         "--sandbox",
-        "read-only",
+        match access {
+            CodexAccess::ReadOnly => "read-only",
+            CodexAccess::WorkspaceWrite => "workspace-write",
+            CodexAccess::FullAccess => "danger-full-access",
+        },
         "--ignore-user-config",
         "--ignore-rules",
         "--skip-git-repo-check",
@@ -229,26 +245,54 @@ mod tests {
     }
 
     #[test]
-    fn both_turns_use_the_same_read_only_policy_and_stdin() {
+    fn first_and_resumed_turns_use_only_the_selected_sandbox_and_stdin() {
         let binary = env::current_exe().unwrap();
-        for handle in [None, Some("123-ab")] {
-            let command = codex(Path::new("."), handle, Some(binary.clone().into())).unwrap();
-            let mut expected = vec![
-                "exec",
-                "--json",
-                "--sandbox",
-                "read-only",
-                "--ignore-user-config",
-                "--ignore-rules",
-                "--skip-git-repo-check",
-            ];
-            if handle.is_some() {
-                expected.extend(["resume", "123-ab"]);
+        let directory = env::current_dir().unwrap().canonicalize().unwrap();
+        for (access, flag) in [
+            (CodexAccess::ReadOnly, "read-only"),
+            (CodexAccess::WorkspaceWrite, "workspace-write"),
+            (CodexAccess::FullAccess, "danger-full-access"),
+        ] {
+            for handle in [None, Some("123-ab")] {
+                let command =
+                    codex(&directory, handle, access, Some(binary.clone().into())).unwrap();
+                let mut expected = vec![
+                    "exec",
+                    "--json",
+                    "--sandbox",
+                    flag,
+                    "--ignore-user-config",
+                    "--ignore-rules",
+                    "--skip-git-repo-check",
+                ];
+                if handle.is_some() {
+                    expected.extend(["resume", "123-ab"]);
+                }
+                expected.push("-");
+                let command = command.as_std();
+                assert_eq!(command.get_program(), binary);
+                assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
             }
-            expected.push("-");
-            let command = command.as_std();
-            assert_eq!(command.get_program(), binary);
-            assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_picked_directory_replaced_by_a_symlink_cannot_receive_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let project = root.join("project");
+        let other = root.join("other");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let selected = project.canonicalize().unwrap();
+        std::fs::remove_dir(&project).unwrap();
+        std::os::unix::fs::symlink(other, &project).unwrap();
+        for access in [CodexAccess::WorkspaceWrite, CodexAccess::FullAccess] {
+            assert!(matches!(
+                codex(&selected, Some("ab-12"), access, None),
+                Err(AgentError::FolderUnavailable)
+            ));
         }
     }
 
@@ -281,7 +325,7 @@ mod tests {
             &"a".repeat(65),
         ] {
             assert!(matches!(
-                codex(Path::new("."), Some(id), None),
+                codex(Path::new("."), Some(id), CodexAccess::ReadOnly, None),
                 Err(AgentError::ProcessFailed)
             ));
         }

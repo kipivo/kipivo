@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use kipivo_agent::{AgentError, Frame, Job, Launch};
+use kipivo_agent::{AgentError, CodexAccess, Frame, Job, Launch};
 use tokio::sync::{mpsc, watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
@@ -12,6 +12,7 @@ use tokio::sync::{mpsc, watch};
 pub enum ChatError {
     ChatBusy,
     ChatUnavailable,
+    AccessRequired,
     FolderOpenFailed,
     ScratchCreateFailed,
 }
@@ -31,6 +32,7 @@ impl From<ChatError> for TurnError {
 
 struct Active {
     id: u32,
+    may_write: bool,
     input: Option<mpsc::Sender<String>>,
     cancel: watch::Sender<bool>,
     stopped: watch::Sender<bool>,
@@ -47,6 +49,7 @@ impl Active {
 #[derive(Default)]
 struct State {
     folder: Option<PathBuf>,
+    access: CodexAccess,
     active: Option<Active>,
     revision: u64,
     closing: bool,
@@ -59,6 +62,7 @@ impl State {
         }
         self.revision += 1;
         self.folder = folder;
+        self.access = CodexAccess::ReadOnly;
         Ok(self.folder.as_ref().map(|path| {
             path.file_name()
                 .map(|value| value.to_string_lossy().into_owned())
@@ -123,6 +127,47 @@ impl Session {
         state.reset(folder)
     }
 
+    pub(crate) fn page_started(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.revision += 1;
+        state.access = CodexAccess::ReadOnly;
+        if let Some(active) = state.active.as_ref().filter(|active| active.may_write) {
+            active.stop();
+        }
+    }
+
+    // The native dialog shares the folder picker permit. Never hold the state
+    // lock while awaiting a decision, and never apply one to a different chat.
+    pub(super) async fn request_access(
+        &self,
+        access: CodexAccess,
+        confirm: impl AsyncFnOnce(PathBuf) -> bool,
+    ) -> Result<bool, ChatError> {
+        let selection = self.begin_selection()?;
+        let folder = {
+            let mut state = self.lock()?;
+            if state.active.is_some() || state.closing {
+                return Err(ChatError::ChatBusy);
+            }
+            if access == CodexAccess::ReadOnly {
+                state.access = access;
+                state.revision += 1;
+                return Ok(true);
+            }
+            state.folder.clone().ok_or(ChatError::AccessRequired)?
+        };
+        if !confirm(folder).await {
+            return Ok(false);
+        }
+        let mut state = self.lock()?;
+        if state.revision != selection.revision || state.active.is_some() || state.closing {
+            return Err(ChatError::AccessRequired);
+        }
+        state.access = access;
+        state.revision += 1;
+        Ok(true)
+    }
+
     pub(super) fn begin_selection(&self) -> Result<Selection, ChatError> {
         let state = self.lock()?;
         // An interactive process can stay open between requests. Cancelling the native
@@ -178,11 +223,25 @@ impl Session {
             return Err(ChatError::ChatBusy);
         }
         let (job, input) = launch.prepare();
+        // Both write profiles last for this chat. A read-only launch or
+        // another provider revokes the grant even without an explicit reset.
+        let access = match &job {
+            Job::Once { access, .. } => *access,
+            Job::Interactive(..) => CodexAccess::ReadOnly,
+        };
+        let may_write = access != CodexAccess::ReadOnly;
+        if may_write && (state.folder.is_none() || access != state.access) {
+            return Err(ChatError::AccessRequired);
+        }
+        if !may_write {
+            state.access = CodexAccess::ReadOnly;
+        }
         let (cancel, receiver) = watch::channel(false);
         let (stopped, _) = watch::channel(false);
         state.revision += 1;
         state.active = Some(Active {
             id,
+            may_write,
             input,
             cancel,
             stopped,

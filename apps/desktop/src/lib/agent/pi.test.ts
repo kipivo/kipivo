@@ -28,6 +28,7 @@ async function open() {
       start,
       choose: async () => null,
       reset: async () => null,
+      requestAccess: async () => assert.fail(),
       stopPrevious: async () => false,
     },
     false,

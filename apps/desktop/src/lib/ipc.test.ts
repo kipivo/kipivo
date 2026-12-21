@@ -3,7 +3,7 @@ import { locales } from "@kipivo/i18n";
 import { desktopErrorCode, desktopErrorKey, i18n } from "@kipivo/i18n/desktop";
 import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
-import type { Frame, Launch } from "./chat.bindings.gen.ts";
+import type { CodexAccess, DialogLocale, Frame, Launch } from "./chat.bindings.gen.ts";
 
 test("generated chat, terminal and credential commands are separate", async () => {
   const account = await import("./account.bindings.gen.ts");
@@ -25,6 +25,7 @@ test("generated chat, terminal and credential commands are separate", async () =
   assert.deepEqual(Object.keys(chat.commands).sort(), [
     "chooseFolder",
     "newChat",
+    "requestCodexAccess",
     "startAgent",
     "stopReply",
     "writeAgent",
@@ -37,12 +38,18 @@ test("the bridge covers every launch and process frame", () => {
     stdout: { type: "stdout", line: "sample" },
   } satisfies { [E in Frame as E["type"]]: E };
   const launches = {
-    codex: { kind: "codex", prompt: "", resume: null },
+    codex: { kind: "codex", prompt: "", resume: null, access: "readOnly" },
     pi: { kind: "pi" },
     external: { kind: "external" },
   } satisfies { [E in Launch as E["kind"]]: E };
   assert.deepEqual(ipc.frames, frames);
   assert.deepEqual(ipc.launches, launches);
+  const access = { readOnly: true, workspaceWrite: true, fullAccess: true } satisfies Record<
+    CodexAccess,
+    true
+  >;
+  assert.deepEqual(ipc.codexAccess, Object.keys(access));
+  assert.deepEqual(ipc.dialogLocales, locales satisfies readonly DialogLocale[]);
 });
 
 test("every public IPC error has a distinct code and a message in each desktop locale", async () => {
@@ -93,8 +100,12 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     delete_token: () => credentials.delete("example"),
     new_chat: () => transport.reset(false),
     choose_folder: transport.choose,
+    request_codex_access: () => transport.requestAccess("readOnly", "en"),
     start_agent: () => {
-      child = transport.start({ kind: "codex", prompt: "", resume: null }, () => {});
+      child = transport.start(
+        { kind: "codex", prompt: "", resume: null, access: "readOnly" },
+        () => {},
+      );
       return child.exited;
     },
     write_agent: () => child.write("sample"),

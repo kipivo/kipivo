@@ -31,11 +31,11 @@ For [desktop development in a browser](./docs/desktop.md#develop-in-a-browser), 
 
 Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current agent session. **New chat** starts a fresh conversation in the same folder. Changing folders or switching agents also starts a fresh conversation.
 
-Codex is the default and uses its read-only sandbox. Choose **Pi** beside **New chat** to chat with the installed Pi CLI directly. Pi chat enables only reading and search tools. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
+Codex starts in read-only mode. Choose a folder and open [Codex permissions](./docs/desktop.md#choose-codex-permissions) beside Send to allow workspace writes or full access for the rest of this chat. Choose **Pi** beside **New chat** to chat with the installed Pi CLI directly. Pi chat enables only reading and search tools. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
 
 ## Open a local terminal
 
-Click **Terminal** or press **Ctrl + backtick** in the desktop app. A new tab starts in the selected project or the app's scratch folder. You can run an installed CLI such as `pi` directly. The [local terminal](./docs/desktop.md#use-the-local-terminal) uses your OS account permissions, independently of the read-only Codex chat.
+Click **Terminal** or press **Ctrl + backtick** in the desktop app. A new tab starts in the selected project or the app's scratch folder. You can run an installed CLI such as `pi` directly. The [local terminal](./docs/desktop.md#use-the-local-terminal) uses your OS account permissions, independently of Codex chat permissions.
 
 ## Change the language
 

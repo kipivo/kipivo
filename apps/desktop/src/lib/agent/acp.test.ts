@@ -62,6 +62,7 @@ async function open() {
     },
     reset: async () => null,
     choose: async () => null,
+    requestAccess: async () => assert.fail(),
     stopPrevious: async () => false,
   };
   const chat = createSession(transport, true);

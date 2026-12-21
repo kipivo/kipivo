@@ -8,6 +8,16 @@ pub use process::run;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum CodexAccess {
+    #[default]
+    ReadOnly,
+    WorkspaceWrite,
+    FullAccess,
+}
+
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -15,6 +25,7 @@ pub enum Launch {
     Codex {
         prompt: String,
         resume: Option<String>,
+        access: CodexAccess,
     },
     Pi {},
     External {},
@@ -31,6 +42,7 @@ pub enum Job {
     Once {
         input: String,
         resume: Option<String>,
+        access: CodexAccess,
     },
     Interactive(Interactive, mpsc::Receiver<String>),
 }
@@ -42,10 +54,15 @@ impl Launch {
             (Job::Interactive(profile, rx), Some(tx))
         };
         match self {
-            Self::Codex { prompt, resume } => (
+            Self::Codex {
+                prompt,
+                resume,
+                access,
+            } => (
                 Job::Once {
                     input: prompt,
                     resume,
+                    access,
                 },
                 None,
             ),

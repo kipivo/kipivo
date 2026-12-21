@@ -23,6 +23,19 @@
   "removeFolder": "移除文件夹并开始新对话",
   "preview": "浏览器预览",
   "readOnly": "只读",
+  "workspaceWrite": "工作区读写",
+  "fullAccess": "完全访问",
+  "permissions": {
+    "label": "Codex 权限",
+    "current": "Codex 权限，{mode}",
+    "readOnly": "读取文件并提供建议，不修改文件。",
+    "workspaceWrite": "本次对话中可修改项目文件并运行命令。",
+    "fullAccess": "本次对话中持续生效。Codex 可在沙箱外运行命令、修改项目外的文件。",
+    "choose": "选择文件夹以启用写入",
+    "chooseHint": "将在新对话中打开，并保留草稿。",
+    "workspaceHint": "Codex 可修改项目文件并运行命令，相关内容可能发送给你的模型提供商。",
+    "fullHint": "本次对话已开启完全访问。Codex 可修改项目之外的文件，并通过网络发送数据。"
+  },
   "stop": "停止回复",
   "opening": "正在打开新对话…",
   "previousReply": "上次对话的回复仍在生成中。",
@@ -75,6 +88,7 @@
   "errors": {
     "CHAT_BUSY": "请先停止当前回复，再开始新对话。",
     "CHAT_UNAVAILABLE": "无法打开对话，请重试或重新启动 Kipivo。",
+    "ACCESS_REQUIRED": "请检查项目文件夹并重新选择 Codex 权限。",
     "FOLDER_OPEN_FAILED": "无法打开文件夹，请检查访问权限后重试。",
     "SCRATCH_CREATE_FAILED": "无法创建临时文件夹，请检查磁盘空间和访问权限。",
     "INVALID_PROMPT": "消息长度应为 1 到 16,000 个字符。",

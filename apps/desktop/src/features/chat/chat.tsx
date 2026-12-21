@@ -16,9 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
-import { isDesktopWeb } from "../../lib/runtime.ts";
+import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
 import { useChat } from "./use-chat.ts";
 
+const CodexAccessMenu = lazy(() => import("./codex-access-menu.tsx"));
 const Response = lazy(() => import("./response.tsx"));
 
 const chatWidth = "w-[calc(100%-3rem)] max-w-2xl max-sm:w-[calc(100%-2rem)]";
@@ -71,6 +72,8 @@ export function Chat({ account, terminal }: ChatProps) {
     canChat,
     choices,
     kind,
+    access,
+    changeAccess,
     startup,
     stopPrevious,
     retry,
@@ -94,7 +97,17 @@ export function Chat({ account, terminal }: ChatProps) {
       ? "max-h-[min(28vh,240px)] short:max-h-[22vh]"
       : "max-h-[min(28vh,240px)]";
   const sendLabel = t(canChat ? "send" : "copyPrompt");
-  const hint = !canChat ? "previewHint" : isDesktopWeb ? "demoHint" : current.hint;
+  const hints = {
+    readOnly: current.hint,
+    workspaceWrite: "permissions.workspaceHint",
+    fullAccess: "permissions.fullHint",
+  } as const;
+  const hint = !canChat ? "previewHint" : isDesktopWeb ? "demoHint" : hints[access];
+  const modeLabel = (
+    <span className="ml-auto flex items-center gap-1.25 text-xs/5 font-medium whitespace-nowrap text-secondary">
+      <current.icon size={14} strokeWidth={1.7} /> {t(current.mode)}
+    </span>
+  );
 
   return (
     <div className="flex h-dvh flex-col text-sm leading-[1.55]">
@@ -103,7 +116,7 @@ export function Chat({ account, terminal }: ChatProps) {
           <button
             className="tool"
             title={t("startChat")}
-            disabled={busy || blocked || (empty && !draft && !error)}
+            disabled={busy || blocked || (empty && !draft && !error && access === "readOnly")}
             onClick={() => void reset("new")}
           >
             <PenSquare /> <span className="max-[540px]:sr-only">{t("newChat")}</span>
@@ -269,9 +282,19 @@ export function Chat({ account, terminal }: ChatProps) {
                 {t("preview")}
               </span>
             )}
-            <span className="ml-auto flex items-center gap-1.25 text-xs/5 font-medium whitespace-nowrap text-secondary">
-              <current.icon size={14} strokeWidth={1.7} /> {t(current.mode)}
-            </span>
+            {isDesktop && kind === "codex" ? (
+              <Suspense fallback={modeLabel}>
+                <CodexAccessMenu
+                  access={access}
+                  disabled={busy || blocked}
+                  hasFolder={folder !== null}
+                  onChange={changeAccess}
+                  onChooseFolder={() => void reset("choose")}
+                />
+              </Suspense>
+            ) : (
+              modeLabel
+            )}
             {busy ? (
               <button
                 key="stop"

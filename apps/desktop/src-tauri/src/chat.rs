@@ -3,15 +3,64 @@ mod session;
 
 use std::path::PathBuf;
 
-use kipivo_agent::{Frame, Launch};
+use kipivo_agent::{CodexAccess, Frame, Launch};
 pub use session::{ChatError, Session as Chat};
 use session::{Close, TurnError};
 use tauri::{CloseRequestApi, Manager, Runtime, State, Window, ipc::Channel};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[tauri::command]
 pub fn new_chat(chat: State<'_, Chat>, clear_folder: bool) -> Result<Option<String>, ChatError> {
     chat.reset(clear_folder)
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+pub enum DialogLocale {
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "zh-CN")]
+    Chinese,
+}
+
+// Only the locale and requested profile come from the WebView. The native
+// prompt owns the warning, duration and actual directory being authorized.
+#[tauri::command]
+pub async fn request_codex_access<R: Runtime>(
+    window: Window<R>,
+    chat: State<'_, Chat>,
+    access: CodexAccess,
+    locale: DialogLocale,
+) -> Result<bool, ChatError> {
+    chat.request_access(access, async move |folder| {
+        let (warning, allow, cancel) = match (access, locale) {
+            (CodexAccess::WorkspaceWrite, DialogLocale::Chinese) => (
+                "允许 Codex 在本次对话中修改项目文件并运行命令？请只授权你信任的项目。",
+                "允许工作区读写", "取消",
+            ),
+            (CodexAccess::FullAccess, DialogLocale::Chinese) => (
+                "允许 Codex 在本次对话的所有后续消息中使用完全访问？命令将不受 Codex 沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
+                "本次对话允许完全访问", "取消",
+            ),
+            (CodexAccess::WorkspaceWrite, DialogLocale::English) => (
+                "Allow Codex to edit project files and run commands for this chat? Only allow projects you trust.",
+                "Allow workspace writes", "Cancel",
+            ),
+            (CodexAccess::FullAccess, DialogLocale::English) => (
+                "Allow full access for all remaining messages in this chat? Commands run outside the Codex sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
+                "Allow for this chat", "Cancel",
+            ),
+            (CodexAccess::ReadOnly, _) => return false,
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window.dialog()
+            .message(format!("{warning}\n\n{folder:?}"))
+            .title("Kipivo · Codex")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(allow.into(), cancel.into()))
+            .parent(&window)
+            .show(move |approved| { let _ = tx.send(approved); });
+        rx.await.unwrap_or(false)
+    }).await
 }
 
 #[tauri::command]

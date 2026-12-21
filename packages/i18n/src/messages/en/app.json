@@ -23,6 +23,19 @@
   "removeFolder": "Remove folder and start a new chat",
   "preview": "Browser preview",
   "readOnly": "Read-only",
+  "workspaceWrite": "Workspace write",
+  "fullAccess": "Full access",
+  "permissions": {
+    "label": "Codex permissions",
+    "current": "Codex permissions, {mode}",
+    "readOnly": "Review files without changing them.",
+    "workspaceWrite": "Edit this project and run commands for this chat.",
+    "fullAccess": "No sandbox for the rest of this chat. Files outside the project can change.",
+    "choose": "Choose a folder to enable writes",
+    "chooseHint": "Opens a new chat and keeps your draft.",
+    "workspaceHint": "Codex can edit files and run commands in this project. Relevant context may be sent to your model provider.",
+    "fullHint": "Full access is on for this chat. Codex can change files outside the project and send data over the network."
+  },
   "stop": "Stop reply",
   "opening": "Opening a new chat…",
   "previousReply": "A reply from the previous chat is still running.",
@@ -75,6 +88,7 @@
   "errors": {
     "CHAT_BUSY": "Stop the current reply before starting a new chat.",
     "CHAT_UNAVAILABLE": "Couldn’t open the chat. Try again or reopen Kipivo.",
+    "ACCESS_REQUIRED": "Check the project folder and select Codex permissions again.",
     "FOLDER_OPEN_FAILED": "Couldn’t open the folder. Check its permissions and try again.",
     "SCRATCH_CREATE_FAILED": "Couldn’t create a temporary folder. Check disk space and permissions.",
     "INVALID_PROMPT": "Enter a message between 1 and 16,000 characters.",

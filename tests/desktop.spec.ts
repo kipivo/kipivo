@@ -5,6 +5,7 @@ test.use({ locale: "en-US" });
 
 test("preview allows drafting without claiming to have a native agent", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("button", { name: /Codex permissions/ })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Choose agent" })).toHaveCount(0);
   await page.keyboard.press("Control+Backquote");
   await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
@@ -275,6 +276,7 @@ test("local chat sends, renders inert markdown and stops while the account is un
         ) {
           if (command === "load_token") return status.promise;
           if (command === "choose_folder") return (folder = "example");
+          if (command === "request_codex_access") return true;
           if (command === "new_chat") return args.clearFolder ? (folder = null) : folder;
           if (command === "stop_reply") {
             if (!cancel) return false;
@@ -338,10 +340,16 @@ test("local chat sends, renders inert markdown and stops while the account is un
   expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await stream.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(480);
   await text.fill("follow up");
+  const permissions = page.getByRole("button", { name: /Codex permissions/ });
+  await permissions.click();
+  await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
+  await expect(permissions).toHaveText("Full access");
   await page.getByRole("button", { name: "Send message" }).click();
+  await expect(permissions).toBeDisabled();
   await expect(page.getByRole("button", { name: "example" })).toBeDisabled();
   await page.getByRole("button", { name: "Stop reply" }).click();
   await expect(page.getByRole("alert")).toContainText("Stopped.");
+  await expect(permissions).toHaveText("Full access");
   await page.getByRole("radio", { name: "简体中文" }).check();
   await expect(page.getByRole("alert")).toContainText("已停止。");
   await expect(stream).toContainText("The sum is");
@@ -351,9 +359,130 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await expect(text).toHaveValue("follow up");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(stream).toHaveCount(0);
+  await expect(permissions).toHaveText("Read-only");
   await expect(page.getByRole("button", { name: "example" })).toBeVisible();
   await page.getByRole("button", { name: /Remove folder/ }).click();
   await expect(page.getByRole("button", { name: "Choose folder" })).toBeVisible();
+});
+
+test("Codex permissions require a project and persist across turns until revoked or reset", async ({
+  page,
+}) => {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.addInitScript(() => {
+    let folder: string | null = null;
+    let fullRequests = 0;
+    let fullTurns = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        async invoke(
+          command: string,
+          args: {
+            access: string;
+            locale: string;
+            clearFolder: boolean;
+            launch: { access: string; resume: string | null };
+            events: { onmessage: (event: object) => void };
+          },
+        ) {
+          if (command === "new_chat") return args.clearFolder ? (folder = null) : folder;
+          if (command === "choose_folder") return (folder = folder ? "second" : "example");
+          if (command === "request_codex_access") {
+            if (!folder) throw "ACCESS_REQUIRED";
+            if (args.access === "fullAccess")
+              return ++fullRequests === 2 && args.locale === "zh-CN";
+            if (args.access === "readOnly") return true;
+            return args.locale === "en";
+          }
+          if (command !== "start_agent") throw "CHAT_UNAVAILABLE";
+          if (args.launch.access === "fullAccess") {
+            if (fullRequests !== 2) throw "ACCESS_REQUIRED";
+            if (++fullTurns === 2) throw "PROCESS_START_FAILED";
+          }
+          const output = (record: object) =>
+            args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+          const text = `${args.launch.access} / ${args.launch.resume ?? "fresh"} / ${fullTurns}`;
+          output({ type: "thread.started", thread_id: "ab-12" });
+          output({ type: "item.completed", item: { type: "agent_message", text } });
+          output({ type: "turn.completed" });
+          return 3;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: /Codex permissions|Codex 权限/ });
+  const workspace = page.getByRole("menuitemradio", { name: /^Workspace write/ });
+  const full = page.getByRole("menuitemradio", { name: /^(Full access|完全访问)/ });
+  const text = page.getByRole("textbox");
+  const log = page.getByRole("log");
+  await text.fill("inspect");
+  await menu.press("Enter");
+  await expect(page.getByRole("menuitemradio", { name: /^Read-only/ })).toBeChecked();
+  await expect(workspace).toBeDisabled();
+  await expect(full).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole("menuitem", { name: /Choose a folder/ }).click();
+  await expect(page.getByRole("button", { name: "example" })).toBeVisible();
+  await expect(text).toHaveValue("inspect");
+  await text.press("Enter");
+  await expect(log).toContainText("readOnly / fresh");
+  await text.fill("apply");
+  await menu.press("ArrowDown");
+  // The system dialog can suspend WebView animation frames.
+  await page.clock.pauseAt(start + 60_000);
+  await workspace.press("Enter");
+  await expect(menu).toHaveText("Workspace write");
+  await expect(page.getByRole("menu", { name: "Codex permissions" })).toBeHidden();
+  await page.clock.resume();
+  await menu.click();
+  await full.click();
+  await expect(menu).toHaveText("Workspace write");
+  await expect(page.getByRole("menu", { name: "Codex permissions" })).toBeHidden();
+  await expect(text).toHaveValue("apply");
+  await text.press("Enter");
+  await expect(log).toContainText("workspaceWrite / ab-12");
+  await expect(menu).toHaveText("Workspace write");
+
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await menu.click();
+  await full.click();
+  await expect(menu).toHaveText("完全访问");
+  for (const turn of [1, 2, 3, 4]) {
+    await text.fill(`follow up ${turn}`);
+    await text.press("Enter");
+    if (turn === 2) await expect(page.getByRole("alert")).toBeVisible();
+    else await expect(log).toContainText(`fullAccess / ab-12 / ${turn}`);
+    await expect(menu).toHaveText("完全访问");
+  }
+  await menu.click();
+  await page.getByRole("menuitemradio", { name: /^只读/ }).click();
+  await expect(menu).toHaveText("只读");
+  await text.fill("continue");
+  await text.press("Enter");
+  await expect(log).toContainText("readOnly / ab-12");
+  await page.getByRole("radio", { name: "English" }).check();
+  for (const reset of ["folder", "new chat", "switch agent"]) {
+    await menu.click();
+    await workspace.click();
+    await expect(menu).toHaveText("Workspace write");
+    if (reset === "folder") await page.getByRole("button", { name: "example" }).click();
+    if (reset === "new chat")
+      await page.getByRole("button", { name: "New chat", exact: true }).click();
+    if (reset === "switch agent") {
+      const selector = page.getByRole("combobox", { name: "Choose agent" });
+      await selector.selectOption("pi");
+      await expect(menu).toHaveCount(0);
+      await selector.selectOption("codex");
+    }
+    await expect(menu).toHaveText("Read-only");
+  }
 });
 
 test("Pi works without ACP, streams, stops, and starts a fresh conversation", async ({ page }) => {

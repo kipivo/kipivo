@@ -9,6 +9,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	newChat: (clearFolder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
+	requestCodexAccess: (access: CodexAccess, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_codex_access", { access, locale }, options),
 	startAgent: (launch: Launch_Deserialize, events: Channel<Frame>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_agent", { launch, events }, options),
 	writeAgent: (channelId: number, line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_agent", { channelId, line }, options),
 	stopReply: (channelId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("stop_reply", { channelId }, options),
@@ -54,16 +55,20 @@ export const tauriEvents = {
 /**  Only stable failure codes cross IPC. Never serialize OS errors or diagnostics. */
 export type AgentError = "INVALID_PROMPT" | "FOLDER_UNAVAILABLE" | "PROCESS_UNAVAILABLE" | "PROCESS_START_FAILED" | "PROCESS_TIMEOUT" | "EVENT_TOO_LARGE" | "PROCESS_FAILED" | "STOPPED";
 
-export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
+export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
+
+export type CodexAccess = "readOnly" | "workspaceWrite" | "fullAccess";
+
+export type DialogLocale = "en" | "zh-CN";
 
 /**  Private to the desktop process transport. Never log or render these frames. */
 export type Frame = { type: "ready"; cwd: string } | { type: "stdout"; line: string };
 
 export type Launch = Launch_Serialize | Launch_Deserialize;
 
-export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null } | { kind: "pi" } | { kind: "external" };
+export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: CodexAccess } | { kind: "pi" } | { kind: "external" };
 
-export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null } | { kind: "pi" } | { kind: "external" };
+export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: CodexAccess } | { kind: "pi" } | { kind: "external" };
 
 export type TurnError = ChatError | AgentError;
 

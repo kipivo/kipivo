@@ -1,6 +1,12 @@
 import { desktopErrorCode } from "@kipivo/i18n/desktop";
 import { Channel } from "@tauri-apps/api/core";
-import { commands, type Frame, type Launch } from "../chat.bindings.gen.ts";
+import {
+  commands,
+  type CodexAccess,
+  type DialogLocale,
+  type Frame,
+  type Launch,
+} from "../chat.bindings.gen.ts";
 
 // Map generic process failures to provider-specific messages in the client.
 export function processError(kind: Launch["kind"], reason: unknown) {
@@ -62,6 +68,8 @@ export const transport = {
   start,
   reset: (clearFolder: boolean) => commands.newChat(clearFolder),
   choose: () => commands.chooseFolder(),
+  requestAccess: (access: CodexAccess, locale: DialogLocale) =>
+    commands.requestCodexAccess(access, locale),
   stopPrevious: () => commands.stopReply(null),
 };
 

@@ -3,10 +3,11 @@ import { createCodex } from "./codex.ts";
 import type { Transport } from "./transport.ts";
 
 export type AgentKind = "codex" | "pi" | "acp";
+export type CodexAccess = Parameters<Transport["requestAccess"]>[0];
 export type Receive = (event: AgentEvent) => void;
 export type Turn = { finished: Promise<void>; stop(): Promise<boolean> };
 export interface Provider {
-  send(prompt: string, receive: Receive): Turn;
+  send(prompt: string, receive: Receive, access?: CodexAccess): Turn;
   close?(): Promise<void>;
 }
 
@@ -15,7 +16,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   let kind: AgentKind = "codex";
   let provider = createCodex(transport);
   let active: Turn | undefined;
-  let resetting = false;
+  let changing = false;
 
   async function make(next: AgentKind) {
     if (next === "codex") return createCodex(transport);
@@ -28,10 +29,18 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     return createAcp(transport);
   }
 
-  async function reset(next: AgentKind, mode: "keep" | "clear" | "choose") {
-    if (active || resetting) throw "CHAT_BUSY";
-    resetting = true;
+  async function change<T>(update: () => Promise<T>) {
+    if (active || changing) throw "CHAT_BUSY";
+    changing = true;
     try {
+      return await update();
+    } finally {
+      changing = false;
+    }
+  }
+
+  function reset(next: AgentKind, mode: "keep" | "clear" | "choose") {
+    return change(async () => {
       const replacement = await make(next);
       let folder;
       if (mode === "choose") {
@@ -45,16 +54,22 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       kind = next;
       provider = replacement;
       return folder;
-    } finally {
-      resetting = false;
-    }
+    });
   }
 
-  const sendMessage: Provider["send"] = (prompt, receive) => {
-    if (active || resetting) throw "CHAT_BUSY";
+  const requestAccess: Transport["requestAccess"] = (access, locale) => {
+    return change(() => {
+      if (kind !== "codex") throw "ACCESS_REQUIRED";
+      return transport.requestAccess(access, locale);
+    });
+  };
+
+  const sendMessage: Provider["send"] = (prompt, receive, access = "readOnly") => {
+    if (active || changing) throw "CHAT_BUSY";
+    if (kind !== "codex" && access !== "readOnly") throw "ACCESS_REQUIRED";
     const text = prompt.trim();
     if (!text || [...text].length > 16_000) throw "INVALID_PROMPT";
-    const turn = provider.send(text, receive);
+    const turn = provider.send(text, receive, access);
     active = turn;
     return {
       finished: turn.finished.finally(() => {
@@ -66,6 +81,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
 
   return {
     choices,
+    requestAccess,
     sendMessage,
     chooseFolder: () => reset(kind, "choose"),
     newChat: (clear = false, next = kind) => reset(next, clear ? "clear" : "keep"),

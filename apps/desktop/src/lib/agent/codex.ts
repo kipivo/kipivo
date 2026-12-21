@@ -6,7 +6,7 @@ import type { Transport } from "./transport.ts";
 export function createCodex(transport: Transport): Provider {
   let resume: string | null = null;
   return {
-    send(prompt, receive) {
+    send(prompt, receive, access = "readOnly") {
       let thread: string | undefined;
       let answered = false;
       let completed = false;
@@ -18,7 +18,7 @@ export function createCodex(transport: Transport): Provider {
         queueMicrotask(() => void child.stop().catch(() => {}));
       }
 
-      const child = transport.start({ kind: "codex", prompt, resume }, (frame) => {
+      const child = transport.start({ kind: "codex", prompt, resume, access }, (frame) => {
         if (invalid) return;
         if (frame.type !== "stdout" || completed) return fail();
         const record = parseRecord(frame.line);

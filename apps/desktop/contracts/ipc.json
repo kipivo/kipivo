@@ -6,9 +6,10 @@
     "delete_token": { "args": { "token": "example" }, "ok": true },
     "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
+    "request_codex_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
     "start_agent": {
       "args": {
-        "launch": { "kind": "codex", "prompt": "", "resume": null },
+        "launch": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly" },
         "events": "__CHANNEL__:42"
       },
       "error": "INVALID_PROMPT"
@@ -28,16 +29,24 @@
     "close_terminal": { "args": { "id": 42 }, "ok": false }
   },
   "launches": {
-    "codex": { "kind": "codex", "prompt": "", "resume": null },
+    "codex": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly" },
     "pi": { "kind": "pi" },
     "external": { "kind": "external" }
   },
+  "codexAccess": ["readOnly", "workspaceWrite", "fullAccess"],
+  "dialogLocales": ["en", "zh-CN"],
   "frames": {
     "ready": { "type": "ready", "cwd": "/example" },
     "stdout": { "type": "stdout", "line": "sample" }
   },
   "errors": {
-    "chat": ["CHAT_BUSY", "CHAT_UNAVAILABLE", "FOLDER_OPEN_FAILED", "SCRATCH_CREATE_FAILED"],
+    "chat": [
+      "CHAT_BUSY",
+      "CHAT_UNAVAILABLE",
+      "ACCESS_REQUIRED",
+      "FOLDER_OPEN_FAILED",
+      "SCRATCH_CREATE_FAILED"
+    ],
     "agent": [
       "INVALID_PROMPT",
       "FOLDER_UNAVAILABLE",

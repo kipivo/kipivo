@@ -1,7 +1,7 @@
 import { conversation, emptyChat } from "@kipivo/client/agent";
-import { desktopErrorCode, desktopErrorKey } from "@kipivo/i18n/desktop";
+import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/desktop";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { agent, type AgentKind, type Turn } from "../../lib/agent.ts";
+import { agent, type AgentKind, type CodexAccess, type Turn } from "../../lib/agent.ts";
 
 type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
 
@@ -41,13 +41,15 @@ function useChatStartup() {
 }
 
 export function useChat() {
+  const { locale } = useLocale();
   const { startup, stopPrevious, retry } = useChatStartup();
   const [transcript, dispatch] = useReducer(conversation, emptyChat);
   const [kind, setKind] = useState<AgentKind>("codex");
+  const [access, setAccess] = useState<CodexAccess>("readOnly");
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const draftRevision = useRef(0);
-  const [choosing, setChoosing] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -55,10 +57,10 @@ export function useChat() {
   const follow = useRef(true);
   const active = useRef<Turn | null>(null);
   const stopping = useRef<Turn | null>(null);
-  const resetting = useRef(false);
+  const changePending = useRef(false);
   const { messages, phase } = transcript;
   const busy = phase !== "idle";
-  const blocked = startup !== "ready" || choosing;
+  const blocked = startup !== "ready" || changing;
 
   useEffect(() => {
     const element = history.current;
@@ -73,40 +75,63 @@ export function useChat() {
     input.current?.focus();
   }
 
-  async function reset(mode: "new" | "choose" | "clear" | "switch", nextKind = kind) {
-    if (busy || blocked || active.current || resetting.current) return;
-    const revision = draftRevision.current;
-    resetting.current = true;
-    setChoosing(true);
+  async function change(
+    update: () => Promise<void>,
+    fallback: "CHAT_UNAVAILABLE" | "FOLDER_OPEN_FAILED" | "ACCESS_REQUIRED",
+  ) {
+    if (busy || blocked || active.current || changePending.current) return;
+    changePending.current = true;
+    setChanging(true);
     try {
-      const next = !agent
-        ? null
-        : mode === "choose"
-          ? await agent.chooseFolder()
-          : await agent.newChat(mode === "clear", nextKind);
-      if (mode === "choose" && next === null) return;
-      dispatch({ type: "reset" });
-      setKind(nextKind);
-      setFolder(next);
-      // The editor remains usable while the host resets the previous conversation.
-      if (mode === "new" && draftRevision.current === revision) write("");
-      else {
+      await update();
+    } catch (reason) {
+      if (reason === "ACCESS_REQUIRED" || fallback === "ACCESS_REQUIRED") setAccess("readOnly");
+      setNotice(desktopErrorKey(reason, fallback));
+    } finally {
+      changePending.current = false;
+      setChanging(false);
+    }
+  }
+
+  function changeAccess(next: CodexAccess) {
+    return change(async () => {
+      if (!agent || kind !== "codex" || next === access) return;
+      if (await agent.requestAccess(next, locale)) {
+        setAccess(next);
         setNotice(null);
         input.current?.focus();
       }
-    } catch (reason) {
-      setNotice(
-        desktopErrorKey(reason, mode === "choose" ? "FOLDER_OPEN_FAILED" : "CHAT_UNAVAILABLE"),
-      );
-    } finally {
-      resetting.current = false;
-      setChoosing(false);
-    }
+    }, "ACCESS_REQUIRED");
+  }
+
+  function reset(mode: "new" | "choose" | "clear" | "switch", nextKind = kind) {
+    return change(
+      async () => {
+        const revision = draftRevision.current;
+        const next = !agent
+          ? null
+          : mode === "choose"
+            ? await agent.chooseFolder()
+            : await agent.newChat(mode === "clear", nextKind);
+        if (mode === "choose" && next === null) return;
+        dispatch({ type: "reset" });
+        setAccess("readOnly");
+        setKind(nextKind);
+        setFolder(next);
+        // The editor remains usable while the host resets the previous conversation.
+        if (mode === "new" && draftRevision.current === revision) write("");
+        else {
+          setNotice(null);
+          input.current?.focus();
+        }
+      },
+      mode === "choose" ? "FOLDER_OPEN_FAILED" : "CHAT_UNAVAILABLE",
+    );
   }
 
   async function send() {
     const prompt = draft.trim();
-    if (busy || blocked || active.current || resetting.current || !prompt) return;
+    if (busy || blocked || active.current || changePending.current || !prompt) return;
     if (!agent) {
       try {
         await navigator.clipboard.writeText(prompt);
@@ -121,11 +146,12 @@ export function useChat() {
     dispatch({ type: "send", prompt });
     write("");
     try {
-      const turn = agent.sendMessage(prompt, dispatch);
+      const turn = agent.sendMessage(prompt, dispatch, access);
       active.current = turn;
       await turn.finished;
       dispatch({ type: "done" });
     } catch (reason) {
+      if (reason === "ACCESS_REQUIRED") setAccess("readOnly");
       dispatch({ type: "failed", reason: desktopErrorCode(reason) });
     } finally {
       active.current = null;
@@ -156,6 +182,8 @@ export function useChat() {
     canChat: !!agent,
     choices: agent?.choices ?? [],
     kind,
+    access,
+    changeAccess,
     startup,
     stopPrevious,
     retry,

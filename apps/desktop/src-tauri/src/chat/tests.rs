@@ -12,22 +12,43 @@ fn process_frames_and_launch_profiles_match_the_contract() {
     });
     assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
     let launches = ipc::samples!(Launch {
-        Codex { prompt: String::new(), resume: None },
+        Codex { prompt: String::new(), resume: None, access: CodexAccess::ReadOnly },
         Pi {},
         External {},
     });
     assert_eq!(ipc::tagged("kind", launches), ipc::contract()["launches"]);
+    let access = ipc::samples!(CodexAccess {
+        ReadOnly,
+        WorkspaceWrite,
+        FullAccess
+    });
+    assert_eq!(json!(access), ipc::contract()["codexAccess"]);
+    let locales = ipc::samples!(DialogLocale { English, Chinese });
+    assert_eq!(json!(locales), ipc::contract()["dialogLocales"]);
     for kind in ["pi", "external"] {
-        for key in ["bin", "args", "cwd", "prompt", "resume"] {
+        for key in ["bin", "args", "cwd", "prompt", "resume", "access"] {
             assert!(serde_json::from_value::<Launch>(json!({"kind":kind, (key):"other"})).is_err());
         }
     }
     assert!(
         serde_json::from_value::<Launch>(
-            json!({"kind":"codex","prompt":"test","resume":null,"args":["other"]})
+            json!({"kind":"codex","prompt":"test","resume":null,"access":"readOnly","args":["other"]})
         )
         .is_err()
     );
+    for access in [
+        json!("danger-full-access"),
+        json!("--sandbox"),
+        json!(true),
+        json!(null),
+    ] {
+        assert!(
+            serde_json::from_value::<Launch>(
+                json!({"kind": "codex", "prompt": "test", "resume": null, "access": access})
+            )
+            .is_err()
+        );
+    }
 }
 
 #[test]
@@ -35,6 +56,7 @@ fn invoke_errors_reject_with_codes_only() {
     let chat = ipc::samples!(ChatError {
         ChatBusy,
         ChatUnavailable,
+        AccessRequired,
         FolderOpenFailed,
         ScratchCreateFailed,
     });
@@ -124,6 +146,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     exercise("delete_token");
     exercise("load_token");
     exercise("new_chat");
+    exercise("request_codex_access");
     exercise("start_agent");
     exercise("write_agent");
     exercise("open_terminal");
@@ -135,6 +158,15 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
         invoke("new_chat", json!({"clearFolder": true})),
         Ok(Value::Null)
     );
+    for access in ["workspaceWrite", "fullAccess"] {
+        assert_eq!(
+            invoke(
+                "request_codex_access",
+                json!({"access":access, "locale":"zh-CN"})
+            ),
+            Err(json!("ACCESS_REQUIRED"))
+        );
+    }
 
     // Exercise the actual picker command without opening a system dialog.
     let (cancel, stopped) = app.state::<Chat>().start_test_turn(43);

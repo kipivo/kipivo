@@ -7,6 +7,7 @@ fn codex_job(prompt: &str) -> Job {
     Launch::Codex {
         prompt: prompt.into(),
         resume: None,
+        access: crate::CodexAccess::ReadOnly,
     }
     .prepare()
     .0
@@ -198,6 +199,7 @@ async fn live_conversation() {
         let (job, _) = Launch::Codex {
             prompt: prompt.into(),
             resume: thread.clone(),
+            access: crate::CodexAccess::ReadOnly,
         }
         .prepare();
         run(dir.path().to_path_buf(), job, cancel.clone(), |frame| {
