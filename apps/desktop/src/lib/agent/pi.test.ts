@@ -437,6 +437,21 @@ test("a changed Pi provider requires consent and starts a new process only when 
   await h.chat.newChat();
 });
 
+test("Pi cannot acknowledge a matching model ID on a different provider and receive the message", async () => {
+  const h = await open();
+  const model = { ...defaultModel("pi"), provider: "requested", id: "shared" };
+  const turn = h.chat.sendMessage("not delivered", () => {}, { selection: selectModel(model) });
+  h.ready();
+  await Promise.resolve();
+  h.response({ data: { provider: "other", id: model.id } });
+  await assert.rejects(turn.finished, (reason) => reason === "PI_FAILED");
+  assert.deepEqual(
+    h.writes.map((w) => w.type),
+    ["set_model"],
+  );
+  assert.equal(h.stop.mock.calls.length, 1);
+});
+
 test("a failed host reset keeps the old source and can rebuild its closed session", async () => {
   const h = await open();
   const first = await h.ask();

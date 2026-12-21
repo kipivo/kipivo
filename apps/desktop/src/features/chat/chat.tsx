@@ -40,7 +40,7 @@ export function Chat({ account, terminal }: ChatProps) {
   const preferences = usePreferences();
   const {
     canChat,
-    models,
+    catalog,
     selection,
     changeModel,
     needsHistoryConsent,
@@ -230,7 +230,7 @@ export function Chat({ account, terminal }: ChatProps) {
                   }
                 >
                   <ModelPicker
-                    models={models}
+                    {...catalog}
                     selection={selection}
                     onChange={changeModel}
                     needsHistoryConsent={needsHistoryConsent}

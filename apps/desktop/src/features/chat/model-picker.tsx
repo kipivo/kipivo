@@ -1,10 +1,12 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { MotionRoot, Popover } from "@kipivo/ui";
-import { Check, FileSearch, Plug, Search, Star, Zap } from "lucide-react";
+import { Check, FileSearch, Plug, Plus, Search, Star, Zap } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   effortNames,
+  matchesModel,
   modelKey,
+  providerName,
   selectModel,
   sourceKey,
   type ChatModel,
@@ -12,9 +14,12 @@ import {
 } from "../../lib/agent.ts";
 import AccessMenu, { type AccessProps } from "./access-menu.tsx";
 import { ModelIcon } from "./model-icon.tsx";
+import { groupSources, ModelSources } from "./model-sources.tsx";
 
 type Props = {
   models: ChatModel[];
+  refreshing: boolean;
+  refreshModels: () => Promise<void>;
   selection: ModelSelection;
   onChange: (selection: ModelSelection, shareHistory?: boolean) => void;
   needsHistoryConsent: (model: ChatModel) => boolean;
@@ -48,12 +53,9 @@ function useLabels() {
     return t("models.primary");
   }
   function source(model: ChatModel) {
-    if (model.kind === "codex") return "OpenAI";
-    if (!model.provider) return name(model);
-    if (model.provider.startsWith("openai")) return "OpenAI · " + t("models.local");
-    if (model.provider.includes("anthropic")) return "Anthropic";
-    if (model.provider.includes("google")) return "Google";
-    return model.provider.replace(/\b(?:codex|acp|pi)\b/gi, "").trim() || t("models.local");
+    if (model.kind === "pi" && model.provider === "openai-codex")
+      return "OpenAI · " + t("models.local");
+    return providerName(model) || name(model);
   }
   return { t, name, source };
 }
@@ -77,12 +79,17 @@ function Permissions({
 
 export default function ModelPicker(props: Props) {
   const { selection, permissions } = props;
-  const { t, name } = useLabels();
+  const { t, name, source } = useLabels();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const popupId = useId();
-  const label = shortName(name(selection.model));
+  const ambiguous = props.models.some(
+    (item) =>
+      sourceKey(item) !== sourceKey(selection.model) && name(item) === name(selection.model),
+  );
+  const label =
+    shortName(name(selection.model)) + (ambiguous ? " · " + source(selection.model) : "");
   const effort = selection.effort && effortNames[selection.effort];
   const description = [label, effort, selection.fast && t("models.fast")].filter(Boolean).join(" ");
   function close() {
@@ -138,6 +145,8 @@ export default function ModelPicker(props: Props) {
 
 function Panel({
   models,
+  refreshing,
+  refreshModels,
   selection,
   onChange,
   needsHistoryConsent,
@@ -151,10 +160,11 @@ function Panel({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [pending, setPending] = useState<ChatModel | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const sources = new Map(models.map((item) => [sourceKey(item), item]));
+  const sources = groupSources(models, source);
   const active =
     filter === "favorites" || sources.has(filter)
       ? filter
@@ -162,7 +172,7 @@ function Panel({
   const looking = query.trim().toLowerCase();
   const results = models.filter((item) =>
     looking
-      ? name(item).toLowerCase().includes(looking)
+      ? matchesModel(item, looking, [name(item), source(item)])
       : active === "favorites"
         ? favorites.has(modelKey(item))
         : active === sourceKey(item),
@@ -176,13 +186,15 @@ function Panel({
       : results.slice(0, 4);
 
   useEffect(() => {
+    if (managing) return;
     search.current?.focus();
     list.current
       ?.querySelector<HTMLElement>('[data-model][aria-pressed="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, []);
+  }, [managing]);
 
   function show(key: string) {
+    setManaging(false);
     setFilter(key);
     setQuery("");
     setExpanded(false);
@@ -255,11 +267,31 @@ function Panel({
   const rail =
     "relative grid size-9 shrink-0 place-items-center rounded-md text-secondary hover:bg-hover hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink aria-pressed:after:absolute aria-pressed:after:right-0 aria-pressed:after:h-5 aria-pressed:after:w-0.75 aria-pressed:after:rounded-full aria-pressed:after:bg-blue-600";
 
+  if (managing)
+    return (
+      <ModelSources
+        groups={sources}
+        current={sourceKey(model)}
+        refreshing={refreshing}
+        refreshModels={refreshModels}
+        browse={show}
+        back={() => setManaging(false)}
+      />
+    );
+
+  const duplicates = new Set<string>();
+  const names = new Set<string>();
+  for (const item of results) {
+    const label = name(item);
+    if (names.has(label)) duplicates.add(label);
+    names.add(label);
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keys}>
       <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1.66fr)_minmax(0,1fr)] max-[520px]:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)]">
         <div
-          className="flex flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line py-1"
+          className="flex min-h-0 flex-col items-center gap-1 border-r border-line py-1"
           role="group"
           aria-label={t("models.providers")}
         >
@@ -274,19 +306,33 @@ function Panel({
             <Star size={19} className="fill-current" />
           </button>
           <div className="mb-0.5 h-px w-8 shrink-0 bg-line" />
-          {Array.from(sources, ([key, item]) => (
-            <button
-              type="button"
-              key={key}
-              className={rail}
-              aria-label={source(item)}
-              title={source(item)}
-              aria-pressed={active === key}
-              onClick={() => show(key)}
-            >
-              <ModelIcon model={item} size={20} />
-            </button>
-          ))}
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:thin]">
+            {Array.from(sources, ([key, { model: item, label }]) => (
+              <button
+                type="button"
+                key={key}
+                className={rail}
+                aria-label={label}
+                title={label}
+                aria-pressed={active === key}
+                onClick={() => show(key)}
+              >
+                <ModelIcon model={item} size={20} />
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={rail}
+            aria-label={t("models.manage")}
+            title={t("models.manage")}
+            onClick={() => {
+              setPending(null);
+              setManaging(true);
+            }}
+          >
+            <Plus size={19} />
+          </button>
         </div>
         <div className="flex min-h-0 min-w-0 flex-col border-r border-line">
           <label className="mx-3 flex h-10.5 shrink-0 items-center gap-1.5 border-b border-line text-secondary focus-within:border-blue-600 narrow:mx-1.5">
@@ -313,24 +359,33 @@ function Panel({
               const key = modelKey(item);
               const selected = modelKey(model) === key;
               const starred = favorites.has(key);
-              const label = name(item);
+              const provider = duplicates.has(name(item)) ? source(item) : null;
+              const label = provider ? name(item) + " · " + provider : name(item);
               return (
                 <div
                   key={key}
-                  className={`group flex h-8 min-w-0 items-center rounded-md pr-2 hover:bg-ink/7 focus-within:bg-ink/7 narrow:pr-0.5 ${selected ? "bg-ink/8" : ""}`}
+                  className={`group flex ${provider ? "h-11" : "h-8"} min-w-0 items-center rounded-md pr-2 hover:bg-ink/7 focus-within:bg-ink/7 narrow:pr-0.5 ${selected ? "bg-ink/8" : ""}`}
                 >
                   <button
                     type="button"
                     data-model=""
                     className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 narrow:gap-1 narrow:px-1"
                     title={label}
+                    aria-label={label}
                     aria-pressed={selected}
                     onClick={() => choose(item)}
                   >
                     <span className="shrink-0 text-secondary max-[390px]:hidden">
                       <ModelIcon model={item} />
                     </span>
-                    <span className="truncate max-[390px]:text-xs">{label}</span>
+                    <span className="min-w-0 text-left max-[390px]:text-xs">
+                      <span className="block truncate">{name(item)}</span>
+                      {provider && (
+                        <span className="block truncate text-[11px] text-secondary">
+                          {provider}
+                        </span>
+                      )}
+                    </span>
                     {selected && <Check className="shrink-0 text-secondary" size={14} />}
                   </button>
                   <button

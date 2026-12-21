@@ -509,6 +509,110 @@ test("the model picker searches, saves favorites, and applies settings without l
   await expect(picker).toBeFocused();
 });
 
+test("the picker refreshes Pi providers and disambiguates identical models without resetting the chat", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.addInitScript(() => {
+    let scans = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        async invoke(
+          command: string,
+          args: {
+            source: string;
+            events: { onmessage(event: object): void };
+            launch: { kind: string };
+          },
+        ) {
+          if (command === "model_catalog" && args.source === "pi") {
+            if (++scans === 1) throw "PROCESS_UNAVAILABLE";
+            return {
+              table: [
+                "google-ai-ultra gemini-4-neon 1M 64K yes yes",
+                "google-ai-ultra gemini-4-carbon 1M 64K yes yes",
+                "google-vertex gemini-4-neon 1M 64K yes yes",
+              ].join("\n"),
+            };
+          }
+          if (command === "start_agent" && args.launch.kind === "codex") {
+            for (const record of [
+              { type: "thread.started", thread_id: "ab-12" },
+              { type: "item.completed", item: { type: "agent_message", text: "Earlier reply" } },
+              { type: "turn.completed" },
+            ])
+              args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+            return 3;
+          }
+          return null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const picker = modelPicker(page);
+  const editor = page.getByRole("textbox", { name: "Message" });
+  const log = page.getByRole("log");
+  const panel = page.getByRole("dialog", { name: /Choose model|选择模型/ });
+  const search = panel.getByRole("textbox");
+  await editor.fill("Original question");
+  await editor.press("Enter");
+  await expect(log).toContainText("Earlier reply");
+  await editor.fill("Keep my draft");
+  await picker.press("Enter");
+  await expect(panel.getByRole("button", { name: "Configured model" })).toBeVisible();
+  const manage = panel.getByRole("button", { name: "Manage model sources" });
+  await manage.press("Enter");
+  await expect(panel.getByRole("button", { name: "Back to models" })).toBeFocused();
+  const refresh = panel.getByRole("button", { name: "Refresh models" });
+  await refresh.press("Enter");
+  const ultra = panel.getByRole("button", { name: /Google AI Ultra/ });
+  await expect(ultra).toContainText("Models · 2");
+  await refresh.click();
+  await expect(ultra).toContainText("Models · 2");
+  await ultra.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Gemini 4 Carbon", exact: true })).toBeVisible();
+  await expect(panel.locator("[data-model]")).toHaveCount(2);
+  await search.fill("pi");
+  await expect(panel.locator("[data-model]")).toHaveCount(3);
+  await expect(
+    panel.getByRole("button", { name: "Gemini 4 Neon · Google AI Ultra", exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Gemini 4 Neon · Google Vertex AI", exact: true }),
+  ).toBeVisible();
+  await search.fill("pi vertex");
+  await search.press("Enter");
+  await expect(panel.getByRole("status")).toContainText("Google Vertex AI");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveText("Default model");
+  await expect(editor).toHaveValue("Keep my draft");
+  await expect(log).toContainText("Earlier reply");
+
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await page.setViewportSize({ width: 320, height: 540 });
+  await picker.click();
+  await panel.getByRole("button", { name: "管理模型来源" }).click();
+  await panel.getByRole("button", { name: "刷新列表" }).click();
+  await expect(ultra).toContainText("2 个模型");
+  await expect(ultra).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await search.fill("google ai ultra neon");
+  await search.press("Enter");
+  await expect(panel.getByRole("status")).toContainText("Google AI Ultra");
+  await panel.getByRole("button", { name: "切换并继续" }).click();
+  await expect(picker).toContainText("Gemini 4 Neon · Google AI Ultra");
+  await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("Keep my draft");
+  await expect(log).toContainText("Earlier reply");
+  await expect(page.getByText("仅读取和搜索")).toBeVisible();
+});
+
 test("the permission menu never exposes a horizontal scrollbar during opening", async ({
   page,
 }) => {

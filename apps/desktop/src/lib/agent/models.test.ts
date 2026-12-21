@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { catalogModels, modelKey, selectModel } from "./models.ts";
+import {
+  catalogModels,
+  defaultModel,
+  matchesModel,
+  modelKey,
+  providerName,
+  selectModel,
+  sourceKey,
+} from "./models.ts";
 
 test("the picker uses visible models in priority order and only supported controls", () => {
   const row = {
@@ -59,4 +67,27 @@ test("the offline model table drops diagnostics and distinguishes matching IDs o
   );
   assert.equal(new Set(models.map(modelKey)).size, 3);
   assert.deepEqual(catalogModels({ table: "No models available." }), []);
+});
+
+test("Pi models are searchable by runner, provider and display name without changing RPC identifiers", () => {
+  const [ultra, vertex, custom] = catalogModels({
+    table: [
+      "google-ai-ultra  gemini-4-neon  1.0M  65.5K   yes  yes",
+      "google-vertex    gemini-4-neon  1.0M  65.5K   yes  yes",
+      "local-team       qwen2.5:7b     128K  16K     no   no",
+    ].join("\n"),
+  });
+  assert.ok(ultra && vertex && custom);
+  assert.equal(ultra.name, "Gemini 4 Neon");
+  assert.equal(ultra.id, "gemini-4-neon");
+  assert.equal(providerName(ultra), "Google AI Ultra");
+  assert.equal(providerName(vertex), "Google Vertex AI");
+  assert.equal(providerName(custom), "local-team");
+  assert.notEqual(sourceKey(ultra), sourceKey(vertex));
+  for (const query of ["PI", "Google", "Google AI Ultra", "gemini-4-neon", "pi neon", "Ultra 4"]) {
+    assert.ok(matchesModel(ultra, query, [ultra.name, providerName(ultra)]));
+  }
+  assert.equal(matchesModel(vertex, "ultra", [vertex.name, providerName(vertex)]), false);
+  assert.equal(matchesModel(defaultModel("codex"), "pi", ["OpenAI API"]), false);
+  assert.ok(matchesModel(defaultModel("pi"), "本机", ["本机配置的模型"]));
 });

@@ -96,7 +96,17 @@ function connect(transport: Transport) {
         if (command === "parse") throw "PI_FAILED";
         if (phase === "selecting" && id === switchId) {
           if (command !== "set_model" || typeof success !== "boolean") throw "PI_FAILED";
-          if (success) selected = model;
+          if (success) {
+            // Pi can return model metadata. Never deliver a prompt to a different
+            // provider that happens to expose the same model ID.
+            const { data } = value;
+            if (
+              data !== undefined &&
+              (!isRecord(data) || data.provider !== model?.provider || data.id !== model?.id)
+            )
+              throw "PI_FAILED";
+            selected = model;
+          }
           if (abort) return finish("STOPPED");
           if (!success) return finish("PI_PROMPT_FAILED");
           return sendPrompt();

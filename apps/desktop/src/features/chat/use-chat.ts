@@ -49,24 +49,42 @@ function useChatStartup() {
   return { startup, stopPrevious, retry: () => void open(stopPrevious) };
 }
 
+function useModelCatalog(ready: boolean) {
+  const [groups, setGroups] = useState(
+    () => agent?.choices.map((kind) => [defaultModel(kind)]) ?? [],
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const pending = useRef(false);
+  const refreshModels = useCallback(async () => {
+    if (!agent || pending.current) return;
+    pending.current = true;
+    setRefreshing(true);
+    try {
+      await Promise.all(
+        agent.choices.map(async (kind, index) => {
+          const found = await discoverModels(kind);
+          setGroups((current) => current.with(index, found));
+        }),
+      );
+    } finally {
+      pending.current = false;
+      setRefreshing(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (ready) void refreshModels();
+  }, [ready, refreshModels]);
+  return { models: groups.flat(), refreshing, refreshModels };
+}
+
 export function useChat() {
   const { locale } = useLocale();
   const { startup, stopPrevious, retry } = useChatStartup();
   const [transcript, dispatch] = useReducer(conversation, emptyChat);
-  const [models, setModels] = useState(() => agent?.choices.map(defaultModel) ?? []);
+  const catalog = useModelCatalog(startup === "ready");
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
-  const selection = chosen ?? selectModel(models[0] ?? defaultModel("codex"));
+  const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
-  const discovered = useRef(false);
-  useEffect(() => {
-    if (!agent || startup !== "ready" || discovered.current) return;
-    discovered.current = true;
-    for (const source of agent.choices) {
-      void discoverModels(source).then((list) => {
-        setModels((current) => current.flatMap((m) => (m.kind === source ? list : [m])));
-      });
-    }
-  }, [startup]);
   const [access, setAccess] = useState<CodexAccess>("readOnly");
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -235,7 +253,14 @@ export function useChat() {
 
   return {
     canChat: !!agent,
-    models,
+    catalog: {
+      ...catalog,
+      refreshModels() {
+        // A manual scan must not select a different first result under a draft.
+        setChosen(selection);
+        return catalog.refreshModels();
+      },
+    },
     selection,
     changeModel,
     needsHistoryConsent: agent?.needsHistoryConsent ?? (() => false),

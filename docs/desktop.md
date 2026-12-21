@@ -15,7 +15,7 @@ On Windows, the agent converts canonical paths to ordinary drive paths when the 
 
 ## Choose a model
 
-Open the model name in the composer. Use the left rail to browse a source or favorites, or search across sources. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
+Open the model name in the composer. Use the left rail to browse a source or favorites. Search across providers by model name, provider or tool. For example, `pi` lists the models configured through Pi, and `pi gemini` narrows them to Gemini. Matching names from different providers show their source. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
 
 For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project and draft. It revokes any current write grant.
 
@@ -23,7 +23,7 @@ The first time another source needs earlier messages in this chat, review the de
 
 The current message and any quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, a confirmed folder change or a reload clears the history and sharing choices.
 
-If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Reload the app to rediscover models after installing or configuring a tool. Reloading clears the current chat and folder.
+If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Select **+** at the bottom of the source rail, then **Refresh models** after installing a CLI or connecting another provider. Choose a source to browse its models. Refreshing keeps your chat, folder, draft, selected model and permissions. Environment overrides such as `KIPIVO_ACP_BIN` require restarting the app.
 
 ## Choose Codex permissions
 
@@ -41,7 +41,9 @@ Both write modes remain active after a completed, stopped or failed reply. To re
 2. Run `pi` in a terminal. Configure a model provider with `/login` if needed. Open `/model` and press **Ctrl+S** on the model to make it the default for new sessions. You can also use a local model configured in Pi.
 3. In the desktop app, open the model picker and choose a model from your configured provider or **Configured model**. Select a trusted folder or start with pasted text. Send a question and a follow-up. Press **Escape** in the editor to stop generation. A confirmed stop keeps the session available for a follow-up.
 
-Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
+Each provider in Pi’s offline model listing appears as a separate source. To use an additional provider, run `pi` in the terminal, use `/login` or configure a [compatible endpoint](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md) in Pi, and refresh the picker. Kipivo leaves credentials and endpoint configuration with Pi.
+
+Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories including `~/.bun/bin` and the platform’s pnpm directory, and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
 
 The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. If the process disconnects, switch to another source to continue with earlier messages or start a new chat.
 

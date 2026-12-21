@@ -45,7 +45,22 @@ fn search_dirs() -> Vec<PathBuf> {
             }
         }
     }
+    if let Some(home) = env::home_dir() {
+        dirs.extend(package_bin_dirs(&home));
+    }
     dirs
+}
+
+// GUI launchers may not inherit the shell setup used by Bun or pnpm.
+fn package_bin_dirs(home: &Path) -> [PathBuf; 2] {
+    let pnpm = if cfg!(target_os = "macos") {
+        "Library/pnpm"
+    } else if cfg!(windows) {
+        "AppData/Local/pnpm"
+    } else {
+        ".local/share/pnpm"
+    };
+    [home.join(".bun/bin"), home.join(pnpm)]
 }
 
 fn absolute_file(bin: OsString) -> Option<PathBuf> {
@@ -471,6 +486,26 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn a_desktop_launch_can_find_pi_installed_by_a_package_manager() {
+        let home = tempfile::tempdir().unwrap();
+        let dirs = package_bin_dirs(home.path());
+        let name = if cfg!(windows) { "pi.exe" } else { "pi" };
+        let bun = home.path().join(".bun/bin").join(name);
+        for dir in &dirs {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        assert_eq!(resolve("pi", None, &dirs), Some(bun.clone()));
+        let pnpm = dirs[1].join(name);
+        assert_eq!(
+            resolve("pi", Some(pnpm.clone().into()), &dirs),
+            Some(pnpm.clone())
+        );
+        std::fs::remove_file(bun).unwrap();
+        assert_eq!(resolve("pi", None, &dirs), Some(pnpm));
     }
 
     #[test]

@@ -83,9 +83,9 @@ For local development and automation, the host supports an [explicit temporary f
 
 ### Model selection
 
-The native host admits at most two concurrent metadata reads. Each read runs a fixed command in scratch space with stdin closed, a six-second process timeout and an 8 MiB output limit. The host projects `codex debug models --bundled` onto model metadata, excluding instructions. The Pi probe uses the restricted offline flags with `--list-models`. The [TypeScript catalog](../apps/desktop/src/lib/agent/models.ts) normalizes model IDs, filters visible entries and exposes supported settings. Only favorite identifiers persist in local storage.
+The native host admits at most two concurrent metadata reads. Each read runs a fixed command in scratch space with stdin closed, a six-second process timeout and an 8 MiB output limit. The host projects `codex debug models --bundled` onto model metadata, excluding instructions. The Pi probe uses the restricted offline flags with `--list-models`. Catalog and chat launches share the executable search path, including the user’s Bun and pnpm directories for GUI launches. Refreshing the picker replaces each catalog independently without sending a prompt or closing an interactive process. The [TypeScript catalog](../apps/desktop/src/lib/agent/models.ts) normalizes model IDs, filters visible entries and exposes supported settings. Only favorite identifiers persist in local storage.
 
-The launcher validates Codex model IDs and accepts a closed reasoning enum and a Fast boolean. It constructs fixed arguments for both fresh and resumed turns. Pi selects an explicit model via `set_model` before the prompt. A rejected selection never falls through to the previous model. ACP uses its configured model.
+The launcher validates Codex model IDs and accepts a closed reasoning enum and a Fast boolean. It constructs fixed arguments for both fresh and resumed turns. Pi selects an explicit model via `set_model` before the prompt. When the response includes model metadata, both the provider and model ID must match. A rejected selection never falls through to the previous model. ACP uses its configured model.
 
 ### Codex permissions
 

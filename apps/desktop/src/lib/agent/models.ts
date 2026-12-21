@@ -57,6 +57,40 @@ function modelName(name: string) {
   return name.replace(/(?:^|[ /_-])(?:codex|pi|acp)(?=$|[ /_-])/gi, "").trim();
 }
 
+const providerNames = new Map([
+  ["anthropic", "Anthropic"],
+  ["google", "Google"],
+  ["google-ai-ultra", "Google AI Ultra"],
+  ["google-gemini-cli", "Google Gemini"],
+  ["google-vertex", "Google Vertex AI"],
+  ["openai", "OpenAI API"],
+  ["openrouter", "OpenRouter"],
+  ["ollama", "Ollama"],
+  ["deepseek", "DeepSeek"],
+]);
+
+// Keep provider identities distinct even when they serve the same model.
+export function providerName(model: ChatModel) {
+  if (model.kind === "codex") return "OpenAI";
+  return providerNames.get(model.provider) ?? modelName(model.provider);
+}
+
+function searchable(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[\s/_-]+/g, " ")
+    .trim();
+}
+
+export function matchesModel(model: ChatModel, query: string, labels: string[]) {
+  const terms = searchable(query).split(" ");
+  const text = searchable([model.provider, model.id, ...labels].join(" "));
+  return terms.every((term) => {
+    if (term === "pi" || term === "codex" || term === "acp") return model.kind === term;
+    return text.includes(term);
+  });
+}
+
 function isEffort(value: string): value is Effort {
   return Object.hasOwn(effortNames, value);
 }
@@ -104,7 +138,15 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
     const name = modelName(id)
       .replace(/^gpt-/i, "GPT-")
       .replace(/^claude-/i, "Claude ")
-      .replace(/^gemini-/i, "Gemini ");
+      .replace(
+        /^gemini-(.+)$/i,
+        (_, suffix: string) =>
+          "Gemini " +
+          suffix
+            .split("-")
+            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+            .join(" "),
+      );
     if (!name) continue;
     const model = { ...defaultModel("pi"), provider, id, name };
     models.set(modelKey(model), model);
