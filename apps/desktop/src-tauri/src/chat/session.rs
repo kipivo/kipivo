@@ -5,7 +5,25 @@ use std::{
 };
 
 use kipivo_agent::{AgentError, ChatAccess, Frame, Job, Launch};
+use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
+
+pub(super) fn hex(value: impl AsRef<[u8]>) -> String {
+    use std::fmt::Write;
+    value
+        .as_ref()
+        .iter()
+        .fold(String::with_capacity(64), |mut s, b| {
+            let _ = write!(&mut s, "{b:02x}");
+            s
+        })
+}
+
+// A display label is not an identity. Paths stay in the host, even when two projects
+// have identical names. A saved ID cannot authorize a folder after a reload.
+pub(super) fn project_key(path: &std::path::Path) -> String {
+    hex(Sha256::digest(path.as_os_str().as_encoded_bytes()))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -49,6 +67,7 @@ impl Active {
 #[derive(Default)]
 struct State {
     folder: Option<PathBuf>,
+    picked: std::collections::BTreeMap<String, PathBuf>,
     access: ChatAccess,
     active: Option<Active>,
     revision: u64,
@@ -138,6 +157,7 @@ impl Session {
     pub(crate) fn page_started(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.revision += 1;
+        state.picked.clear();
         state.access = ChatAccess::ReadOnly;
         if let Some(active) = state.active.as_ref().filter(|active| active.may_write) {
             active.stop();
@@ -218,7 +238,45 @@ impl Session {
                 .await
                 .map_err(|_| ChatError::ChatUnavailable)?;
         }
-        checked()?.reset(Some(path))
+        let mut state = checked()?;
+        state.picked.insert(project_key(&path), path.clone());
+        state.reset(Some(path))
+    }
+
+    pub(super) fn recalled(&self, key: &str) -> Result<PathBuf, ChatError> {
+        self.lock()?
+            .picked
+            .get(key)
+            .cloned()
+            .ok_or(ChatError::FolderOpenFailed)
+    }
+
+    pub(super) fn project(&self, key: &str) -> Result<(PathBuf, u64), ChatError> {
+        let state = self.lock()?;
+        if state.closing {
+            return Err(ChatError::ChatBusy);
+        }
+        let folder = state
+            .folder
+            .as_ref()
+            .filter(|p| state.picked.get(key) == Some(*p))
+            .ok_or(ChatError::FolderOpenFailed)?;
+        Ok((folder.clone(), state.revision))
+    }
+
+    // The review is valid only in the same conversation and between turns.
+    // Invalidate it on use, even when the final filesystem check rejects it.
+    pub(super) fn finish_review(
+        &self,
+        selection: Selection,
+        apply: impl FnOnce() -> Result<(), ChatError>,
+    ) -> Result<(), ChatError> {
+        let mut state = self.lock()?;
+        if state.closing || state.revision != selection.revision {
+            return Err(ChatError::AccessRequired);
+        }
+        state.revision += 1;
+        apply()
     }
 
     fn reserve(

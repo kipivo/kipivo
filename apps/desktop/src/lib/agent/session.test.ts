@@ -294,3 +294,61 @@ test("switches never share interrupted turns or lose a resumable thread on cance
   h.fail();
   await assert.rejects(clean.finished);
 });
+
+test("assignments never inherit private provider handles and return visible evidence to the primary", async () => {
+  const h = host();
+  const chat = createSession(h.transport, false);
+  const send = async (text: string, id: string, answer: string, context?: string) => {
+    const turn = chat.sendMessage(text, () => {}, { context });
+    h.thread(id);
+    h.message(answer);
+    h.emit({ type: "turn.completed" });
+    h.finish();
+    await turn.finished;
+    const launch = h.launches.at(-1)!;
+    assert.equal(launch.kind, "codex");
+    return launch;
+  };
+  await send("plan", "a1", "planned", "one-time-attachment");
+  const release = await chat.assign(defaultModel("codex"));
+  const developer = await send("build", "a2", "implemented");
+  assert.equal(developer.resume, null);
+  assert.match(developer.prompt, /planned/);
+  assert.doesNotMatch(developer.prompt, /one-time-attachment/);
+  await release();
+  const returnToOwner = await chat.assign(defaultModel("codex"));
+  const review = await send("review", "a3", "accepted");
+  assert.equal(review.resume, null);
+  assert.match(review.prompt, /implemented/);
+  await returnToOwner();
+  const owner = await send("follow up", "a1", "done");
+  assert.equal(owner.resume, "a1");
+  assert.match(owner.prompt, /implemented.*\n.*accepted/);
+  assert.doesNotMatch(owner.prompt, /planned|one-time-attachment/);
+  await assert.rejects(chat.assign(defaultModel("acp")), (reason) => reason === "ACCESS_REQUIRED");
+});
+
+test("restoring quoted history cannot bypass the prompt or image limits", async () => {
+  const h = host();
+  const chat = createSession(h.transport, false);
+  await chat.newChat(false, "codex", [{ user: "old", assistant: "evidence" }]);
+  assert.throws(
+    () => chat.sendMessage("current", () => {}, { context: "x".repeat(16000) }),
+    (e) => e === "CONTEXT_TOO_LONG",
+  );
+  assert.throws(
+    () =>
+      chat.sendMessage("current", () => {}, {
+        image: { type: "image", data: "abcd", mimeType: "image/png" },
+      }),
+    (e) => e === "INVALID_PROMPT",
+  );
+  assert.equal(h.launches.length, 0);
+  const turn = chat.sendMessage("current", () => {});
+  const launch = h.launches[0]!;
+  assert.equal(launch.kind, "codex");
+  assert.equal(launch.resume, null);
+  assert.match(launch.prompt, /evidence/);
+  await turn.stop();
+  await assert.rejects(turn.finished, (e) => e === "STOPPED");
+});

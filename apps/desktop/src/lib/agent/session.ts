@@ -1,6 +1,6 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { createCodex } from "./codex.ts";
-import { createHistory, promptLimit } from "./history.ts";
+import { createHistory, promptLimit, type Exchange } from "./history.ts";
 import { createKipivo } from "./kipivo.ts";
 import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.ts";
 import type { Transport } from "./transport.ts";
@@ -10,7 +10,13 @@ export type AgentKind = "kipivo" | ExternalKind;
 export type ChatAccess = Parameters<Transport["requestAccess"]>[0];
 export type Receive = (event: AgentEvent) => void;
 export type Turn = { finished: Promise<void>; stop(): Promise<boolean> };
-type TurnOptions = { access?: ChatAccess; selection?: ModelSelection };
+export type PromptImage = { type: "image"; data: string; mimeType: "image/jpeg" | "image/png" };
+type TurnOptions = {
+  access?: ChatAccess;
+  selection?: ModelSelection;
+  context?: string;
+  image?: PromptImage;
+};
 export interface Provider {
   send(prompt: string, receive: Receive, options?: TurnOptions): Turn;
   compact?(receive: Receive): Turn;
@@ -63,7 +69,11 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     }
   }
 
-  function reset(next: AgentKind, mode: "keep" | "clear" | "choose") {
+  function reset(
+    next: AgentKind,
+    mode: "keep" | "clear" | "choose",
+    restored?: readonly Exchange[],
+  ) {
     return change(async () => {
       const replacement = await make(next);
       let folder;
@@ -76,7 +86,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       }
       current = { kind: next, provider: replacement, seen: 0 };
       savedCodex = undefined;
-      history = createHistory();
+      history = createHistory(restored);
       return folder;
     });
   }
@@ -94,6 +104,37 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       await current.provider.close?.();
       if (current.kind === "codex") savedCodex = current;
       current = next;
+    });
+  }
+
+  // Each assignment has a fresh provider, even when two roles use the same
+  // model. Preserve the primary Codex handle. An interactive primary must give
+  // up the native slot and will rebuild from completed exchanges on return.
+  function assign(model: ChatModel) {
+    return change(async () => {
+      if (model.kind === "acp") throw "ACCESS_REQUIRED";
+      const participant: Binding = {
+        kind: model.kind,
+        source: sourceKey(model),
+        provider: await make(model.kind),
+        seen: 0,
+      };
+      let owner = current;
+      if (current.provider.close) {
+        const replacement = await make(current.kind);
+        await current.provider.close();
+        owner = { ...current, provider: replacement, seen: 0 };
+      }
+      current = participant;
+      return () =>
+        change(async () => {
+          if (current !== participant) throw "CHAT_UNAVAILABLE";
+          try {
+            await participant.provider.close?.();
+          } finally {
+            current = owner;
+          }
+        });
     });
   }
 
@@ -122,7 +163,18 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       throw "CHAT_UNAVAILABLE";
     const text = prompt.trim();
     if (!text || [...text].length > promptLimit) throw "INVALID_PROMPT";
-    const context = history.begin(seen, text);
+    const context = history.begin(seen, text, options.context);
+    if (
+      options.image &&
+      (kind !== "pi" ||
+        !model.supportsImages ||
+        options.image.data.length > 80_000 ||
+        new TextEncoder().encode(
+          JSON.stringify({ message: context.prompt, images: [options.image] }),
+        ).length >
+          128 * 1024 - 128)
+    )
+      throw "INVALID_PROMPT";
     current.source = source;
     const turn = provider.send(
       context.prompt,
@@ -160,12 +212,14 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
 
   return {
     choices,
+    assign,
     compact,
     requestAccess,
     sendMessage,
     switchSource,
     chooseFolder: () => reset(current.kind, "choose"),
-    newChat: (clear = false, next = current.kind) => reset(next, clear ? "clear" : "keep"),
+    newChat: (clear = false, next = current.kind, restored?: readonly Exchange[]) =>
+      reset(next, clear ? "clear" : "keep", restored),
     stopPrevious: transport.stopPrevious,
   };
 }

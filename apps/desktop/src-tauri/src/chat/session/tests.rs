@@ -70,6 +70,31 @@ async fn only_a_label_is_exposed_and_the_folder_cannot_change_during_a_turn() {
 }
 
 #[tokio::test]
+async fn folder_handles_expire_on_reload_and_a_review_cannot_cross_a_reset() {
+    let session = Session::default();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap();
+    let key = project_key(&path);
+    session
+        .select_folder(session.begin_selection().unwrap(), path.clone())
+        .await
+        .unwrap();
+    let review = session.begin_selection().unwrap();
+    let (_, revision) = session.project(&key).unwrap();
+    session.reset(false).unwrap();
+    assert_ne!(session.project(&key).unwrap().1, revision);
+    assert_eq!(
+        session.finish_review(review, || panic!()),
+        Err(ChatError::AccessRequired)
+    );
+    session.reset(true).unwrap();
+    assert!(session.project(&key).is_err());
+    assert_eq!(session.recalled(&key).unwrap(), path);
+    session.page_started();
+    assert!(session.recalled(&key).is_err());
+}
+
+#[tokio::test]
 async fn a_stale_channel_cannot_write_to_or_stop_a_new_connection() {
     let session = Session::default();
     let (lease, _, _job, rx) = session.reserve(2, Launch::External {}).unwrap();
@@ -364,4 +389,52 @@ async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approva
             assert_revoked();
         }
     }
+}
+
+#[tokio::test]
+async fn a_review_changes_one_file_once_without_enabling_writable_launches() {
+    use crate::chat::project::Proposal;
+    let session = Session::default();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let path = root.join("example.txt");
+    std::fs::write(&path, "before\n").unwrap();
+    let key = project_key(&root);
+    session
+        .select_folder(session.begin_selection().unwrap(), root.clone())
+        .await
+        .unwrap();
+    let patch = "--- a/example.txt\n+++ b/example.txt\n@@ -1 +1 @@\n-before\n+after\n";
+    let (_, version) = session.project(&key).unwrap();
+    let proposal = Proposal::prepare(&root, version, patch).unwrap();
+    let selection = session.begin_selection().unwrap();
+    session
+        .finish_review(selection, || proposal.commit())
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "after\n");
+    assert_ne!(session.project(&key).unwrap().1, version);
+    assert!(matches!(
+        session.reserve(
+            1,
+            Launch::Kipivo {
+                access: ChatAccess::WorkspaceWrite
+            }
+        ),
+        Err(ChatError::AccessRequired)
+    ));
+    let (_, snapshot) = session.project(&key).unwrap();
+    let selection = session.begin_selection().unwrap();
+    let proposal = Proposal::prepare(
+        &root,
+        snapshot,
+        &patch.replace("-before\n+after", "-after\n+last"),
+    )
+    .unwrap();
+    std::fs::write(&path, "external edit\n").unwrap();
+    assert_eq!(
+        session.finish_review(selection, || proposal.commit()),
+        Err(ChatError::AccessRequired)
+    );
+    assert_ne!(session.project(&key).unwrap().1, snapshot);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "external edit\n");
 }

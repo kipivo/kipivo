@@ -13,6 +13,12 @@ export type Update =
       canCompact: boolean;
     }
   | { type: "working" | "compacting" }
+  | {
+      type: "step";
+      sequence: number;
+      kind: "list" | "read" | "edit" | "tool";
+      status: "running" | "succeeded" | "failed";
+    }
   | { type: "message" | "delta" | "replace"; text: string };
 export type Failure =
   | "STOPPED"
@@ -35,6 +41,8 @@ export function createKernel(
 ) {
   const { model } = connection;
   let requests = 0;
+  let sequence = 0;
+  const calls = new Map<string, number>();
   let compactions = 0;
   let manual: AbortController | undefined;
   let failure: Failure | undefined;
@@ -71,7 +79,28 @@ export function createKernel(
     },
   });
   agent.subscribe((event) => {
-    if (event.type === "tool_execution_start") emit({ type: "working" });
+    if (event.type === "tool_execution_start" || event.type === "tool_execution_end") {
+      // The runner owns the provider's tool call ID, inputs and result. The client
+      // only needs to correlate the beginning and end of a step in this turn.
+      const start = event.type === "tool_execution_start";
+      const number = start ? ++sequence : calls.get(event.toolCallId);
+      if (!number) return;
+      if (start) calls.set(event.toolCallId, number);
+      else calls.delete(event.toolCallId);
+      const name = event.toolName;
+      const kind =
+        name === "read" || name === "list"
+          ? name
+          : name === "write" || name === "edit"
+            ? "edit"
+            : "tool";
+      emit({
+        type: "step",
+        sequence: number,
+        kind,
+        status: start ? "running" : event.isError ? "failed" : "succeeded",
+      });
+    }
     if (event.type === "message_start" && event.message.role === "assistant") streamed = "";
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
       const text = event.assistantMessageEvent.delta;
@@ -129,6 +158,8 @@ export function createKernel(
     async prompt(text: string): Promise<Failure | undefined> {
       if (agent.state.isStreaming || manual) throw new Error("Busy");
       requests = 0;
+      sequence = 0;
+      calls.clear();
       failure = undefined;
       const previous = agent.state.messages.slice();
       const previousCompactions = compactions;

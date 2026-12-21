@@ -36,8 +36,9 @@ test("Pi streams a tool result into the next request and retains context across 
   );
   assert.equal(requests[1]?.messages.at(-1)?.role, "tool");
   assert.equal(requests[1]?.messages.at(-1)?.content, "fixture");
-  assert.deepEqual(events.slice(0, 3), [
-    { type: "working" },
+  assert.deepEqual(events.slice(0, 4), [
+    { type: "step", sequence: 1, kind: "read", status: "running" },
+    { type: "step", sequence: 1, kind: "read", status: "succeeded" },
     { type: "message", text: "ok" },
     { type: "delta", text: "!" },
   ]);

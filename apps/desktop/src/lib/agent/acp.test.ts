@@ -289,6 +289,39 @@ test("permission, filesystem, terminal and extension requests never grant client
   await h.chat.newChat();
 });
 
+test("a declined permission updates only the matching step without exposing the request", async () => {
+  const h = await open();
+  const turn = h.send();
+  h.ready();
+  await h.prompted;
+  h.update({ sessionUpdate: "tool_call", kind: "edit", toolCallId: "opaque-id", title: "private" });
+  for (const sessionId of ["other", "private-session"]) {
+    h.record({
+      id: sessionId === "other" ? 10 : 11,
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall: {
+          toolCallId: sessionId === "other" ? "unrelated" : "opaque-id",
+          title: "private",
+          rawInput: "private",
+        },
+        options: [{ kind: "allow_always" }],
+      },
+    });
+  }
+  h.update({ sessionUpdate: "tool_call_update", toolCallId: "opaque-id", status: "completed" });
+  await vi.waitFor(() => assert.equal(h.responses.length, 2));
+  assert.deepEqual(h.events, [
+    { type: "step", step: { id: 1, kind: "edit", status: "running" } },
+    { type: "step", step: { id: 1, kind: "edit", status: "denied" } },
+  ]);
+  h.chunk("answer");
+  h.end();
+  await turn.finished;
+  await h.chat.newChat();
+});
+
 test("malformed or non-JSON-RPC output closes the channel without diagnostics", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   for (const line of [

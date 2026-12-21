@@ -70,3 +70,157 @@
     }
   }
 }
+
+@layer components {
+  .studio-center {
+    container: chat / inline-size;
+  }
+  .studio-header {
+    @apply flex min-w-0 shrink-0 items-center gap-2 px-4 pt-3 pb-2 short:pt-1.5 short:pb-0.5;
+    & > div {
+      @apply gap-0.5;
+    }
+    & .tool {
+      @apply shrink-0 px-2;
+    }
+    & .tool[aria-pressed="true"] {
+      @apply bg-hover text-accent;
+    }
+  }
+  @container chat (width < 740px) {
+    .studio-project,
+    .studio-shortcut {
+      display: none;
+    }
+    .studio-header {
+      @apply gap-1 px-2;
+    }
+    .studio-header .tool {
+      @apply px-1.5;
+    }
+  }
+  @container chat (width < 590px) {
+    .studio-new {
+      @apply sr-only;
+    }
+    .studio-header > div {
+      gap: 0;
+    }
+    .studio-header {
+      @apply gap-0 px-1.5;
+    }
+  }
+
+  .studio-side,
+  .studio-dialog[open] {
+    @apply flex min-h-0 flex-col bg-canvas text-sm text-ink;
+  }
+  .studio-dialog {
+    @apply m-auto max-h-[min(86dvh,48rem)] w-[min(28rem,calc(100%-2rem))] max-w-none overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-xl;
+    &::backdrop {
+      background-color: rgb(21 18 14 / 24%);
+    }
+    &.studio-wide {
+      @apply w-[min(56rem,calc(100%-2rem))];
+    }
+    &.studio-wide h2 {
+      @apply truncate;
+    }
+    &.studio-palette {
+      @apply mt-[min(14dvh,8rem)] max-h-[74dvh] w-[min(36rem,calc(100%-2rem))];
+    }
+    &:is(.studio-left, .studio-right) {
+      @apply my-0 h-dvh max-h-dvh max-w-[90vw] rounded-none;
+    }
+    &.studio-left {
+      @apply ml-0 w-[17rem];
+    }
+    &.studio-right {
+      @apply mr-0 w-[23rem];
+    }
+  }
+  .studio-side {
+    @apply shrink-0;
+    &.studio-left {
+      @apply w-[clamp(13.25rem,18vw,16.5rem)] border-r border-line bg-ink/[0.025];
+    }
+    &.studio-right {
+      @apply w-[clamp(19.5rem,25vw,24rem)] border-l border-line;
+    }
+  }
+  /* Keep the canvas at full width while a nested dialog defers the drawer transition. */
+  @media (width < 960px) {
+    .studio-side {
+      @apply fixed inset-y-0 z-10;
+      &:not(:has(dialog[open])) {
+        display: none;
+      }
+      &.studio-left {
+        @apply left-0 bg-canvas;
+      }
+      &.studio-right {
+        @apply right-0;
+      }
+    }
+  }
+  .studio-top {
+    @apply flex h-14 shrink-0 items-center gap-0.5 px-3 pt-1 short:h-11;
+    & h2 {
+      @apply mr-auto pl-1.5 text-sm font-semibold;
+    }
+    & .tool {
+      @apply shrink-0 px-1.5;
+    }
+  }
+  .studio-body {
+    @apply min-h-0 flex-1 overflow-auto overscroll-contain;
+  }
+  .studio-note {
+    @apply text-xs/5 text-secondary;
+  }
+  .studio-section {
+    @apply flex items-center gap-1.5 text-xs font-medium text-secondary;
+  }
+  .studio-field {
+    @apply flex min-w-0 flex-col gap-1.5 text-[13px] font-medium;
+  }
+  .studio-input {
+    @apply block w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 py-2 text-[13px]/5 font-normal outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/10;
+  }
+  .studio-row,
+  .studio-primary,
+  .studio-chip {
+    @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]/5 disabled:cursor-default disabled:opacity-55;
+    & > svg {
+      @apply size-[15px] shrink-0 stroke-[1.7];
+    }
+  }
+  .studio-row {
+    @apply max-w-full enabled:hover:bg-hover focus-visible:-outline-offset-1;
+  }
+  .studio-primary {
+    @apply bg-ink px-3 font-medium text-canvas enabled:hover:bg-accent;
+  }
+  .studio-chip {
+    @apply min-h-6 max-w-full gap-1.5 bg-hover py-1 text-xs text-secondary enabled:hover:bg-ink/10 enabled:hover:text-ink focus-visible:-outline-offset-1;
+    & > svg {
+      @apply size-3.5;
+    }
+  }
+  .studio-key {
+    @apply shrink-0 rounded-md border border-line px-1.25 py-0.5 font-sans text-[11px]/3.5 font-normal text-secondary;
+  }
+  .studio-diff {
+    @apply min-w-full w-fit py-3 font-mono text-xs/5 whitespace-pre tabular-nums;
+    tab-size: 4;
+  }
+  .studio-add {
+    @apply bg-emerald-500/10 text-emerald-800 dark:text-emerald-300;
+  }
+  .studio-del {
+    @apply bg-red-500/10 text-red-800 dark:text-red-300;
+  }
+  .studio-mentions {
+    @apply absolute bottom-[calc(100%+0.5rem)] left-0 z-10 max-h-[min(25dvh,16rem)] w-full overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-lg;
+  }
+}

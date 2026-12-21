@@ -35,7 +35,10 @@ macro_rules! desktop_commands {
 desktop_commands! {
     R;
     account { load_token, save_token, confirm_token_save, delete_token }
-    chat { new_chat, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply }
+    chat {
+        new_chat, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply,
+        selected_project, reopen_project, inspect_project, approve_patch::<R>, load_library, save_library
+    }
     terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
 }
 
@@ -64,6 +67,7 @@ fn main() {
         .manage(terminal::Terminals::default())
         .setup(move |app| {
             app.manage(chat::Chat::new(profile_directory(&app.config().identifier, app.path().home_dir().ok())));
+            app.manage(chat::Library(app.path().app_local_data_dir().ok()));
             app.manage(account::Credentials::new(
                 &app.config().identifier,
                 origin.clone(),

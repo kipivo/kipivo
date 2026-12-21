@@ -7,9 +7,21 @@ export type ContextUsage = {
   canCompact: boolean;
 };
 
+export type StepKind = "list" | "read" | "search" | "edit" | "command" | "check" | "tool";
+export type StepStatus = "running" | "succeeded" | "failed" | "denied" | "interrupted" | "unknown";
+
+// IDs are local to one turn. No provider handles, arguments or command output cross this boundary.
+export type AgentStep = {
+  id: number;
+  kind: StepKind;
+  status: StepStatus;
+  file?: string;
+};
+
 export type AgentEvent =
   | { type: "usage"; usage: ContextUsage }
   | { type: "compacting" }
+  | { type: "step"; step: AgentStep }
   | { type: "working" }
   | { type: "message"; text: string }
   | { type: "replace"; text: string }
@@ -30,6 +42,7 @@ type Action =
   | AgentEvent
   | { type: "send"; prompt: string }
   | { type: "forgetUsage" }
+  | { type: "restore"; messages: ChatMessage[] }
   | { type: "stop" }
   | { type: "resume" }
   | { type: "done" }
@@ -54,6 +67,7 @@ export function conversation(state: Conversation, action: Action): Conversation 
   if (action.type === "compacting" && state.phase !== "stopping")
     return { ...state, phase: "compacting", error: null };
   if (state.phase === "idle") {
+    if (action.type === "restore") return { ...emptyChat, messages: action.messages };
     if (action.type === "reset") return emptyChat;
     if (action.type !== "send" || !action.prompt.trim()) return state;
     return {
@@ -84,6 +98,7 @@ export function conversation(state: Conversation, action: Action): Conversation 
   switch (action.type) {
     case "stop":
       return { ...state, phase: "stopping" };
+    case "step":
     case "working":
       return { ...state, phase: "working" };
     case "delta":

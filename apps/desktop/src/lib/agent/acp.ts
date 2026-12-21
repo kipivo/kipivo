@@ -15,6 +15,7 @@ import {
   startTimeout,
 } from "./interactive.ts";
 import type { Provider, Receive } from "./session.ts";
+import { activity } from "./steps.ts";
 import type { Transport } from "./transport.ts";
 
 function connect(transport: Transport) {
@@ -25,7 +26,9 @@ function connect(transport: Transport) {
     },
   });
   let sessionId: string | undefined;
-  let current: { receive: Receive; answered: boolean; length: number } | undefined;
+  let current:
+    | { steps: ReturnType<typeof activity>; receive: Receive; answered: boolean; length: number }
+    | undefined;
 
   const connection = client({ name: "Kipivo" })
     .onRequest("*", ({ method }) => {
@@ -36,7 +39,6 @@ function connect(transport: Transport) {
     .onNotification(methods.client.session.update, ({ params }) => {
       if (!current || params.sessionId !== sessionId || child.failure) return;
       const { update } = params;
-      if (update.sessionUpdate === "tool_call") current.receive({ type: "working" });
       if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") return;
       const { text } = update.content;
       current.length += text.length;
@@ -56,7 +58,7 @@ function connect(transport: Transport) {
     { kind: "external" },
     {
       line(line) {
-        const message = decodeMessage(line, current ? sessionId : undefined);
+        const message = decodeMessage(line, current ? sessionId : undefined, current?.steps.acp);
         if (message) incoming.enqueue(message);
       },
       closed: () => connection.close(),
@@ -69,7 +71,7 @@ function connect(transport: Transport) {
     if (child.failure) throw "ACP_DISCONNECTED";
     let timer = setTimeout(() => disconnect("ACP_TIMEOUT"), startTimeout);
     let cancelling = false;
-    const turn = { receive: onEvent, answered: false, length: 0 };
+    const turn = { steps: activity(onEvent), receive: onEvent, answered: false, length: 0 };
 
     async function run() {
       if (!sessionId) {

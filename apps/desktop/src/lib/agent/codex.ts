@@ -1,5 +1,6 @@
 import { isRecord, parseRecord } from "./records.ts";
 import type { Provider } from "./session.ts";
+import { activity } from "./steps.ts";
 import type { Transport } from "./transport.ts";
 
 // Only commit the thread ID after a complete, answered turn and a clean exit.
@@ -7,6 +8,7 @@ export function createCodex(transport: Transport): Provider {
   let resume: string | null = null;
   return {
     send(prompt, receive, { access = "readOnly", selection } = {}) {
+      const steps = activity(receive);
       let thread: string | undefined;
       let answered = false;
       let completed = false;
@@ -40,10 +42,13 @@ export function createCodex(transport: Transport): Provider {
               break;
             }
             case "item.started":
-              if (item?.type === "command_execution") receive({ type: "working" });
+              if (item) steps.codex(item, false);
               break;
             case "item.completed": {
-              if (item?.type !== "agent_message") break;
+              if (item?.type !== "agent_message") {
+                if (item) steps.codex(item, true);
+                break;
+              }
               if (typeof item.text !== "string") return fail();
               const text = item.text.trim();
               if (text) {

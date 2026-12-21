@@ -7,7 +7,7 @@
   </picture>
 </a>
 
-Kipivo is a work in progress. Its Tauri desktop app can chat with Codex CLI, [Pi](./docs/desktop.md#use-pi-in-chat) or a configured [ACP agent](./docs/desktop.md#use-an-external-acp-agent) about a project. Its desktop app can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
+Kipivo is a work in progress. Its Tauri desktop app can work on projects with the [built-in agent](./docs/desktop.md#use-the-built-in-agent), Codex CLI, [Pi](./docs/desktop.md#use-pi-in-chat) or a configured [ACP agent](./docs/desktop.md#use-an-external-acp-agent). You can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
 
 ## Get started
 
@@ -24,7 +24,7 @@ With no database configuration, development uses in-memory PGlite. Restarting th
 
 ## Chat with a local coding agent
 
-Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. To chat, install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Pi](./docs/desktop.md#use-pi-in-chat). You can build and explore the app without either agent.
+Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. To chat, [connect a model](./docs/desktop.md#use-the-built-in-agent) or install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Pi](./docs/desktop.md#use-pi-in-chat). You can build and explore the app without either agent.
 
 ```sh
 pnpm dev:desktop
@@ -39,6 +39,8 @@ For [desktop development in a browser](./docs/desktop.md#develop-in-a-browser), 
 Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current agent session. **New chat** starts a fresh conversation in the same folder. Switching model sources keeps the chat, folder and draft. Your next message automatically includes relevant earlier exchanges for the new source. Changing folders starts a fresh conversation.
 
 Use the [model picker](./docs/desktop.md#choose-a-model) next to Send to select a model from Codex, Pi or a configured external connection. Search for `pi` to see its models across providers. After connecting a new provider, open **+** and select **Refresh models**. Codex and Pi share a read-only default. Choose a folder and open [File permissions](./docs/desktop.md#choose-chat-permissions) to allow workspace writes or full access for the rest of this chat. Pi needs full access to run shell commands. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
+
+Press **Command+K** on macOS or **Ctrl+K** elsewhere to search projects, chats, messages, models and actions. The [desktop workspace](./docs/desktop.md#organize-projects-and-chats) groups chats by folder. Use **Project details** for Git changes and project notes, and **Activity** to queue work or assign implementation, review and verification to different models. History stays in the current window unless you enable local saving in **Settings**.
 
 ## Open a local terminal
 

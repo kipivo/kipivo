@@ -7,6 +7,7 @@ import {
 } from "./interactive.ts";
 import { parseRecord } from "./records.ts";
 import type { ChatAccess, Provider, Receive, Turn } from "./session.ts";
+import { activity } from "./steps.ts";
 import type { Transport } from "./transport.ts";
 
 type Request = { type: "prompt"; text: string; provider: string } | { type: "compact" };
@@ -33,6 +34,7 @@ function connect(transport: Transport, access: ChatAccess) {
     if (active) throw "CHAT_BUSY";
     if (child.failure) throw "KIPIVO_DISCONNECTED";
     const current = ++id;
+    const steps = activity(receive);
     const completion = Promise.withResolvers<void>();
     let sent = false;
     let stopping = false;
@@ -84,6 +86,19 @@ function connect(transport: Transport, access: ChatAccess) {
               usage: { used, window, estimated, compactions, canCompact },
             });
           break;
+        }
+        case "step": {
+          const { sequence, kind, status } = value;
+          if (
+            request.type !== "prompt" ||
+            typeof sequence !== "number" ||
+            !Number.isSafeInteger(sequence) ||
+            sequence <= 0 ||
+            (kind !== "read" && kind !== "list" && kind !== "edit" && kind !== "tool") ||
+            (status !== "running" && status !== "succeeded" && status !== "failed")
+          )
+            break;
+          return steps.update(String(sequence), status, { kind });
         }
         case "working":
         case "compacting":

@@ -1,0 +1,255 @@
+import type { Page } from "@playwright/test";
+
+// An in-memory host exposes observable outcomes only. The storage mock sees synthetic data.
+export async function workspaceHost(page: Page) {
+  await page.addInitScript(() => {
+    type Channel = { id: number; onmessage: (frame: object) => void };
+    let count = 0;
+    let folder: string | null = null;
+    let known = false;
+    let version = 0;
+    let cancel: (() => void) | undefined;
+    let done: (() => void) | undefined;
+    let runs = 0;
+    let approvals = 0;
+    let active = false;
+    let pi: Channel | undefined;
+    let closePi: (error: string) => void;
+    const output = (channel: Channel, data: object) =>
+      channel.onmessage({ type: "stdout", line: JSON.stringify(data) });
+    const sample = "--- a/src/example.ts\n+++ b/src/example.ts\n@@ -1 +1 @@\n-before\n+after\n";
+    const progress: string[] = [];
+    const emit = (value: string) => {
+      progress.push(value);
+      document.documentElement.dataset.runs = progress.join(",");
+    };
+    window.addEventListener("finish-reply", () => done?.());
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        transformCallback: () => ++count,
+        async invoke(
+          command: string,
+          args: {
+            key: string;
+            clearFolder: boolean;
+            source: string;
+            content: string | null;
+            revision: string;
+            patch: string;
+            access: string;
+            action: { type: string; patch: string; path: string };
+            launch: {
+              kind: string;
+              access: string;
+              prompt: string;
+              resume: string | null;
+              model?: { id: string };
+            };
+            events: Channel;
+            line: string;
+          },
+        ) {
+          if (command === "load_token") return null;
+          if (command === "load_library")
+            return { revision: String(version), content: sessionStorage.getItem("mockLibrary") };
+          if (command === "save_library") {
+            if (args.revision !== String(version)) throw "CHAT_BUSY";
+            if (args.content) sessionStorage.setItem("mockLibrary", args.content);
+            else sessionStorage.removeItem("mockLibrary");
+            return String(++version);
+          }
+          if (command === "provider_settings") return [];
+          if (command === "model_catalog") {
+            if (args.source === "pi") return { table: "local  vision-one  128k  8k  no  yes" };
+            return {
+              models: ["Alpha", "Beta", "Gamma"].map((name, i) => ({
+                slug: name.toLowerCase(),
+                display_name: name,
+                priority: i,
+                visibility: "list",
+                default_reasoning_level: null,
+                supported_reasoning_levels: [],
+                additional_speed_tiers: [],
+              })),
+            };
+          }
+          if (command === "new_chat") {
+            if (active) throw "CHAT_BUSY";
+            if (args.clearFolder) folder = null;
+            return folder;
+          }
+          if (command === "choose_folder") {
+            if (active) throw "CHAT_BUSY";
+            known = true;
+            folder = document.documentElement.dataset.other ? "different" : "example";
+            return folder;
+          }
+          if (command === "selected_project") return folder ? folder + "-id" : null;
+          if (command === "reopen_project") {
+            if (!known || args.key !== "example-id") throw "FOLDER_OPEN_FAILED";
+            return (folder = "example");
+          }
+          if (command === "request_chat_access") return true;
+          if (command === "inspect_project") {
+            if (!folder || args.key !== folder + "-id") throw "FOLDER_OPEN_FAILED";
+            switch (args.action.type) {
+              case "files":
+                return {
+                  type: "files",
+                  paths: ["src/example.ts", "tests/example.test.ts"],
+                  truncated: false,
+                };
+              case "changes":
+                return {
+                  type: "changes",
+                  branch: "canary",
+                  files: [{ path: "src/example.ts", status: "modified", added: 2, removed: 1 }],
+                  truncated: false,
+                };
+              case "diff":
+                return {
+                  type: "diff",
+                  text: sample,
+                  before: "before\n",
+                  after: "after\n",
+                  truncated: false,
+                };
+              case "preview":
+                if (!args.action.patch.startsWith("--- a/src/example.ts")) throw "ACCESS_REQUIRED";
+                return {
+                  type: "preview",
+                  path: "src/example.ts",
+                  text: args.action.patch,
+                  revision: args.action.patch.includes("+revised") ? "r2" : "r1",
+                };
+            }
+          }
+          if (command === "approve_patch") {
+            if (args.revision !== "r2" || !args.patch.includes("+revised")) throw "ACCESS_REQUIRED";
+            if (++approvals === 1) return false;
+            if (approvals === 2) throw "ACCESS_REQUIRED";
+            return true;
+          }
+          if (command === "stop_reply") {
+            if (pi) {
+              pi = undefined;
+              closePi("STOPPED");
+              return true;
+            }
+            if (!cancel) return false;
+            cancel();
+            return true;
+          }
+          if (command === "write_agent" && pi) {
+            const request = JSON.parse(args.line);
+            const { id, type } = request;
+            output(pi, { type: "response", command: type, id, success: true });
+            if (type === "prompt") {
+              const ok =
+                request.images?.[0]?.mimeType === "image/jpeg" &&
+                request.images[0].data.length > 10;
+              output(pi, {
+                type: "message_end",
+                message: {
+                  role: "assistant",
+                  stopReason: "stop",
+                  content: [{ type: "text", text: ok ? "Image received" : "No image" }],
+                },
+              });
+              output(pi, { type: "agent_settled", aborted: false });
+            }
+            return null;
+          }
+          if (command !== "start_agent" || active) throw "CHAT_UNAVAILABLE";
+          if (args.launch.kind === "pi") {
+            pi = args.events;
+            pi.onmessage({ type: "ready", cwd: "/example" });
+            return new Promise((_, reject) => {
+              closePi = reject;
+            });
+          }
+          const { prompt, resume, model, access } = args.launch;
+          const serial = ++runs;
+          const thread = args.events;
+          let frames = 0;
+          function send(item: object) {
+            frames++;
+            output(thread, item);
+          }
+          send({ type: "thread.started", thread_id: "aa-11" });
+          for (const [i, command] of ["cat file", "rg text", "pnpm test"].entries()) {
+            const item = { type: "command_execution", id: "step-" + i, command };
+            send({ type: "item.started", item });
+            send({
+              type: "item.completed",
+              item: {
+                ...item,
+                exit_code: i === 2 && prompt.endsWith("Fail a check") ? 1 : 0,
+                aggregated_output: "excluded-output",
+              },
+            });
+          }
+          emit((model?.id ?? "default") + "-" + access);
+          active = true;
+          return new Promise((resolve, reject) => {
+            function clear() {
+              active = false;
+              done = undefined;
+              cancel = undefined;
+            }
+            cancel = () => {
+              clear();
+              reject("STOPPED");
+            };
+            done = () => {
+              let text = "Reply " + serial;
+              if (prompt.endsWith("Give me a patch") && prompt.includes("Propose edits"))
+                text = "Proposed edit\n\n\x60\x60\x60diff\n" + sample + "\x60\x60\x60";
+              if (
+                prompt.endsWith("Check context") &&
+                prompt.includes("shared goal") &&
+                prompt.includes("src/example.ts") &&
+                prompt.includes("file-content") &&
+                prompt.includes("Reply 1")
+              )
+                text = "Context received";
+              if (
+                prompt.endsWith("Continue work") &&
+                prompt.includes("First goal") &&
+                prompt.includes("Reply 1") &&
+                !prompt.includes("file-content") &&
+                !resume &&
+                access === "readOnly" &&
+                folder === "example"
+              )
+                text = "Restored correctly";
+              if (prompt.includes("Implement the requested") && prompt.includes("blue button"))
+                text = "Implementation handed off";
+              if (
+                !resume &&
+                prompt.includes("Implementation handed off") &&
+                prompt.includes("Review the previous") &&
+                prompt.includes("blue button")
+              )
+                text = "Review handed off";
+              if (
+                !resume &&
+                prompt.includes("Review handed off") &&
+                prompt.includes("Verify the outcome") &&
+                prompt.includes("blue button")
+              )
+                text = "Verification handed off";
+              send({ type: "item.completed", item: { type: "agent_message", text } });
+              send({ type: "turn.completed" });
+              clear();
+              resolve(frames);
+            };
+            if (!prompt.endsWith("Hold")) done();
+          });
+        },
+      },
+    });
+  });
+  await page.goto("/");
+}

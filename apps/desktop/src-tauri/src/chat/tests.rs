@@ -11,6 +11,14 @@ fn process_frames_and_launch_profiles_match_the_contract() {
         Stdout { line: "sample".into() },
     });
     assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
+    use project::Inspect;
+    let inspections = ipc::samples!(Inspect {
+        Files {}, Changes {}, Diff {path: "sample.txt".into()}, Preview {patch: String::new()},
+    });
+    assert_eq!(
+        ipc::tagged("type", inspections),
+        ipc::contract()["inspections"]
+    );
     let launches = ipc::samples!(Launch {
         Codex { prompt: String::new(), resume: None, access: ChatAccess::ReadOnly, model: None },
         Kipivo { access: ChatAccess::ReadOnly },
@@ -103,6 +111,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     let directory = tempfile::tempdir().unwrap();
     let app = mock_builder()
         .manage(chat)
+        .manage(Library(Some(directory.path().to_owned())))
         .manage(crate::terminal::Terminals::default())
         .manage(crate::account::Credentials::mock(
             "ipc",
@@ -161,6 +170,12 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
         invoke("new_chat", json!({"clearFolder": true})),
         Ok(Value::Null)
     );
+    exercise("selected_project");
+    exercise("reopen_project");
+    exercise("inspect_project");
+    exercise("approve_patch");
+    exercise("load_library");
+    exercise("save_library");
     for access in ["workspaceWrite", "fullAccess"] {
         assert_eq!(
             invoke(
@@ -170,6 +185,58 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
             Err(json!("ACCESS_REQUIRED"))
         );
     }
+
+    // Pass a disposable directory through the same selection and command path
+    // as the picker. A superseded preview must fail before any native dialog.
+    let project = tempfile::tempdir().unwrap();
+    let path = project.path().canonicalize().unwrap();
+    let file = path.join("example.txt");
+    std::fs::write(&file, "before\n").unwrap();
+    let chat = app.state::<Chat>();
+    let name = tauri::async_runtime::block_on(
+        chat.select_folder(chat.begin_selection().unwrap(), path.clone()),
+    )
+    .unwrap()
+    .unwrap();
+    let key = invoke("selected_project", json!({})).unwrap();
+    assert_eq!(key, json!(session::project_key(&path)));
+    let files = json!({"key":key,"action":{"type":"files"}});
+    assert_eq!(
+        invoke("inspect_project", files.clone()).unwrap()["paths"],
+        json!(["example.txt"])
+    );
+    let patch = "--- a/example.txt\n+++ b/example.txt\n@@ -1 +1 @@\n-before\n+after\n";
+    let preview = invoke(
+        "inspect_project",
+        json!({"key":key,"action":{"type":"preview","patch":patch}}),
+    )
+    .unwrap();
+    assert_eq!(preview["path"], "example.txt");
+    assert!(preview["revision"].is_string());
+    assert_eq!(
+        invoke("new_chat", json!({"clearFolder":true})),
+        Ok(Value::Null)
+    );
+    assert!(invoke("inspect_project", files.clone()).is_err());
+    assert_eq!(
+        invoke("reopen_project", json!({"key":key})),
+        Ok(json!(name))
+    );
+    assert_eq!(
+        invoke(
+            "approve_patch",
+            json!({"key":key,"patch":patch,"revision":preview["revision"],"locale":"en"})
+        ),
+        Err(json!("ACCESS_REQUIRED"))
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "before\n");
+    chat.page_started();
+    assert!(invoke("reopen_project", json!({"key":key})).is_err());
+    assert!(invoke("inspect_project", files).is_err());
+    assert_eq!(
+        invoke("new_chat", json!({"clearFolder":true})),
+        Ok(Value::Null)
+    );
 
     // Exercise the actual picker command without opening a system dialog.
     let (cancel, stopped) = app.state::<Chat>().start_test_turn(43);

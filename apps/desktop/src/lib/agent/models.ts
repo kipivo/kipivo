@@ -26,6 +26,7 @@ export type ChatModel = {
   defaultEffort: Effort | null;
   supportsFast: boolean;
   connectionId?: string;
+  supportsImages?: boolean;
 };
 
 export type ModelSelection = { model: ChatModel; effort: Effort | null; fast: boolean };
@@ -161,7 +162,13 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
             .join(" "),
       );
     if (!name) continue;
-    const model = { ...defaultModel("pi"), provider, id, name };
+    const model = {
+      ...defaultModel("pi"),
+      provider,
+      id,
+      name,
+      supportsImages: /\s+yes$/i.test(line.trim()),
+    };
     models.set(modelKey(model), model);
   }
   return [...models.values()];

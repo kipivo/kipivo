@@ -1,5 +1,5 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Quote } from "lucide-react";
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -33,7 +33,13 @@ const elements = [
 ];
 
 // Streaming a reply should not reparse the Markdown of every previous turn.
-export default memo(function Response({ text }: { text: string }) {
+export default memo(function Response({
+  text,
+  quote,
+}: {
+  text: string;
+  quote?: (text: string) => void;
+}) {
   const t = useTranslations("app");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
@@ -62,6 +68,27 @@ export default memo(function Response({ text }: { text: string }) {
       >
         {copied ? <Check /> : <Copy />}
       </button>
+      {quote && (
+        <button
+          className="tool mt-3 inline-flex px-1.75"
+          aria-label={t("timeline.quote")}
+          title={t("timeline.quote")}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            const selection = window.getSelection();
+            const excerpt =
+              selection?.anchorNode &&
+              selection.focusNode &&
+              e.currentTarget.parentElement?.contains(selection.anchorNode) &&
+              e.currentTarget.parentElement.contains(selection.focusNode)
+                ? selection.toString().trim()
+                : "";
+            quote(excerpt || text);
+          }}
+        >
+          <Quote />
+        </button>
+      )}
       {error && <span role="status">{t("copyManually")}</span>}
     </div>
   );

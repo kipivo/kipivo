@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setPreference } from "./desktop-preferences.ts";
 
 test.use({ locale: "en-US" });
 
@@ -129,6 +130,9 @@ test("configure a provider, compact in place, and switch sources with the origin
   await dialog.getByRole("button", { name: "Compact", exact: true }).click();
   await expect(page.getByRole("button", { name: "Context usage 5%" })).toBeVisible();
   await page.setViewportSize({ width: 920, height: 620 });
+  await page.getByRole("button", { name: "Project details" }).click();
+  await expect(page.getByRole("dialog", { name: "Project details" })).toContainText("500 / 10,000");
+  await page.keyboard.press("Escape");
   await expect(editor).toHaveValue("Check");
   await expect(log.getByRole("article")).toHaveCount(2);
   await model.click();
@@ -156,7 +160,7 @@ test("provider settings fit a narrow window, localize, and handle setup failures
   await host(page);
   await page.setViewportSize({ width: 390, height: 620 });
   await page.goto("/");
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   const settings = page.getByRole("button", { name: "模型服务商", exact: true });
   await settings.focus();
   await settings.press("Enter");

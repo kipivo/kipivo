@@ -13,6 +13,7 @@
       {
         "label": "main",
         "title": "Kipivo",
+        "dragDropEnabled": false,
         "width": 920,
         "height": 620,
         "minWidth": 480,

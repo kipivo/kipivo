@@ -1,6 +1,10 @@
 //! The desktop trust boundary for local chat. Only the native picker can supply a project.
 mod catalog;
+mod library;
+mod project;
 mod session;
+
+pub use library::Library;
 
 use std::path::PathBuf;
 
@@ -13,6 +17,120 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 #[tauri::command]
 pub fn new_chat(chat: State<'_, Chat>, clear_folder: bool) -> Result<Option<String>, ChatError> {
     chat.reset(clear_folder)
+}
+
+#[tauri::command]
+pub fn selected_project(chat: State<'_, Chat>) -> Result<Option<String>, ChatError> {
+    Ok(chat.selected_folder()?.as_deref().map(session::project_key))
+}
+
+#[tauri::command]
+pub async fn reopen_project(
+    chat: State<'_, Chat>,
+    key: String,
+) -> Result<Option<String>, ChatError> {
+    let selection = chat.begin_selection()?;
+    let path = chat.recalled(&key)?;
+    if !path.is_dir() || path.canonicalize().ok().as_ref() != Some(&path) {
+        return Err(ChatError::FolderOpenFailed);
+    }
+    chat.select_folder(selection, path).await
+}
+
+async fn background<T: Send + 'static>(
+    op: impl FnOnce() -> Result<T, ChatError> + Send + 'static,
+) -> Result<T, ChatError> {
+    tauri::async_runtime::spawn_blocking(op)
+        .await
+        .map_err(|_| ChatError::ChatUnavailable)?
+}
+
+#[tauri::command]
+pub async fn load_library(library: State<'_, Library>) -> Result<library::Stored, ChatError> {
+    let store = library.inner().clone();
+    background(move || store.load()).await
+}
+
+#[tauri::command]
+pub async fn save_library(
+    library: State<'_, Library>,
+    revision: String,
+    content: Option<String>,
+) -> Result<String, ChatError> {
+    let store = library.inner().clone();
+    background(move || store.save(&revision, content.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn inspect_project(
+    chat: State<'_, Chat>,
+    key: String,
+    action: project::Inspect,
+) -> Result<project::Inspection, ChatError> {
+    static GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _permit = GATE.try_acquire().map_err(|_| ChatError::ChatBusy)?;
+    let (root, revision) = chat.project(&key)?;
+    let result = background(move || project::inspect(&root, revision, action)).await?;
+    if chat.project(&key)?.1 != revision {
+        return Err(ChatError::AccessRequired);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn approve_patch<R: Runtime>(
+    window: Window<R>,
+    chat: State<'_, Chat>,
+    key: String,
+    patch: String,
+    revision: String,
+    locale: DialogLocale,
+) -> Result<bool, ChatError> {
+    let selection = chat.begin_selection()?;
+    let (root, version) = chat.project(&key)?;
+    let proposal = background(move || project::Proposal::prepare(&root, version, &patch)).await?;
+    if !proposal.matches(&revision) {
+        return Err(ChatError::AccessRequired);
+    }
+    let (question, approve, cancel) = match locale {
+        DialogLocale::English => (
+            "Apply this reviewed edit once? Only the file below will change. Chat permissions stay the same.",
+            "Apply edit",
+            "Cancel",
+        ),
+        DialogLocale::Chinese => (
+            "应用已审阅的修改？仅修改下方文件一次，当前对话权限保持不变。",
+            "应用修改",
+            "取消",
+        ),
+    };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .message(format!(
+            "{question}\n\n{:?}",
+            chat.project(&key)?.0.join(&proposal.path)
+        ))
+        .title("Kipivo")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            approve.into(),
+            cancel.into(),
+        ))
+        .parent(&window)
+        .show(move |result| {
+            let _ = tx.send(result);
+        });
+    if !rx.await.unwrap_or(false) {
+        return Ok(false);
+    }
+    background(move || {
+        window
+            .state::<Chat>()
+            .finish_review(selection, || proposal.commit())
+    })
+    .await?;
+    Ok(true)
 }
 
 #[derive(serde::Deserialize, serde::Serialize, specta::Type)]

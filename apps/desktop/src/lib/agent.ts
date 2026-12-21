@@ -3,7 +3,9 @@ import { createSession } from "./agent/session.ts";
 import { transport } from "./agent/transport.ts";
 import { isDesktop, isDesktopWeb } from "./runtime.ts";
 
-export type { AgentKind, ChatAccess, Turn } from "./agent/session.ts";
+export type { AgentKind, ChatAccess, PromptImage, Turn } from "./agent/session.ts";
+export { displayFile } from "./agent/steps.ts";
+export { workspace, type Inspection } from "./agent/transport.ts";
 
 export {
   builtinModel,

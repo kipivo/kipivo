@@ -1,6 +1,6 @@
 # Desktop development
 
-The desktop app uses React and Vite in a Tauri 2 WebView. A [TypeScript session](../apps/desktop/src/lib/agent/session.ts) coordinates the built-in runtime, Codex, Pi and ACP providers. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and process slot. The [Rust agent crate](../crates/agent) launches the selected process and transports bounded lines over stdio. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for state ownership and IPC.
+The desktop app uses React and Vite in a Tauri 2 WebView. A [TypeScript session](../apps/desktop/src/lib/agent/session.ts) coordinates the built-in runtime, Codex, Pi and ACP providers. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and process slot. The [Rust agent crate](../crates/agent) launches the selected process and transports bounded lines over stdio. The [client reducer](../packages/client/src/agent.ts) maintains the active transcript. The desktop can save chats to an opt-in local library. See the [local runtime design](./local-runtime.md) for state ownership and IPC.
 
 ## Run the app
 
@@ -24,6 +24,40 @@ The built-in agent needs Node.js 22.19 or later on the computer. The desktop bun
 
 Provider keys are stored in plain text in `~/.kipivo-dev/providers.json` for Dev and `~/.kipivo/providers.json` for Prod. The files are independent of account sessions and survive sign-out. On Unix, new files use mode `0600`. Use trusted local profiles and endpoints. To remove a key, edit the provider and choose **Remove provider**.
 
+## Organize projects and chats
+
+Choose a folder to start a project. **Projects** groups chats by folder and puts pinned chats first. Use **Chat actions** to rename, pin, hide, mark another chat unread or delete a chat. Hidden chats are excluded from ordinary search and the other-chat activity list. Narrow windows open the project list and details in drawers.
+
+Press **Command+K** on macOS or **Ctrl+K** elsewhere to search projects, chats, messages in the current chat, models and commands. Use the arrow keys to select a result, Enter to open it and Escape to close the panel. Choosing a project starts a chat there. Choosing a chat restores its visible messages. Use **Settings** for language, appearance and history.
+
+**Save history on this device** is off by default. It saves this window's chats, visible messages, attachment names, step summaries, tasks, review decisions and project notes. The unencrypted file is `history-v1/conversations.json` under the application's local data directory, separate for Dev and Prod. Anyone with access to the OS account may be able to read it. Signing out of the web account leaves it in place. The file has an 8 MiB limit. Check the save indicator before closing. If another window wrote a newer version, copy any unsaved work you need and reopen the app.
+
+Kipivo excludes attachment contents, drafts, private agent handles, grants and assembled model prompts. Text pasted into messages or included in replies is visible and can be saved. Turning saving off asks for confirmation before deleting the local copy. Open chats remain available until the window closes. Deleting one chat leaves project notes and files intact.
+
+After a reload, choose a saved chat and reselect its original folder to continue. The native picker identifies the project by canonical path. Choosing a different folder opens a separate chat. Reopening starts with read-only permissions. Your next request can include completed exchanges from the restored transcript.
+
+### Add context
+
+- Open **Project details → Project notes** for goals, constraints, decisions and references. Each request in this project includes the notes, even after switching models or assigning a task. Clear the fields to stop including them. Keep secrets out of notes.
+- Type `@` at the end of a draft to reference a file by relative path or switch models. The agent needs its own read tool to open a referenced path. Use **Add context** or drop a UTF-8 file to include its text directly. Quote a message to include up to 4,000 characters.
+- Attach up to eight items with 12,000 characters of text in total. A Pi model whose catalog advertises images also accepts one pasted screenshot or one PNG, JPEG or WebP image up to 8 MiB. The desktop resizes and re-encodes the image before sending it. Only attach material you can share with the provider.
+
+### Inspect and approve changes
+
+Expand the steps under a message for tool activity, elapsed time and reported outcomes. Consecutive reads, listings and searches collapse into groups. Recognized test, type check and lint commands can supply verification results. Missing or ambiguous outcomes stay unverified. Opening this view never runs a check.
+
+**Project details → Changes** compares the selected Git repository root with HEAD. It includes existing staged, unstaged and untracked changes from any author. Refresh after external edits. Open a file to compare the diff, HEAD version and working copy where available. Large, hidden, binary, linked and some sensitive or generated paths can be omitted. The last turn's checks appear below the files. Built-in model usage also appears in the details panel when available.
+
+In a read-only project, choose **Add context → Request a patch** before sending. The built-in agent, Codex or Pi can return one fenced unified diff per existing text file. Choose **Review proposed edit** to check a diff against the current file. Reject it or edit the patch and refresh the preview. **Apply once…** opens a native confirmation with the target path. Confirming writes that one file without changing the chat grant. Changes to the target, patch or chat invalidate the preview. This flow accepts files up to 512 KiB and patches up to 96 KiB. It excludes renames, creation and deletion. A broad chat write grant still permits ordinary agent edits without per-file review.
+
+### Queue and delegate work
+
+While a reply is running, type a follow-up and press Enter to queue it. **Interrupt and send next** asks the current turn to stop and moves the new message to the front. **Stop reply** also pauses queued work. Open **Activity** to inspect the running turn, resume or cancel work, jump to a failed check, handle a proposal or accept a result. Pending edits hold the queue. A failed turn or failed check pauses it.
+
+Use **New task** to choose a workflow, model, goal and acceptance criteria. Start a single assignment, review local changes, summarize recent work or run **Implement → Review → Verify**. Each role starts a separate agent session. Roles run in order and receive bounded, completed exchanges. Review and verification switch the chat to read-only. The primary model remains selected after handoff. Check reported evidence before accepting a result. A model without shell access can inspect evidence but cannot run a test command. Each role can consume provider quota. Assignments exclude external ACP connections.
+
+For one-time read-only work, choose a future local time or **After the next successful chat reply**. An assigned task cannot trigger another reply rule. The app has one execution slot and needs this chat to stay open. Switching chats pauses queued work and cancels unsent items with temporary attachments. Restored tasks can only restart in read-only mode. Stopping a workflow step cancels its dependent steps. A reload marks unfinished runs interrupted and holds saved tasks for explicit resumption. Drafts, attachments and pending messages with attachments are temporary. Nothing runs as a background service.
+
 ## Choose a model
 
 Open the model name in the composer. Use the left rail to browse a source or favorites. The Pi icon groups all Pi providers. Open **+** to browse one provider. Search across providers by model name, provider or tool. For example, `pi` lists the models configured through Pi, and `pi gemini` narrows them to Gemini. Matching names from different providers show their source. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
@@ -32,7 +66,7 @@ When no built-in provider is configured, the picker starts with visible models f
 
 Switching alone sends no messages. Your next send automatically shares completed questions and visible replies, which may include code. When you return to a resumable thread, Kipivo supplies only the turns it missed. Other sources receive the available conversation again when they restart. To keep earlier messages private, start a new chat before sending.
 
-The current message and any quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, a confirmed folder change or a reload clears the history.
+The current message, text attachments, project notes and quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, folder change or reload clears the active agent session. You can return to a conversation from [Projects](#organize-projects-and-chats).
 
 If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Select **+** at the bottom of the source rail, then **Refresh models** after installing a CLI or connecting another provider. Choose a source to browse its models. Refreshing keeps your chat, folder, draft, selected model and permissions. Environment overrides such as `KIPIVO_ACP_BIN` require restarting the app.
 
@@ -56,7 +90,7 @@ Each provider in Pi’s offline model listing appears as a separate source. To u
 
 Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories including `~/.bun/bin` and the platform’s pnpm directory, and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
 
-The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. If the process disconnects, switch to another source to continue with earlier messages or start a new chat.
+The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. A Pi model with image support also accepts a single [image attachment](#add-context). Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. If the process disconnects, switch to another source to continue with earlier messages or start a new chat.
 
 The host starts Pi with `--no-session` and enables `read`, `grep`, `find` and `ls` by default. Workspace write adds Kipivo’s project edit and write tools. Full access adds Pi’s built-in edit, write and shell tools instead. Changing permissions closes the old process. Your next send starts a new process with the current permissions and completed chat history. The host disables extension discovery, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
 
@@ -74,7 +108,7 @@ Choose **External model** in the model picker. The first message starts the prog
 
 The external executable runs with its own permissions and can read or modify local files, inherit the native environment and contact its model service. Only configure a program you trust. The ACP client advertises no filesystem or terminal capabilities, supplies no MCP servers and declines agent requests for permission. These limits apply to operations requested through the client. They do not sandbox the executable itself.
 
-The trusted desktop WebView receives raw process output, session identifiers and the working directory needed by ACP. The [TypeScript client](../apps/desktop/src/lib/agent/acp.ts) handles the handshake, permission responses and message filtering. React gets only status and assistant text. The native host chooses the executable and working directory and validates the size and framing of writes. It cannot enforce which protocol methods a compromised WebView might send to the configured executable. Keep remote scripts and untrusted HTML out of the desktop app.
+The trusted desktop WebView receives raw process output, session identifiers and the working directory needed by ACP. The [TypeScript client](../apps/desktop/src/lib/agent/acp.ts) handles the handshake, permission responses and message filtering. React receives public step summaries, status and assistant text. The native host chooses the executable and working directory and validates the size and framing of writes. It cannot enforce which protocol methods a compromised WebView might send to the configured executable. Keep remote scripts and untrusted HTML out of the desktop app.
 
 **Stop reply** asks the agent to cancel. If it does not respond within two seconds, the host terminates the process. After a disconnect, switch sources to continue or select **New chat** to start over. Initialization has a 30-second deadline and each prompt has a ten-minute deadline. A working ACP installation needs no additional runtime bundled by Kipivo.
 
@@ -164,16 +198,16 @@ Set the public `KIPIVO_WEB_URL` repository variable for the Desktop workflow. Ch
 
 ## Recover a chat
 
-**New chat** clears the conversation and the old draft, and keeps the visible folder. Reloading the window clears both the conversation and its folder. You can type while the host resets. The editor keeps those edits and enables sending once the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
+**New chat** opens a blank draft in the visible folder. Reloading starts a clean session without a selected folder. Only [saved chats](#organize-projects-and-chats) survive reload. You can type while the host resets. The editor keeps those edits and enables sending once the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
 
 Stopping targets the active reply. If the agent already finished and the final message is still in transit, the completed reply appears in the transcript. A confirmed cancellation shows **Stopped**.
 
 ## Understand the trust boundary
 
 - The native picker chooses the directory. Without a project, the CLI starts in a scratch folder under the local application data directory. The working directory gives the CLI context. Read-only mode does not confine reads to that folder.
-- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with the [selected sandbox profile](#choose-chat-permissions) on every turn, including follow-ups. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
+- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with the [selected sandbox profile](#choose-chat-permissions) on every turn, including follow-ups. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The scoped project inspector has no general shell or unrestricted filesystem command.
 - The main WebView can start a local shell and send arbitrary keystrokes. Treat code running there as trusted local code. Keep untrusted scripts, HTML and remote navigation out of the window. Terminal output cannot invoke the opener or request clipboard access through escape sequences.
-- The configured model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps its transcript in memory. Pi chat uses an in-memory session. Codex and external agents can persist their own session files for follow-ups. Resetting the visible chat does not delete those files.
+- The configured model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps the transcript in memory unless you turn on [local saving](#organize-projects-and-chats). Pi chat uses an in-memory session. Codex and external agents can persist their own session files for follow-ups. Resetting the visible chat does not delete those files.
 - One turn can run at a time. The app limits prompts to 16,000 characters and stops a turn after ten minutes. It filters raw tool output, diagnostics and internal events. Public Markdown responses cannot fetch remote images or navigate the WebView.
 - The browser preview can edit and copy a prompt. Native execution requires the desktop app. Neither the local API nor a web account is required to use the installed app.
 

@@ -6,6 +6,7 @@ import {
   type ChatAccess,
   type DialogLocale,
   type Frame,
+  type Inspect,
   type Launch,
   type ProviderAction,
 } from "../chat.bindings.gen.ts";
@@ -77,6 +78,17 @@ export type ProviderInfo = Awaited<ReturnType<typeof providerSettings>>[number];
 export type SaveProvider = Extract<ProviderAction, { type: "save" }>;
 
 export const modelCatalog = (source: CatalogSource) => commands.modelCatalog(source);
+
+export const workspace = {
+  selected: () => commands.selectedProject(),
+  reopen: (key: string) => commands.reopenProject(key),
+  inspect: (key: string, action: Inspect) => commands.inspectProject(key, action),
+  approve: (key: string, proposal: { patch: string; revision: string }, locale: DialogLocale) =>
+    commands.approvePatch(key, proposal.patch, proposal.revision, locale),
+  load: () => commands.loadLibrary(),
+  save: (revision: string, content: string | null) => commands.saveLibrary(revision, content),
+};
+export type Inspection = Awaited<ReturnType<typeof workspace.inspect>>;
 
 export const transport = {
   start,

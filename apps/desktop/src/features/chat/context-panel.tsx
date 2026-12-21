@@ -1,9 +1,10 @@
 import type { ContextUsage } from "@kipivo/client/agent";
-import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
+import { useTranslations } from "@kipivo/i18n/desktop";
 import { KipivoIcon, MotionRoot, Popover } from "@kipivo/ui";
 import { Gauge } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ChatModel } from "../../lib/agent.ts";
+import { UsageReadout } from "./usage-readout.tsx";
 
 export default function ContextPanel({
   model,
@@ -17,12 +18,10 @@ export default function ContextPanel({
   compact: () => Promise<void>;
 }) {
   const t = useTranslations("app");
-  const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
   const percent = Math.round((usage.used / usage.window) * 100);
-  const format = new Intl.NumberFormat(locale);
   return (
     <MotionRoot reducedMotion="always">
       <button
@@ -60,25 +59,9 @@ export default function ContextPanel({
               </p>
             </div>
           </div>
-          <h3 className="mb-1.5 text-xs font-medium text-secondary">{t("usage.title")}</h3>
-          <div className="divide-y divide-line rounded-xl bg-hover px-3 text-[13px]">
-            <div className="py-2.5">
-              <div className="flex items-center justify-between gap-1">
-                <span>{t("usage.context")}</span>
-                <span className="tabular-nums">
-                  {usage.estimated && "≈ "}
-                  {format.format(usage.used)} / {format.format(usage.window)}
-                </span>
-              </div>
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10">
-                <div
-                  className="h-full rounded-full bg-accent"
-                  style={{ width: Math.min(100, percent) + "%" }}
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-1">
-              <span>{t("usage.count", { count: usage.compactions })}</span>
+          <UsageReadout
+            usage={usage}
+            action={
               <button
                 type="button"
                 disabled={disabled || !usage.canCompact}
@@ -91,8 +74,8 @@ export default function ContextPanel({
               >
                 {t("usage.compact")}
               </button>
-            </div>
-          </div>
+            }
+          />
           <p className="mt-2.5 text-xs/5 text-secondary">{t("usage.hint")}</p>
         </Popover>
       )}

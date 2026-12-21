@@ -1,0 +1,258 @@
+import { useTranslations } from "@kipivo/i18n/desktop";
+import {
+  Activity,
+  PanelLeft,
+  PanelRight,
+  PanelRightClose,
+  Search,
+  Settings as SettingsIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { isDesktop } from "../../lib/runtime.ts";
+import { Changes, ProjectMemory } from "./changes.tsx";
+import { Palette, type Tab } from "./command-palette.tsx";
+import { Drawer } from "./dialog.tsx";
+import { ProjectList } from "./project-list.tsx";
+import type { Proposal } from "./proposals.ts";
+import { ReviewDialog } from "./review.tsx";
+import { Settings } from "./settings.tsx";
+import { attentionCount, TaskList } from "./task-list.tsx";
+import { UsageReadout } from "./usage-readout.tsx";
+import type { ChatController } from "./use-chat.ts";
+
+function useWidth(min: number) {
+  const [query] = useState(() => window.matchMedia("(min-width: " + min + "px)"));
+  const [wide, setWide] = useState(query.matches);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    function change() {
+      // Replacing a sidebar with a modal drawer would unmount any open
+      // editor inside it. Apply the latest width as soon as the editor closes.
+      const editor = document.querySelector("dialog[open]:not(.studio-left,.studio-right)");
+      if (editor) editor.addEventListener("close", change, { once: true, signal });
+      else setWide(query.matches);
+    }
+    query.addEventListener("change", change, { signal });
+    return () => controller.abort();
+  }, [query]);
+  return wide;
+}
+
+const labels = { changes: "changes.title", tasks: "tasks.title", memory: "memory.title" } as const;
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
+
+export function useWorkspacePanels(chat: ChatController) {
+  const t = useTranslations("app");
+  const wide = useWidth(960);
+  const both = useWidth(1240);
+  const [left, setLeft] = useState<boolean | null>(null);
+  const [right, setRight] = useState<Tab | null>(null);
+  const [overlay, setOverlay] = useState<"palette" | "settings" | Proposal | null>(null);
+  const showLeft = (left ?? wide) && (!right || both);
+  const { storage, desk } = chat.work;
+  const count = attentionCount(chat);
+  const pending = desk.current.tasks.filter((task) => task.status === "queued").length;
+  function show(tab: Tab) {
+    setRight(tab);
+    if (!wide) setLeft(false);
+  }
+  function jump(at: number) {
+    if (!wide) setRight(null);
+    chat.follow.current = false;
+    requestAnimationFrame(() => {
+      const article = document.getElementById("message-" + at);
+      article?.focus({ preventScroll: true });
+      article?.scrollIntoView({ block: "center" });
+    });
+  }
+  function settings() {
+    setOverlay("settings");
+  }
+  function close() {
+    setOverlay(null);
+  }
+  function review(p: Proposal) {
+    setOverlay(p);
+  }
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    function keydown(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.key.toLowerCase() !== "k" ||
+        (e.target instanceof Element && e.target.closest(".xterm"))
+      )
+        return;
+      if (document.querySelector("dialog[open]") && overlay !== "palette") return;
+      e.preventDefault();
+      setOverlay(overlay === "palette" ? null : "palette");
+    }
+    document.addEventListener("keydown", keydown);
+    return () => document.removeEventListener("keydown", keydown);
+  }, [overlay]);
+
+  const sidebar = isDesktop && showLeft && (
+    <Drawer title={t("studio.projects")} modal={!wide} side="left" close={() => setLeft(false)}>
+      <ProjectList
+        chat={chat}
+        close={() => setLeft(false)}
+        navigate={() => {
+          if (!wide) setLeft(false);
+        }}
+        settings={settings}
+      />
+    </Drawer>
+  );
+  const inspector = isDesktop && right && (
+    <Drawer title={t("studio.details")} modal={!wide} side="right" close={() => setRight(null)}>
+      <div className="studio-top">
+        <h2 className="truncate">{chat.work.project?.label ?? t("studio.details")}</h2>
+        <button className="tool" aria-label={t("studio.close")} onClick={() => setRight(null)}>
+          <PanelRightClose />
+        </button>
+      </div>
+      <div className="flex gap-1 border-b border-line px-3 pb-2">
+        {(["changes", "tasks", "memory"] as const).map((tab) => (
+          <button
+            className="tool min-w-0 px-2 aria-pressed:bg-hover aria-pressed:text-ink"
+            key={tab}
+            aria-pressed={right === tab}
+            onClick={() => show(tab)}
+          >
+            <span className="truncate">{t(labels[tab])}</span>
+          </button>
+        ))}
+      </div>
+      <div className="studio-body text-[13px]" key={right + desk.current.id}>
+        {right === "tasks" ? (
+          <TaskList chat={chat} jump={jump} review={review} />
+        ) : right === "changes" ? (
+          <Changes chat={chat} review={review} />
+        ) : (
+          <ProjectMemory chat={chat} />
+        )}
+        {chat.kind === "kipivo" && chat.transcript.usage && (
+          <div className="mx-4 border-t border-line py-4">
+            <UsageReadout usage={chat.transcript.usage} />
+          </div>
+        )}
+      </div>
+    </Drawer>
+  );
+
+  const dialogs =
+    overlay === "palette" ? (
+      <Palette chat={chat} show={show} jump={jump} settings={settings} close={close} />
+    ) : overlay === "settings" ? (
+      <Settings storage={storage} close={close} />
+    ) : overlay && chat.work.project ? (
+      <ReviewDialog
+        project={chat.work.project.key}
+        proposal={overlay}
+        close={close}
+        decide={(result) => {
+          const updated = Date.now();
+          chat.work.editCurrent((thread) => ({
+            ...thread,
+            updated,
+            decisions: { ...thread.decisions, [overlay.key]: result },
+          }));
+          close();
+        }}
+      />
+    ) : null;
+
+  const toggle = isDesktop && !showLeft && (
+    <button
+      className="tool"
+      title={t("studio.sidebar")}
+      aria-label={t("studio.sidebar")}
+      onClick={() => {
+        if (!both) setRight(null);
+        setLeft(true);
+      }}
+    >
+      <PanelLeft />
+    </button>
+  );
+  const tools = isDesktop && (
+    <>
+      <button
+        className="tool"
+        title={t("studio.command") + " (" + shortcut + ")"}
+        aria-label={t("studio.command")}
+        aria-keyshortcuts="Meta+K Control+K"
+        onClick={() => setOverlay("palette")}
+      >
+        <Search />
+        <kbd className="studio-key studio-shortcut">{shortcut}</kbd>
+      </button>
+      <button
+        className="tool relative"
+        aria-label={t("tasks.activity")}
+        title={t("tasks.activity")}
+        aria-pressed={right === "tasks"}
+        onClick={() => (right === "tasks" ? setRight(null) : show("tasks"))}
+      >
+        <Activity className={chat.busy ? "text-accent motion-safe:animate-pulse" : ""} />
+        {count > 0 && (
+          <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-accent" />
+        )}
+      </button>
+    </>
+  );
+  const trailing = isDesktop && (
+    <>
+      <button
+        className="tool"
+        aria-label={t("studio.settings")}
+        title={t("studio.settings")}
+        onClick={settings}
+      >
+        <SettingsIcon />
+      </button>
+      <button
+        className="tool"
+        aria-label={t("studio.details")}
+        title={t("studio.details")}
+        aria-expanded={!!right}
+        onClick={() => (right ? setRight(null) : show("changes"))}
+      >
+        <PanelRight />
+      </button>
+    </>
+  );
+  const status = isDesktop && (
+    <div className="flex max-w-full flex-none flex-wrap justify-center gap-1 px-3 text-xs empty:hidden">
+      {storage.status === "error" && (
+        <button className="studio-chip text-accent" onClick={settings}>
+          {t("studio.saveError")}
+        </button>
+      )}
+      {chat.detached && (
+        <button
+          className="studio-chip text-accent"
+          disabled={chat.busy || chat.blocked}
+          onClick={() => void chat.reset("choose")}
+        >
+          {t("studio.reconnect")}
+        </button>
+      )}
+      {!!pending && (
+        <button className="studio-chip" onClick={() => show("tasks")}>
+          {desk.paused ? t("tasks.paused") : t("tasks.count", { count: pending })}
+        </button>
+      )}
+      {count > 0 && (
+        <button className="studio-chip text-accent" onClick={() => show("tasks")}>
+          {t("tasks.attention")} · {count}
+        </button>
+      )}
+    </div>
+  );
+  return { sidebar, inspector, toggle, tools, trailing, dialogs, status, review };
+}

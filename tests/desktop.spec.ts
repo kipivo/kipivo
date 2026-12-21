@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withinAuthLimit } from "./auth-window.ts";
+import { setPreference } from "./desktop-preferences.ts";
 
 test.use({ locale: "en-US" });
 
@@ -203,8 +204,8 @@ test("the terminal keeps local shells and the chat draft separate across visibil
   await page.keyboard.press("Control+Backquote");
   await expect(composer).toBeHidden();
   await panel.getByTitle("Restore terminal").click();
-  await page.getByRole("radio", { name: "Dark" }).check();
-  await page.getByRole("radio", { name: "English" }).press("ArrowRight");
+  await setPreference(page, "Dark");
+  await setPreference(page, "English", true);
   await expect(page.getByRole("textbox", { name: "终端输入" })).toHaveCount(1);
   await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("keep this draft");
   expect(await state()).toMatchObject({ opened: 2, closed: [], input: [27, 91, 65, 3] });
@@ -360,12 +361,12 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await page.getByRole("button", { name: "Stop reply" }).click();
   await expect(page.getByRole("alert")).toContainText("Stopped.");
   await expect(permissions).toHaveText("Full access");
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await expect(page.getByRole("alert")).toContainText("已停止。");
   await expect(stream).toContainText("The sum is");
   await expect(page.getByRole("button", { name: "复制回复" })).toBeVisible();
   await page.getByRole("button", { name: "编辑提问" }).click();
-  await page.getByRole("radio", { name: "English" }).check();
+  await setPreference(page, "English");
   await expect(text).toHaveValue("follow up");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(stream).toHaveCount(0);
@@ -605,7 +606,7 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   await expect(editor).toHaveValue("Keep my draft");
   await expect(log).toContainText("Earlier reply");
 
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await page.setViewportSize({ width: 320, height: 540 });
   await picker.click();
   await panel.getByRole("button", { name: "管理模型来源" }).click();
@@ -630,7 +631,7 @@ test("the permission menu never exposes a horizontal scrollbar during opening", 
   await terminalHost(page);
   await page.setViewportSize({ width: 480, height: 448 });
   for (const language of ["English", "简体中文"]) {
-    await page.getByRole("radio", { name: language }).check();
+    await setPreference(page, language);
     const trigger = page.getByRole("button", { name: /File permissions|文件权限/ });
     await expect(trigger).toBeEnabled();
     await page.evaluate(() => {
@@ -759,7 +760,7 @@ test("File permissions require a project and persist across turns until revoked 
   await expect(log).toContainText("workspaceWrite / ab-12");
   await expect(menu).toHaveText("Workspace write");
 
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await menu.click();
   await full.click();
   await expect(menu).toHaveText("完全访问");
@@ -776,7 +777,7 @@ test("File permissions require a project and persist across turns until revoked 
   await text.fill("continue");
   await text.press("Enter");
   await expect(log).toContainText("readOnly / ab-12");
-  await page.getByRole("radio", { name: "English" }).check();
+  await setPreference(page, "English");
   for (const reset of ["folder", "new chat"]) {
     await menu.click();
     await workspace.click();
@@ -1051,7 +1052,7 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
   await input.fill("Fresh");
   await input.press("Enter");
   await expect(stream.locator("strong")).toHaveText(["1"]);
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await expect(page.getByRole("textbox", { name: "发送消息" })).toBeVisible();
   await expect(page.getByRole("button", { name: /文件权限/ })).toHaveText("只读");
   await switchModel(page, "默认模型");
@@ -1085,7 +1086,7 @@ test("a missing Pi installation gives localized setup guidance and leaves other 
   await input.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Check your local installation");
   await expect(page.getByRole("alert")).not.toContainText(/\b(Pi|Codex|ACP)\b/);
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await expect(page.getByRole("alert")).toContainText("请检查本地安装");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("button", { name: "编辑提问" }).click();
@@ -1239,7 +1240,7 @@ test("a configured ACP agent hands off only completed turns from the current pro
   await input.press("Enter");
   await expect(stream.getByText("Turn 1")).toBeVisible();
   await expect(stream.getByText("Turn 3")).toHaveCount(0);
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await expect(page.getByText(/可能读写本地文件/)).toBeVisible();
   await switchModel(page, "默认模型");
   await expect(page.getByText("只读")).toBeVisible();
@@ -1320,7 +1321,7 @@ test("reloading a busy chat blocks sends until the previous project and thread a
   await folder.click();
   await input.fill("First turn");
   await send.click();
-  await expect(page.getByText("Reading the project…")).toBeVisible();
+  await expect(page.getByText("Using a tool…")).toBeVisible();
   await page.reload();
   await expect(retry).toBeVisible();
   await expect(folder).toBeDisabled();
@@ -1415,7 +1416,7 @@ test("an unexpected startup failure keeps the draft and offers a safe retry", as
   await expect(page.getByRole("alert")).toContainText("Couldn’t open the chat");
   await expect(page.getByText("private initialization details")).toHaveCount(0);
   await page.getByRole("textbox").fill("Draft");
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   const send = page.getByRole("button", { name: "发送消息" });
   await expect(send).toBeDisabled();
   await page.getByRole("button", { name: "重试", exact: true }).click();
@@ -1754,7 +1755,7 @@ test("browser sign-in, cancellation, recovery and sign-out preserve the local dr
   await page.reload();
   const profile = page.getByRole("button", { name: /ada@example.test/ });
   await expect(profile).toBeVisible();
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await profile.click();
   await dialog.getByRole("button", { name: "退出桌面端登录" }).click();
   await expect(dialog).toHaveCount(0);
@@ -1993,7 +1994,7 @@ test("an unreadable local session offers permission guidance in both languages",
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("Check permissions");
   await page.keyboard.press("Escape");
-  await page.getByRole("radio", { name: "简体中文" }).check();
+  await setPreference(page, "简体中文");
   await page.reload();
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("检查访问权限");

@@ -3,7 +3,7 @@ import { locales } from "@kipivo/i18n";
 import { desktopErrorCode, desktopErrorKey, i18n } from "@kipivo/i18n/desktop";
 import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
-import type { ChatAccess, DialogLocale, Frame, Launch } from "./chat.bindings.gen.ts";
+import type { ChatAccess, DialogLocale, Frame, Inspect, Launch } from "./chat.bindings.gen.ts";
 
 test("generated chat, terminal and credential commands are separate", async () => {
   const account = await import("./account.bindings.gen.ts");
@@ -23,11 +23,17 @@ test("generated chat, terminal and credential commands are separate", async () =
     "saveToken",
   ]);
   assert.deepEqual(Object.keys(chat.commands).sort(), [
+    "approvePatch",
     "chooseFolder",
+    "inspectProject",
+    "loadLibrary",
     "modelCatalog",
     "newChat",
     "providerSettings",
+    "reopenProject",
     "requestChatAccess",
+    "saveLibrary",
+    "selectedProject",
     "startAgent",
     "stopReply",
     "writeAgent",
@@ -39,6 +45,13 @@ test("the bridge covers every launch and process frame", () => {
     ready: { type: "ready", cwd: "/example" },
     stdout: { type: "stdout", line: "sample" },
   } satisfies { [E in Frame as E["type"]]: E };
+  const inspections = {
+    files: { type: "files" },
+    changes: { type: "changes" },
+    diff: { type: "diff", path: "sample.txt" },
+    preview: { type: "preview", patch: "" },
+  } satisfies { [E in Inspect as E["type"]]: E };
+  assert.deepEqual(ipc.inspections, inspections);
   const launches = {
     codex: { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
     kipivo: { kind: "kipivo", access: "readOnly" },
@@ -93,7 +106,8 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { transport, modelCatalog, providerSettings } = await import("./agent/transport.ts");
+  const { transport, modelCatalog, providerSettings, workspace } =
+    await import("./agent/transport.ts");
   const { terminal } = await import("./terminal.ts");
   let child: ReturnType<typeof transport.start>;
   const commands = {
@@ -105,6 +119,12 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     model_catalog: () => modelCatalog("codex"),
     new_chat: () => transport.reset(false),
     choose_folder: transport.choose,
+    selected_project: workspace.selected,
+    reopen_project: () => workspace.reopen("missing"),
+    inspect_project: () => workspace.inspect("missing", { type: "files" }),
+    approve_patch: () => workspace.approve("missing", { patch: "", revision: "" }, "en"),
+    load_library: workspace.load,
+    save_library: () => workspace.save("", null),
     request_chat_access: () => transport.requestAccess("readOnly", "en"),
     start_agent: () => {
       child = transport.start(

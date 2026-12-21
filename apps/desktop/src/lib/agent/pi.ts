@@ -7,7 +7,7 @@ import {
 } from "./interactive.ts";
 import { piReply } from "./pi-messages.ts";
 import { isRecord, parseRecord } from "./records.ts";
-import type { ChatAccess, Provider } from "./session.ts";
+import type { ChatAccess, PromptImage, Provider } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
 type Run = {
@@ -40,7 +40,7 @@ function connect(transport: Transport, access: ChatAccess) {
   const send: Provider["send"] = (
     prompt,
     receive,
-    { selection, access: requested = "readOnly" } = {},
+    { selection, access: requested = "readOnly", image } = {},
   ) => {
     if (requested !== access) throw "ACCESS_REQUIRED";
     if (child.failure) throw "PI_DISCONNECTED";
@@ -82,7 +82,7 @@ function connect(transport: Transport, access: ChatAccess) {
 
     function write(
       command:
-        | { type: "prompt"; message: string }
+        | { type: "prompt"; message: string; images?: PromptImage[] }
         | { type: "abort" }
         | { type: "set_model"; provider: string; modelId: string },
     ) {
@@ -95,7 +95,7 @@ function connect(transport: Transport, access: ChatAccess) {
 
     function sendPrompt() {
       phase = "sent";
-      write({ type: "prompt", message: prompt });
+      write({ type: "prompt", message: prompt, ...(image && { images: [image] }) });
     }
 
     function record(value: Record<string, unknown>) {

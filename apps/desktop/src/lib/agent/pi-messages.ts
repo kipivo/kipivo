@@ -1,10 +1,12 @@
 import { maxReplyLength } from "./interactive.ts";
 import { isRecord } from "./records.ts";
 import type { Receive } from "./session.ts";
+import { activity } from "./steps.ts";
 
 // A prompt can span tool calls and automatic retries. Only the final assistant
 // message determines whether the settled run produced a complete answer.
 export function piReply(receive: Receive) {
+  const steps = activity(receive);
   let length = 0;
   let partial = "";
   let result: string | undefined = "REPLY_INCOMPLETE";
@@ -16,7 +18,7 @@ export function piReply(receive: Receive) {
 
   function update(record: Record<string, unknown>) {
     const { type, message, assistantMessageEvent: event } = record;
-    if (type === "tool_execution_start") return receive({ type: "working" });
+    if (type === "tool_execution_start" || type === "tool_execution_end") return steps.tool(record);
     if ("message" in record && (!isRecord(message) || message.role !== "assistant")) return;
     if (type === "message_start") result = "REPLY_INCOMPLETE";
     if (type === "message_update") {

@@ -1,12 +1,14 @@
-import { conversation, emptyChat } from "@kipivo/client/agent";
+import type { conversation } from "@kipivo/client/agent";
 import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/desktop";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   agent,
   builtinModel,
   providerSettings,
   defaultModel,
   discoverModels,
+  modelKey,
+  workspace,
   selectModel,
   sourceKey,
   type ChatAccess,
@@ -15,8 +17,22 @@ import {
   type Turn,
 } from "../../lib/agent.ts";
 import { isDesktop } from "../../lib/runtime.ts";
+import { blankThread, completedExchanges, type Task, type Thread } from "./library.ts";
+import { proposals, outstanding } from "./proposals.ts";
+import { canResume, changeTask, nextTask } from "./task-queue.ts";
+import { newTask, buildContext } from "./tasks.ts";
+import { useDraft, type Draft } from "./use-draft.ts";
+import { useWorkbench } from "./use-workbench.ts";
 
-type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
+type Ticket = { selection: ModelSelection; access: ChatAccess; draft?: Draft };
+type Notice =
+  | "studio.wrongFolder"
+  | "tasks.paused"
+  | "tasks.scopeChanged"
+  | "tasks.reviewOnly"
+  | ReturnType<typeof desktopErrorKey>
+  | "promptCopied"
+  | "copyPromptManually";
 
 type Startup = "opening" | "ready" | "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "STOP_FAILED";
 
@@ -93,20 +109,37 @@ function useModelCatalog(ready: boolean) {
 export function useChat() {
   const { locale } = useLocale();
   const { startup, stopPrevious, retry, profiles, setProfiles } = useChatStartup();
-  const [transcript, dispatch] = useReducer(conversation, emptyChat);
   const external = useModelCatalog(startup === "ready");
   const catalog = { ...external, models: [...profiles.map(builtinModel), ...external.models] };
+  const work = useWorkbench();
+  const { current, transcript, paused } = work.desk;
+  const dispatch = (action: Parameters<typeof conversation>[1]) =>
+    work.dispatch({ type: "event", action });
+  const reviews = useMemo(() => proposals(current), [current]);
+  const otherAttention = useMemo(
+    () =>
+      work.desk.others
+        .filter((thread) => !thread.hidden)
+        .map((thread) => ({ thread, count: outstanding(thread) }))
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.thread.updated - a.thread.updated),
+    [work.desk.others],
+  );
+  const tickets = useRef(new Map<string, Ticket>());
+  const drafts = useRef(new Map<string, Draft>());
+  const intervene = useRef<Turn | null>(null);
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
   const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
   const [access, setAccess] = useState<ChatAccess>("readOnly");
   const [folder, setFolder] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const draftRevision = useRef(0);
+  const editor = useDraft(!!selection.model.supportsImages);
+  const { text: draft } = editor.draft;
+  const { input, revision: draftRevision } = editor;
+  const detached = !!current.project && !folder;
   const [changing, setChanging] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
   const history = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const active = useRef<Turn | null>(null);
@@ -114,7 +147,7 @@ export function useChat() {
   const changePending = useRef(false);
   const { messages, phase } = transcript;
   const busy = phase !== "idle";
-  const blocked = startup !== "ready" || changing;
+  const blocked = startup !== "ready" || changing || work.storage.status === "opening";
 
   useEffect(() => {
     const element = history.current;
@@ -122,8 +155,7 @@ export function useChat() {
   }, [messages, phase]);
 
   function write(value: string) {
-    draftRevision.current++;
-    setDraft(value);
+    editor.edit((d) => ({ ...d, text: value }));
     setCopied(false);
     setNotice(null);
     input.current?.focus();
@@ -191,7 +223,11 @@ export function useChat() {
     setNotice(null);
   }
 
-  function reset(mode: "new" | "choose" | "clear") {
+  function releaseTickets() {
+    for (const t of current.tasks) tickets.current.delete(t.id);
+  }
+
+  function reset(mode: "new" | "choose" | "clear", discard = false) {
     return change(
       async () => {
         const revision = draftRevision.current;
@@ -199,25 +235,291 @@ export function useChat() {
           ? null
           : mode === "choose"
             ? await agent.chooseFolder()
-            : await agent.newChat(mode === "clear", kind);
+            : await agent.newChat(mode === "clear" || detached, kind);
         if (mode === "choose" && next === null) return;
-        dispatch({ type: "reset" });
+        let key = next ? current.project : null;
+        if (next && mode === "choose") {
+          key = isDesktop
+            ? ((await workspace.selected().catch(() => null)) ?? crypto.randomUUID())
+            : next;
+        }
+        const reconnect = detached && key === current.project;
+        const thread = reconnect ? current : blankThread(key);
         setAccess("readOnly");
         setFolder(next);
-        // The editor remains usable while the host resets the previous conversation.
-        if (mode === "new" && draftRevision.current === revision) write("");
-        else {
-          setNotice(null);
-          input.current?.focus();
+        if (reconnect && agent) await agent.newChat(false, kind, completedExchanges(thread));
+        work.dispatch({
+          type: "open",
+          thread,
+          project: key && next ? { key, label: next } : undefined,
+          discard,
+        });
+        if (!reconnect) {
+          releaseTickets();
+          if (!discard && current.messages.length) drafts.current.set(current.id, editor.draft);
+          if (discard) drafts.current.delete(current.id);
+          if (draftRevision.current === revision && mode === "new") editor.replace();
+          else if (current.project || current.messages.length || mode === "clear")
+            editor.replace({ text: input.current?.value ?? draft, parts: [], review: false });
         }
+        setNotice(detached && mode === "choose" && !reconnect ? "studio.wrongFolder" : null);
+        setCopied(false);
+        follow.current = true;
+        input.current?.focus();
       },
       mode === "choose" ? "FOLDER_OPEN_FAILED" : "CHAT_UNAVAILABLE",
     );
   }
 
-  async function send() {
+  function openThread(thread: Thread) {
+    if (thread.id === current.id) return;
+    return change(async () => {
+      if (!agent) return;
+      const revision = draftRevision.current;
+      const keep = !!folder && thread.project === current.project;
+      let next = await agent.newChat(!keep, kind, completedExchanges(thread));
+      if (thread.project && !keep) {
+        next = isDesktop
+          ? await workspace.reopen(thread.project).catch(() => null)
+          : thread.project;
+      }
+      releaseTickets();
+      drafts.current.set(current.id, editor.draft);
+      if (draftRevision.current === revision) editor.replace(drafts.current.get(thread.id));
+      else editor.replace({ text: input.current?.value ?? "", parts: [], review: false });
+      setAccess("readOnly");
+      setFolder(next);
+      setChosen(selection);
+      setNotice(null);
+      setCopied(false);
+      follow.current = true;
+      work.dispatch({ type: "open", thread });
+    }, "CHAT_UNAVAILABLE");
+  }
+
+  function removeThread(thread: Thread) {
+    if (thread.id === current.id) return reset("new", true);
+    drafts.current.delete(thread.id);
+    work.update((state) => ({ ...state, others: state.others.filter((t) => t.id !== thread.id) }));
+  }
+
+  function blockTask(task: Task) {
+    work.editCurrent((t) => changeTask(t, task.id, "blocked"));
+    work.pause(true);
+    setNotice("tasks.scopeChanged");
+  }
+
+  async function run(ticket: Ticket, task?: Task) {
+    if (!agent || busy || blocked || active.current || changePending.current || detached) return;
+    const { selection: target, draft: payload, access: profile } = ticket;
+    const prompt = task?.goal ?? payload?.text.trim() ?? "";
+    if (!prompt) return;
+    if (
+      (payload?.review || task?.review) &&
+      (target.model.kind === "acp" || profile !== "readOnly" || !folder)
+    ) {
+      if (task) blockTask(task);
+      setNotice("tasks.reviewOnly");
+      return;
+    }
+    // A queued turn cannot inherit a later grant, change folders or run on a
+    // substitute model. Review and verification can only lower access.
+    const downgrade =
+      profile === "readOnly" &&
+      access !== "readOnly" &&
+      task &&
+      !!task.after &&
+      (task.role === "review" || task.role === "verify");
+    if (
+      task &&
+      (task.model !== modelKey(target.model) ||
+        (isDesktop && !catalog.models.some((m) => modelKey(m) === task.model)) ||
+        (profile !== access && !downgrade && target.model.kind !== "acp"))
+    ) {
+      blockTask(task);
+      return;
+    }
+    const parts = payload?.parts ?? [];
+    const review = task?.review ?? payload?.review ?? false;
+    const context = buildContext({
+      memory: work.project?.memory,
+      task,
+      review,
+      parts: parts.filter((p) => p.kind !== "image"),
+    });
+    const image = parts.find((p) => p.kind === "image")?.image;
+    const assigned = task && task.role !== "message";
+    let release: (() => Promise<void>) | undefined;
+    let started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      follow.current = true;
+      work.dispatch({
+        type: "begin",
+        prompt,
+        run: {
+          task: task?.id,
+          at: messages.length,
+          started: Date.now(),
+          steps: [],
+          status: "running",
+          model: target.model.name || target.model.kind,
+          review,
+          references: parts.map((p) => p.name),
+        },
+      });
+      if (!task) editor.replace();
+      setNotice(null);
+    }
+    try {
+      if (task && (assigned || sourceKey(selection.model) !== sourceKey(target.model))) {
+        changePending.current = true;
+        setChanging(true);
+        if (downgrade) {
+          if (!(await agent.requestAccess("readOnly", locale))) throw "ACCESS_REQUIRED";
+          setAccess("readOnly");
+        }
+        if (assigned) release = await agent.assign(target.model);
+        else await agent.switchSource(target.model);
+        dispatch({ type: "forgetUsage" });
+        changePending.current = false;
+        setChanging(false);
+      }
+      setChosen(assigned ? selection : target);
+      try {
+        const turn = agent.sendMessage(
+          prompt,
+          (event) => {
+            if (assigned && event.type === "usage") return;
+            start();
+            dispatch(event);
+          },
+          {
+            access: target.model.kind === "acp" ? "readOnly" : profile,
+            selection: target,
+            context,
+            image,
+          },
+        );
+        start();
+        active.current = turn;
+        await turn.finished;
+      } finally {
+        await release?.();
+      }
+      work.dispatch({ type: "finish", now: Date.now(), unread: !document.hasFocus() });
+    } catch (reason) {
+      if (reason === "ACCESS_REQUIRED") setAccess("readOnly");
+      if (started)
+        work.dispatch({
+          type: "finish",
+          error: desktopErrorCode(reason),
+          now: Date.now(),
+          unread: !document.hasFocus(),
+          interrupt: intervene.current !== null && intervene.current === active.current,
+        });
+      else {
+        if (task) blockTask(task);
+        setNotice(desktopErrorKey(reason));
+      }
+    } finally {
+      if (task && started) tickets.current.delete(task.id);
+      if (changePending.current) {
+        changePending.current = false;
+        setChanging(false);
+      }
+      active.current = null;
+      stopping.current = null;
+      intervene.current = null;
+    }
+  }
+
+  function enqueue(items: { task: Task; ticket: Ticket }[], priority = false) {
+    if (!items.length || blocked || detached) return;
+    for (const { task, ticket } of items) tickets.current.set(task.id, ticket);
+    const planned = items.map((item) => item.task);
+    const now = Date.now();
+    work.editCurrent((thread) => ({
+      ...thread,
+      updated: now,
+      tasks: priority ? [...planned, ...thread.tasks] : [...thread.tasks, ...planned],
+    }));
+    if (priority || !current.tasks.some((t) => t.status === "queued")) work.pause(false);
+    setNotice(null);
+  }
+
+  function updateTask(task: Task, status: Task["status"]) {
+    if (status === "queued") {
+      const model = catalog.models.find((m) => modelKey(m) === task.model);
+      if (!model || (task.temporary && !tickets.current.has(task.id))) {
+        setNotice("tasks.scopeChanged");
+        return;
+      }
+      const original = tickets.current.get(task.id);
+      if (
+        !canResume(task, access, original?.access) ||
+        (model.kind === "acp" && task.role !== "message")
+      ) {
+        setNotice("tasks.reviewOnly");
+        return;
+      }
+      tickets.current.set(task.id, {
+        selection: original?.selection ?? selectModel(model),
+        access,
+        draft: original?.draft,
+      });
+      work.pause(false);
+    } else if (status === "canceled") tickets.current.delete(task.id);
+    work.editCurrent((thread) => changeTask(thread, task.id, status));
+    setNotice(null);
+  }
+
+  useEffect(() => {
+    for (const task of current.tasks) {
+      if (task.status === "canceled") tickets.current.delete(task.id);
+    }
+  }, [current.tasks]);
+
+  const queueReady = !busy && !blocked && !paused && !detached && !reviews.some((p) => !p.decision);
+  const continueQueue = useEffectEvent(() => {
+    if (!queueReady || active.current || changePending.current) return;
+    const task = nextTask(current, Date.now());
+    if (!task || (task.due && task.due > Date.now())) return;
+    const ticket = tickets.current.get(task.id);
+    if (!ticket) return blockTask(task);
+    void run(ticket, task);
+  });
+  useEffect(() => {
+    if (!queueReady) return;
+    const task = nextTask(current, Date.now());
+    if (!task) return;
+    const due = task.due ?? 0;
+    function schedule(): ReturnType<typeof setTimeout> {
+      const delay = due - Date.now();
+      return setTimeout(
+        () => {
+          if (due > Date.now()) timer = schedule();
+          else continueQueue();
+        },
+        Math.max(0, Math.min(delay, 2_147_483_647)),
+      );
+    }
+    let timer = schedule();
+    return () => clearTimeout(timer);
+  }, [current, queueReady]);
+  useEffect(() => {
+    if (!current.unread) return;
+    const read = () => work.editCurrent((t) => ({ ...t, unread: false }));
+    if (document.hasFocus()) read();
+    else window.addEventListener("focus", read, { once: true });
+    return () => window.removeEventListener("focus", read);
+  }, [current.id, current.unread]);
+
+  async function send(priority = false) {
     const prompt = draft.trim();
-    if (busy || blocked || active.current || changePending.current || !prompt) return;
+    if (blocked || detached || changePending.current || !prompt || editor.reading || editor.error)
+      return;
     if (!agent) {
       try {
         await navigator.clipboard.writeText(prompt);
@@ -228,40 +530,21 @@ export function useChat() {
       }
       return;
     }
-    // Keep the draft on local validation failures. A provider can deliver
-    // its first event synchronously, before sendMessage returns a turn.
-    let started = false;
-    function start() {
-      if (started) return;
-      started = true;
-      follow.current = true;
-      dispatch({ type: "send", prompt });
-      write("");
+    const ticket: Ticket = { selection, access, draft: editor.draft };
+    if (busy || active.current) {
+      if (phase === "stopping") return;
+      const task = newTask({
+        goal: prompt,
+        selection,
+        temporary: !!editor.draft.parts.length,
+        review: editor.draft.review,
+      });
+      enqueue([{ task, ticket }], priority);
+      editor.replace();
+      if (priority) await stop(true);
+      return;
     }
-    try {
-      // A slow catalog probe must not change models midway through a conversation.
-      setChosen(selection);
-      const turn = agent.sendMessage(
-        prompt,
-        (event) => {
-          start();
-          dispatch(event);
-        },
-        { access: kind === "acp" ? "readOnly" : access, selection },
-      );
-      start();
-      active.current = turn;
-      await turn.finished;
-      dispatch({ type: "done" });
-    } catch (reason) {
-      if (reason === "ACCESS_REQUIRED") setAccess("readOnly");
-      if (started) dispatch({ type: "failed", reason: desktopErrorCode(reason) });
-      else setNotice(desktopErrorKey(reason));
-    } finally {
-      active.current = null;
-      stopping.current = null;
-      if (started) setNotice(null);
-    }
+    await run(ticket);
   }
 
   async function compact() {
@@ -289,10 +572,12 @@ export function useChat() {
     }
   }
 
-  async function stop() {
+  async function stop(priority = false) {
     const turn = active.current;
     if (!agent || !turn || stopping.current === turn) return;
     stopping.current = turn;
+    if (priority) intervene.current = turn;
+    else if (current.tasks.some((t) => t.status === "queued")) work.pause(true);
     setNotice(null);
     dispatch({ type: "stop" });
     try {
@@ -302,15 +587,29 @@ export function useChat() {
     }
     // A late stop response must never affect the next turn.
     if (active.current === turn) {
+      if (priority) {
+        intervene.current = null;
+        work.pause(true);
+      }
       stopping.current = null;
       dispatch({ type: "resume" });
     }
   }
 
   return {
-    canChat: !!agent,
     applyProfiles,
     compact,
+    canChat: !!agent,
+    work,
+    busy,
+    reviews,
+    otherAttention,
+    detached,
+    openThread,
+    removeThread,
+    enqueue,
+    updateTask,
+    startIn: (key: string) => openThread(blankThread(key)),
     catalog: {
       ...catalog,
       refreshModels() {
@@ -334,6 +633,8 @@ export function useChat() {
     transcript,
     history,
     follow,
-    composer: { input, draft, copied, write, send, stop },
+    composer: { input, draft, copied, write, send, stop, editor },
   };
 }
+
+export type ChatController = ReturnType<typeof useChat>;

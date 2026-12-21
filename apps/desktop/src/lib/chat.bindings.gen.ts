@@ -15,6 +15,12 @@ export const commands = {
 	startAgent: (launch: Launch_Deserialize, events: Channel<Frame>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_agent", { launch, events }, options),
 	writeAgent: (channelId: number, line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_agent", { channelId, line }, options),
 	stopReply: (channelId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("stop_reply", { channelId }, options),
+	selectedProject: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("selected_project", undefined, options),
+	reopenProject: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reopen_project", { key }, options),
+	inspectProject: (key: string, action: Inspect, options?: InvokeOptions) => __TAURI_INVOKE<Inspection_Serialize>("inspect_project", { key, action }, options),
+	approvePatch: (key: string, patch: string, revision: string, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("approve_patch", { key, patch, revision, locale }, options),
+	loadLibrary: (options?: InvokeOptions) => __TAURI_INVOKE<Stored_Serialize>("load_library", undefined, options),
+	saveLibrary: (revision: string, content: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { revision, content }, options),
 };
 
 /** Built-in Tauri events */
@@ -65,6 +71,22 @@ export type Catalog_Deserialize = ({ models: Model_Deserialize[] }) & { table?: 
 
 export type Catalog_Serialize = ({ models: Model_Serialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
 
+export type Change = Change_Serialize | Change_Deserialize;
+
+export type Change_Deserialize = {
+	path: string,
+	status: string,
+	added?: number | null,
+	removed?: number | null,
+};
+
+export type Change_Serialize = {
+	path: string,
+	status: string,
+	added: number | null,
+	removed: number | null,
+};
+
 export type ChatAccess = "readOnly" | "workspaceWrite" | "fullAccess";
 
 export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
@@ -73,6 +95,14 @@ export type DialogLocale = "en" | "zh-CN";
 
 /**  Private to the desktop process transport. Never log or render these frames. */
 export type Frame = { type: "ready"; cwd: string } | { type: "stdout"; line: string };
+
+export type Inspect = { type: "files" } | { type: "changes" } | { type: "diff"; path: string } | { type: "preview"; patch: string };
+
+export type Inspection = Inspection_Serialize | Inspection_Deserialize;
+
+export type Inspection_Deserialize = { type: "files"; paths: string[]; truncated: boolean } | { type: "changes"; branch?: string | null; files: Change_Deserialize[]; truncated: boolean } | { type: "diff"; text: string; truncated: boolean; before?: string | null; after?: string | null } | { type: "preview"; path: string; text: string; revision: string };
+
+export type Inspection_Serialize = { type: "files"; paths: string[]; truncated: boolean } | { type: "changes"; branch: string | null; files: Change_Serialize[]; truncated: boolean } | { type: "diff"; text: string; truncated: boolean; before: string | null; after: string | null } | { type: "preview"; path: string; text: string; revision: string };
 
 export type Launch = Launch_Serialize | Launch_Deserialize;
 
@@ -136,6 +166,18 @@ export type ProviderInfo = {
 };
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
+
+export type Stored = Stored_Serialize | Stored_Deserialize;
+
+export type Stored_Deserialize = {
+	revision: string,
+	content?: string | null,
+};
+
+export type Stored_Serialize = {
+	revision: string,
+	content: string | null,
+};
 
 export type TurnError = ChatError | AgentError;
 
