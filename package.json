@@ -16,6 +16,7 @@
     "build:desktop": "pnpm --filter desktop bundle",
     "build:desktop:dev": "pnpm --filter desktop bundle dev",
     "build:desktop:prod": "pnpm --filter desktop bundle prod",
+    "clean:desktop": "cd apps/desktop/src-tauri && cargo clean --workspace --profile dev --locked",
     "start:web": "pnpm --filter web start",
     "start:api": "pnpm --filter api start",
     "db:setup": "node scripts/database/compose.mjs setup",

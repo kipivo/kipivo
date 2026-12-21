@@ -58,6 +58,7 @@ Edit the [JSON catalogs](./packages/i18n/src/messages) in both languages. Use `c
 | `pnpm build`                                    | Build the API, web server and desktop frontend with Turbo.                                                                 |
 | `pnpm build:desktop:dev`                        | Package Kipivo Dev for the host platform.                                                                                  |
 | `pnpm build:desktop`, `pnpm build:desktop:prod` | Package the production app, Kipivo, for the host platform.                                                                 |
+| `pnpm clean:desktop`                            | [Clear local Rust debug artifacts](./docs/desktop.md#clean-desktop-builds) while keeping compiled dependencies.            |
 | `pnpm start:api`, `pnpm start:web`              | Serve the built applications in separate terminals after configuring PostgreSQL and Better Auth.                           |
 | `pnpm lint`, `pnpm format:check`                | Run Oxlint and Oxfmt without changing files.                                                                               |
 | `pnpm format`, `pnpm fix`                       | Format files or apply lint fixes followed by formatting.                                                                   |

@@ -4,3 +4,9 @@ resolver = "3"
 
 [workspace.dependencies]
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

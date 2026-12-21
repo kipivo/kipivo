@@ -182,6 +182,12 @@ The [environment script](../apps/desktop/scripts/environment.mjs) derives the De
 
 Set `CARGO_TARGET_DIR` once to choose a shared output root. Prod writes to `<root>/release/bundle/` and Dev writes to `<root>/dev/release/bundle/`. Relative paths start at `apps/desktop/src-tauri/`, where Tauri runs Cargo. For example, `CARGO_TARGET_DIR=../artifacts` puts both builds under `apps/desktop/artifacts/`.
 
+## Clean desktop builds
+
+The development profile keeps file names and line numbers for Kipivo backtraces and omits debug information for third-party crates. To inspect local variables in Kipivo code, set `CARGO_PROFILE_DEV_DEBUG=2` for that build.
+
+Run `pnpm clean:desktop --dry-run` to preview cleanup. Stop the desktop development process, then run `pnpm clean:desktop` to remove debug artifacts for the workspace crates. Cargo keeps compiled third-party dependencies, release builds and packaged apps. The next desktop build recompiles the workspace crates. Cleanup runs only when requested.
+
 ## Package and verify
 
 Run `pnpm check:desktop`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS.
