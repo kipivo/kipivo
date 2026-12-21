@@ -1,0 +1,24 @@
+docs/desktop.md
+  s_fd11b98bb881e1::t_cd509a8f782608 187
+docs/builds.md
+  s_fd11b98bb881e1::t_86d1d3bc5ace33 44,48
+.github/workflows/desktop.yml
+  s_fd11b98bb881e1::t_86d1d3bc5ace33 29,34-37,39,54,74,104,128,131
+  s_fd11b98bb881e1::t_35193b55062bf8 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "251e6aab3cd6ed0c01b39e4aad1478c177fbdd5b",
+  "prompts": {},
+  "sessions": {
+    "s_fd11b98bb881e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29815-b6a9-79a1-b1ad-32f7b003528d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
