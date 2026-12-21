@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import isolatedAuth from "../../../scripts/workspace/isolated-auth.json" with { type: "json" };
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
@@ -38,7 +38,7 @@ export function desktopCommand(task, args, cargoTargetDir = defaultTarget) {
   if (task === "build" && flags.length && !flags[0].startsWith("-")) {
     environment = flags.shift();
   }
-  if (environment === "prod") return { args: [task, ...flags] };
+  if (environment === "prod") return { args: [task, ...flags], node: "kipivo-node" };
   if (environment !== "dev") {
     throw new Error(`Unknown desktop environment "${environment}". Use dev or prod.`);
   }
@@ -49,6 +49,34 @@ export function desktopCommand(task, args, cargoTargetDir = defaultTarget) {
   // so Cargo resolves them from src-tauri just as it does for a production build.
   return {
     args: [task, "--config", JSON.stringify(development), ...flags],
+    node: task === "build" ? "kipivo-dev-node" : undefined,
     targetDir: task === "build" ? join(cargoTargetDir, "dev") : undefined,
   };
+}
+
+// CI builds native release targets. On macOS test the re-signed executable inside the app.
+export function packagedNodePath(
+  environment,
+  cargoTargetDir = defaultTarget,
+  platform = process.platform,
+) {
+  const { node, targetDir } = desktopCommand("build", [environment], cargoTargetDir);
+  const release = resolve(
+    fileURLToPath(new URL("../src-tauri/", import.meta.url)),
+    targetDir ?? cargoTargetDir,
+    "release",
+  );
+  if (platform === "darwin") {
+    const product = environment === "dev" ? development : config;
+    return join(
+      release,
+      "bundle",
+      "macos",
+      product.productName + ".app",
+      "Contents",
+      "MacOS",
+      node,
+    );
+  }
+  return join(release, node + (platform === "win32" ? ".exe" : ""));
 }

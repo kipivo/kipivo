@@ -131,6 +131,21 @@ pub(super) fn command(
     Ok((cmd, None))
 }
 
+// Packaged agents only use their sibling runtime, even if PATH or KIPIVO_NODE_BIN is set.
+fn bundled_node(directory: &Path, host: &Path, name: &str) -> Result<Command, AgentError> {
+    if !directory.is_dir() {
+        return Err(AgentError::FolderUnavailable);
+    }
+    if !host.is_absolute() || !matches!(name, "kipivo-node" | "kipivo-dev-node") {
+        return Err(AgentError::ProcessUnavailable);
+    }
+    let path = host.with_file_name(format!("{name}{}", env::consts::EXE_SUFFIX));
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return Err(AgentError::ProcessUnavailable);
+    }
+    piped(directory, &path, &[])
+}
+
 // The renderer cannot select a script, runtime flags, profile directory or environment.
 pub(super) fn builtin(
     directory: &Path,
@@ -142,7 +157,12 @@ pub(super) fn builtin(
     if bundle.is_empty() || !profile.is_absolute() {
         return Err(AgentError::ProcessUnavailable);
     }
-    let mut command = installed(directory, "node", env::var_os("KIPIVO_NODE_BIN"))?;
+    let mut command = if let Some(name) = option_env!("KIPIVO_BUNDLED_NODE") {
+        let host = env::current_exe().map_err(|_| AgentError::ProcessUnavailable)?;
+        bundled_node(directory, &host, name)?
+    } else {
+        installed(directory, "node", env::var_os("KIPIVO_NODE_BIN"))?
+    };
     let mut file = tempfile::Builder::new()
         .suffix(".mjs")
         .tempfile()
@@ -370,6 +390,49 @@ fn working_directory<'a>(directory: &'a Path, binary: &Path) -> Result<&'a Path,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packaged_runtime_is_a_fixed_sibling_of_the_application() {
+        let install = tempfile::tempdir().unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let host = install.path().join("Kipivo");
+        let launch = |name| bundled_node(workspace.path(), &host, name);
+        for name in ["kipivo-node", "kipivo-dev-node"] {
+            let filename = format!("{name}{}", env::consts::EXE_SUFFIX);
+            std::fs::write(workspace.path().join(&filename), []).unwrap();
+            assert!(matches!(launch(name), Err(AgentError::ProcessUnavailable)));
+            let runtime = install.path().join(&filename);
+            std::fs::write(&runtime, []).unwrap();
+            let command = launch(name).unwrap();
+            assert_eq!(command.as_std().get_program(), runtime);
+            assert_eq!(command.as_std().get_current_dir(), Some(workspace.path()));
+            assert!(command.as_std().get_args().next().is_none());
+        }
+        assert!(matches!(
+            launch("node"),
+            Err(AgentError::ProcessUnavailable)
+        ));
+        assert!(matches!(
+            launch("../kipivo-node"),
+            Err(AgentError::ProcessUnavailable)
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn packaged_runtime_does_not_follow_a_link_out_of_the_installation() {
+        let install = tempfile::tempdir().unwrap();
+        let host = install.path().join("Kipivo");
+        std::os::unix::fs::symlink(
+            env::current_exe().unwrap(),
+            install.path().join("kipivo-node"),
+        )
+        .unwrap();
+        assert!(matches!(
+            bundled_node(install.path(), &host, "kipivo-node"),
+            Err(AgentError::ProcessUnavailable)
+        ));
+    }
 
     #[cfg(windows)]
     #[test]

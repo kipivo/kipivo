@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
-import { desktopCommand, desktopWebEnv } from "./environment.mjs";
+import { desktopCommand, desktopWebEnv, packagedNodePath } from "./environment.mjs";
 
 test("desktop web development isolates the site, database and account integrations", () => {
   const env = {
@@ -33,14 +33,21 @@ test("production keeps the original installation and accepts Tauri flags", () =>
   const flags = ["--ci", "--bundles", "dmg"];
   assert.equal(config.identifier, "com.kipivo.desktop");
   assert.equal(config.productName, "Kipivo");
-  assert.deepEqual(desktopCommand("build", []), { args: ["build"] });
-  assert.deepEqual(desktopCommand("build", flags), { args: ["build", ...flags] });
-  assert.deepEqual(desktopCommand("build", ["prod", ...flags]), { args: ["build", ...flags] });
+  assert.deepEqual(desktopCommand("build", []), { args: ["build"], node: "kipivo-node" });
+  assert.deepEqual(desktopCommand("build", flags), {
+    args: ["build", ...flags],
+    node: "kipivo-node",
+  });
+  assert.deepEqual(desktopCommand("build", ["prod", ...flags]), {
+    args: ["build", ...flags],
+    node: "kipivo-node",
+  });
 });
 
 test("the dev server and dev installer share a distinct identity and window geometry", () => {
   const server = desktopCommand("dev", ["--no-watch"]);
   assert.equal(server.targetDir, undefined);
+  assert.equal(server.node, undefined);
   const [task, option, json, ...flags] = server.args;
   assert.equal(task, "dev");
   assert.equal(option, "--config");
@@ -52,8 +59,23 @@ test("the dev server and dev installer share a distinct identity and window geom
   assert.deepEqual(dev.app.windows, [{ ...config.app.windows[0], title: "Kipivo Dev" }]);
   assert.equal(config.app.windows[0].title, "Kipivo");
   const installer = desktopCommand("build", ["dev", "--ci", "--bundles", "deb"]);
+  assert.equal(installer.node, "kipivo-dev-node");
   assert.equal(installer.targetDir, fileURLToPath(new URL("../../../target/dev", import.meta.url)));
   assert.deepEqual(installer.args, ["build", "--config", json, "--ci", "--bundles", "deb"]);
+});
+
+test("native release verification selects the signed app or the matching staged executable", () => {
+  const root = resolve("target");
+  assert.equal(
+    packagedNodePath("dev", root, "darwin"),
+    join(root, "dev/release/bundle/macos/Kipivo Dev.app/Contents/MacOS/kipivo-dev-node"),
+  );
+  assert.equal(
+    packagedNodePath("prod", root, "darwin"),
+    join(root, "release/bundle/macos/Kipivo.app/Contents/MacOS/kipivo-node"),
+  );
+  assert.equal(packagedNodePath("prod", root, "win32"), join(root, "release/kipivo-node.exe"));
+  assert.equal(packagedNodePath("dev", root, "linux"), join(root, "dev/release/kipivo-dev-node"));
 });
 
 test("an unknown environment cannot silently create a production installer", () => {

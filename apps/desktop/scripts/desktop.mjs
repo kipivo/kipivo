@@ -1,11 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkNativeArchitecture } from "../../../scripts/architecture-checks/native.mjs";
-import { desktopCommand } from "./environment.mjs";
+import { desktopCommand, packagedNodePath } from "./environment.mjs";
+import { buildTarget, bundleNode, verifyBundledNode } from "./node-runtime.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const [task, ...args] = process.argv.slice(2);
 const env = process.env;
+delete env.KIPIVO_BUNDLED_NODE;
+if (task === "dev" || task === "check") env.KIPIVO_NODE_BIN ??= process.execPath;
 
 if (
   env.RUSTC_WRAPPER === undefined &&
@@ -51,6 +54,12 @@ if (task === "check") {
   cargo("fmt", "--all", "--check");
   cargo("clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings");
   cargo("test", "--workspace", "--locked");
+} else if (task === "verify") {
+  const executable = packagedNodePath(args[0] ?? "prod", env.CARGO_TARGET_DIR);
+  await verifyBundledNode(
+    executable,
+    new URL("../../../packages/agent/dist/agent.mjs", import.meta.url),
+  );
 } else if (task === "generate") {
   cargo(
     "test",
@@ -67,9 +76,14 @@ if (task === "check") {
 } else if (task === "dev" || task === "build") {
   const command = desktopCommand(task, args, env.CARGO_TARGET_DIR);
   if (command.targetDir) env.CARGO_TARGET_DIR = command.targetDir;
+  if (command.node && !args.includes("--help") && !args.includes("-h")) {
+    const bundle = await bundleNode(command.node, buildTarget(args));
+    env.KIPIVO_BUNDLED_NODE = command.node;
+    command.args.splice(1, 0, "--config", JSON.stringify({ bundle }));
+  }
   process.chdir(desktop);
   const { run } = await import("@tauri-apps/cli");
   await run(command.args, "tauri");
 } else {
-  throw new Error("Expected dev, build, check, generate, or agent");
+  throw new Error("Expected dev, build, verify, check, generate, or agent");
 }

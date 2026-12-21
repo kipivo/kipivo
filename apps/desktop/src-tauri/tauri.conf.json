@@ -37,7 +37,8 @@
     ],
     "shortDescription": "Kipivo desktop client",
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     }
   }
 }

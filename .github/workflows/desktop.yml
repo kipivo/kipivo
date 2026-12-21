@@ -7,6 +7,7 @@ on:
       - apps/desktop/**
       - assets/brand/**
       - crates/**
+      - packages/agent/**
       - packages/auth/**
       - packages/client/**
       - packages/i18n/**
@@ -69,7 +70,7 @@ jobs:
             )
           ) }}
     env:
-      BUNDLE: ${{ matrix.os == 'macos-latest' && 'dmg' || matrix.os == 'ubuntu-24.04' && 'deb' || 'nsis' }}
+      BUNDLE: ${{ matrix.os == 'macos-latest' && 'app,dmg' || matrix.os == 'ubuntu-24.04' && 'deb' || 'nsis' }}
       ARTIFACT: ${{ matrix.os == 'macos-latest' && 'dmg/*.dmg' || matrix.os == 'ubuntu-24.04' && 'deb/*.deb' || 'nsis/*.exe' }}
       DESKTOP_ENV: ${{ inputs.package && inputs.environment || (github.ref == 'refs/heads/main' && 'prod' || 'dev') }}
       KIPIVO_WEB_URL: ${{ vars.KIPIVO_WEB_URL }}
@@ -127,6 +128,9 @@ jobs:
       - name: Build desktop installer
         if: inputs.package
         run: pnpm build:desktop:${{ env.DESKTOP_ENV }} --ci --bundles ${{ env.BUNDLE }}
+      - name: Exercise the bundled Node.js runtime with an empty profile
+        if: inputs.package
+        run: node apps/desktop/scripts/desktop.mjs verify ${{ env.DESKTOP_ENV }}
       - name: Upload installer
         if: inputs.package
         uses: actions/upload-artifact@v7

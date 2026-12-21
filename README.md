@@ -30,7 +30,7 @@ Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
 pnpm dev:desktop
 ```
 
-This opens **Kipivo Dev** with Vite and Cargo's debug executable. The packaged Dev and Prod apps use distinct application IDs and executable names, so you can install them side by side. See [desktop environments](./docs/desktop.md#desktop-environments) for package names and output locations.
+This opens **Kipivo Dev** with Vite and Cargo's debug executable. The packaged Dev and Prod apps include Node.js for the built-in agent. Users can connect a model without installing a runtime. The apps use distinct application IDs and executable names, so you can install them side by side. See [desktop environments](./docs/desktop.md#desktop-environments) for package names and output locations.
 
 To try [desktop sign-in](./docs/desktop.md#sign-in-through-the-browser), keep `pnpm dev:web` running alongside `pnpm dev:desktop`. Choose **Sign in** in Kipivo Dev, sign in or register in the browser, and approve only after comparing the codes. You can skip this step for local chat.
 

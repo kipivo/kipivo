@@ -17,12 +17,14 @@
     "desktop#check:desktop": {
       "inputs": [
         "src-tauri/**",
+        "!src-tauri/.cache/**",
         "!src-tauri/gen/**",
         "!src-tauri/target/**",
         "contracts/ipc.json",
         "src/lib/*.bindings.gen.ts",
         "scripts/desktop.mjs",
         "scripts/environment.mjs",
+        "scripts/node-runtime.mjs",
         "$TURBO_ROOT$/Cargo.toml",
         "$TURBO_ROOT$/Cargo.lock",
         "$TURBO_ROOT$/crates/**",

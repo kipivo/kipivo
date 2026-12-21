@@ -15,7 +15,7 @@ On Windows, the agent converts canonical paths to ordinary drive paths when the 
 
 ## Use the built-in agent
 
-The built-in agent needs Node.js 22.19 or later on the computer. The desktop bundle includes the TypeScript runtime and Pi libraries. No Pi installation or Kipivo account is needed. Set `KIPIVO_NODE_BIN` to an absolute Node executable path if the desktop launcher cannot find it. Use Node.js 24 or later for workspace development.
+Both installers include Node.js, the built-in agent and its Pi libraries. Connect a model to start chatting without installing Node.js or Pi or signing in to a Kipivo account. The optional external CLI connections still require their own installations. When running from source with `pnpm dev:desktop`, the agent uses the workspace Node.js executable. Set `KIPIVO_NODE_BIN` to an absolute path to override it during development.
 
 1. Open **Model providers** in the chat header or from **Manage model sources** in the model picker. Choose a preset or **Add a custom provider**. Enter a name, model ID, API base URL and context window in tokens. The endpoint must implement streaming OpenAI Chat Completions and tool calls. Use its API root, such as `http://127.0.0.1:11434/v1`, without the `/chat/completions` suffix.
 2. Enter an API key. Only loopback endpoints can omit the key or use HTTP. Choose **Save and use**. Saving selects the connection and makes it the initial selection on the next launch. The first message tests the connection. The settings list lets you edit or remove a connection. Editing the base URL requires a new key for a remote service.
@@ -234,7 +234,13 @@ Run `pnpm clean:desktop --dry-run` to preview cleanup. Stop the desktop developm
 
 ## Package and verify
 
-Run `pnpm check:desktop`, then build the desired environment. Tauri builds the frontend first. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS.
+Run `pnpm check:desktop`, then build the desired environment. Use `pnpm build:desktop:dev --ci --bundles app` for an application-only build on macOS.
+
+The [runtime packager](../apps/desktop/scripts/node-runtime.mjs) downloads the official Node.js archive for the Rust target, verifies its pinned SHA-256 digest and extracts just the executable and license. It supports macOS, GNU/Linux and Windows on x64 and ARM64, plus x64 musl and universal macOS. Unsupported targets fail the build. For offline packaging, put the matching archive in `apps/desktop/src-tauri/.cache/node/` before building. Cached archives are verified on every build. Update the version and digests together with [mise.toml](../mise.toml).
+
+Tauri installs `kipivo-dev-node` or `kipivo-node` beside the application executable (with `.exe` on Windows) and includes `licenses/node/LICENSE` in its resources. The runtime is private to the app. Startup requires no download or PATH changes. The macOS build keeps the hardened runtime enabled and grants [JIT compilation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-jit) so V8 can run JavaScript and WebAssembly.
+
+For a native release build, run `node apps/desktop/scripts/desktop.mjs verify dev` or `verify prod`. The check runs the built agent's settings command with an empty PATH and a disposable profile. It uses the signed executable in the macOS app (build with `--bundles app,dmg` to keep the app), or the staged executable on Windows and Linux. Also verify provider configuration and chat after installation.
 
 The [Desktop workflow](../.github/workflows/desktop.yml) runs native checks on Windows for pushes and relevant pull requests. For a manual check, select **Actions → Desktop → Run workflow** and choose `windows` (default), `macos`, `linux` or `all`. Leave **Build and upload installers** unchecked to run only the checks. Select it and choose `dev` or `prod` to build and upload the Windows NSIS installer, macOS DMG or Debian package for each selected platform after its checks pass.
 
