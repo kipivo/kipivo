@@ -4,7 +4,7 @@ mod process;
 pub mod pty;
 
 pub use executable::external_configured;
-pub use process::run;
+pub use process::{model_catalog, run};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -18,6 +18,38 @@ pub enum CodexAccess {
     FullAccess,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogSource {
+    Codex,
+    Pi,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    None,
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+    Ultra,
+    Persistent,
+}
+
+#[derive(Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub struct ModelSettings {
+    pub id: String,
+    pub effort: Option<ReasoningEffort>,
+    pub fast: bool,
+}
+
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -26,6 +58,7 @@ pub enum Launch {
         prompt: String,
         resume: Option<String>,
         access: CodexAccess,
+        model: Option<ModelSettings>,
     },
     Pi {},
     External {},
@@ -43,6 +76,7 @@ pub enum Job {
         input: String,
         resume: Option<String>,
         access: CodexAccess,
+        model: Option<ModelSettings>,
     },
     Interactive(Interactive, mpsc::Receiver<String>),
 }
@@ -58,11 +92,13 @@ impl Launch {
                 prompt,
                 resume,
                 access,
+                model,
             } => (
                 Job::Once {
                     input: prompt,
                     resume,
                     access,
+                    model,
                 },
                 None,
             ),

@@ -24,6 +24,7 @@ test("generated chat, terminal and credential commands are separate", async () =
   ]);
   assert.deepEqual(Object.keys(chat.commands).sort(), [
     "chooseFolder",
+    "modelCatalog",
     "newChat",
     "requestCodexAccess",
     "startAgent",
@@ -38,7 +39,7 @@ test("the bridge covers every launch and process frame", () => {
     stdout: { type: "stdout", line: "sample" },
   } satisfies { [E in Frame as E["type"]]: E };
   const launches = {
-    codex: { kind: "codex", prompt: "", resume: null, access: "readOnly" },
+    codex: { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
     pi: { kind: "pi" },
     external: { kind: "external" },
   } satisfies { [E in Launch as E["kind"]]: E };
@@ -90,7 +91,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { transport } = await import("./agent/transport.ts");
+  const { transport, modelCatalog } = await import("./agent/transport.ts");
   const { terminal } = await import("./terminal.ts");
   let child: ReturnType<typeof transport.start>;
   const commands = {
@@ -98,12 +99,13 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     save_token: () => credentials.save("example"),
     confirm_token_save: () => credentials.confirm(1),
     delete_token: () => credentials.delete("example"),
+    model_catalog: () => modelCatalog("codex"),
     new_chat: () => transport.reset(false),
     choose_folder: transport.choose,
     request_codex_access: () => transport.requestAccess("readOnly", "en"),
     start_agent: () => {
       child = transport.start(
-        { kind: "codex", prompt: "", resume: null, access: "readOnly" },
+        { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
         () => {},
       );
       return child.exited;

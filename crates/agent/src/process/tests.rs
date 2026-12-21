@@ -5,6 +5,7 @@ use tokio::time::timeout;
 
 fn codex_job(prompt: &str) -> Job {
     Launch::Codex {
+        model: None,
         prompt: prompt.into(),
         resume: None,
         access: crate::CodexAccess::ReadOnly,
@@ -197,6 +198,7 @@ async fn live_conversation() {
         let mut answer = String::new();
         let mut id = None;
         let (job, _) = Launch::Codex {
+            model: None,
             prompt: prompt.into(),
             resume: thread.clone(),
             access: crate::CodexAccess::ReadOnly,
@@ -271,4 +273,29 @@ async fn check_duplex(launch: Launch) {
         assert_eq!(child.await.unwrap(), Err(AgentError::Stopped));
     };
     timeout(Duration::from_secs(5), exchange).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn catalog_output_is_bounded_and_requires_a_clean_exit() {
+    use std::process::Stdio;
+    let command = |script: &str| {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped());
+        cmd
+    };
+    assert_eq!(
+        read_catalog(command("printf example")).await.unwrap(),
+        b"example"
+    );
+    assert_eq!(
+        read_catalog(command("printf partial; exit 2")).await,
+        Err(AgentError::ProcessFailed)
+    );
+    assert_eq!(
+        read_catalog(command("yes model")).await,
+        Err(AgentError::EventTooLarge)
+    );
 }

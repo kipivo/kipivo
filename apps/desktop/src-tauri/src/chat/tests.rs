@@ -12,7 +12,7 @@ fn process_frames_and_launch_profiles_match_the_contract() {
     });
     assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
     let launches = ipc::samples!(Launch {
-        Codex { prompt: String::new(), resume: None, access: CodexAccess::ReadOnly },
+        Codex { prompt: String::new(), resume: None, access: CodexAccess::ReadOnly, model: None },
         Pi {},
         External {},
     });
@@ -189,4 +189,42 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
         Ok(json!(true))
     );
     assert!(*cancel.borrow());
+}
+
+#[test]
+fn model_discovery_limits_metadata_and_launch_options() {
+    let sample = json!({"models":[{
+        "slug":"gpt-example","display_name":"Example","priority":1,"visibility":"list",
+        "supported_reasoning_levels":[{"effort":"high","description":"internal"}],
+        "base_instructions":"internal", "model_messages":{"other":"internal"}
+    }]});
+    let projected = catalog::project(
+        kipivo_agent::CatalogSource::Codex,
+        serde_json::to_vec(&sample).unwrap(),
+    )
+    .unwrap();
+    let result = json!(projected);
+    assert!(!result.to_string().contains("internal"));
+    assert_eq!(
+        result["models"][0]["supported_reasoning_levels"],
+        json!([{"effort":"high"}])
+    );
+    assert!(catalog::project(kipivo_agent::CatalogSource::Codex, vec![]).is_none());
+
+    let mut launch = ipc::contract()["launches"]["codex"].clone();
+    launch["model"] = json!({"id":"gpt-example","effort":"persistent","fast":false});
+    assert!(serde_json::from_value::<Launch>(launch.clone()).is_ok());
+    for option in [
+        json!({"effort":"other"}),
+        json!({"fast":1}),
+        json!({"args":[]}),
+        json!({"access":"fullAccess"}),
+    ] {
+        let mut invalid = launch.clone();
+        invalid["model"]
+            .as_object_mut()
+            .unwrap()
+            .extend(option.as_object().unwrap().clone());
+        assert!(serde_json::from_value::<Launch>(invalid).is_err());
+    }
 }

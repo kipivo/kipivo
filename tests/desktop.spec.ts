@@ -3,15 +3,30 @@ import { withinAuthLimit } from "./auth-window.ts";
 
 test.use({ locale: "en-US" });
 
+function modelPicker(page: Page) {
+  return page.getByRole("button", { name: /^(Choose model,|选择模型，)/ });
+}
+
+async function switchModel(page: Page, model: string, confirm = false) {
+  await modelPicker(page).click();
+  const panel = page.getByRole("dialog", { name: /Choose model|选择模型/ });
+  await panel.getByRole("textbox").fill(model);
+  await panel.getByRole("textbox").press("Enter");
+  if (confirm)
+    await panel.getByRole("button", { name: /Switch and start chat|切换并新建对话/ }).click();
+  await expect(panel).toBeHidden();
+  await expect(modelPicker(page)).toContainText(model);
+}
+
 test("preview allows drafting without claiming to have a native agent", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /Codex permissions/ })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Choose agent" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /File permissions/ })).toHaveCount(0);
+  await expect(modelPicker(page)).toHaveCount(0);
   await page.keyboard.press("Control+Backquote");
   await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Terminal" })).toHaveCount(0);
   await page.getByRole("button", { name: "Explain code" }).click();
-  const composer = page.getByRole("textbox", { name: "Message Codex" });
+  const composer = page.getByRole("textbox", { name: "Message" });
   await expect(composer).toHaveValue(/Explain how/);
   await expect(page.getByRole("button", { name: "Copy prompt" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
@@ -33,7 +48,7 @@ test("switching language keeps a draft and saves the preference locally", async 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.getByRole("heading", { name: "想了解哪段代码？" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "跟随系统" })).toBeChecked();
-  await expect(page.getByText("只读")).toBeVisible();
+  await expect(page.getByText(/打开 Kipivo 桌面应用即可发送/)).toBeVisible();
   await expect(composer).toHaveValue("Keep this draft");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.reload();
@@ -156,7 +171,7 @@ test("the terminal keeps local shells and the chat draft separate across visibil
   page,
 }) => {
   const state = await terminalHost(page);
-  const composer = page.getByRole("textbox", { name: "Message Codex" });
+  const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("keep this draft");
   expect((await state()).opened).toBe(0);
   await page.keyboard.press("Control+Backquote");
@@ -193,9 +208,7 @@ test("the terminal keeps local shells and the chat draft separate across visibil
   await page.getByRole("radio", { name: "Dark" }).check();
   await page.getByRole("radio", { name: "English" }).press("ArrowRight");
   await expect(page.getByRole("textbox", { name: "终端输入" })).toHaveCount(1);
-  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toHaveValue(
-    "keep this draft",
-  );
+  await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("keep this draft");
   expect(await state()).toMatchObject({ opened: 2, closed: [], input: [27, 91, 65, 3] });
   await page.getByTitle("关闭终端并结束 Shell").click();
   await expect.poll(async () => (await state()).closed).toEqual([1]);
@@ -209,15 +222,15 @@ test("the desktop toolbar stays on one row as the window grows from its minimum 
   page,
 }) => {
   await terminalHost(page);
-  const agent = page.getByRole("combobox", { name: "Choose agent" });
+  const newChat = page.getByRole("button", { name: "New chat", exact: true });
   const toggle = page.getByRole("button", { name: "Terminal", exact: true });
-  await expect(agent).toBeEnabled();
+  await expect(modelPicker(page)).toBeEnabled();
   // A 480px tall macOS window leaves 448px for the WebView below the title bar.
   for (const width of [480, 550, 580, 640]) {
     await page.setViewportSize({ width, height: 448 });
-    const agentBox = await agent.boundingBox();
+    const newChatBox = await newChat.boundingBox();
     const toggleBox = await toggle.boundingBox();
-    expect(toggleBox!.y).toBeLessThan(agentBox!.y + agentBox!.height);
+    expect(toggleBox!.y).toBeLessThan(newChatBox!.y + newChatBox!.height);
     await expect(page.getByRole("button", { name: "Explain code" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("contentinfo")).toBeInViewport({ ratio: 1 });
   }
@@ -244,7 +257,7 @@ test("a shell can exit and restart and the terminal controls fit a small window"
   await page.setViewportSize({ width: 320, height: 480 });
   await expect(page.getByTitle("Hide terminal")).toBeInViewport();
   await expect(page.getByRole("button", { name: "Terminal 4" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeInViewport();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByTitle("Hide terminal").click();
   expect(await state()).toMatchObject({ opened: 5, closed: [1] });
@@ -318,10 +331,9 @@ test("local chat sends, renders inert markdown and stops while the account is un
     });
   });
   await page.goto("/");
-  await expect(page.getByRole("combobox", { name: "Choose agent" }).locator("option")).toHaveText([
-    "Codex",
-    "Pi",
-  ]);
+  await expect(modelPicker(page)).toHaveText("Default model");
+  await expect(page.locator("body")).not.toContainText(/\b(Codex|Pi|ACP)\b/i);
+  await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Choose folder" }).click();
   const text = page.getByRole("textbox");
@@ -340,7 +352,7 @@ test("local chat sends, renders inert markdown and stops while the account is un
   expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await stream.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(480);
   await text.fill("follow up");
-  const permissions = page.getByRole("button", { name: /Codex permissions/ });
+  const permissions = page.getByRole("button", { name: /File permissions/ });
   await permissions.click();
   await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
   await expect(permissions).toHaveText("Full access");
@@ -365,7 +377,190 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await expect(page.getByRole("button", { name: "Choose folder" })).toBeVisible();
 });
 
-test("Codex permissions require a project and persist across turns until revoked or reset", async ({
+test("the model picker searches, saves favorites, and applies settings without losing the thread", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const models = ["Astra", "Sol", "Terra", "Luna", "Other"].map((title, priority) => ({
+      slug: "gpt-" + title.toLowerCase(),
+      display_name: "GPT-6-" + title,
+      priority,
+      visibility: "list",
+      default_reasoning_level: "medium",
+      supported_reasoning_levels: (priority === 0
+        ? ["low", "medium", "high", "persistent"]
+        : ["medium"]
+      ).map((effort) => ({ effort })),
+      additional_speed_tiers: priority === 0 ? ["fast"] : [],
+    }));
+    let folder: string | null = null;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        async invoke(
+          command: string,
+          args: {
+            source: string;
+            launch: {
+              resume: string | null;
+              access: string;
+              model: { id: string; effort: string; fast: boolean };
+            };
+            events: { onmessage: (event: object) => void };
+          },
+        ) {
+          if (command === "new_chat") return folder;
+          if (command === "model_catalog")
+            return args.source === "pi"
+              ? { table: "sample local-model 128K 16K yes no" }
+              : { models };
+          if (command === "choose_folder") return (folder = "example");
+          if (command === "request_codex_access") return true;
+          if (command !== "start_agent") throw "CHAT_UNAVAILABLE";
+          const { model, access, resume } = args.launch;
+          const text = [
+            model.id,
+            model.effort,
+            model.fast ? "fast" : "standard",
+            access,
+            resume ?? "fresh",
+          ].join(" / ");
+          for (const record of [
+            { type: "thread.started", thread_id: "ab-12" },
+            { type: "item.completed", item: { type: "agent_message", text } },
+            { type: "turn.completed" },
+          ])
+            args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+          return 3;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const picker = modelPicker(page);
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  const search = panel.getByRole("textbox");
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(picker).toHaveAccessibleName("Choose model, 6 Astra Medium");
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await composer.fill("example");
+  await picker.press("Enter");
+  await expect(search).toBeFocused();
+  await picker.click();
+  await expect(panel).toBeHidden();
+  await picker.click();
+  await expect(search).toBeFocused();
+  await expect(panel).not.toContainText(/\b(Codex|Pi|ACP)\b/);
+  await panel.getByRole("button", { name: "Show more" }).click();
+  await expect(panel.getByRole("button", { name: "GPT-6-Other", exact: true })).toBeVisible();
+  await search.fill("astr");
+  await panel.getByRole("button", { name: "Favorite GPT-6-Astra" }).click();
+  await panel.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "GPT-6-Astra", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "GPT-6-Sol", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Persistent" }).click();
+  await panel.getByRole("button", { name: "Fast", exact: true }).click();
+  const access = panel.getByRole("button", { name: /File permissions/ });
+  await access.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  // Assistive activation can deliver Escape to the previous input instead of the menu.
+  await search.dispatchEvent("keydown", { key: "Escape", code: "Escape" });
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(panel).toBeVisible();
+  await access.click();
+  await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
+  await expect(picker).toHaveAccessibleName("Choose model, 6 Astra Persistent Fast");
+  await composer.click();
+  await expect(panel).toBeHidden();
+  await expect(composer).toHaveValue("example");
+  await composer.press("Enter");
+  const log = page.getByRole("log");
+  await expect(log).toContainText("gpt-astra / persistent / fast / fullAccess / fresh");
+  await picker.click();
+  await search.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toHaveAccessibleName("Choose model, 6 Sol Medium");
+  await composer.fill("next");
+  await composer.press("Enter");
+  await expect(log).toContainText("gpt-sol / medium / standard / fullAccess / ab-12");
+  await picker.click();
+  await expect(panel.getByRole("button", { name: "Fast", exact: true })).toHaveCount(0);
+  await search.fill("local-model");
+  await search.press("Enter");
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(log).toContainText("gpt-sol");
+  await search.fill("o");
+  await panel.getByRole("button", { name: "local-model", exact: true }).click();
+  const confirmSwitch = panel.getByRole("button", { name: "Switch and start chat" });
+  await expect(confirmSwitch).toBeVisible();
+  await panel.getByRole("button", { name: "GPT-6-Sol", exact: true }).click();
+  await expect(confirmSwitch).toBeHidden();
+  await expect(log).toContainText("gpt-sol");
+  await panel.getByRole("button", { name: "OpenAI" }).click();
+  await search.press("Control+1");
+  await expect(picker).toHaveAccessibleName("Choose model, 6 Astra Medium");
+  await page.reload();
+  await picker.click();
+  await panel.getByRole("button", { name: "Favorites", exact: true }).click();
+  await panel.getByRole("button", { name: "Remove GPT-6-Astra from favorites" }).click();
+  await expect(panel).toContainText("Use the star");
+  await search.press("Escape");
+  await expect(picker).toBeFocused();
+});
+
+test("the permission menu never exposes a horizontal scrollbar during opening", async ({
+  page,
+}) => {
+  await terminalHost(page);
+  await page.setViewportSize({ width: 480, height: 448 });
+  for (const language of ["English", "简体中文"]) {
+    await page.getByRole("radio", { name: language }).check();
+    const trigger = page.getByRole("button", { name: /File permissions|文件权限/ });
+    await expect(trigger).toBeEnabled();
+    await page.evaluate(() => {
+      const samples: { fits: boolean; overflowX: string; opacity: string; rowOpacity: string }[] =
+        [];
+      const start = performance.now();
+      function measure() {
+        // A dismissed menu can stay mounted while its exit animation finishes.
+        const menu = document.querySelector<HTMLElement>(
+          '[data-slot="dropdown-menu-content"][data-open]',
+        );
+        const row = menu?.querySelector('[role="menuitemradio"]');
+        if (menu && row) {
+          const { overflowX, opacity } = getComputedStyle(menu);
+          samples.push({
+            fits: menu.scrollWidth <= menu.clientWidth,
+            overflowX,
+            opacity,
+            rowOpacity: getComputedStyle(row).opacity,
+          });
+        }
+        if (samples.length < 15 && performance.now() - start < 5000) requestAnimationFrame(measure);
+      }
+      Object.assign(window, { menuFrames: samples });
+      requestAnimationFrame(measure);
+    });
+    await trigger.click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    const frames = () =>
+      page.evaluate(() => (window as Window & { menuFrames?: unknown[] }).menuFrames ?? []);
+    await expect.poll(async () => (await frames()).length).toBe(15);
+    expect(await frames()).toEqual(
+      Array(15).fill({ fits: true, overflowX: "hidden", opacity: "1", rowOpacity: "1" }),
+    );
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await modelPicker(page).click();
+    await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("File permissions require a project and persist across turns until revoked or reset", async ({
   page,
 }) => {
   const start = Date.now();
@@ -415,7 +610,7 @@ test("Codex permissions require a project and persist across turns until revoked
     });
   });
   await page.goto("/");
-  const menu = page.getByRole("button", { name: /Codex permissions|Codex 权限/ });
+  const menu = page.getByRole("button", { name: /File permissions|文件权限/ });
   const workspace = page.getByRole("menuitemradio", { name: /^Workspace write/ });
   const full = page.getByRole("menuitemradio", { name: /^(Full access|完全访问)/ });
   const text = page.getByRole("textbox");
@@ -439,12 +634,12 @@ test("Codex permissions require a project and persist across turns until revoked
   await page.clock.pauseAt(start + 60_000);
   await workspace.press("Enter");
   await expect(menu).toHaveText("Workspace write");
-  await expect(page.getByRole("menu", { name: "Codex permissions" })).toBeHidden();
+  await expect(page.getByRole("menu", { name: "File permissions" })).toBeHidden();
   await page.clock.resume();
   await menu.click();
   await full.click();
   await expect(menu).toHaveText("Workspace write");
-  await expect(page.getByRole("menu", { name: "Codex permissions" })).toBeHidden();
+  await expect(page.getByRole("menu", { name: "File permissions" })).toBeHidden();
   await expect(text).toHaveValue("apply");
   await text.press("Enter");
   await expect(log).toContainText("workspaceWrite / ab-12");
@@ -476,10 +671,9 @@ test("Codex permissions require a project and persist across turns until revoked
     if (reset === "new chat")
       await page.getByRole("button", { name: "New chat", exact: true }).click();
     if (reset === "switch agent") {
-      const selector = page.getByRole("combobox", { name: "Choose agent" });
-      await selector.selectOption("pi");
+      await switchModel(page, "Configured model", true);
       await expect(menu).toHaveCount(0);
-      await selector.selectOption("codex");
+      await switchModel(page, "Default model");
     }
     await expect(menu).toHaveText("Read-only");
   }
@@ -562,18 +756,18 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
     });
   });
   await page.goto("/");
-  const selector = page.getByRole("combobox", { name: "Choose agent" });
-  const input = page.getByRole("textbox", { name: "Message Pi" });
+  const selector = modelPicker(page);
+  const input = page.getByRole("textbox", { name: "Message" });
   await page.getByRole("textbox").fill("Draft");
   await expect(selector).toBeEnabled();
-  await selector.press("p");
+  await switchModel(page, "Configured model");
   await expect(input).toHaveValue("Draft");
   await expect(input).toBeFocused();
   await expect(page.getByText("Read tools only")).toBeVisible();
-  await expect(page.getByText(/Pi can read local files/)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/Relevant files and messages/)).toBeInViewport({ ratio: 1 });
   await input.press("Enter");
   const stream = page.getByRole("log");
-  await expect(stream.getByRole("heading", { name: "Pi" })).toBeVisible();
+  await expect(stream.getByRole("heading", { name: "Assistant" })).toBeVisible();
   await expect(stream.locator("strong")).toHaveText(["1"]);
   await input.fill("Follow up");
   await input.press("Enter");
@@ -587,16 +781,16 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
   await expect(stream).not.toContainText("private");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(stream).toHaveCount(0);
-  await expect(selector).toHaveValue("pi");
+  await expect(selector).toHaveText("Configured model");
   await input.fill("Fresh");
   await input.press("Enter");
   await expect(stream.locator("strong")).toHaveText(["1"]);
   await page.getByRole("radio", { name: "简体中文" }).check();
-  await expect(page.getByRole("textbox", { name: "给 Pi 发消息" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "发送消息" })).toBeVisible();
   await expect(page.getByText("仅读取和搜索")).toBeVisible();
-  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
+  await switchModel(page, "默认模型", true);
   await expect(stream).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "发送消息" })).toBeFocused();
 });
 
 test("a missing Pi installation gives localized setup guidance and leaves other agents usable", async ({
@@ -617,18 +811,18 @@ test("a missing Pi installation gives localized setup guidance and leaves other 
     });
   });
   await page.goto("/");
-  await page.getByRole("combobox", { name: "Choose agent" }).selectOption("pi");
-  const input = page.getByRole("textbox", { name: "Message Pi" });
+  await switchModel(page, "Configured model");
+  const input = page.getByRole("textbox", { name: "Message" });
   await input.fill("Test");
   await input.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("KIPIVO_PI_BIN");
-  await expect(page.getByRole("alert")).toContainText("npm install");
+  await expect(page.getByRole("alert")).toContainText("Check your local installation");
+  await expect(page.getByRole("alert")).not.toContainText(/\b(Pi|Codex|ACP)\b/);
   await page.getByRole("radio", { name: "简体中文" }).check();
-  await expect(page.getByRole("alert")).toContainText("安装 Pi");
+  await expect(page.getByRole("alert")).toContainText("请检查本地安装");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("button", { name: "编辑提问" }).click();
-  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
-  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toHaveValue("Test");
+  await switchModel(page, "默认模型", true);
+  await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("Test");
 });
 
 test("a configured ACP agent streams, cancels and switches back to Codex without sharing context", async ({
@@ -735,21 +929,19 @@ test("a configured ACP agent streams, cancels and switches back to Codex without
     });
   });
   await page.goto("/");
-  const selector = page.getByRole("combobox", { name: "Choose agent" });
+  const selector = modelPicker(page);
   const input = page.getByRole("textbox");
-  await expect(selector).toHaveValue("codex");
+  await expect(selector).toHaveText("Default model");
   await input.fill("Preserve draft");
-  await selector.selectOption("acp");
-  await expect(page.getByRole("textbox", { name: "Message the ACP agent" })).toHaveValue(
-    "Preserve draft",
-  );
+  await switchModel(page, "External model");
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Preserve draft");
   await expect(page.getByText("Read-only")).toHaveCount(0);
-  await expect(page.getByText(/may read or modify files/)).toBeVisible();
+  await expect(page.getByText(/may read or edit files/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await input.press("Enter");
   const stream = page.getByRole("log");
   await expect(stream.getByText("Turn 1")).toBeVisible();
-  await expect(stream.getByRole("heading", { name: "ACP agent", exact: true })).toHaveCount(1);
+  await expect(stream.getByRole("heading", { name: "Assistant", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Choose folder" }).click();
   await expect(stream.getByText("Turn 1")).toBeVisible();
   await input.fill("Stop");
@@ -773,7 +965,7 @@ test("a configured ACP agent streams, cancels and switches back to Codex without
   await expect(stream.getByText("Turn 3")).toHaveCount(0);
   await page.getByRole("radio", { name: "简体中文" }).check();
   await expect(page.getByText(/可能读写本地文件/)).toBeVisible();
-  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
+  await switchModel(page, "默认模型", true);
   await expect(page.getByText("只读")).toBeVisible();
   await expect(page.getByRole("button", { name: "example" })).toBeEnabled();
   await expect(stream).toHaveCount(0);

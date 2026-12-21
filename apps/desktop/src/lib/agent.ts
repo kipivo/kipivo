@@ -5,6 +5,17 @@ import { isDesktop, isDesktopWeb } from "./runtime.ts";
 
 export type { AgentKind, CodexAccess, Turn } from "./agent/session.ts";
 
+export {
+  defaultModel,
+  discoverModels,
+  effortNames,
+  modelKey,
+  selectModel,
+  sourceKey,
+  type ChatModel,
+  type ModelSelection,
+} from "./agent/models.ts";
+
 declare global {
   interface Window {
     readonly __KIPIVO_EXTERNAL_AGENT__?: boolean;

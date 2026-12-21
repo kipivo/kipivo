@@ -13,9 +13,17 @@ The desktop searches the process PATH and common installation directories, inclu
 
 On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
 
+## Choose a model
+
+Open the model name in the composer. Use the left rail to browse a source or favorites, or search across sources. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
+
+For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources starts a new conversation with the same project and draft. The app asks before discarding a conversation or a write grant.
+
+If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Reload the app to rediscover models after installing or configuring a tool. Reloading clears the current chat and folder.
+
 ## Choose Codex permissions
 
-In the desktop app, choose a folder, then open **Read-only** next to Send. Check the project path in the native confirmation dialog before allowing writes. Cancelling keeps the current permissions. Changing permissions keeps the conversation and draft.
+In the desktop app, choose a folder, then open the lock next to Send or **File permissions** in the model picker. Check the project path in the native confirmation dialog before allowing writes. Cancelling keeps the current permissions. Changing permissions keeps the conversation and draft.
 
 - **Read-only** is the default. Codex can inspect files and suggest changes. You can return to this mode at any time between replies.
 - **Workspace write** lets Codex edit project files and run commands under its `workspace-write` sandbox for this chat. Codex can also allow writes to temporary directories.
@@ -27,11 +35,11 @@ Both write modes remain active after a completed, stopped or failed reply. To re
 
 1. Install the [Pi CLI](https://pi.dev/) and check `pi --version`. This integration was tested with Pi 1.10.0. For an npm installation, use `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
 2. Run `pi` in a terminal. Configure a model provider with `/login` if needed. Open `/model` and press **Ctrl+S** on the model to make it the default for new sessions. You can also use a local model configured in Pi.
-3. In the desktop app, choose **Pi** beside **New chat**. Select a trusted folder or start with pasted text. Send a question and a follow-up. Press **Escape** in the editor to stop generation. A confirmed stop keeps the session available for a follow-up.
+3. In the desktop app, open the model picker and choose a model from your configured provider or **Configured model**. Select a trusted folder or start with pasted text. Send a question and a follow-up. Press **Escape** in the editor to stop generation. A confirmed stop keeps the session available for a follow-up.
 
 Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
 
-The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication and default model. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. Start a new chat to change models in an established conversation or recover from a disconnected process.
+The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. Start a new chat to recover from a disconnected process.
 
 The host starts Pi with `--no-session` and enables only `read`, `grep`, `find` and `ls`. It disables extensions, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
 
@@ -39,13 +47,13 @@ Kipivo passes `--offline` to suppress startup network activity and automatic hel
 
 ## Use an external ACP agent
 
-To add **ACP** to the agent selector, set `KIPIVO_ACP_BIN` to the absolute path of a trusted, installed executable in the environment **starting** the desktop app. The program must speak Agent Client Protocol (ACP v1) over newline-delimited JSON on standard input and output with no additional arguments. Configure authentication and any required flags outside Kipivo. Other CLIs need an ACP adapter unless Kipivo supports their protocol directly.
+To add **External model** to the model picker, set `KIPIVO_ACP_BIN` to the absolute path of a trusted, installed executable in the environment **starting** the desktop app. The program must speak Agent Client Protocol (ACP v1) over newline-delimited JSON on standard input and output with no additional arguments. Configure authentication and any required flags outside Kipivo. Other CLIs need an ACP adapter unless Kipivo supports their protocol directly.
 
 ```sh
 KIPIVO_ACP_BIN=/absolute/path/to/agent-acp pnpm dev:desktop
 ```
 
-Choose **ACP** next to **New chat**. The first message starts the program. Follow-ups share one session. Switching agents or choosing a different folder clears the conversation and keeps the draft. Cancelling the folder picker keeps the current session. Only the ACP option requires this path. Browser previews omit the entire selector.
+Choose **External model** in the model picker. The first message starts the program. Follow-ups share one session. Switching agents or choosing a different folder clears the conversation and keeps the draft. Cancelling the folder picker keeps the current session. Only the ACP option requires this path. Browser previews omit the entire selector.
 
 The external executable runs with its own permissions and can read or modify local files, inherit the native environment and contact its model service. Only configure a program you trust. The ACP client advertises no filesystem or terminal capabilities, supplies no MCP servers and declines agent requests for permission. These limits apply to operations requested through the client. They do not sandbox the executable itself.
 

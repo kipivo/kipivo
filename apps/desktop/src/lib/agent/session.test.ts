@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { test, vi } from "vitest";
+import { defaultModel, selectModel } from "./models.ts";
 import { createSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
@@ -107,10 +108,20 @@ test("permission changes are exclusive and keep the current Codex thread", async
     ["workspaceWrite", "zh-CN"],
     ["fullAccess", "en"],
   ]);
-  const follow = chat.sendMessage("apply", () => {}, "workspaceWrite");
+  const selection = selectModel({
+    ...defaultModel("codex"),
+    id: "gpt-example",
+    defaultEffort: "high",
+    supportsFast: true,
+  });
+  const follow = chat.sendMessage("apply", () => {}, {
+    access: "workspaceWrite",
+    selection: { ...selection, fast: true },
+  });
   assert.deepEqual(h.launches.at(-1), {
     kind: "codex",
     access: "workspaceWrite",
+    model: { id: "gpt-example", effort: "high", fast: true },
     prompt: "apply",
     resume: "ab-12",
   });
@@ -123,7 +134,7 @@ test("permission changes are exclusive and keep the current Codex thread", async
     (code) => code === "ACCESS_REQUIRED",
   );
   assert.throws(
-    () => chat.sendMessage("apply", () => {}, "workspaceWrite"),
+    () => chat.sendMessage("apply", () => {}, { access: "workspaceWrite" }),
     (code) => code === "ACCESS_REQUIRED",
   );
   assert.equal(request.mock.calls.length, 2);

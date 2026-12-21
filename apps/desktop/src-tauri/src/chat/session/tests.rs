@@ -10,6 +10,7 @@ fn poll_once<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
 
 fn codex() -> Launch {
     Launch::Codex {
+        model: None,
         prompt: "test".into(),
         resume: None,
         access: CodexAccess::ReadOnly,
@@ -199,6 +200,7 @@ async fn only_a_confirmed_current_selection_closes_an_idle_interactive_process()
 
 fn with_access(access: CodexAccess) -> Launch {
     Launch::Codex {
+        model: None,
         prompt: "test".into(),
         resume: Some("ab-12".into()),
         access,

@@ -34,7 +34,20 @@ test("desktop translates errors synchronously without displaying private native 
   assert.equal(desktop.isLoaded("zh-CN", "app"), true);
   const t = desktop.createTranslator("zh-CN", "app", {});
   assert.equal(t(desktopErrorKey("STOPPED")), "已停止。");
-  assert.match(t(desktopErrorKey("CODEX_UNAVAILABLE")), /KIPIVO_CODEX_BIN/);
+  assert.match(t(desktopErrorKey("CODEX_UNAVAILABLE")), /检查桌面端配置/);
+  for (const locale of ["en", "zh-CN"] as const) {
+    const translate = desktop.createTranslator(locale, "app", {});
+    for (const code of [
+      "CODEX_UNAVAILABLE",
+      "PI_UNAVAILABLE",
+      "ACP_UNAVAILABLE",
+      "ACCESS_REQUIRED",
+    ]) {
+      const message = translate(desktopErrorKey(code));
+      assert.doesNotMatch(message, /\b(?:Codex|Pi|ACP)\b|KIPIVO_/i);
+      assert.notEqual(message, translate("errors.INTERRUPTED"));
+    }
+  }
   for (const cause of [null, "path/to/private/file", new Error(), "constructor", "__proto__"]) {
     assert.equal(t(desktopErrorKey(cause)), t("errors.INTERRUPTED"));
     assert.equal(t(desktopErrorKey(cause, "STOP_FAILED")), t("errors.STOP_FAILED"));

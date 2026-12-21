@@ -2,6 +2,7 @@ import { desktopErrorCode } from "@kipivo/i18n/desktop";
 import { Channel } from "@tauri-apps/api/core";
 import {
   commands,
+  type CatalogSource,
   type CodexAccess,
   type DialogLocale,
   type Frame,
@@ -63,6 +64,8 @@ function start(launch: Launch, receive: (frame: Frame) => void) {
     stop: () => commands.stopReply(id),
   };
 }
+
+export const modelCatalog = (source: CatalogSource) => commands.modelCatalog(source);
 
 export const transport = {
   start,

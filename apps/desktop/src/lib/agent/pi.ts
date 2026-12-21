@@ -21,6 +21,7 @@ function connect(transport: Transport) {
   let sequence = 0;
   let hasHistory = false;
   let retryable = false;
+  let selected: { provider: string; id: string } | undefined;
   let current: Run | undefined;
   const child = openInteractive(transport, "pi", {
     line(line) {
@@ -32,12 +33,17 @@ function connect(transport: Transport) {
     closed: (code) => current?.finish(code),
   });
 
-  const send: Provider["send"] = (prompt, receive) => {
+  const send: Provider["send"] = (prompt, receive, { selection } = {}) => {
     if (child.failure) throw "PI_DISCONNECTED";
+    const model = selection?.model;
+    const switchId =
+      model?.id && (model.id !== selected?.id || model.provider !== selected.provider)
+        ? String(++sequence)
+        : undefined;
     const promptId = String(++sequence);
     const abortId = String(++sequence);
     const reply = piReply(receive);
-    let phase: "opening" | "sent" | "accepted" = "opening";
+    let phase: "opening" | "selecting" | "sent" | "accepted" = "opening";
     let abort: "requested" | "acknowledged" | undefined;
     let aborted: boolean | undefined;
     let timer = setTimeout(() => child.disconnect("PI_TIMEOUT"), startTimeout);
@@ -65,11 +71,22 @@ function connect(transport: Transport) {
       complete(error);
     }
 
-    function write(command: { type: "prompt"; message: string } | { type: "abort" }) {
-      const id = command.type === "prompt" ? promptId : abortId;
+    function write(
+      command:
+        | { type: "prompt"; message: string }
+        | { type: "abort" }
+        | { type: "set_model"; provider: string; modelId: string },
+    ) {
+      const id =
+        command.type === "prompt" ? promptId : command.type === "abort" ? abortId : switchId;
       void child.write(JSON.stringify({ id, ...command })).catch(() => {
         if (current === run) child.disconnect(abort ? "STOPPED" : "PI_FAILED");
       });
+    }
+
+    function sendPrompt() {
+      phase = "sent";
+      write({ type: "prompt", message: prompt });
     }
 
     function record(value: Record<string, unknown>) {
@@ -77,6 +94,13 @@ function connect(transport: Transport) {
       if (value.type === "response") {
         const { command, id, success } = value;
         if (command === "parse") throw "PI_FAILED";
+        if (phase === "selecting" && id === switchId) {
+          if (command !== "set_model" || typeof success !== "boolean") throw "PI_FAILED";
+          if (success) selected = model;
+          if (abort) return finish("STOPPED");
+          if (!success) return finish("PI_PROMPT_FAILED");
+          return sendPrompt();
+        }
         if (id === promptId && phase === "sent") {
           if (command !== "prompt" || typeof success !== "boolean") throw "PI_FAILED";
           if (!success) {
@@ -113,8 +137,10 @@ function connect(transport: Transport) {
     current = run;
     void child.started.then(() => {
       if (current !== run) return;
-      phase = "sent";
-      write({ type: "prompt", message: prompt });
+      if (switchId && model) {
+        phase = "selecting";
+        write({ type: "set_model", provider: model.provider, modelId: model.id });
+      } else sendPrompt();
     });
 
     async function stop() {

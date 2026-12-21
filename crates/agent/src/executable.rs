@@ -6,7 +6,9 @@ use std::{
 };
 use tokio::process::Command;
 
-use super::{AgentError, CodexAccess, Interactive, Job};
+use super::{
+    AgentError, CatalogSource, CodexAccess, Interactive, Job, ModelSettings, ReasoningEffort,
+};
 
 const EXTERNAL_BIN: &str = "KIPIVO_ACP_BIN";
 
@@ -71,6 +73,7 @@ pub(super) fn command(directory: &Path, job: &Job) -> Result<Command, AgentError
             input,
             resume,
             access,
+            model,
         } => {
             if input.trim().is_empty() || input.chars().count() > 16_000 {
                 return Err(AgentError::InvalidPrompt);
@@ -79,6 +82,7 @@ pub(super) fn command(directory: &Path, job: &Job) -> Result<Command, AgentError
                 directory,
                 resume.as_deref(),
                 *access,
+                model.as_ref(),
                 env::var_os("KIPIVO_CODEX_BIN"),
             )
         }
@@ -102,10 +106,14 @@ fn external(directory: &Path, binary: Option<OsString>) -> Result<Command, Agent
 
 fn pi(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError> {
     let mut command = installed(directory, "pi", binary)?;
+    command.args(["--mode", "rpc"]);
+    restrict_pi(&mut command);
+    Ok(command)
+}
+
+fn restrict_pi(command: &mut Command) {
     // Limit the model's tools and ignore project-local configuration and plugins.
     command.args([
-        "--mode",
-        "rpc",
         "--no-session",
         "--tools",
         "read,grep,find,ls",
@@ -118,6 +126,23 @@ fn pi(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError>
         "--no-approve",
         "--offline",
     ]);
+}
+
+pub(super) fn catalog(directory: &Path, source: CatalogSource) -> Result<Command, AgentError> {
+    let mut command = match source {
+        CatalogSource::Codex => {
+            let mut cmd = installed(directory, "codex", env::var_os("KIPIVO_CODEX_BIN"))?;
+            cmd.args(["debug", "models", "--bundled"]);
+            cmd
+        }
+        CatalogSource::Pi => {
+            let mut cmd = installed(directory, "pi", env::var_os("KIPIVO_PI_BIN"))?;
+            restrict_pi(&mut cmd);
+            cmd.arg("--list-models");
+            cmd
+        }
+    };
+    command.stdin(Stdio::null());
     Ok(command)
 }
 
@@ -143,6 +168,7 @@ fn codex(
     directory: &Path,
     resume: Option<&str>,
     access: CodexAccess,
+    model: Option<&ModelSettings>,
     binary: Option<OsString>,
 ) -> Result<Command, AgentError> {
     // The resume argument must be one identifier, never a flag or path.
@@ -173,6 +199,37 @@ fn codex(
         "--ignore-rules",
         "--skip-git-repo-check",
     ]);
+    if let Some(model) = model {
+        if model.id.len() > 96
+            || !model.id.starts_with(|c: char| c.is_ascii_alphanumeric())
+            || !model
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err(AgentError::ProcessFailed);
+        }
+        command.args(["--model", &model.id]);
+        if let Some(effort) = model.effort {
+            let level = match effort {
+                ReasoningEffort::None => "none",
+                ReasoningEffort::Minimal => "minimal",
+                ReasoningEffort::Low => "low",
+                ReasoningEffort::Medium => "medium",
+                ReasoningEffort::High => "high",
+                ReasoningEffort::Xhigh => "xhigh",
+                ReasoningEffort::Max => "max",
+                ReasoningEffort::Ultra => "ultra",
+                ReasoningEffort::Persistent => "persistent",
+            };
+            command
+                .arg("-c")
+                .arg(format!("model_reasoning_effort=\"{level}\""));
+        }
+        if model.fast {
+            command.args(["-c", "service_tier=\"priority\""]);
+        }
+    }
     if let Some(id) = resume {
         command.args(["resume", id]);
     }
@@ -254,8 +311,14 @@ mod tests {
             (CodexAccess::FullAccess, "danger-full-access"),
         ] {
             for handle in [None, Some("123-ab")] {
-                let command =
-                    codex(&directory, handle, access, Some(binary.clone().into())).unwrap();
+                let command = codex(
+                    &directory,
+                    handle,
+                    access,
+                    None,
+                    Some(binary.clone().into()),
+                )
+                .unwrap();
                 let mut expected = vec![
                     "exec",
                     "--json",
@@ -277,6 +340,65 @@ mod tests {
     }
 
     #[test]
+    fn model_options_are_fixed_on_both_new_and_resumed_turns() {
+        let binary = env::current_exe().unwrap();
+        let settings = ModelSettings {
+            id: "gpt-example.1".into(),
+            effort: Some(ReasoningEffort::Xhigh),
+            fast: true,
+        };
+        for resume in [None, Some("abc-12")] {
+            let cmd = codex(
+                Path::new("."),
+                resume,
+                CodexAccess::ReadOnly,
+                Some(&settings),
+                Some(binary.clone().into()),
+            )
+            .unwrap();
+            let args: Vec<_> = cmd.as_std().get_args().collect();
+            assert_eq!(
+                &args[7..13],
+                [
+                    "--model",
+                    "gpt-example.1",
+                    "-c",
+                    r#"model_reasoning_effort="xhigh""#,
+                    "-c",
+                    r#"service_tier="priority""#
+                ]
+            );
+            assert_eq!(args[3], "read-only");
+            assert_eq!(args.last().unwrap().to_str(), Some("-"));
+        }
+        for id in [
+            "",
+            "--other",
+            "a/b",
+            "x y",
+            "x=1",
+            "x;echo",
+            &"x".repeat(97),
+        ] {
+            let model = ModelSettings {
+                id: id.into(),
+                effort: None,
+                fast: false,
+            };
+            assert!(matches!(
+                codex(
+                    Path::new("."),
+                    None,
+                    CodexAccess::ReadOnly,
+                    Some(&model),
+                    Some(binary.clone().into())
+                ),
+                Err(AgentError::ProcessFailed)
+            ));
+        }
+    }
+
+    #[test]
     #[cfg(unix)]
     fn a_picked_directory_replaced_by_a_symlink_cannot_receive_writes() {
         let temp = tempfile::tempdir().unwrap();
@@ -290,7 +412,7 @@ mod tests {
         std::os::unix::fs::symlink(other, &project).unwrap();
         for access in [CodexAccess::WorkspaceWrite, CodexAccess::FullAccess] {
             assert!(matches!(
-                codex(&selected, Some("ab-12"), access, None),
+                codex(&selected, Some("ab-12"), access, None, None),
                 Err(AgentError::FolderUnavailable)
             ));
         }
@@ -325,7 +447,7 @@ mod tests {
             &"a".repeat(65),
         ] {
             assert!(matches!(
-                codex(Path::new("."), Some(id), CodexAccess::ReadOnly, None),
+                codex(Path::new("."), Some(id), CodexAccess::ReadOnly, None, None),
                 Err(AgentError::ProcessFailed)
             ));
         }

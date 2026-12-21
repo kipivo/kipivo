@@ -31,7 +31,7 @@ For [desktop development in a browser](./docs/desktop.md#develop-in-a-browser), 
 
 Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current agent session. **New chat** starts a fresh conversation in the same folder. Changing folders or switching agents also starts a fresh conversation.
 
-Codex starts in read-only mode. Choose a folder and open [Codex permissions](./docs/desktop.md#choose-codex-permissions) beside Send to allow workspace writes or full access for the rest of this chat. Choose **Pi** beside **New chat** to chat with the installed Pi CLI directly. Pi chat enables only reading and search tools. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
+Use the [model picker](./docs/desktop.md#choose-a-model) next to Send to select a model from Codex, Pi or a configured external connection. Codex starts in read-only mode. Choose a folder and open [File permissions](./docs/desktop.md#choose-codex-permissions) to allow workspace writes or full access for the rest of this chat. Pi chat enables only reading and search tools. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
 
 ## Open a local terminal
 

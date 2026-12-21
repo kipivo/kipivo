@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { afterEach, test, vi } from "vitest";
+import { defaultModel, selectModel } from "./models.ts";
 import { createSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
@@ -331,4 +332,47 @@ test("invalid output, unexpected extension requests and failed writes close the 
     assert.deepEqual(h.events, []);
     assert.ok(h.writes.length <= 1);
   }
+});
+
+test("model changes wait for acknowledgement and never send a prompt to a rejected model", async () => {
+  const h = await open();
+  const send = (id: string) =>
+    h.chat.sendMessage("example", () => {}, {
+      selection: selectModel({ ...defaultModel("pi"), provider: "sample", id }),
+    });
+  const first = send("example-1");
+  h.ready();
+  await Promise.resolve();
+  assert.deepEqual(h.writes, [
+    { id: "1", type: "set_model", provider: "sample", modelId: "example-1" },
+  ]);
+  h.response({ id: "stale" });
+  assert.equal(h.writes.length, 1);
+  h.response();
+  assert.equal(h.writes.at(-1)?.type, "prompt");
+  h.response();
+  h.end("first");
+  h.settled();
+  await first.finished;
+  const follow = send("example-1");
+  await Promise.resolve();
+  assert.equal(h.writes.at(-1)?.type, "prompt");
+  h.response();
+  h.end("second");
+  h.settled();
+  await follow.finished;
+  const rejected = send("example-2");
+  await Promise.resolve();
+  h.response({ success: false });
+  await assert.rejects(rejected.finished, (reason) => reason === "PI_PROMPT_FAILED");
+  const stopped = send("example-3");
+  await Promise.resolve();
+  assert.ok(await stopped.stop());
+  h.response();
+  await assert.rejects(stopped.finished, (reason) => reason === "STOPPED");
+  assert.deepEqual(
+    h.writes.map((w) => w.type),
+    ["set_model", "prompt", "prompt", "set_model", "set_model"],
+  );
+  assert.equal(h.start.mock.calls.length, 1);
 });

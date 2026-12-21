@@ -1,7 +1,16 @@
 import { conversation, emptyChat } from "@kipivo/client/agent";
 import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/desktop";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { agent, type AgentKind, type CodexAccess, type Turn } from "../../lib/agent.ts";
+import {
+  agent,
+  defaultModel,
+  discoverModels,
+  selectModel,
+  sourceKey,
+  type CodexAccess,
+  type ModelSelection,
+  type Turn,
+} from "../../lib/agent.ts";
 
 type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
 
@@ -44,7 +53,20 @@ export function useChat() {
   const { locale } = useLocale();
   const { startup, stopPrevious, retry } = useChatStartup();
   const [transcript, dispatch] = useReducer(conversation, emptyChat);
-  const [kind, setKind] = useState<AgentKind>("codex");
+  const [models, setModels] = useState(() => agent?.choices.map(defaultModel) ?? []);
+  const [chosen, setChosen] = useState<ModelSelection | null>(null);
+  const selection = chosen ?? selectModel(models[0] ?? defaultModel("codex"));
+  const kind = selection.model.kind;
+  const discovered = useRef(false);
+  useEffect(() => {
+    if (!agent || startup !== "ready" || discovered.current) return;
+    discovered.current = true;
+    for (const source of agent.choices) {
+      void discoverModels(source).then((list) => {
+        setModels((current) => current.flatMap((m) => (m.kind === source ? list : [m])));
+      });
+    }
+  }, [startup]);
   const [access, setAccess] = useState<CodexAccess>("readOnly");
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -104,7 +126,13 @@ export function useChat() {
     }, "ACCESS_REQUIRED");
   }
 
-  function reset(mode: "new" | "choose" | "clear" | "switch", nextKind = kind) {
+  function changeModel(next: ModelSelection) {
+    if (busy || blocked || active.current || changePending.current) return;
+    if (sourceKey(next.model) === sourceKey(selection.model)) setChosen(next);
+    else void reset("switch", next);
+  }
+
+  function reset(mode: "new" | "choose" | "clear" | "switch", nextModel = selection) {
     return change(
       async () => {
         const revision = draftRevision.current;
@@ -112,11 +140,11 @@ export function useChat() {
           ? null
           : mode === "choose"
             ? await agent.chooseFolder()
-            : await agent.newChat(mode === "clear", nextKind);
+            : await agent.newChat(mode === "clear", nextModel.model.kind);
         if (mode === "choose" && next === null) return;
         dispatch({ type: "reset" });
         setAccess("readOnly");
-        setKind(nextKind);
+        if (mode === "switch") setChosen(nextModel);
         setFolder(next);
         // The editor remains usable while the host resets the previous conversation.
         if (mode === "new" && draftRevision.current === revision) write("");
@@ -146,7 +174,9 @@ export function useChat() {
     dispatch({ type: "send", prompt });
     write("");
     try {
-      const turn = agent.sendMessage(prompt, dispatch, access);
+      // A slow catalog probe must not change models midway through a conversation.
+      setChosen(selection);
+      const turn = agent.sendMessage(prompt, dispatch, { access, selection });
       active.current = turn;
       await turn.finished;
       dispatch({ type: "done" });
@@ -180,7 +210,9 @@ export function useChat() {
 
   return {
     canChat: !!agent,
-    choices: agent?.choices ?? [],
+    models,
+    selection,
+    changeModel,
     kind,
     access,
     changeAccess,

@@ -14,9 +14,9 @@ type Peer = Required<Provider> & { readonly retryable?: boolean };
 export function interactiveProvider(connect: () => Peer): Provider {
   let peer: Peer | undefined;
   return {
-    send(prompt, receive) {
+    send(prompt, receive, options) {
       if (!peer || peer.retryable) peer = connect();
-      return peer.send(prompt, receive);
+      return peer.send(prompt, receive, options);
     },
     async close() {
       await peer?.close();

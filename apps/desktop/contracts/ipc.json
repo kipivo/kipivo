@@ -5,11 +5,18 @@
     "confirm_token_save": { "args": { "writeId": 1 }, "ok": null },
     "delete_token": { "args": { "token": "example" }, "ok": true },
     "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
+    "model_catalog": { "args": { "source": "codex" }, "ok": { "models": [] } },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
     "request_codex_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
     "start_agent": {
       "args": {
-        "launch": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly" },
+        "launch": {
+          "kind": "codex",
+          "prompt": "",
+          "resume": null,
+          "access": "readOnly",
+          "model": null
+        },
         "events": "__CHANNEL__:42"
       },
       "error": "INVALID_PROMPT"
@@ -29,7 +36,7 @@
     "close_terminal": { "args": { "id": 42 }, "ok": false }
   },
   "launches": {
-    "codex": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly" },
+    "codex": { "kind": "codex", "prompt": "", "resume": null, "access": "readOnly", "model": null },
     "pi": { "kind": "pi" },
     "external": { "kind": "external" }
   },

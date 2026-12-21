@@ -1,5 +1,5 @@
 //! Own the whole process tree, even after the launcher exits or the task is dropped.
-use crate::{AgentError, Frame, Job, executable};
+use crate::{AgentError, CatalogSource, Frame, Job, executable};
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use std::{path::PathBuf, time::Duration};
 use tokio::{
@@ -11,6 +11,48 @@ use tokio::{
 
 const MAX_LINE: u64 = 8 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(600);
+
+// Metadata probes use a scratch directory and no input or chat process slot.
+pub async fn model_catalog(
+    directory: PathBuf,
+    source: CatalogSource,
+) -> Result<Vec<u8>, AgentError> {
+    let cmd = tokio::task::spawn_blocking(move || executable::catalog(&directory, source))
+        .await
+        .map_err(|_| AgentError::ProcessStartFailed)??;
+    read_catalog(cmd).await
+}
+
+async fn read_catalog(cmd: Command) -> Result<Vec<u8>, AgentError> {
+    use AgentError::ProcessFailed;
+    let mut tree = ProcessTree::spawn(cmd)?;
+    let child = tree.child.inner_mut();
+    let mut output = child.stdout().take().ok_or(ProcessFailed)?.take(MAX_LINE);
+    let mut bytes = Vec::new();
+    let read = async {
+        output
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|_| ProcessFailed)?;
+        if output.limit() == 0 {
+            return Err(AgentError::EventTooLarge);
+        }
+        if !child.wait().await.map_err(|_| ProcessFailed)?.success() {
+            return Err(ProcessFailed);
+        }
+        Ok(bytes)
+    };
+    let result = tokio::time::timeout(Duration::from_secs(6), read)
+        .await
+        .unwrap_or(Err(AgentError::ProcessTimeout));
+    if result.is_ok() {
+        tree.armed = false;
+    } else {
+        tree.terminate();
+        let _ = tree.child.inner_mut().wait().await;
+    }
+    result
+}
 
 pub async fn run(
     directory: PathBuf,

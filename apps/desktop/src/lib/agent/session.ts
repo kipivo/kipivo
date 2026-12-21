@@ -1,13 +1,15 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { createCodex } from "./codex.ts";
+import type { ModelSelection } from "./models.ts";
 import type { Transport } from "./transport.ts";
 
 export type AgentKind = "codex" | "pi" | "acp";
 export type CodexAccess = Parameters<Transport["requestAccess"]>[0];
 export type Receive = (event: AgentEvent) => void;
 export type Turn = { finished: Promise<void>; stop(): Promise<boolean> };
+type TurnOptions = { access?: CodexAccess; selection?: ModelSelection };
 export interface Provider {
-  send(prompt: string, receive: Receive, access?: CodexAccess): Turn;
+  send(prompt: string, receive: Receive, options?: TurnOptions): Turn;
   close?(): Promise<void>;
 }
 
@@ -64,12 +66,14 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     });
   };
 
-  const sendMessage: Provider["send"] = (prompt, receive, access = "readOnly") => {
+  const sendMessage: Provider["send"] = (prompt, receive, options = {}) => {
     if (active || changing) throw "CHAT_BUSY";
+    const { access = "readOnly", selection } = options;
     if (kind !== "codex" && access !== "readOnly") throw "ACCESS_REQUIRED";
+    if (selection && selection.model.kind !== kind) throw "CHAT_UNAVAILABLE";
     const text = prompt.trim();
     if (!text || [...text].length > 16_000) throw "INVALID_PROMPT";
-    const turn = provider.send(text, receive, access);
+    const turn = provider.send(text, receive, options);
     active = turn;
     return {
       finished: turn.finished.finally(() => {

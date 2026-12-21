@@ -52,27 +52,28 @@ Account status never gates a local turn. A signed-in user has no additional work
 
 ## IPC and lifetime
 
-Rust registers six chat commands, five terminal commands and four credential commands. The host chooses the working directory, executable, fixed flags, keyring service and account name. It accepts a validated Codex resume argument. Codex takes its prompt on stdin and receives EOF. Pi and ACP allow bounded writes after launch. The renderer can select these profiles with `{kind: "pi"}` or `{kind: "external"}` and cannot attach extra fields. The Tauri opener has a separate scoped permission for the main window.
+Rust registers seven chat commands, five terminal commands and four credential commands. The host chooses the working directory, executable, fixed flags, keyring service and account name. It accepts a validated Codex resume argument. Codex takes its prompt on stdin and receives EOF. Pi and ACP allow bounded writes after launch. The renderer can select these profiles with `{kind: "pi"}` or `{kind: "external"}` and cannot attach extra fields. The Tauri opener has a separate scoped permission for the main window.
 
 The production host, mock host and TypeScript generator share the [same command list](../apps/desktop/src-tauri/src/main.rs). Tauri Specta exports a separate typed module for each command group, including the `Channel<Frame>` payload for chat. The import checks restrict each adapter to its own module. All three adapters run in the same WebView. Failed calls reject with public error codes. The [client event union](../packages/client/src/agent.ts) describes `working`, complete `message` events and streaming `delta` fragments. It is independent of the [Rust transport](../crates/agent/src/lib.rs).
 
-| Command                | Input from the page                                                              | Result                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `new_chat`             | `clearFolder`                                                                    | Revoke Codex grants and optionally clear the folder. Return a display label or null.                 |
-| `choose_folder`        | None                                                                             | Open the native picker. Return a display label or null on cancellation.                              |
-| `request_codex_access` | `access`, `locale` (`en` or `zh-CN`)                                             | Revoke writes immediately or request native confirmation. Return false on cancellation.              |
-| `start_agent`          | Launch profile and channel. Codex takes a prompt, access and optional thread ID. | Return the delivered frame count on success. An interactive process stays open until shutdown.       |
-| `write_agent`          | `channelId`, one UTF-8 line                                                      | Queue a nonempty line of at most 128 KiB on the matching interactive process. Reject CR, LF and NUL. |
-| `stop_reply`           | `channelId` or null for reload recovery                                          | Wait for the targeted process to finish. Return whether it actually stopped.                         |
-| `open_terminal`        | `size` with `cols` and `rows`                                                    | Start the system shell in the current native workspace. Return a fresh numeric ID.                   |
-| `read_terminal`        | `id`                                                                             | Wait for up to 16 KiB of output. An empty byte array marks EOF.                                      |
-| `write_terminal`       | `id`, `data`                                                                     | Write 1 to 16,384 bytes exactly as supplied, including control bytes.                                |
-| `resize_terminal`      | `id`, `size`                                                                     | Apply the new terminal size. Sizes must be 1–1,000 columns and 1–500 rows.                           |
-| `close_terminal`       | `id`                                                                             | Release the slot and reap the shell. Return false for a stale ID.                                    |
-| `load_token`           | None                                                                             | Roll back any unconfirmed save before returning a credential or null. Fail if cleanup is blocked.    |
-| `save_token`           | `token`                                                                          | Write to an empty slot and return a provisional write ID.                                            |
-| `confirm_token_save`   | `writeId`                                                                        | Accept only the outstanding write ID for this native host. Return null.                              |
-| `delete_token`         | `token`                                                                          | Return true after deleting a matching value. Return false for a missing or replaced credential.      |
+| Command                | Input from the page                                                                                       | Result                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `new_chat`             | `clearFolder`                                                                                             | Revoke Codex grants and optionally clear the folder. Return a display label or null.                 |
+| `model_catalog`        | Source (`codex` or `pi`)                                                                                  | Read the local model listing in scratch space, independently of the conversation.                    |
+| `choose_folder`        | None                                                                                                      | Open the native picker. Return a display label or null on cancellation.                              |
+| `request_codex_access` | `access`, `locale` (`en` or `zh-CN`)                                                                      | Revoke writes immediately or request native confirmation. Return false on cancellation.              |
+| `start_agent`          | Launch profile and channel. Codex takes a prompt, access, optional thread ID and optional model settings. | Return the delivered frame count on success. An interactive process stays open until shutdown.       |
+| `write_agent`          | `channelId`, one UTF-8 line                                                                               | Queue a nonempty line of at most 128 KiB on the matching interactive process. Reject CR, LF and NUL. |
+| `stop_reply`           | `channelId` or null for reload recovery                                                                   | Wait for the targeted process to finish. Return whether it actually stopped.                         |
+| `open_terminal`        | `size` with `cols` and `rows`                                                                             | Start the system shell in the current native workspace. Return a fresh numeric ID.                   |
+| `read_terminal`        | `id`                                                                                                      | Wait for up to 16 KiB of output. An empty byte array marks EOF.                                      |
+| `write_terminal`       | `id`, `data`                                                                                              | Write 1 to 16,384 bytes exactly as supplied, including control bytes.                                |
+| `resize_terminal`      | `id`, `size`                                                                                              | Apply the new terminal size. Sizes must be 1–1,000 columns and 1–500 rows.                           |
+| `close_terminal`       | `id`                                                                                                      | Release the slot and reap the shell. Return false for a stale ID.                                    |
+| `load_token`           | None                                                                                                      | Roll back any unconfirmed save before returning a credential or null. Fail if cleanup is blocked.    |
+| `save_token`           | `token`                                                                                                   | Write to an empty slot and return a provisional write ID.                                            |
+| `confirm_token_save`   | `writeId`                                                                                                 | Accept only the outstanding write ID for this native host. Return null.                              |
+| `delete_token`         | `token`                                                                                                   | Return true after deleting a matching value. Return false for a missing or replaced credential.      |
 
 The [account adapter](../apps/desktop/src/lib/account.ts) returns `signedOut`, `offline`, `pending` or `signedIn`. It calls Better Auth's `device.code`, `device.token`, `getSession` and `signOut` through the configured web origin. Requests omit cookies, reject redirects and bypass the HTTP cache. The two session operations supply a bearer credential. The client builds the browser URL from the configured origin and the validated user code. Browser approval needs no IPC callback.
 
@@ -80,9 +81,15 @@ The native host injects the public web origin before page initialization. It per
 
 For local development and automation, the host supports an [explicit temporary file](./desktop.md#test-without-the-system-credential-store) scoped to one native process. It uses the same four credential commands. The frontend has no permission to select a backend or a filename. The release build excludes this option.
 
+### Model selection
+
+The native host admits at most two concurrent metadata reads. Each read runs a fixed command in scratch space with stdin closed, a six-second process timeout and an 8 MiB output limit. The host projects `codex debug models --bundled` onto model metadata, excluding instructions. The Pi probe uses the restricted offline flags with `--list-models`. The [TypeScript catalog](../apps/desktop/src/lib/agent/models.ts) normalizes model IDs, filters visible entries and exposes supported settings. Only favorite identifiers persist in local storage.
+
+The launcher validates Codex model IDs and accepts a closed reasoning enum and a Fast boolean. It constructs fixed arguments for both fresh and resumed turns. Pi selects an explicit model via `set_model` before the prompt. A rejected selection never falls through to the previous model. ACP uses its configured model.
+
 ### Codex permissions
 
-The [selector](../apps/desktop/src/features/chat/codex-access-menu.tsx) requests a profile between turns. TypeScript preserves the private thread ID and passes the chosen profile on every launch. The [native session](../apps/desktop/src-tauri/src/chat/session.rs) checks the requested profile before reserving a process. A missing or mismatched write grant returns `ACCESS_REQUIRED`. The WebView cannot supply confirmation text, a path or arbitrary CLI flags.
+The [selector](../apps/desktop/src/features/chat/access-menu.tsx) requests a profile between turns. TypeScript preserves the private thread ID and passes the chosen profile on every launch. The [native session](../apps/desktop/src-tauri/src/chat/session.rs) checks the requested profile before reserving a process. A missing or mismatched write grant returns `ACCESS_REQUIRED`. The WebView cannot supply confirmation text, a path or arbitrary CLI flags.
 
 | Profile          | Codex sandbox        | Lifetime                                                                                 |
 | ---------------- | -------------------- | ---------------------------------------------------------------------------------------- |

@@ -8,6 +8,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	newChat: (clearFolder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder }, options),
+	modelCatalog: (source: CatalogSource, options?: InvokeOptions) => __TAURI_INVOKE<Catalog_Serialize>("model_catalog", { source }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
 	requestCodexAccess: (access: CodexAccess, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_codex_access", { access, locale }, options),
 	startAgent: (launch: Launch_Deserialize, events: Channel<Frame>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_agent", { launch, events }, options),
@@ -55,6 +56,14 @@ export const tauriEvents = {
 /**  Only stable failure codes cross IPC. Never serialize OS errors or diagnostics. */
 export type AgentError = "INVALID_PROMPT" | "FOLDER_UNAVAILABLE" | "PROCESS_UNAVAILABLE" | "PROCESS_START_FAILED" | "PROCESS_TIMEOUT" | "EVENT_TOO_LARGE" | "PROCESS_FAILED" | "STOPPED";
 
+export type Catalog = Catalog_Serialize | Catalog_Deserialize;
+
+export type CatalogSource = "codex" | "pi";
+
+export type Catalog_Deserialize = ({ models: Model_Deserialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
+
+export type Catalog_Serialize = ({ models: Model_Serialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
+
 export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
 
 export type CodexAccess = "readOnly" | "workspaceWrite" | "fullAccess";
@@ -66,9 +75,51 @@ export type Frame = { type: "ready"; cwd: string } | { type: "stdout"; line: str
 
 export type Launch = Launch_Serialize | Launch_Deserialize;
 
-export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: CodexAccess } | { kind: "pi" } | { kind: "external" };
+export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: CodexAccess; model?: ModelSettings_Deserialize | null } | { kind: "pi" } | { kind: "external" };
 
-export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: CodexAccess } | { kind: "pi" } | { kind: "external" };
+export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: CodexAccess; model: ModelSettings_Serialize | null } | { kind: "pi" } | { kind: "external" };
+
+export type Level = {
+	effort: string,
+};
+
+export type Model = Model_Serialize | Model_Deserialize;
+
+export type ModelSettings = ModelSettings_Serialize | ModelSettings_Deserialize;
+
+export type ModelSettings_Deserialize = {
+	id: string,
+	effort?: ReasoningEffort | null,
+	fast: boolean,
+};
+
+export type ModelSettings_Serialize = {
+	id: string,
+	effort: ReasoningEffort | null,
+	fast: boolean,
+};
+
+export type Model_Deserialize = {
+	slug: string,
+	display_name: string,
+	visibility: string,
+	priority: number,
+	default_reasoning_level?: string | null,
+	supported_reasoning_levels?: Level[],
+	additional_speed_tiers?: string[],
+};
+
+export type Model_Serialize = {
+	slug: string,
+	display_name: string,
+	visibility: string,
+	priority: number,
+	default_reasoning_level: string | null,
+	supported_reasoning_levels: Level[],
+	additional_speed_tiers: string[],
+};
+
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 export type TurnError = ChatError | AgentError;
 

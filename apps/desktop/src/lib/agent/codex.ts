@@ -6,7 +6,7 @@ import type { Transport } from "./transport.ts";
 export function createCodex(transport: Transport): Provider {
   let resume: string | null = null;
   return {
-    send(prompt, receive, access = "readOnly") {
+    send(prompt, receive, { access = "readOnly", selection } = {}) {
       let thread: string | undefined;
       let answered = false;
       let completed = false;
@@ -18,40 +18,48 @@ export function createCodex(transport: Transport): Provider {
         queueMicrotask(() => void child.stop().catch(() => {}));
       }
 
-      const child = transport.start({ kind: "codex", prompt, resume, access }, (frame) => {
-        if (invalid) return;
-        if (frame.type !== "stdout" || completed) return fail();
-        const record = parseRecord(frame.line);
-        if (!record || typeof record.type !== "string") return fail();
-        const item = isRecord(record.item) ? record.item : undefined;
-        switch (record.type) {
-          case "thread.started": {
-            const id = record.thread_id;
-            if (thread || typeof id !== "string" || !/^[a-f\d][a-f\d-]{0,63}$/i.test(id))
-              return fail();
-            thread = id;
-            break;
+      const settings = selection?.model.id
+        ? {
+            model: { id: selection.model.id, effort: selection.effort, fast: selection.fast },
           }
-          case "item.started":
-            if (item?.type === "command_execution") receive({ type: "working" });
-            break;
-          case "item.completed": {
-            if (item?.type !== "agent_message") break;
-            if (typeof item.text !== "string") return fail();
-            const text = item.text.trim();
-            if (text) {
-              answered = true;
-              receive({ type: "message", text });
+        : {};
+      const child = transport.start(
+        { kind: "codex", prompt, resume, access, ...settings },
+        (frame) => {
+          if (invalid) return;
+          if (frame.type !== "stdout" || completed) return fail();
+          const record = parseRecord(frame.line);
+          if (!record || typeof record.type !== "string") return fail();
+          const item = isRecord(record.item) ? record.item : undefined;
+          switch (record.type) {
+            case "thread.started": {
+              const id = record.thread_id;
+              if (thread || typeof id !== "string" || !/^[a-f\d][a-f\d-]{0,63}$/i.test(id))
+                return fail();
+              thread = id;
+              break;
             }
-            break;
+            case "item.started":
+              if (item?.type === "command_execution") receive({ type: "working" });
+              break;
+            case "item.completed": {
+              if (item?.type !== "agent_message") break;
+              if (typeof item.text !== "string") return fail();
+              const text = item.text.trim();
+              if (text) {
+                answered = true;
+                receive({ type: "message", text });
+              }
+              break;
+            }
+            case "turn.completed":
+              completed = true;
+              break;
+            case "turn.failed":
+              return fail();
           }
-          case "turn.completed":
-            completed = true;
-            break;
-          case "turn.failed":
-            return fail();
-        }
-      });
+        },
+      );
       const finished = child.exited.then(
         () => {
           if (invalid || !thread || !answered || !completed) throw "CODEX_FAILED";

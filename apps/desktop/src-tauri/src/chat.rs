@@ -1,4 +1,5 @@
 //! The desktop trust boundary for local chat. Only the native picker can supply a project.
+mod catalog;
 mod session;
 
 use std::path::PathBuf;
@@ -34,19 +35,19 @@ pub async fn request_codex_access<R: Runtime>(
     chat.request_access(access, async move |folder| {
         let (warning, allow, cancel) = match (access, locale) {
             (CodexAccess::WorkspaceWrite, DialogLocale::Chinese) => (
-                "允许 Codex 在本次对话中修改项目文件并运行命令？请只授权你信任的项目。",
+                "允许在本次对话中修改项目文件并运行命令？请只授权你信任的项目。",
                 "允许工作区读写", "取消",
             ),
             (CodexAccess::FullAccess, DialogLocale::Chinese) => (
-                "允许 Codex 在本次对话的所有后续消息中使用完全访问？命令将不受 Codex 沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
+                "允许本次对话的所有后续消息使用完全访问？命令将不受沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
                 "本次对话允许完全访问", "取消",
             ),
             (CodexAccess::WorkspaceWrite, DialogLocale::English) => (
-                "Allow Codex to edit project files and run commands for this chat? Only allow projects you trust.",
+                "Allow file edits and commands in this project for this chat? Only allow projects you trust.",
                 "Allow workspace writes", "Cancel",
             ),
             (CodexAccess::FullAccess, DialogLocale::English) => (
-                "Allow full access for all remaining messages in this chat? Commands run outside the Codex sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
+                "Allow full access for all remaining messages in this chat? Commands run outside the sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
                 "Allow for this chat", "Cancel",
             ),
             (CodexAccess::ReadOnly, _) => return false,
@@ -54,7 +55,7 @@ pub async fn request_codex_access<R: Runtime>(
         let (tx, rx) = tokio::sync::oneshot::channel();
         window.dialog()
             .message(format!("{warning}\n\n{folder:?}"))
-            .title("Kipivo · Codex")
+            .title("Kipivo")
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(allow.into(), cancel.into()))
             .parent(&window)
@@ -113,6 +114,21 @@ pub(crate) async fn workspace<R: Runtime>(window: &Window<R>) -> Result<PathBuf,
         Some(folder) => Ok(folder),
         None => scratch_folder(window).await,
     }
+}
+
+#[tauri::command]
+pub async fn model_catalog<R: Runtime>(
+    window: Window<R>,
+    source: kipivo_agent::CatalogSource,
+) -> Result<catalog::Catalog, TurnError> {
+    // Discovery runs in scratch even when a project is selected.
+    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _permit = PROBES.try_acquire().map_err(|_| ChatError::ChatBusy)?;
+    let output = kipivo_agent::model_catalog(scratch_folder(&window).await?, source)
+        .await
+        .map_err(TurnError::Agent)?;
+    catalog::project(source, output)
+        .ok_or(TurnError::Agent(kipivo_agent::AgentError::ProcessFailed))
 }
 
 #[tauri::command]

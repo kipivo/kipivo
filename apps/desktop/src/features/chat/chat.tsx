@@ -5,13 +5,10 @@ import {
   Check,
   CodeXml,
   Copy,
-  FileSearch,
   FolderOpen,
   GitCompare,
   ListTree,
-  LockKeyhole,
   PenSquare,
-  Plug,
   Square,
   X,
 } from "lucide-react";
@@ -19,40 +16,13 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
 import { useChat } from "./use-chat.ts";
 
-const CodexAccessMenu = lazy(() => import("./codex-access-menu.tsx"));
+const ModelPicker = lazy(() => import("./model-picker.tsx"));
 const Response = lazy(() => import("./response.tsx"));
 
 const chatWidth = "w-[calc(100%-3rem)] max-w-2xl max-sm:w-[calc(100%-2rem)]";
 const sendButton =
   "grid size-8.75 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors duration-120 enabled:hover:bg-accent disabled:bg-ink/10 disabled:text-secondary";
 const noticeStyle = "mt-2.5 min-h-4.5 flex-none text-center text-xs/4.5 text-secondary";
-
-const agents = {
-  codex: {
-    name: "Codex",
-    composer: "composer",
-    question: "question",
-    icon: LockKeyhole,
-    mode: "readOnly",
-    hint: "disclaimer",
-  },
-  pi: {
-    name: "Pi",
-    composer: "piComposer",
-    question: "piQuestion",
-    icon: FileSearch,
-    mode: "piTools",
-    hint: "piDisclaimer",
-  },
-  acp: {
-    name: "ACP",
-    composer: "acpComposer",
-    question: "acpQuestion",
-    icon: Plug,
-    mode: "external",
-    hint: "acpDisclaimer",
-  },
-} as const;
 
 const ideas = [
   { icon: CodeXml, label: "explain", draft: "explainDraft" },
@@ -70,7 +40,9 @@ export function Chat({ account, terminal }: ChatProps) {
   const preferences = usePreferences();
   const {
     canChat,
-    choices,
+    models,
+    selection,
+    changeModel,
     kind,
     access,
     changeAccess,
@@ -86,7 +58,6 @@ export function Chat({ account, terminal }: ChatProps) {
     follow,
     composer: { input, draft, copied, write, send, stop },
   } = useChat();
-  const current = agents[kind];
   const busy = phase !== "idle";
   const empty = messages.length === 0;
   const docked = terminal?.visible;
@@ -98,17 +69,11 @@ export function Chat({ account, terminal }: ChatProps) {
       : "max-h-[min(28vh,240px)]";
   const sendLabel = t(canChat ? "send" : "copyPrompt");
   const hints = {
-    readOnly: current.hint,
+    readOnly: kind === "acp" ? "acpDisclaimer" : "disclaimer",
     workspaceWrite: "permissions.workspaceHint",
     fullAccess: "permissions.fullHint",
   } as const;
   const hint = !canChat ? "previewHint" : isDesktopWeb ? "demoHint" : hints[access];
-  const modeLabel = (
-    <span className="ml-auto flex items-center gap-1.25 text-xs/5 font-medium whitespace-nowrap text-secondary">
-      <current.icon size={14} strokeWidth={1.7} /> {t(current.mode)}
-    </span>
-  );
-
   return (
     <div className="flex h-dvh flex-col text-sm leading-[1.55]">
       <header className="flex flex-wrap items-center justify-between pt-4.5 pr-6 pb-2.5 pl-4 max-sm:px-2 narrow:px-1 short:pt-2.5 short:pb-0 max-sm:[&_.tool]:px-1.5 narrow:[&_button.tool]:px-1.25">
@@ -121,25 +86,6 @@ export function Chat({ account, terminal }: ChatProps) {
           >
             <PenSquare /> <span className="max-[540px]:sr-only">{t("newChat")}</span>
           </button>
-          {choices.length > 1 && (
-            <select
-              className="tool bg-surface text-ink enabled:hover:bg-hover"
-              value={kind}
-              aria-label={t("agent")}
-              title={t("switchAgent")}
-              disabled={busy || blocked}
-              onChange={(event) => {
-                const next = choices.find((value) => value === event.currentTarget.value);
-                if (next) void reset("switch", next);
-              }}
-            >
-              {choices.map((value) => (
-                <option key={value} value={value}>
-                  {agents[value].name}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
         <div className="flex items-center gap-2 max-sm:gap-1 sm:min-w-0 sm:flex-1 sm:justify-end">
           {terminal?.toggle}
@@ -176,27 +122,20 @@ export function Chat({ account, terminal }: ChatProps) {
             }}
           >
             <div
-              className={`${chatWidth} mx-auto space-y-5 py-4.5 text-[15px]`}
+              className={`${chatWidth} mx-auto space-y-6 py-4.5 text-[15px]`}
               role="log"
               aria-label={t("conversation")}
             >
               {messages.map((message, index) => (
                 <article key={index}>
                   {message.role === "user" ? (
-                    <p className="ml-auto w-fit max-w-[86%] rounded-[17px] bg-ink/6 px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">
+                    <p className="ml-auto w-fit max-w-[86%] rounded-[15px] bg-ink/6 px-3.5 py-2 wrap-anywhere whitespace-pre-wrap">
                       <span className="sr-only">{t("you")} </span>
                       {message.text}
                     </p>
                   ) : (
                     <>
-                      <h2 className="mb-1.75 -ml-1.25 flex items-center gap-1 font-semibold">
-                        <KipivoIcon size={29} />
-                        {isDesktopWeb
-                          ? t("preview")
-                          : kind === "acp"
-                            ? t("acpAgent")
-                            : current.name}
-                      </h2>
+                      <h2 className="sr-only">{t(isDesktopWeb ? "preview" : "assistant")}</h2>
                       <Suspense fallback={<p className="whitespace-pre-wrap">{message.text}</p>}>
                         <Response text={message.text} />
                       </Suspense>
@@ -228,7 +167,7 @@ export function Chat({ account, terminal }: ChatProps) {
           </div>
         )}
         <form
-          className={`${chatWidth} flex-none rounded-[21px] border border-ink/15 bg-surface px-3.25 pt-4 pb-3 shadow-composer transition-colors focus-within:border-ink/40`}
+          className={`${chatWidth} flex-none rounded-[17px] border border-line bg-surface px-2.5 pt-3.5 pb-2.5 shadow-composer transition-colors focus-within:border-ink/25`}
           onSubmit={(event) => {
             event.preventDefault();
             void send();
@@ -236,11 +175,11 @@ export function Chat({ account, terminal }: ChatProps) {
         >
           <textarea
             ref={input}
-            className={`block min-h-14.5 w-full resize-none field-sizing-content px-1.5 text-base outline-none placeholder:text-secondary ${inputHeight}`}
+            className={`block min-h-12 w-full resize-none field-sizing-content px-1.5 text-[15px] outline-none placeholder:text-secondary ${inputHeight}`}
             rows={2}
             maxLength={16000}
-            aria-label={t(current.composer)}
-            placeholder={t(empty ? current.question : "followUp")}
+            aria-label={t("composer")}
+            placeholder={t(empty ? "question" : "followUp")}
             value={draft}
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
@@ -252,18 +191,18 @@ export function Chat({ account, terminal }: ChatProps) {
               if (event.key === "Escape") void stop();
             }}
           />
-          <div className="mt-2.5 flex items-center gap-3.5 max-sm:gap-2">
+          <div className="mt-2 flex items-center gap-2 max-sm:gap-1">
             {canChat ? (
               <div className="flex min-w-0 items-center">
                 <button
                   type="button"
-                  className="tool min-w-0"
+                  className="tool min-w-0 px-1.5 narrow:px-1"
                   disabled={busy || blocked}
                   title={t(folder ? "changeFolder" : "chooseFolder")}
                   onClick={() => void reset("choose")}
                 >
                   <FolderOpen />
-                  <span className="truncate">{folder ?? t("folder")}</span>
+                  <span className="truncate narrow:sr-only">{folder ?? t("folder")}</span>
                 </button>
                 {folder && (
                   <button
@@ -282,19 +221,29 @@ export function Chat({ account, terminal }: ChatProps) {
                 {t("preview")}
               </span>
             )}
-            {isDesktop && kind === "codex" ? (
-              <Suspense fallback={modeLabel}>
-                <CodexAccessMenu
-                  access={access}
-                  disabled={busy || blocked}
-                  hasFolder={folder !== null}
-                  onChange={changeAccess}
-                  onChooseFolder={() => void reset("choose")}
-                />
-              </Suspense>
-            ) : (
-              modeLabel
-            )}
+            <div className="ml-auto flex min-w-0 items-center gap-0.5">
+              {isDesktop && (
+                <Suspense
+                  fallback={
+                    <span className="text-[13px] text-secondary">{t("models.choose")}</span>
+                  }
+                >
+                  <ModelPicker
+                    models={models}
+                    selection={selection}
+                    onChange={changeModel}
+                    hasHistory={!empty}
+                    permissions={{
+                      access,
+                      disabled: busy || blocked,
+                      hasFolder: folder !== null,
+                      onChange: changeAccess,
+                      onChooseFolder: () => void reset("choose"),
+                    }}
+                  />
+                </Suspense>
+              )}
+            </div>
             {busy ? (
               <button
                 key="stop"
