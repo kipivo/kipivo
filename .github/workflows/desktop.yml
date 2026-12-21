@@ -63,12 +63,30 @@ jobs:
       KIPIVO_WEB_URL: ${{ vars.KIPIVO_WEB_URL }}
       CARGO_INCREMENTAL: "0"
       RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_ENABLED: ${{ matrix.os != 'win-ci-01' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Configure persistent Windows caches
+        if: matrix.os == 'win-ci-01'
+        shell: pwsh
+        run: |
+          # Keep this checkout's caches outside git clean's reach.
+          $root = Join-Path $env:RUNNER_WORKSPACE 'desktop-cache-v1'
+          Write-Host "Cache directory exists: $(Test-Path -LiteralPath $root)"
+          Write-Host "Free space: $([math]::Round((Get-Item $env:RUNNER_WORKSPACE).PSDrive.Free / 1GB, 1)) GiB"
+          @(
+            "PNPM_CONFIG_STORE_DIR=$root\pnpm"
+            "TURBO_CACHE_DIR=$root\turbo"
+            "CARGO_HOME=$root\cargo"
+            "CARGO_TARGET_DIR=$root\target"
+            "SCCACHE_DIR=$root\sccache"
+            "SCCACHE_CACHE_SIZE=2G"
+          ) >> $env:GITHUB_ENV
       - uses: ./.github/actions/setup-workspace
+        with:
+          github-cache: ${{ matrix.os != 'win-ci-01' }}
       - if: runner.os == 'Linux'
         name: Install Tauri system libraries
         run: |
@@ -78,7 +96,8 @@ jobs:
         with:
           toolchain: 1.100.1
           components: clippy, rustfmt
-      - uses: actions/cache@v6
+      - if: matrix.os != 'win-ci-01'
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -94,6 +113,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Kipivo-${{ env.DESKTOP_ENV }}-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ env.DESKTOP_ENV == 'dev' && 'target/dev' || 'target' }}/release/bundle/${{ matrix.artifact }}
+          path: ${{ env.CARGO_TARGET_DIR || 'target' }}${{ env.DESKTOP_ENV == 'dev' && '/dev' || '' }}/release/bundle/${{ matrix.artifact }}
           if-no-files-found: error
           retention-days: 7
