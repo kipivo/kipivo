@@ -1,0 +1,93 @@
+tsconfig.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 3
+vitest.config.ts
+  s_3b012dbcff749c::t_cb6022d3904c25 1-4,8,21-24,26,52-56
+  s_3b012dbcff749c::t_a7ac470ba7a720 38-39,48-51
+  s_3b012dbcff749c::t_ff53ee480d4674 5-7,25,27-37,40,44,46
+  s_3b012dbcff749c::t_94116a3b2a60d2 9-20
+  s_3b012dbcff749c::t_87934e86dcd8c4 41-43,45,47
+pnpm-workspace.yaml
+  s_3b012dbcff749c::t_66d30a83afd5b4 54
+  s_3b012dbcff749c::t_a7ac470ba7a720 43
+apps/api/src/env.test.ts
+  s_3b012dbcff749c::t_2ed008cbff5fdc 3
+package.json
+  s_3b012dbcff749c::t_a7ac470ba7a720 35,50
+  s_3b012dbcff749c::t_66d30a83afd5b4 34,36,56-58
+packages/auth/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 11,24-25
+packages/i18n/src/react.test.ts
+  s_3b012dbcff749c::t_87934e86dcd8c4 4
+scripts/database/compose.test.mjs
+  s_3b012dbcff749c::t_87934e86dcd8c4 6
+  s_3b012dbcff749c::t_2ed008cbff5fdc 11
+apps/api/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 9,27-28
+apps/desktop/scripts/environment.test.mjs
+  s_3b012dbcff749c::t_87934e86dcd8c4 4
+.agents/skills/kipivo-node-tooling/SKILL.md
+  s_3b012dbcff749c::t_fefcb98d4def4d 15-16
+packages/client/src/agent.test.ts
+  s_3b012dbcff749c::t_2ed008cbff5fdc 2
+README.md
+  s_3b012dbcff749c::t_87934e86dcd8c4 55-57
+docs/builds.md
+  s_3b012dbcff749c::t_2dd8539ed26769 20,24,27
+  s_3b012dbcff749c::t_fefcb98d4def4d 18-19,21-23,25-26,28
+apps/api/src/rate-limit.test.ts
+  s_3b012dbcff749c::t_51115f75e1f99b 4-5,10-11
+  s_3b012dbcff749c::t_40731e2a900a1b 7-9
+packages/i18n/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 15,28-29
+packages/i18n/src/i18n.test.ts
+  s_3b012dbcff749c::t_87934e86dcd8c4 3
+apps/api/src/test-support/database.ts
+  s_3b012dbcff749c::t_51115f75e1f99b 1-4,6,8-9
+  s_3b012dbcff749c::t_a6deb782db3877 5,7
+apps/api/src/device.test.ts
+  s_3b012dbcff749c::t_40731e2a900a1b 4,9-11,13-18,20-21,23-35,37-62,65-87,89-100,102-113,115-125
+  s_3b012dbcff749c::t_bf66f55f502b92 149-151
+packages/client/src/index.test.ts
+  s_3b012dbcff749c::t_2ed008cbff5fdc 2
+packages/client/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 10,16-17
+apps/api/src/app.test.ts
+  s_3b012dbcff749c::t_40731e2a900a1b 8,20-25,27-35,37-46,48-59,62-78,80-81,83-84,87-93,99-105,129-131
+  s_3b012dbcff749c::t_b82ee833259821 85-86,94-98
+apps/desktop/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 11,36-37
+packages/i18n/scripts/generate.test.mjs
+  s_3b012dbcff749c::t_2ed008cbff5fdc 5,10
+apps/web/src/server/api-proxy.test.ts
+  s_3b012dbcff749c::t_fefcb98d4def4d 2,9-12
+  s_3b012dbcff749c::t_2ed008cbff5fdc 14-15,26,42-43,62-64,69,77-78
+  s_3b012dbcff749c::t_61fc9560dd3442 13
+packages/auth/src/proxy.test.ts
+  s_3b012dbcff749c::t_2ed008cbff5fdc 2
+AGENTS.md
+  s_3b012dbcff749c::t_fefcb98d4def4d 16
+apps/web/package.json
+  s_3b012dbcff749c::t_66d30a83afd5b4 11,36-37
+scripts/workspace/check.mjs
+  s_3b012dbcff749c::t_cb6022d3904c25 15-27
+pnpm-lock.yaml
+  s_3b012dbcff749c::t_99debb50c5d9e2 301-303,334-336,358-360,379-384,428-430,508-510,578-580,589,612-614,627-629,711-713,886-889,2040-2042,2046-2048,2226-2256,2353-2359,2460-2463,2715-2717,2729-2735,2839-2841,3017-3019,3202-3205,3367-3369,3390-3397,3406-3409,3563-3603,3607-3611,3766-3767,4614-4618,4623-4624,4727-4755,4823-4830,4855,4879,4906-4907,4983-4984,4991-4996,5085-5086,5215-5220,5611-5612,5852-5853,5871-5874,5882-5883,6013-6034,6037-6038
+scripts/architecture-checks/run.test.mjs
+  s_3b012dbcff749c::t_9b94e305772e3a 5,10,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3a76dd33a7d64d7b89f696ef58f51b0d9069b201",
+  "prompts": {},
+  "sessions": {
+    "s_3b012dbcff749c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29165-22d1-7aa3-815c-e8555798d9e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
