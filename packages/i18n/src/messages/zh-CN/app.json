@@ -80,6 +80,7 @@
     "profile": "Kipivo 账号 {email}",
     "verify": "请核对浏览器与这里显示的验证码，确认一致后再同意登录。",
     "opening": "正在打开浏览器…",
+    "confirming": "正在完成登录…",
     "manual": "如果浏览器没有打开，请访问 {url} 并输入此验证码。",
     "openVerification": "在新标签页打开授权页面",
     "tabSession": "桌面端登录状态仅保存在内存中，刷新或关闭此标签页后需要重新登录。",

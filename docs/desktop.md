@@ -11,6 +11,8 @@ The desktop app uses React and Vite in a Tauri 2 WebView. The [native chat comma
 
 The desktop searches the process PATH and common installation directories, including Homebrew and nvm on macOS. For a nonstandard installation, set `KIPIVO_CODEX_BIN` to an absolute executable path in the environment that starts the app. A desktop launcher may have a different PATH from your terminal.
 
+On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
+
 ## Develop in a browser
 
 Run `pnpm dev:web` inside `apps/desktop`, or use either command from the repository root.
@@ -49,17 +51,17 @@ Keep the [wire examples](../apps/desktop/contracts/ipc.json) in sync with public
 2. Sign in or create an account in the system browser. If it does not open, visit the address shown in the app and enter the eight-character code.
 3. Check the account email and compare the code with your own desktop window. Choose **Codes match, sign in** only if both are correct. Decline unexpected requests. Return to the desktop app and allow a few seconds for the account to appear.
 
-Each code lasts ten minutes. The desktop retries automatically if the connection drops or the server asks it to slow down. Press **Esc** or choose **Cancel sign-in** to close the dialog immediately and continue editing. Cancellation preserves any established session. If you reload before a save is confirmed, the host removes the unfinished write before restoring a session. A browser page that is already open can be closed without approving the request. If you decline or the code expires, start again from the app.
+Each code lasts ten minutes. The desktop retries automatically if the connection drops or the server asks it to slow down. While **Cancel sign-in** is available, press **Esc** or choose that button to cancel and continue editing. Cancellation preserves any established session. During **Finishing sign-in**, the app waits for the operating system to confirm the save. Wait for the result, then sign out if needed. If you decline or the code expires before this step, start again from the app.
 
 New desktop sessions appear as **Kipivo Desktop** in the web account's device list. The name identifies the client software. Check the session time before revoking a session if you use several computers.
 
 Kipivo saves its desktop session in macOS Keychain, Windows Credential Manager or Linux Secret Service. Unlock the credential store if prompted. If it cannot be read, **Continue sign-in** retries access and allows a temporary sign-in without overwriting an unreadable entry. If the store remains unavailable or rejects the initial write, the app keeps the new session in WebView memory until you reload or quit and displays a notice. It never writes a plaintext fallback file.
 
-Only confirmed saves can restore a session. If you quit before confirmation or the store refuses confirmation, the next startup discards the unfinished save. Unlock the store and retry if cleanup fails.
+Only confirmed saves can restore a session. The next startup discards any unfinished save. Unlock the store and retry if cleanup fails. Desktop credentials issued before device sessions were marked separately require a new sign-in. You can revoke an old session from your web account.
 
 The app checks the saved session at startup and when you return to the window, with at least 30 seconds between automatic checks. If the credential store is locked, automatic checks pause. Unlock the store and select your account to retry. On Linux, you can start Secret Service and retry without restarting Kipivo. If the server confirms a session has expired, the app clears the displayed account even when the credential store refuses deletion. Select **Continue sign-in** to retry or use a temporary session.
 
-Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If another instance has switched accounts, Kipivo refreshes the displayed account and leaves the replacement session intact. Check the new email before signing out again. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server is unreachable, the app reports that only local sign-out succeeded. The browser and Codex CLI keep their own sessions.
+Choose your account and **Sign out of desktop** to delete the saved credential and revoke that session. If another instance has switched accounts, Kipivo refreshes the displayed account and leaves the replacement session intact. Check the new email before signing out again. If deletion fails, unlock the credential store and sign out again. If deletion succeeds but the server cannot confirm revocation, the app reports that only local sign-out succeeded. Check active sessions in the web app and revoke the device there. The browser and Codex CLI keep their own sessions.
 
 ### Test without the system credential store
 

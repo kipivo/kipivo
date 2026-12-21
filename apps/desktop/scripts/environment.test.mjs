@@ -12,12 +12,14 @@ test("desktop web development isolates the site, database and account integratio
     API_UPSTREAM_URL: "https://api.example.test",
     BETTER_AUTH_URL: "https://app.example.test",
     DATABASE_URL: "unused",
+    KIPIVO_E2E_DATABASE_URL: "unused",
     GITHUB_CLIENT_ID: "unused",
     AUTH_EMAIL_WEBHOOK_URL: "https://example.test/",
     PATH: "/example",
   };
   const dev = desktopWebEnv(env);
   assert.equal(dev.DATABASE_URL, "");
+  assert.equal(dev.KIPIVO_E2E_DATABASE_URL, "");
   assert.equal(dev.BETTER_AUTH_URL, `http://127.0.0.1:${dev.WEB_PORT}`);
   assert.equal(dev.API_UPSTREAM_URL, `http://127.0.0.1:${dev.API_PORT}`);
   assert.equal(dev.GITHUB_CLIENT_ID, "");

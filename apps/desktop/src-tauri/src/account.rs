@@ -3,7 +3,7 @@
 mod temporary;
 
 use std::{
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -48,7 +48,7 @@ enum Backend {
 }
 
 struct Write {
-    receipt: Option<u32>,
+    receipt: u32,
     token: String,
 }
 
@@ -56,21 +56,6 @@ struct Write {
 struct Writes {
     next_id: u32,
     pending: Option<Write>,
-}
-
-impl Writes {
-    // Invalidate before checking storage availability. A late confirmation must
-    // never commit a write once its owner cancelled or the next page tried to load.
-    fn abandon(&mut self, token: Option<&str>) -> bool {
-        let Some(write) = self.pending.as_mut() else {
-            return false;
-        };
-        if token.is_some_and(|token| token != write.token) {
-            return false;
-        }
-        write.receipt = None;
-        true
-    }
 }
 
 struct Storage {
@@ -90,6 +75,16 @@ fn lock_keyring(directory: &Path) -> Result<File> {
         .truncate(false)
         .open(directory.join("keyring.lock"))
         .map_err(|_| AccountError::Storage)?;
+    // Allow short overlapping reads, but never wait indefinitely on another OS prompt.
+    for delay in [5, 10, 20, 40] {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) => {
+                std::thread::sleep(std::time::Duration::from_millis(delay))
+            }
+            Err(TryLockError::Error(_)) => return Err(AccountError::Storage),
+        }
+    }
     file.try_lock().map_err(|_| AccountError::Storage)?;
     Ok(file)
 }
@@ -180,7 +175,9 @@ impl Credentials {
     async fn load(&self) -> Result<Option<String>> {
         self.access(|slot, writes| {
             // A new WebView or host may load before the previous page confirmed its save.
-            writes.abandon(None);
+            // Drop the receipt even on failure. The durable marker protects an
+            // abandoned value while another host retries its removal.
+            writes.pending = None;
             let slot = slot?;
             let saved = match slot.read()? {
                 Some(value) if value.starts_with(PENDING) => {
@@ -193,7 +190,6 @@ impl Credentials {
                 }
                 None => None,
             };
-            writes.pending = None;
             Ok(saved)
         })
         .await
@@ -209,10 +205,7 @@ impl Credentials {
             let id = writes.next_id.checked_add(1).ok_or(AccountError::Storage)?;
             slot.write(&format!("{PENDING}{token}"))?;
             writes.next_id = id;
-            writes.pending = Some(Write {
-                receipt: Some(id),
-                token,
-            });
+            writes.pending = Some(Write { receipt: id, token });
             Ok(id)
         })
         .await
@@ -220,20 +213,17 @@ impl Credentials {
 
     async fn confirm(&self, write_id: u32) -> Result<()> {
         self.access(move |slot, writes| {
+            // Consume a matching receipt before any fallible storage operation.
             let write = writes
                 .pending
-                .as_mut()
-                .filter(|write| write.receipt == Some(write_id))
+                .take_if(|write| write.receipt == write_id)
                 .ok_or(AccountError::Storage)?;
-            // A receipt is single-use, including a failed attempt to promote its value.
-            write.receipt = None;
             let slot = slot?;
             let saved = slot.read()?;
             if saved.as_deref().and_then(|v| v.strip_prefix(PENDING)) != Some(&write.token) {
                 return Err(AccountError::Storage);
             }
             slot.write(&write.token)?;
-            writes.pending = None;
             Ok(())
         })
         .await
@@ -242,16 +232,13 @@ impl Credentials {
     async fn delete(&self, token: String) -> Result<bool> {
         validate(&token)?;
         self.access(move |slot, writes| {
-            let abandoned = writes.abandon(Some(&token));
+            writes.pending.take_if(|write| write.token == token);
             let slot = slot?;
             let matches = slot
                 .read()?
                 .is_some_and(|value| value.strip_prefix(PENDING).unwrap_or(&value) == token);
             if matches {
                 slot.clear()?;
-            }
-            if abandoned {
-                writes.pending = None;
             }
             Ok(matches)
         })

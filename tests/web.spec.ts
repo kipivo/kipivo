@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { withinAuthLimit } from "./auth-window.ts";
 
 test.use({ locale: "en-US" });
 
@@ -79,8 +80,23 @@ test("a new account survives reload and can sign out and sign back in", async ({
   expect(await response?.text()).toMatch(/<html\b[^>]*lang="zh-CN"/);
   await expect(greeting).toBeVisible();
   expect(hydrationFailed).toBe(false);
-  await page.getByRole("button", { name: "退出登录" }).click();
+  // Simulate a failed server confirmation while applying real cookie expiry.
+  await page.route("**/api/auth/sign-out", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      status: 503,
+      json: { code: "SESSION_REVOCATION_FAILED", message: "Unconfirmed" },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole("button", { name: "退出登录" }).press("Enter");
   await expect(page.getByRole("heading", { name: "登录 Kipivo" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("无法确认服务器上的会话");
+  await changeLanguage(page, "en");
+  await expect(page.getByRole("alert")).toContainText("Server sign-out couldn’t be confirmed");
+  await page.reload();
+  await expect(signIn).toBeEnabled();
 });
 
 test("field errors follow the chosen language and focus the first invalid input", async ({
@@ -291,9 +307,8 @@ test.describe("Chinese browser", () => {
 test("a desktop request survives web sign-up, requires confirmation and can be declined", async ({
   page,
   request,
-  baseURL,
 }) => {
-  const origin = new URL(baseURL!).origin;
+  const origin = "tauri://localhost";
   const client = { client_id: "kipivo-desktop" };
   async function start() {
     const response = await request.post("/api/auth/device/code", {
@@ -377,6 +392,14 @@ test("account settings update profile, change password, revoke desktop sessions 
   const email = `settings-${crypto.randomUUID()}@example.test`;
   const password = crypto.randomUUID();
   const nextPassword = crypto.randomUUID();
+  async function submit(path: "sign-in" | "sign-up", name: string) {
+    const response = await withinAuthLimit(async () => {
+      const posted = page.waitForResponse("**/api/auth/" + path + "/email");
+      await page.getByRole("button", { name, exact: true }).click();
+      return posted;
+    });
+    expect(response.status()).toBe(200);
+  }
 
   // 1. Register and sign in on the web app at a narrow viewport.
   await page.setViewportSize({ width: 320, height: 720 });
@@ -385,7 +408,7 @@ test("account settings update profile, change password, revoke desktop sessions 
   await page.getByLabel("Name", { exact: true }).fill("Ada");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
+  await submit("sign-up", "Create account");
   await expect(page.getByRole("heading", { name: "Welcome, Ada" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
@@ -397,8 +420,9 @@ test("account settings update profile, change password, revoke desktop sessions 
   await expect(page.getByRole("heading", { name: "Welcome, Ada Lovelace" })).toBeVisible();
 
   // 3. Approve a desktop session, verify it appears under Active sessions, and revoke it remotely.
+  const desktopOrigin = "tauri://localhost";
   const codeResponse = await request.post("/api/auth/device/code", {
-    headers: { origin },
+    headers: { origin: desktopOrigin },
     data: { client_id: "kipivo-desktop" },
   });
   expect(codeResponse.status()).toBe(200);
@@ -407,7 +431,7 @@ test("account settings update profile, change password, revoke desktop sessions 
   await page.getByRole("button", { name: "Codes match, sign in" }).click();
   await expect(page.getByRole("status")).toContainText("Sign-in approved");
   const tokenResponse = await request.post("/api/auth/device/token", {
-    headers: { origin, "user-agent": "Kipivo-Desktop/1.0" },
+    headers: { origin: desktopOrigin, "user-agent": "Kipivo-Desktop/1.0" },
     data: {
       client_id: "kipivo-desktop",
       device_code,
@@ -416,7 +440,7 @@ test("account settings update profile, change password, revoke desktop sessions 
   });
   expect(tokenResponse.status()).toBe(200);
   const { access_token } = await tokenResponse.json();
-  const desktopHeaders = { authorization: "Bearer " + access_token, origin };
+  const desktopHeaders = { authorization: "Bearer " + access_token, origin: desktopOrigin };
   expect(
     (await (await request.get("/api/auth/get-session", { headers: desktopHeaders })).json())?.user
       ?.email,
@@ -467,10 +491,28 @@ test("account settings update profile, change password, revoke desktop sessions 
 
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(nextPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await submit("sign-in", "Sign in");
   await expect(page.getByRole("heading", { name: "Welcome, Ada Lovelace" })).toBeVisible();
 
-  // 5. Missing/invalid password reset token route shows a localized alert with security headers.
+  // 5. Revoking the current session through RPC has the same local-only warning as sign-out.
+  await page.route("**/api/rpc/sessions/revoke", async (route) => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.fulfill({
+      response,
+      status: 503,
+      json: { json: { defined: true, code: "SESSION_REVOCATION_FAILED", message: "Unconfirmed" } },
+    });
+  });
+  await sessions
+    .filter({ hasText: "This browser" })
+    .getByRole("button", { name: "Revoke" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("Server sign-out couldn’t be confirmed");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+
+  // 6. Missing/invalid password reset token route shows a localized alert with security headers.
   const resetResponse = await page.goto("/reset-password?error=INVALID_TOKEN");
   expect(resetResponse?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(resetResponse?.headers()["referrer-policy"]).toBe("no-referrer");

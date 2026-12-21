@@ -16,13 +16,20 @@ export function checkOrigin(baseURL: string): MiddlewareHandler {
     const origin = c.req.header("Origin");
     const { method } = c.req;
     const reject = () => c.json({ error: "INVALID_ORIGIN" }, 403);
+    const route = routes.get(new URL(c.req.url).pathname);
+    const auth = c.req.header("Authorization");
     if (!origin || !desktop.has(origin)) {
-      if (method === "OPTIONS" || (method === "POST" && origin !== baseURL)) return reject();
+      if (
+        auth !== undefined ||
+        route?.bearer === false ||
+        method === "OPTIONS" ||
+        (method === "POST" && origin !== baseURL)
+      )
+        return reject();
       return next();
     }
 
     // Device approval and all cookie-backed operations stay on the public website.
-    const route = routes.get(new URL(c.req.url).pathname);
     if (!route || c.req.header("Cookie") !== undefined) return reject();
     if (method === "OPTIONS") {
       const requested = c.req.header("Access-Control-Request-Headers");
@@ -36,7 +43,6 @@ export function checkOrigin(baseURL: string): MiddlewareHandler {
       c.header("Access-Control-Allow-Headers", allowed.join(", "));
       c.header("Cache-Control", "no-store");
     } else {
-      const auth = c.req.header("Authorization");
       if (
         method !== route.method ||
         (route.bearer ? !/^Bearer \S+$/i.test(auth ?? "") : auth !== undefined)

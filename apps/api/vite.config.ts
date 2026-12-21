@@ -2,19 +2,13 @@ import { resolve } from "node:path";
 import { defineEnv, env } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
+import { apiEnvKeys } from "./src/env.ts";
 import { API_PORT } from "./src/port.ts";
 
 export default defineConfig(({ command, mode }) => {
   if (command === "serve") {
-    const keys = [
-      "API_PORT",
-      "DATABASE_URL",
-      "BETTER_AUTH_URL",
-      "BETTER_AUTH_SECRET",
-      "API_TRUSTED_PROXY_IPS",
-    ];
-    const loaded = loadEnv(mode, resolve(import.meta.dirname, "../.."), keys);
-    for (const key of keys) {
+    const loaded = loadEnv(mode, resolve(import.meta.dirname, "../.."), apiEnvKeys);
+    for (const key of apiEnvKeys) {
       if (loaded[key] !== undefined) process.env[key] ??= loaded[key];
     }
   }

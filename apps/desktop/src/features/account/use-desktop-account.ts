@@ -1,5 +1,6 @@
 import { desktopErrorKey } from "@kipivo/i18n/desktop";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { desktopAccount, type AccountStatus } from "../../lib/account.ts";
 
 type Command = keyof typeof desktopAccount;
@@ -12,10 +13,11 @@ export function useDesktopAccount() {
   const refreshAfter = useRef(0);
   const [account, setAccount] = useState<AccountStatus>({ state: "signedOut" });
   const [error, setError] = useState<ReturnType<typeof desktopErrorKey>>();
-  const [action, setAction] = useState<Command | undefined>("status");
+  const [action, setAction] = useState<Command | "confirming" | undefined>("status");
   const busy = action !== undefined;
   const opening = action === "startSignIn";
-  const canCancel = opening || account.state === "pending";
+  const confirming = action === "confirming";
+  const canCancel = opening || (account.state === "pending" && !confirming);
 
   const run = useCallback(async (command: Command) => {
     const request = ++revision.current;
@@ -29,7 +31,10 @@ export function useDesktopAccount() {
     if (command === "cancelSignIn") dialog.current?.close();
     try {
       const result = await (command === "status"
-        ? (statusRequest.current ??= desktopAccount[command]())
+        ? (statusRequest.current ??= desktopAccount.status(() => {
+            // Remove cancel controls before the host can commit the provisional save.
+            if (request === revision.current) flushSync(() => setAction("confirming"));
+          }))
         : desktopAccount[command]());
       if (request !== revision.current) return;
       refreshAfter.current = Date.now() + focusIntervalMs;
@@ -114,6 +119,7 @@ export function useDesktopAccount() {
     account,
     busy,
     opening,
+    confirming,
     canCancel,
     error,
     user,

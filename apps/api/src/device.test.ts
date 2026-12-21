@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDesktopAuthClient } from "@kipivo/auth/client/desktop";
 import { createApi } from "./app.ts";
-import { databaseTest } from "./test-support/database.ts";
+import { blockSessionDeletion, databaseTest } from "./test-support/database.ts";
 
 const origin = "http://127.0.0.1:3100";
+const desktopOrigin = "tauri://localhost";
 const client = { client_id: "kipivo-desktop" };
 
 const test = databaseTest
@@ -37,7 +38,7 @@ const test = databaseTest
     }
 
     async function start() {
-      const response = await request("device/code", client);
+      const response = await request("device/code", client, { origin: desktopOrigin });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("cache-control"), "no-store");
       const { user_code, device_code, verification_uri_complete, interval, expires_in } =
@@ -58,7 +59,7 @@ const test = databaseTest
               device_code,
               grant_type: "urn:ietf:params:oauth:grant-type:device_code",
             },
-            { "user-agent": "Kipivo-Desktop/1.0" },
+            { origin: desktopOrigin, "user-agent": "Kipivo-Desktop/1.0" },
           ),
       };
     }
@@ -77,7 +78,7 @@ test("only device and bearer operations accept a cookie-free desktop origin", as
     secret: randomUUID(),
   });
   const dev = "http://127.0.0.1:1420";
-  const desktop = "tauri://localhost";
+  const desktop = desktopOrigin;
   function preflight(from: string, path: string, method = "POST", headers = "content-type") {
     return new Request(origin + "/api/" + path, {
       method: "OPTIONS",
@@ -128,6 +129,10 @@ test("only device and bearer operations accept a cookie-free desktop origin", as
     403,
   );
   assert.equal((await request("device/approve", {}, { origin: desktop })).status, 403);
+  for (const path of ["device/code", "device/token"]) {
+    assert.equal((await request(path, client)).status, 403);
+    assert.equal((await request(path, client, browser)).status, 403);
+  }
 });
 
 test("only the public desktop client can request an unbound code", async ({
@@ -140,27 +145,52 @@ test("only the public desktop client can request an unbound code", async ({
     { ...client, scope: "all" },
     { ...client, scope: "" },
   ]) {
-    assert.equal((await request("device/code", input)).status, 400);
+    assert.equal((await request("device/code", input, { origin: desktopOrigin })).status, 400);
   }
   for (const extra of ["", "&user_id=fake&user_id=", "&scope=all&scope="]) {
     const response = await api(
       new Request(origin + "/api/auth/device/code", {
         method: "POST",
-        headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+        headers: { origin: desktopOrigin, "content-type": "application/x-www-form-urlencoded" },
         body: "client_id=kipivo-desktop" + extra,
       }),
     );
     assert.equal(response.status, 400);
   }
   assert.equal(
-    (await request("device/code", client, { "content-type": "application/json; charset=UTF-8" }))
-      .status,
+    (
+      await request("device/code", client, {
+        origin: desktopOrigin,
+        "content-type": "application/json; charset=UTF-8",
+      })
+    ).status,
     200,
   );
   assert.equal(
     (await request("device/code", client, { origin: "https://other.test" })).status,
     403,
   );
+});
+
+test("unmarked credentials are rejected and bearer authentication is unavailable to RPC", async ({
+  device: { api, request },
+}) => {
+  const authorization = "Bearer legacy";
+  const response = await request("get-session", undefined, {
+    origin: desktopOrigin,
+    authorization,
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, "INVALID_DESKTOP_SESSION");
+  for (const from of [desktopOrigin, origin]) {
+    const rpc = await api(
+      new Request(origin + "/api/rpc/me", {
+        method: "POST",
+        headers: { origin: from, authorization },
+      }),
+    );
+    assert.equal(rpc.status, 403);
+  }
 });
 
 test("pending, slowdown, expiration and denial never issue a session", async ({
@@ -208,17 +238,28 @@ test("desktop authorization uses an independent, revocable Better Auth session",
   const { access_token } = await exchange.json();
   assert.ok(access_token);
   assert.equal((await (await flow.poll()).json()).error, "invalid_grant");
-  const desktop = { authorization: "Bearer " + access_token };
+  const desktop = { origin: desktopOrigin, authorization: "Bearer " + access_token };
   const session = async () => (await request("get-session", undefined, desktop)).json();
   const current = await session();
   assert.equal(current?.user.name, "ada");
   assert.equal(current?.session.userAgent, "Kipivo-Desktop/1.0");
+  assert.ok(!("token" in current.session));
+  for (const from of ["", origin, "https://other.test"]) {
+    assert.equal(
+      (await request("get-session", undefined, { ...desktop, origin: from })).status,
+      403,
+    );
+  }
+  assert.equal((await request("get-session", undefined, { ...desktop, ...browser })).status, 403);
+  assert.equal((await request("list-accounts", undefined, desktop)).status, 403);
+  assert.equal((await request("list-sessions", undefined, browser)).status, 404);
   assert.equal((await request("sign-out", {}, desktop)).status, 200);
   assert.ok((await session()) === null);
   assert.equal((await (await request("get-session", undefined, browser)).json()).user.name, "ada");
 });
 
-test("the shipped desktop client can restore and revoke its own bearer session", async ({
+test("the shipped desktop client distinguishes failed revocation from a completed sign-out", async ({
+  database,
   device: { api, request },
   browser,
 }) => {
@@ -259,6 +300,12 @@ test("the shipped desktop client can restore and revoke its own bearer session",
   const { data: viewer } = await restored.getSession({ fetchOptions });
   assert.equal(viewer?.user.name, "ada");
   assert.equal(viewer?.session.userAgent, "Kipivo-Desktop/0.1.0");
+  const unblock = await blockSessionDeletion(database);
+  const failed = await restored.signOut({ fetchOptions });
+  assert.equal(failed.error?.status, 503);
+  assert.ok(!failed.data?.success);
+  assert.ok((await restored.getSession({ fetchOptions })).data?.user);
+  await unblock();
   assert.ok((await restored.signOut({ fetchOptions })).data?.success);
   const after = await auth.getSession({ fetchOptions });
   assert.ok(!after.error && after.data === null);

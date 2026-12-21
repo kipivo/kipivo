@@ -6,7 +6,7 @@ const members = new Map([
   [host, "kipivo-desktop"],
   [agent, "kipivo-agent"],
 ]);
-const agentDependencies = new Set(["serde", "serde_json", "tokio", "nix"]);
+const agentDependencies = new Set(["serde", "serde_json", "tokio", "process-wrap"]);
 
 // Use Cargo's resolved package names, including aliases, build scripts and other targets.
 export function checkNativeArchitecture(metadata) {
@@ -35,6 +35,7 @@ export function checkNativeArchitecture(metadata) {
         }
         errors.push(`${unit}: forbidden native dependency "${dep.name}"`);
       } else if (unit === agent && !agentDependencies.has(dep.name)) {
+        if (dep.name === "dunce" && dep.target === "cfg(windows)" && !dep.kind) continue;
         // Only public protocol types opt in to Specta. Tauri stays in the host.
         if (dep.name === "specta" && dep.optional && !dep.kind) continue;
         if (dep.kind === "dev" && dep.name === "tempfile") continue;

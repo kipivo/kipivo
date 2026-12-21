@@ -18,6 +18,7 @@ interface Pending {
   interval: number;
   backoff: number;
   exchange?: Promise<AccountStatus>;
+  confirming?: boolean;
 }
 
 interface Options {
@@ -154,7 +155,11 @@ export function createAccount({
     });
   }
 
-  async function install(attempt: Pending, token: string): Promise<AccountStatus> {
+  async function install(
+    attempt: Pending,
+    token: string,
+    onConfirm?: () => void,
+  ): Promise<AccountStatus> {
     const { signal } = cancellation;
     const { store } = attempt;
     let committed = false;
@@ -180,10 +185,14 @@ export function createAccount({
             writing = true;
             receipt = await store.save(token).catch(() => null);
             if (!current(attempt)) return active;
-            // A refused save permits a temporary session. A stale receipt invalidates the grant.
-            if (receipt !== null) await store.confirm(receipt);
+            if (receipt !== null) {
+              // The OS can commit before the IPC reply arrives. Stop accepting
+              // cancellation and expiry before dispatching that irreversible write.
+              attempt.confirming = true;
+              onConfirm?.();
+              await store.confirm(receipt);
+            }
           }
-          if (!current(attempt)) return active;
           pending = undefined;
           committed = true;
           return activate(viewer, { token, store: receipt === null ? null : store });
@@ -198,10 +207,10 @@ export function createAccount({
     }
   }
 
-  async function poll(attempt: Pending): Promise<AccountStatus> {
+  async function poll(attempt: Pending, onConfirm?: () => void): Promise<AccountStatus> {
     try {
       const result = await api.exchange(attempt.deviceCode);
-      if (result.state === "authorized") return await install(attempt, result.token);
+      if (result.state === "authorized") return await install(attempt, result.token, onConfirm);
       if (!current(attempt)) return active;
       if (result.state === "slowDown") attempt.interval += 5000;
       attempt.backoff =
@@ -220,17 +229,18 @@ export function createAccount({
     }
   }
 
-  async function status(): Promise<AccountStatus> {
+  async function status(onConfirm?: () => void): Promise<AccountStatus> {
     if (!pending) return check(false);
     const attempt = pending;
-    current(attempt);
     if (attempt.exchange) return attempt.exchange;
+    current(attempt);
     if (now() < attempt.next) return waiting(attempt);
-    attempt.exchange = poll(attempt);
+    attempt.exchange = poll(attempt, onConfirm);
     return attempt.exchange;
   }
 
   function cancelSignIn() {
+    if (pending?.confirming && pending.exchange) return pending.exchange;
     cancellation.abort();
     cancellation = new AbortController();
     pending = undefined;
@@ -238,6 +248,7 @@ export function createAccount({
   }
 
   async function signOut() {
+    if (pending?.confirming) await pending.exchange;
     const waiting = !!pending;
     const credential = selected ?? restoring;
     cancelSignIn();

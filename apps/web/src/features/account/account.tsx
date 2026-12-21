@@ -185,7 +185,8 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
         callbackError={callbackError}
         verified={verified}
         onViewerChange={setViewer}
-        onSignedOut={() => {
+        onSignedOut={(warning) => {
+          setError(warning ?? null);
           setViewer(null);
           setMode("signIn");
         }}

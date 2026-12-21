@@ -222,7 +222,7 @@ impl<P: Provider> Session<P> {
     where
         F: Future<Output = Result<PathBuf, ChatError>> + Send,
     {
-        let (folder, thread, cancel) = {
+        let (folder, thread, mut cancel) = {
             let mut state = self.lock()?;
             (
                 state.folder.clone(),
@@ -238,7 +238,11 @@ impl<P: Provider> Session<P> {
         // Neither filesystem work nor the provider may block stop or close on the lock.
         let folder = match folder {
             Some(path) => path,
-            None => scratch().await?,
+            None => tokio::select! {
+                biased;
+                _ = cancel.changed() => return Err(TurnError::Agent(AgentError::Stopped)),
+                result = scratch() => result?,
+            },
         };
         let mut sent = 0;
         let request = Request {

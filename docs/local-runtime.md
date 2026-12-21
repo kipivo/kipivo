@@ -63,13 +63,13 @@ For local development and automation, the host supports an [explicit temporary f
 ### Chat lifetime
 
 1. The native callback owns the single folder picker permit, even if the WebView drops the request. A second picker returns `CHAT_BUSY`. Resetting the chat or starting a turn invalidates an older selection. Path validation and scratch directory creation run on blocking workers.
-2. The session reserves a turn and captures the folder and handle. It releases its lock before creating a scratch directory or running the provider, so stop and close can signal cancellation during either step.
+2. The session reserves a turn and captures the folder and handle. It releases its lock before creating a scratch directory or running the provider. Stop and close interrupt the wait for scratch creation and command preparation. A blocking filesystem operation may still finish on its worker, but it cannot launch a process or keep the turn reserved.
 3. A successful provider result replaces the handle. If the turn fails, its task is dropped, or the provider panics, a guard releases the turn, preserves the previous handle and wakes waiters. A late stop request for an old channel cannot affect a newer turn.
 4. The command can finish before the last event reaches the WebView. The adapter waits for the reported count. The reducer retains messages received during a stop request until the actual outcome is known.
 5. New chat keeps the folder and any draft edits made while the reset is pending. Reload discards the transcript and asks the host to clear both the handle and folder.
 6. Closing a window during a turn requests cancellation. The window waits independently for the turn to exit and ignores duplicate close requests. The session refuses new turns until the window closes or the host reports that closing failed.
 
-The Codex adapter stops the CLI when event delivery fails or the host cancels the turn. A CLI launcher can have its own worker. The adapter targets the process group on Unix and the process tree on Windows, including when the task is dropped before normal cleanup.
+The Codex adapter watches the launcher and reads its output concurrently. The adapter owns a Unix process group or Windows job object from launch. Failed exits, broken event delivery, cancellation, timeout and dropped tasks stop the tree even when a worker inherited the output pipe or the launcher has already exited.
 
 ### Account cancellation
 
@@ -77,9 +77,9 @@ The account controller serializes restoration, code issuance and credential chan
 
 Cancellation invalidates the attempt, interrupts code issuance and session checks, closes the dialog and preserves any established session. Each HTTP request has a ten-second deadline. An in-flight exchange can finish so the controller can revoke a late grant. Revocation requires a running WebView and a reachable server.
 
-An OS credential prompt can outlive the page. The worker holds a process mutex and an exclusive lock on an empty file in the application data directory. Other instances report unavailable storage while the lock is held.
+An OS credential prompt can outlive the page. The worker holds a process mutex and an exclusive lock on an empty file in the application data directory. Other instances retry brief contention for up to 75 ms of backoff before reporting unavailable storage. Between calls the host holds the lock only while a valid confirmation receipt exists.
 
-The native host marks a provisional token with a reserved prefix inside the OS credential store. The prefix contains a character that bearer tokens cannot contain. The host keeps a single-use receipt and the lock until confirmation or rollback. Confirmation checks the receipt and the exact stored value before replacing the provisional entry with the bare token. A replaced credential is left intact.
+The native host marks a provisional token with a reserved prefix inside the OS credential store. The prefix contains a character that bearer tokens cannot contain. After checking cancellation and code expiry, the controller disables cancellation before dispatching confirmation. Late cancellation observes that operation's result. Explicit sign-out waits for it to finish. The host consumes a matching receipt before accessing storage, checks the exact stored value and replaces only the matching provisional entry. Confirmation and rollback release the lock even if storage fails.
 
 On cancellation the controller queues a conditional delete immediately. Starting a rollback invalidates the receipt even when the store cannot be opened. After a WebView reload or a native restart, the next load removes any provisional entry before returning a session. If removal fails, the host reports a storage error and retries cleanup on the next load. No credential or receipt is written to the lock file.
 

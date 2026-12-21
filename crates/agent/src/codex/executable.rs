@@ -66,6 +66,8 @@ fn prepare(
 ) -> Result<Command, AgentError> {
     let dirs = search_dirs();
     let bin = resolve(binary, &dirs).ok_or(AgentError::CodexUnavailable)?;
+    #[cfg(windows)]
+    let directory = working_directory(directory, &bin)?;
     let path = env::join_paths(
         bin.parent()
             .into_iter()
@@ -85,7 +87,6 @@ fn prepare(
             "--ignore-rules",
             "--skip-git-repo-check",
         ])
-        .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -94,16 +95,52 @@ fn prepare(
     }
     // The prompt is sent over stdin. Never pass it as a command or an argument.
     command.arg("-");
-    #[cfg(unix)]
-    command.process_group(0);
-    #[cfg(windows)]
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     Ok(command)
+}
+
+#[cfg(windows)]
+fn working_directory<'a>(directory: &'a Path, binary: &Path) -> Result<&'a Path, AgentError> {
+    // A native picker returns a canonical verbatim path. Only simplify a path
+    // when its normal Win32 spelling refers to the same directory.
+    let path = dunce::simplified(directory);
+    let batch = binary
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"));
+    // cmd.exe may silently fall back to its default directory for UNC paths.
+    if batch && path.as_os_str().as_encoded_bytes().starts_with(br"\\") {
+        return Err(AgentError::FolderUnavailable);
+    }
+    Ok(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn batch_launchers_get_a_drive_path_and_never_fall_back_from_unc() {
+        let cmd = Path::new("codex.CMD");
+        assert_eq!(
+            working_directory(Path::new(r"\\?\C:\Project Files\工作区"), cmd).unwrap(),
+            Path::new(r"C:\Project Files\工作区")
+        );
+        for raw in [
+            r"\\server\share\work",
+            r"\\?\UNC\server\share\work",
+            r"\\?\C:\work.",
+        ] {
+            let path = Path::new(raw);
+            assert_eq!(
+                working_directory(path, cmd),
+                Err(AgentError::FolderUnavailable)
+            );
+            assert_eq!(
+                working_directory(path, Path::new("codex.exe")).unwrap(),
+                path
+            );
+        }
+    }
 
     #[test]
     fn both_turns_use_the_same_read_only_policy_and_stdin() {

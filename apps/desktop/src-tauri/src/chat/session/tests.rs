@@ -197,6 +197,35 @@ async fn scratch_setup_is_reserved_for_one_turn_and_failure_releases_it() {
 }
 
 #[tokio::test]
+async fn stop_and_close_do_not_wait_for_scratch_creation() {
+    for close in [false, true] {
+        let chat = Session::new(TestProvider);
+        let mut sending = pin!(chat.send(turn(1, "panic"), std::future::pending, |_| true));
+        assert!(poll_once(sending.as_mut()).is_pending());
+        let mut stopping = pin!(async {
+            if close {
+                let Close::AfterTurn(mut stopped) = chat.request_close() else {
+                    panic!("closing should wait on the current turn");
+                };
+                stopped.changed().await.unwrap();
+                *stopped.borrow()
+            } else {
+                chat.stop(Some(1)).await.unwrap()
+            }
+        });
+        assert!(poll_once(stopping.as_mut()).is_pending());
+        assert_eq!(
+            poll_once(sending.as_mut()),
+            Poll::Ready(Err(TurnError::Agent(AgentError::Stopped)))
+        );
+        assert_eq!(poll_once(stopping.as_mut()), Poll::Ready(true));
+        if !close {
+            assert_eq!(chat.reset(true), Ok(None));
+        }
+    }
+}
+
+#[tokio::test]
 async fn stopping_and_closing_can_interrupt_an_active_provider() {
     let chat = Session::new(TestProvider);
     tokio::time::timeout(std::time::Duration::from_secs(2), async {

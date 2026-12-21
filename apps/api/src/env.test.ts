@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { test } from "vitest";
-import { loadApiEnv, loadDevAuth } from "./env.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadEnv } from "vite";
+import { test, vi } from "vitest";
+import { apiEnvKeys, loadApiEnv, loadDevAuth } from "./env.ts";
 
 const required = {
   DATABASE_URL: "postgresql://localhost/kipivo",
@@ -46,6 +50,35 @@ test("local development gets a fresh secret and can override the web origin", ()
   assert.equal(second.BETTER_AUTH_URL, "http://localhost:4010");
   assert.ok(first.BETTER_AUTH_SECRET.length >= 32);
   assert.ok(first.BETTER_AUTH_SECRET !== second.BETTER_AUTH_SECRET);
+});
+
+test("Vite loads OAuth and both mailer configurations and honors explicit empty overrides", ({
+  onTestFinished,
+}) => {
+  const directory = mkdtempSync(join(tmpdir(), "kipivo-env-"));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  for (const key of apiEnvKeys) vi.stubEnv(key, undefined);
+  const load = () => loadDevAuth(loadEnv("development", directory, apiEnvKeys));
+  const file = join(directory, ".env");
+  writeFileSync(
+    file,
+    [
+      "GITHUB_CLIENT_ID=github",
+      "GITHUB_CLIENT_SECRET=example",
+      "GOOGLE_CLIENT_ID=google",
+      "GOOGLE_CLIENT_SECRET=example",
+      "AUTH_EMAIL_WEBHOOK_URL=http://localhost:4000/send",
+      "AUTH_EMAIL_WEBHOOK_SECRET=example",
+    ].join("\n"),
+  );
+  const env = load();
+  assert.deepEqual(Object.keys(env.socialProviders), ["github", "google"]);
+  assert.ok(env.mailer?.kind === "webhook" && env.mailer.secret);
+  vi.stubEnv("GITHUB_CLIENT_ID", "");
+  vi.stubEnv("GITHUB_CLIENT_SECRET", "");
+  assert.deepEqual(Object.keys(load().socialProviders), ["google"]);
+  writeFileSync(file, "RESEND_API_KEY=example\nAUTH_EMAIL_FROM=sender@example.test");
+  assert.equal(load().mailer?.kind, "resend");
 });
 
 test("only loopback is trusted by default and overrides replace the list", () => {

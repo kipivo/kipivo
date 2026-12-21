@@ -28,6 +28,7 @@
     "credentials": "The email or password is incorrect. Try again.",
     "session": "Couldn’t open your session. Allow cookies and try signing in.",
     "signOut": "Couldn’t sign out. Try again.",
+    "signOutLocalOnly": "Signed out of this browser. Server sign-out couldn’t be confirmed. Sign in again to review your active sessions.",
     "magicLink": "Couldn’t send the sign-in link. Check the email address and try again.",
     "resetRequest": "Couldn’t send the password reset email. Try again.",
     "resetPassword": "Couldn’t reset your password. The link may have expired.",

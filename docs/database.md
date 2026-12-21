@@ -47,6 +47,8 @@ The desktop sign-in migrations add the `device_code` table and index its `user_i
 
 ## Optional OAuth, account linking and email flows
 
+`pnpm dev:api` and `pnpm dev:web` read the API settings from the workspace root `.env` file. Shell values take precedence. Restart the API after changing these settings. Playwright and `pnpm dev:desktop-web` disable OAuth and email and use local proxy settings even when your shell or `.env` enables integrations.
+
 - **GitHub and Google OAuth**: Set `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and/or `GOOGLE_CLIENT_ID` with `GOOGLE_CLIENT_SECRET`, in the API environment. Register `<BETTER_AUTH_URL>/api/auth/callback/github` and `<BETTER_AUTH_URL>/api/auth/callback/google` with each provider. OAuth tokens are encrypted at rest with `BETTER_AUTH_SECRET`. Same-email account linking is enabled for trusted providers, and users must keep at least one connected sign-in method.
 - **Email verification, password reset and magic links**: Configure either `RESEND_API_KEY` with `AUTH_EMAIL_FROM`, or `AUTH_EMAIL_WEBHOOK_URL` (HTTPS in production, loopback HTTP allowed locally) with an optional `AUTH_EMAIL_WEBHOOK_SECRET`. When configured, the API sends verification emails on sign-up, supports password reset via `/reset-password`, and enables hashed single-use magic-link sign-in. Never log reset, verification or magic-link URLs.
 - **Active sessions and account settings**: Signed-in users can update their name, change or set a password, connect or disconnect OAuth providers, and list or revoke active browser and desktop sessions from the web app without exposing raw session tokens to the browser.

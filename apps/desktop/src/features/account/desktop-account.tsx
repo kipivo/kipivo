@@ -11,6 +11,7 @@ export function DesktopAccount() {
     account,
     busy,
     opening,
+    confirming,
     canCancel,
     error,
     user,
@@ -64,7 +65,8 @@ export function DesktopAccount() {
               {t(isDesktopWeb ? "account.tabSession" : "account.temporary")}
             </p>
           )}
-          {account.state === "pending" && !error && (
+          {confirming && <p className="mt-2 text-secondary">{t("account.confirming")}</p>}
+          {account.state === "pending" && !confirming && !error && (
             <>
               <p className="mt-2 text-secondary">{t("account.verify")}</p>
               <p className="my-4 rounded-lg bg-hover py-3 font-mono text-2xl font-semibold tracking-widest">

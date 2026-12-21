@@ -31,7 +31,7 @@ export const contract = {
   sessions: {
     list: oc.errors({ UNAUTHORIZED: {} }).input(z.void()).output(z.array(activeSession)),
     revoke: oc
-      .errors({ UNAUTHORIZED: {}, NOT_FOUND: {} })
+      .errors({ UNAUTHORIZED: {}, NOT_FOUND: {}, SESSION_REVOCATION_FAILED: {} })
       .input(z.object({ sessionId: z.string().min(1) }))
       .output(z.object({ current: z.boolean() })),
     revokeOthers: oc

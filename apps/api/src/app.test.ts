@@ -5,7 +5,7 @@ import type { ApiClient } from "@kipivo/contract/api";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createApi } from "./app.ts";
-import { databaseTest } from "./test-support/database.ts";
+import { blockSessionDeletion, databaseTest } from "./test-support/database.ts";
 
 const origin = "http://127.0.0.1:3100";
 
@@ -34,13 +34,17 @@ const test = databaseTest
       );
     }
 
-    function rpc(cookie = "") {
+    function rpc(cookie = "", onResponse?: (response: Response) => void) {
       return createORPCClient<ApiClient>(
         new RPCLink({
           origin,
           url: "/api/rpc",
           headers: { origin, cookie },
-          fetch: async (url, init) => api(new Request(url, init)),
+          fetch: async (url, init) => {
+            const response = await api(new Request(url, init));
+            onResponse?.(response);
+            return response;
+          },
         }),
       );
     }
@@ -55,6 +59,7 @@ const test = databaseTest
     const signUp = await post("sign-up/email", { name, email, password });
     assert.equal(signUp.status, 200);
     assert.equal(signUp.headers.get("cache-control"), "no-store");
+    assert.ok(!("token" in (await signUp.json())));
     const cookie = sessionCookie(signUp);
     return { name, email, password, cookie };
   });
@@ -123,7 +128,85 @@ test("Better Auth and the oRPC client share a database-backed session", async ({
 
   const signIn = await post("sign-in/email", { email, password });
   assert.equal(signIn.status, 200);
+  assert.ok(!("token" in (await signIn.json())));
   assert.deepEqual(await rpc(sessionCookie(signIn)).me(), viewer);
+});
+
+test("browser JSON omits credentials and session management only accepts RPC requests", async ({
+  client: { api, post },
+  registered: { cookie },
+}) => {
+  const get = (path: string) =>
+    api(new Request(origin + "/api/auth/" + path, { headers: { cookie } }));
+  const current = await get("get-session");
+  const data = await current.json();
+  assert.ok(data.session.id && !("token" in data.session));
+  assert.ok(!current.headers.has("set-auth-token"));
+  for (const path of ["list-sessions", "account-info"]) {
+    assert.equal((await get(path)).status, 404);
+  }
+  for (const path of [
+    "get-access-token",
+    "refresh-token",
+    "update-session",
+    "revoke-session",
+    "revoke-sessions",
+    "revoke-other-sessions",
+  ]) {
+    assert.equal((await post(path, {}, cookie)).status, 404);
+  }
+});
+
+test("sign-out and RPC report a failed deletion even after expiring the browser cookie", async ({
+  database,
+  client: { post, rpc },
+  registered: { cookie },
+}) => {
+  const client = rpc(cookie);
+  const current = (await client.sessions.list()).find((row) => row.current);
+  assert.ok(current);
+  const sessionId = current.id;
+  const unblock = await blockSessionDeletion(database);
+  const response = await post("sign-out", {}, cookie);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "SESSION_REVOCATION_FAILED");
+  assert.ok(
+    response.headers.getSetCookie().some((value) => value.startsWith("kipivo.session_token=;")),
+  );
+  assert.ok(await client.me());
+  const revocation = rpc(cookie, (reply) => {
+    assert.equal(reply.status, 503);
+    assert.ok(
+      reply.headers.getSetCookie().some((value) => value.startsWith("kipivo.session_token=;")),
+    );
+  });
+  await assert.rejects(() => revocation.sessions.revoke({ sessionId }), {
+    code: "SESSION_REVOCATION_FAILED",
+  });
+  assert.ok(await client.me());
+  await unblock();
+  assert.deepEqual(await client.sessions.revoke({ sessionId }), { current: true });
+  assert.equal(await client.me(), null);
+});
+
+test("revoke others counts only the other active sessions", async ({
+  database,
+  client: { rpc, post },
+  registered: { email, password, cookie },
+}) => {
+  const client = rpc(cookie);
+  await post("sign-in/email", { email, password });
+  const stale = (await client.sessions.list()).find((row) => !row.current);
+  assert.ok(stale);
+  await database.exec(
+    `UPDATE "session" SET expires_at = NOW() - INTERVAL '1 day' WHERE id = '${stale.id}'`,
+  );
+  const other = sessionCookie(await post("sign-in/email", { email, password }));
+  assert.equal((await client.sessions.list()).filter((row) => !row.current).length, 1);
+  assert.deepEqual(await client.sessions.revokeOthers(), { count: 1 });
+  assert.equal(await rpc(other).me(), null);
+  assert.deepEqual(await client.sessions.revokeOthers(), { count: 0 });
+  assert.ok(await client.me());
 });
 
 test("account management, session revocation, OAuth linking and email flows work end to end", async ({
@@ -248,6 +331,7 @@ test("account management, session revocation, OAuth linking and email flows work
     { cookie: browserCookie },
   );
   assert.equal(changed.status, 200);
+  assert.ok(!("token" in (await changed.json())));
   const rotatedCookie = sessionCookie(changed);
   assert.equal(await rpc(thirdDeviceCookie).me(), null);
   assert.equal((await rpc(rotatedCookie).me())?.name, "Ada Lovelace");

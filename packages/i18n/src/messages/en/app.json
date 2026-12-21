@@ -80,6 +80,7 @@
     "retrying": "Waiting for Kipivo to respond. This code is still active. We’ll retry automatically.",
     "unlock": "Couldn’t check the saved session. Unlock the system credential store and retry.",
     "opening": "Opening your browser…",
+    "confirming": "Finishing sign-in…",
     "manual": "If the browser didn’t open, go to {url} and enter this code.",
     "openVerification": "Open the approval page in a new tab",
     "tabSession": "This desktop session is held in memory. Reloading or closing this tab clears it.",

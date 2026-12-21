@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { withinAuthLimit } from "./auth-window.ts";
 
 test.use({ locale: "en-US" });
 
@@ -406,6 +407,7 @@ async function desktopHost(page: Page, origin: string | null = "https://app.exam
     reads: 0,
     writes: 0,
     confirmations: 0,
+    async confirm() {},
     hasCredential: () => stored !== null,
     async load(): Promise<string | null | false> {
       return stored;
@@ -445,6 +447,7 @@ async function desktopHost(page: Page, origin: string | null = "https://app.exam
           if (provisional?.id !== args.writeId) return false;
           host.confirmations++;
           provisional = undefined;
+          await host.confirm();
           return null;
         case "delete_token":
           if (stored !== args.token) return null;
@@ -756,6 +759,33 @@ for (const blocked of [false, true]) {
   });
 }
 
+test("final storage confirmation cannot be dismissed as a cancelled sign-in", async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 480, height: 480 });
+  const host = await desktopHost(page);
+  const auth = await mockAuth(page);
+  const reply = Promise.withResolvers<void>();
+  host.confirm = () => reply.promise;
+  host.remove = async () => false;
+  auth.revoke = false;
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Cancel sign-in" })).toBeEnabled();
+  await page.clock.fastForward(5100);
+  await expect.poll(() => host.confirmations).toBe(1);
+  await expect(dialog).toContainText("Finishing sign-in");
+  await expect(dialog.getByRole("button", { name: "Cancel sign-in" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  reply.resolve();
+  await expect(dialog).toContainText("ada@example.test");
+  await page.reload();
+  await expect(page.getByRole("button", { name: /ada@example.test/ })).toBeEnabled();
+  expect(auth.revoked).toBe(0);
+});
+
 test("an offline session can recover, explain temporary storage and sign out locally", async ({
   page,
 }) => {
@@ -888,10 +918,12 @@ test("the desktop client crosses the web proxy, restores a real device session a
   const site = "http://127.0.0.1:4310";
   const host = await desktopHost(page, site);
   const email = `desktop-${crypto.randomUUID()}@example.test`;
-  const signup = await context.request.post(site + "/api/auth/sign-up/email", {
-    headers: { origin: site },
-    data: { name: "Ada", email, password: crypto.randomUUID() },
-  });
+  const signup = await withinAuthLimit(() =>
+    context.request.post(site + "/api/auth/sign-up/email", {
+      headers: { origin: site },
+      data: { name: "Ada", email, password: crypto.randomUUID() },
+    }),
+  );
   expect(signup.status()).toBe(200);
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

@@ -106,11 +106,28 @@ export async function revokeOtherUserSessions(
   userId: string,
   currentSessionId: string,
 ): Promise<number> {
+  const now = new Date();
   const deleted = await db
     .delete(schema.session)
     .where(and(eq(schema.session.userId, userId), ne(schema.session.id, currentSessionId)))
-    .returning({ id: schema.session.id });
-  return deleted.length;
+    .returning({ expiresAt: schema.session.expiresAt });
+  // Purge stale rows too, but count only sessions visible in the active list.
+  return deleted.filter(({ expiresAt }) => expiresAt > now).length;
+}
+
+const desktopPrefix = "desktop_";
+
+async function sessionRemoved(db: Database, token: string) {
+  try {
+    const rows = await db
+      .select({ id: schema.session.id })
+      .from(schema.session)
+      .where(eq(schema.session.token, token))
+      .limit(1);
+    return rows.length === 0;
+  } catch {
+    return false;
+  }
 }
 
 export function createAuth(
@@ -129,6 +146,30 @@ export function createAuth(
     trustedOrigins: [baseURL],
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
+    // Session management uses owned IDs over RPC. Provider credentials stay on the server.
+    disabledPaths: [
+      "/list-sessions",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
+      "/get-access-token",
+      "/refresh-token",
+      "/account-info",
+      "/update-session",
+    ],
+    databaseHooks: {
+      session: {
+        create: {
+          async before(session, ctx) {
+            // Store the namespace as part of the random token. Adding it to a browser
+            // token on the client cannot turn that token into a device session.
+            if (ctx?.path === "/device/token") {
+              return { data: { ...session, token: desktopPrefix + session.token } };
+            }
+          },
+        },
+      },
+    },
     socialProviders: providers,
     account: {
       encryptOAuthTokens: true,
@@ -166,6 +207,21 @@ export function createAuth(
     ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const auth = ctx.headers?.get("authorization");
+        if (auth != null) {
+          const token = auth.slice(7);
+          if (
+            (ctx.path !== "/get-session" && ctx.path !== "/sign-out") ||
+            ctx.headers?.has("cookie") ||
+            !/^Bearer [a-z0-9_]+$/i.test(auth) ||
+            !token.startsWith(desktopPrefix)
+          ) {
+            throw new APIError("UNAUTHORIZED", {
+              code: "INVALID_DESKTOP_SESSION",
+              message: "Invalid desktop session",
+            });
+          }
+        }
         if (ctx.path !== "/device/code") return;
         // The plugin parses form fields again after this hook. Desktop only sends JSON.
         const type = ctx.headers?.get("content-type") ?? "";
@@ -176,6 +232,35 @@ export function createAuth(
         ) {
           throw new APIError("BAD_REQUEST", { message: "Invalid desktop request" });
         }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const result = ctx.context.returned;
+        if (!result || typeof result !== "object" || result instanceof APIError) return;
+        if (ctx.path === "/sign-out") {
+          // Better Auth expires cookies even when the adapter failed to delete the row.
+          // Check the same verified cookie for both HTTP and server-side RPC sign-out.
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (token && !(await sessionRemoved(db, token))) {
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              code: "SESSION_REVOCATION_FAILED",
+              message: "Could not confirm session revocation",
+            });
+          }
+        }
+        if (!ctx.request) return;
+        // Keep the full session available to server-side calls only. The device
+        // grant has its own access_token field and never issues a browser cookie.
+        if ("session" in result && result.session && typeof result.session === "object") {
+          return ctx.json({
+            ...result,
+            token: undefined,
+            session: { ...result.session, token: undefined },
+          });
+        }
+        if ("token" in result) return ctx.json({ ...result, token: undefined });
       }),
     },
     rateLimit: {

@@ -109,7 +109,7 @@ async fn separate_hosts_cannot_read_a_provisional_save_or_delete_a_replacement()
 }
 
 #[tokio::test]
-async fn a_failed_rollback_keeps_the_provisional_value_private_until_cleanup_succeeds() {
+async fn a_failed_rollback_allows_another_host_to_clean_up_and_replace_the_value() {
     let directory = tempfile::tempdir().unwrap();
     let host = || Credentials::mock("blocked", "https://app.example.test", &directory);
     let mut first = host();
@@ -118,12 +118,12 @@ async fn a_failed_rollback_keeps_the_provisional_value_private_until_cleanup_suc
     let connect = first.entry;
     first.entry = |_, _| Err(Error::NoDefaultStore);
     assert!(matches!(first.load().await, Err(AccountError::Storage)));
-    assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
-    assert!(matches!(second.load().await, Err(AccountError::Storage)));
-    first.entry = connect;
-    assert!(first.load().await.unwrap().is_none());
-    assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
     assert!(second.load().await.unwrap().is_none());
+    second.save_confirmed("replacement").await;
+    first.entry = connect;
+    assert!(first.load().await.unwrap().as_deref() == Some("replacement"));
+    assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
+    assert!(second.load().await.unwrap().as_deref() == Some("replacement"));
 }
 
 #[tokio::test]
@@ -146,7 +146,7 @@ async fn restarting_after_an_interrupted_save_discards_only_the_unconfirmed_cred
 }
 
 #[tokio::test]
-async fn a_failed_cancellation_cannot_restore_a_session_after_restart() {
+async fn a_failed_cancellation_releases_the_lock_and_cannot_restore_a_session() {
     let directory = tempfile::tempdir().unwrap();
     let host = || Credentials::mock("restart-cancel", "https://app.example.test", &directory);
     let mut first = host();
@@ -156,12 +156,10 @@ async fn a_failed_cancellation_cannot_restore_a_session_after_restart() {
         first.delete("cancelled".into()).await,
         Err(AccountError::Storage)
     );
-    assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
-    drop(first);
-
     let second = host();
     assert!(second.load().await.unwrap().is_none());
     second.save_confirmed("replacement").await;
+    assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
     assert!(!second.delete("cancelled".into()).await.unwrap());
     assert!(second.load().await.unwrap().as_deref() == Some("replacement"));
 }
@@ -175,10 +173,9 @@ async fn a_failed_confirmation_cannot_be_replayed_or_restored() {
     let connect = first.entry;
     first.entry = |_, _| Err(Error::NoDefaultStore);
     assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
+    assert!(host().load().await.unwrap().is_none());
     first.entry = connect;
     assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
-    drop(first);
-    assert!(host().load().await.unwrap().is_none());
 }
 
 #[tokio::test]

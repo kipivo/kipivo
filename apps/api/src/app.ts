@@ -2,6 +2,7 @@ import { BlockList } from "node:net";
 import { clientIp, clientIpHeader } from "@kipivo/auth/proxy";
 import { configuredSocialProviders, createAuth, type AuthSettings } from "@kipivo/auth/server";
 import type { Database } from "@kipivo/db";
+import { COMMON_ERROR_STATUSES } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
 import { checkOrigin } from "./desktop.ts";
@@ -16,7 +17,9 @@ export function createApi(db: Database, settings: AuthSettings & { trustedPeers?
     email: Boolean(settings.sendEmail),
   };
   const peers = settings.trustedPeers ?? new BlockList();
-  const rpc = new RPCHandler(router);
+  const rpc = new RPCHandler(router, {
+    errorStatuses: { ...COMMON_ERROR_STATUSES, SESSION_REVOCATION_FAILED: 503 },
+  });
   const app = new Hono();
 
   app.use("/api/*", checkOrigin(settings.baseURL), async (c, next) => {

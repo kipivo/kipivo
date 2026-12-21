@@ -2,6 +2,7 @@ import { authClient } from "@kipivo/auth/client";
 import type { ActiveSession, AuthCapabilities, SocialProvider, Viewer } from "@kipivo/contract/api";
 import { type AccountError, useLocale, useTranslations } from "@kipivo/i18n/web";
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
+import { ORPCError } from "@orpc/client";
 import { useCallback, useEffect, useState, type SubmitEvent } from "react";
 import { api, callbackErrorKey, providerLabelKey } from "./api.ts";
 
@@ -17,7 +18,7 @@ interface AccountSettingsProps {
   callbackError?: string;
   verified?: boolean;
   onViewerChange: (viewer: Viewer) => void;
-  onSignedOut: () => void;
+  onSignedOut: (warning?: "signOutLocalOnly") => void;
 }
 
 function summarizeClient(userAgent: string | null) {
@@ -125,7 +126,8 @@ export function AccountSettings({
     setTopError(null);
     try {
       const result = await authClient.signOut();
-      if (result.error) setTopError("signOut");
+      if (result.error?.code === "SESSION_REVOCATION_FAILED") onSignedOut("signOutLocalOnly");
+      else if (result.data?.success !== true) setTopError("signOut");
       else onSignedOut();
     } catch {
       setTopError("unavailable");
@@ -290,8 +292,10 @@ export function AccountSettings({
       }
       setSessionsNotice({ kind: "one" });
       await loadSessions();
-    } catch {
-      setSessionsError("sessionRevoke");
+    } catch (error) {
+      if (error instanceof ORPCError && error.code === "SESSION_REVOCATION_FAILED") {
+        onSignedOut("signOutLocalOnly");
+      } else setSessionsError("sessionRevoke");
     } finally {
       setSessionsBusy(false);
     }

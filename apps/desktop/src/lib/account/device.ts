@@ -136,7 +136,11 @@ export function deviceClient(origin: string, transport?: typeof fetch) {
         (signal) => auth.getSession({ fetchOptions: bearer(token, signal) }),
         cancel,
       );
-      if (!error && data === null) return { state: "signedOut" };
+      if (
+        (!error && data === null) ||
+        (error?.status === 401 && error.code === "INVALID_DESKTOP_SESSION")
+      )
+        return { state: "signedOut" };
       const user = data?.user;
       if (!error && typeof user?.name === "string" && typeof user.email === "string") {
         return { state: "signedIn", user: { name: user.name, email: user.email } };

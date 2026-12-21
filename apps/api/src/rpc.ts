@@ -48,11 +48,12 @@ export const router = api.router({
       const current = await readSession(context);
       if (!current) throw errors.UNAUTHORIZED();
       if (input.sessionId === current.session.id) {
-        const { headers } = await context.auth.api.signOut({
+        const response = await context.auth.api.signOut({
           headers: context.headers,
-          returnHeaders: true,
+          asResponse: true,
         });
-        context.setCookies.push(...headers.getSetCookie());
+        context.setCookies.push(...response.headers.getSetCookie());
+        if (!response.ok) throw errors.SESSION_REVOCATION_FAILED();
         return { current: true };
       }
       const revoked = await revokeUserSession(context.db, current.user.id, input.sessionId);

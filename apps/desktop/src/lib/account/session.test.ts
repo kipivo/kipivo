@@ -225,7 +225,7 @@ test("terminal grant failures discard the attempt", async () => {
   }
 });
 
-test("only an explicit 200 JSON null clears a saved session", async () => {
+test("only an explicit null session or an unsupported credential clears a saved session", async () => {
   const { account, store, handlers } = fixture();
   await store.save("example");
   for (const response of [
@@ -234,6 +234,7 @@ test("only an explicit 200 JSON null clears a saved session", async () => {
     new Response("invalid"),
     new Response("null", { headers: { "content-type": "text/plain" } }),
     Response.json(null, { status: 503 }),
+    Response.json({ code: "UNAUTHORIZED" }, { status: 401 }),
     Response.json({ user: { id: "x" } }),
   ]) {
     handlers["get-session"] = () => response;
@@ -241,6 +242,11 @@ test("only an explicit 200 JSON null clears a saved session", async () => {
     assert.ok(await store.load());
   }
   handlers["get-session"] = () => Response.json(null);
+  assert.deepEqual(await account.status(), signedOut);
+  assert.ok((await store.load()) === null);
+  await store.save("legacy");
+  handlers["get-session"] = () =>
+    Response.json({ code: "INVALID_DESKTOP_SESSION" }, { status: 401 });
   assert.deepEqual(await account.status(), signedOut);
   assert.ok((await store.load()) === null);
 });
@@ -506,6 +512,52 @@ test("a stale save receipt cannot authorize a grant or erase a replacement", asy
   assert.deepEqual(account.cancelSignIn(), signedOut);
   assert.ok((await store.load()) === "replacement");
   assert.equal(requests.filter((request) => request === "sign-out").length, 1);
+});
+
+test("final confirmation closes cancellation before dispatch and survives the code deadline", async () => {
+  const { account, store, advance, restart, requests } = fixture();
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<null>();
+  let confirming = false;
+  store.confirm = async () => {
+    assert.ok(confirming);
+    started.resolve();
+    return reply.promise;
+  };
+  await account.startSignIn();
+  advance();
+  const checking = account.status(() => {
+    confirming = true;
+  });
+  await started.promise;
+  const lateCancel = account.cancelSignIn();
+  advance(600_000);
+  const concurrent = account.status();
+  reply.resolve(null);
+  for (const status of [checking, lateCancel, concurrent, restart().status()]) {
+    assert.deepEqual(await status, signedIn);
+  }
+  assert.ok(!requests.includes("sign-out"));
+});
+
+test("an explicit sign-out during confirmation revokes the committed session", async () => {
+  const { account, store, advance, restart, requests } = fixture();
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<null>();
+  store.confirm = async () => {
+    started.resolve();
+    return reply.promise;
+  };
+  await account.startSignIn();
+  advance();
+  const checking = account.status();
+  await started.promise;
+  const signOut = account.signOut();
+  reply.resolve(null);
+  assert.deepEqual(await checking, signedIn);
+  assert.deepEqual(await signOut, signedOut);
+  assert.deepEqual(await restart().status(), signedOut);
+  assert.equal(requests.filter((name) => name === "sign-out").length, 1);
 });
 
 test("cancellation queues cleanup before the write receipt arrives and retries a failed delete", async () => {

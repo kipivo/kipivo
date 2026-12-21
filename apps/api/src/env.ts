@@ -77,6 +77,13 @@ const authEnv = definePreset({
   },
 });
 
+// Vite must read exactly the server settings that the runtime validates.
+export const apiEnvKeys = [
+  "API_PORT",
+  ...Object.keys(databaseEnv.server),
+  ...Object.keys(authEnv.server),
+];
+
 type OptionalAuthVars = {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
@@ -149,17 +156,9 @@ export function loadDevAuth(runtimeEnv: NodeJS.ProcessEnv) {
   const env = defineEnv({
     ...authEnv,
     runtimeEnv: {
-      API_TRUSTED_PROXY_IPS: runtimeEnv.API_TRUSTED_PROXY_IPS,
+      ...runtimeEnv,
       BETTER_AUTH_URL: runtimeEnv.BETTER_AUTH_URL ?? "http://127.0.0.1:3100",
       BETTER_AUTH_SECRET: runtimeEnv.BETTER_AUTH_SECRET ?? randomBytes(32).toString("base64url"),
-      GITHUB_CLIENT_ID: runtimeEnv.GITHUB_CLIENT_ID,
-      GITHUB_CLIENT_SECRET: runtimeEnv.GITHUB_CLIENT_SECRET,
-      GOOGLE_CLIENT_ID: runtimeEnv.GOOGLE_CLIENT_ID,
-      GOOGLE_CLIENT_SECRET: runtimeEnv.GOOGLE_CLIENT_SECRET,
-      RESEND_API_KEY: runtimeEnv.RESEND_API_KEY,
-      AUTH_EMAIL_FROM: runtimeEnv.AUTH_EMAIL_FROM,
-      AUTH_EMAIL_WEBHOOK_URL: runtimeEnv.AUTH_EMAIL_WEBHOOK_URL,
-      AUTH_EMAIL_WEBHOOK_SECRET: runtimeEnv.AUTH_EMAIL_WEBHOOK_SECRET,
     },
   });
   return { ...env, ...parseOptionalAuth(env) };

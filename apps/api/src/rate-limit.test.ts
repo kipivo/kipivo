@@ -41,7 +41,7 @@ test("production auth limits are per client and ignore untrusted forwarding head
   async function issueCode(ip: string) {
     const request = new Request(origin + "/api/auth/device/code", {
       method: "POST",
-      headers: { origin, "content-type": "application/json" },
+      headers: { origin: "tauri://localhost", "content-type": "application/json" },
       body: JSON.stringify({ client_id: "kipivo-desktop" }),
     });
     return api(Object.assign(request, { ip }));

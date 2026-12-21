@@ -24,7 +24,8 @@ function workspace() {
         manifest_path: path.join(agent, "Cargo.toml"),
         dependencies: [
           { name: "tokio" },
-          { name: "nix", target: "cfg(unix)" },
+          { name: "process-wrap" },
+          { name: "dunce", target: "cfg(windows)" },
           { name: "tempfile", kind: "dev" },
         ],
       },
@@ -47,6 +48,14 @@ test("only the desktop host depends on the local agent", () => {
   for (const name of ["tauri", "reqwest", "keyring-core", "tempfile", "kipivo-desktop"]) {
     assert.ok(errors.some((message) => message.includes(`"${name}"`)));
   }
+});
+
+test("path compatibility stays Windows-specific and the agent uses one process wrapper", () => {
+  const data = workspace();
+  const deps = data.packages[1].dependencies;
+  assert.deepEqual(checkNativeArchitecture(data), []);
+  deps.push({ name: "dunce" }, { name: "nix", target: "cfg(unix)" });
+  assert.equal(checkNativeArchitecture(data).length, 2);
 });
 
 test("the agent can optionally derive Specta types without taking a Tauri dependency", () => {
