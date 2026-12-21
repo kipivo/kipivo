@@ -421,6 +421,28 @@ test("shared tsconfig is a development dependency only", (t) => {
   );
 });
 
+test("only the CLI can consume the agent's local entry, without exposing the runner or kernel", (t) => {
+  const dependencies = { "@kipivo/agent": "workspace:*" };
+  const cli = { name: "cli", dependencies };
+  const packages = {
+    "packages/agent": { name: "@kipivo/agent", exports: { "./local": "./src/local.ts" } },
+  };
+  const local = { "src/index.ts": 'await import("@kipivo/agent/local");' };
+  assert.deepEqual(check(t, "apps/cli", cli, local, packages), []);
+  const privateEntry = check(
+    t,
+    "apps/cli",
+    cli,
+    { "src/index.ts": 'import "@kipivo/agent/kernel";' },
+    packages,
+  );
+  assert.match(privateEntry.join("\n"), /use @kipivo\/agent\/local/);
+  for (const name of ["desktop", "web"]) {
+    const errors = check(t, "apps/" + name, { name, dependencies }, local, packages);
+    assert.match(errors.join("\n"), /forbidden dependency "@kipivo\/agent"/);
+  }
+});
+
 test("only serve may load the daemon, and only via dynamic import", (t) => {
   const cli = { name: "cli", dependencies: { "@kipivo/daemon": "workspace:*" } };
   const lazy = 'await import("@kipivo/daemon");';

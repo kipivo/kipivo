@@ -34,6 +34,7 @@
         "$TURBO_ROOT$/assets/brand/desktop/**",
         "$TURBO_ROOT$/scripts/architecture-checks/native.mjs",
         "$TURBO_ROOT$/scripts/workspace/isolated-auth.json",
+        "$TURBO_ROOT$/scripts/workspace/node-runtime.mjs",
         "$TURBO_ROOT$/scripts/workspace/turbo.mjs",
         "$TURBO_ROOT$/mise.toml"
       ],

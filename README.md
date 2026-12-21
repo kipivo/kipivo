@@ -42,6 +42,17 @@ Use the [model picker](./docs/desktop.md#choose-a-model) next to Send to select 
 
 Press **Command+K** on macOS or **Ctrl+K** elsewhere to search projects, chats, messages, models and actions. The [desktop workspace](./docs/desktop.md#organize-projects-and-chats) groups chats by folder. Use **Project details** for Git changes and project notes, and **Activity** to queue work or assign implementation, review and verification to different models. History stays in the current window unless you enable local saving in **Settings**.
 
+## Chat from the command line
+
+The [Kipivo CLI](./docs/cli.md) runs the built-in agent in a terminal and can read files in a selected project. It shares the desktop's local model settings. The development commands use the development profile.
+
+```sh
+pnpm dev models
+pnpm dev chat --project .
+```
+
+If the list is empty, [connect a model](./docs/cli.md#connect-a-model) first. To ship the CLI without a system Node.js dependency, run `pnpm bundle:cli x64 arm64`. The Linux archives appear in `target/cli/`.
+
 ## Open a local terminal
 
 Click **Terminal** or press **Ctrl + backtick** in the desktop app. A new tab starts in the selected project or the app's scratch folder. You can run an installed CLI such as `pi` directly. The [local terminal](./docs/desktop.md#use-the-local-terminal) uses your OS account permissions, independently of Codex chat permissions.

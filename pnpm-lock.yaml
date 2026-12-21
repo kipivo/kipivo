@@ -458,6 +458,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@kipivo/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@kipivo/client':
         specifier: workspace:*
         version: link:../../packages/client
@@ -471,6 +474,12 @@ importers:
       typescript:
         specifier: catalog:dev
         version: 7.1.2
+      vite:
+        specifier: catalog:dev
+        version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
+      vitest:
+        specifier: catalog:dev
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
 
   apps/desktop:
     dependencies:

@@ -2,6 +2,8 @@
 
 The desktop app remains a single Tauri application. The TypeScript session runs in the WebView and can start without the web app, the account API or a background service. The desktop offers a built-in model connection, Codex CLI, Pi over its RPC protocol and an optional external ACP agent. These agents use their own authentication and may contact their model provider. A browser preview has no local execution capability.
 
+The [standalone CLI](./cli.md) runs Pi Agent Core in its own Node.js process. Its [local entry](../packages/agent/src/local.ts) resolves the selected project and a saved model ID. Tool access is limited to listing and reading. The CLI never reads desktop chat history, account credentials or native grants. A single process owns one conversation. Exiting discards it. A future service will need separate rules for authorization, session ownership and recovery.
+
 ## Current ownership
 
 ```mermaid
@@ -103,7 +105,7 @@ The host stores a [session file](./desktop.md#desktop-session-files) for each we
 
 The [desktop script](../apps/desktop/scripts/desktop.mjs) builds a single Node entry from [the agent package](../packages/agent). Cargo embeds that file for desktop checks, development and packaging. Standalone Cargo checks skip bundling and cannot start the built-in runtime.
 
-Packaging selects a [verified Node.js distribution](../apps/desktop/scripts/node-runtime.mjs) for the target and passes its fixed sidecar name to Cargo. The [native launcher](../crates/agent/src/executable.rs) resolves that executable beside the running application for both settings and chat. A missing or symlinked runtime fails closed. Packaged builds ignore `KIPIVO_NODE_BIN` and PATH for runtime selection. Source development and native checks reuse the workspace Node.js process executable. The native process owner writes the embedded bytes to a temporary module, fixes the access argument and local profile path, and retains the module until the child exits. It never passes prompts or API keys on the command line.
+Packaging selects a [verified Node.js distribution](../scripts/workspace/node-runtime.mjs) for the target and passes its fixed sidecar name to Cargo. The [native launcher](../crates/agent/src/executable.rs) resolves that executable beside the running application for both settings and chat. A missing or symlinked runtime fails closed. Packaged builds ignore `KIPIVO_NODE_BIN` and PATH for runtime selection. Source development and native checks reuse the workspace Node.js process executable. The native process owner writes the embedded bytes to a temporary module, fixes the access argument and local profile path, and retains the module until the child exits. It never passes prompts or API keys on the command line.
 
 The [settings mode](../packages/agent/src/providers.ts) runs separately from the active chat. A serialized invocation accepts one JSON action on stdin. The host limits the request to 16 KiB and validates a separate response type with no credential field. The profile holds up to 32 connections. Every save rotates the connection ID. A saved key can be reused only for the exact same endpoint. Files are replaced atomically and private to the owner on Unix. Provider credentials and account tokens have separate lifetimes.
 

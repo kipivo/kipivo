@@ -2,6 +2,9 @@
   "name": "@kipivo/agent",
   "private": true,
   "type": "module",
+  "exports": {
+    "./local": "./src/local.ts"
+  },
   "scripts": {
     "build": "vite build",
     "test": "pnpm -w run test --project @kipivo/agent",
