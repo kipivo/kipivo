@@ -1,6 +1,11 @@
 # Kipivo
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/kipivo/kipivo)
+<a href="https://deepwiki.com/kipivo/kipivo">
+  <picture>
+    <source srcset="https://devin.ai/assets/askdeepwiki.png" />
+    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" width="117" height="20" />
+  </picture>
+</a>
 
 Kipivo is a work in progress. Its Tauri desktop app can chat with Codex CLI, [Pi](./docs/desktop.md#use-pi-in-chat) or a configured [ACP agent](./docs/desktop.md#use-an-external-acp-agent) about a project. Its desktop app can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
 
