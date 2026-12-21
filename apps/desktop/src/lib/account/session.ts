@@ -2,7 +2,8 @@ import { deviceClient, type Viewer } from "./device.ts";
 import type { credentials } from "./storage.ts";
 
 type Active =
-  | Exclude<Viewer, { state: "signedIn" }>
+  | { state: "signedOut" }
+  | { state: "offline"; keepWorkspace?: true }
   | (Extract<Viewer, { state: "signedIn" }> & { temporary: boolean });
 
 export type AccountStatus =
@@ -115,6 +116,16 @@ export function createAccount({
         restoring = null;
       }
       if (signal.aborted) return active;
+      // A failed refresh of the same credential must not discard unsaved work.
+      // This can keep an open workspace but can never unlock one at startup.
+      if (
+        viewer.state === "offline" &&
+        selected?.token === token &&
+        (active.state === "signedIn" || (active.state === "offline" && active.keepWorkspace))
+      ) {
+        active = { state: "offline", keepWorkspace: true };
+        return active;
+      }
       if (viewer.state !== "signedOut") return activate(viewer, temporary ?? { token, store });
       // A verified null session invalidates the UI even if the OS refuses cleanup.
       activate(signedOut, null);

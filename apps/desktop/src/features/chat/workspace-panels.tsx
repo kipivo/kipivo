@@ -1,14 +1,14 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import {
   Activity,
-  PanelLeft,
+  History,
   PanelRight,
   PanelRightClose,
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isDesktop } from "../../lib/runtime.ts";
+import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
 import { Changes, ProjectMemory } from "./changes.tsx";
 import { Palette, type Tab } from "./command-palette.tsx";
 import { Drawer } from "./dialog.tsx";
@@ -44,7 +44,8 @@ const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function useWorkspacePanels(chat: ChatController) {
   const t = useTranslations("app");
-  const wide = useWidth(960);
+  const wide = useWidth(840);
+  const inspectorWide = useWidth(960);
   const both = useWidth(1240);
   const [left, setLeft] = useState<boolean | null>(null);
   const [right, setRight] = useState<Tab | null>(null);
@@ -58,7 +59,7 @@ export function useWorkspacePanels(chat: ChatController) {
     if (!wide) setLeft(false);
   }
   function jump(at: number) {
-    if (!wide) setRight(null);
+    if (!inspectorWide) setRight(null);
     chat.follow.current = false;
     requestAnimationFrame(() => {
       const article = document.getElementById("message-" + at);
@@ -95,20 +96,26 @@ export function useWorkspacePanels(chat: ChatController) {
     return () => document.removeEventListener("keydown", keydown);
   }, [overlay]);
 
-  const sidebar = isDesktop && showLeft && (
-    <Drawer title={t("studio.projects")} modal={!wide} side="left" close={() => setLeft(false)}>
+  const hasHistory = isDesktop || isDesktopWeb;
+  const sidebar = hasHistory && showLeft && (
+    <Drawer title={t("studio.history")} modal={!wide} side="left" close={() => setLeft(false)}>
       <ProjectList
         chat={chat}
         close={() => setLeft(false)}
         navigate={() => {
           if (!wide) setLeft(false);
         }}
-        settings={settings}
+        settings={isDesktop ? settings : undefined}
       />
     </Drawer>
   );
   const inspector = isDesktop && right && (
-    <Drawer title={t("studio.details")} modal={!wide} side="right" close={() => setRight(null)}>
+    <Drawer
+      title={t("studio.details")}
+      modal={!inspectorWide}
+      side="right"
+      close={() => setRight(null)}
+    >
       <div className="studio-top">
         <h2 className="truncate">{chat.work.project?.label ?? t("studio.details")}</h2>
         <button className="tool" aria-label={t("studio.close")} onClick={() => setRight(null)}>
@@ -166,7 +173,7 @@ export function useWorkspacePanels(chat: ChatController) {
       />
     ) : null;
 
-  const toggle = isDesktop && !showLeft && (
+  const toggle = hasHistory && !showLeft && (
     <button
       className="tool"
       title={t("studio.sidebar")}
@@ -176,7 +183,8 @@ export function useWorkspacePanels(chat: ChatController) {
         setLeft(true);
       }}
     >
-      <PanelLeft />
+      <History />
+      <span className="hidden min-[590px]:inline">{t("studio.history")}</span>
     </button>
   );
   const tools = isDesktop && (

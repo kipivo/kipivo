@@ -6,11 +6,22 @@ import { desktopAccount, type AccountStatus } from "../../lib/account.ts";
 type Command = keyof typeof desktopAccount;
 const focusIntervalMs = 30_000;
 
+type Workspace = { owner: string | null | undefined; generation: number };
+
+// Restoration must not block local chat or briefly show the guest library.
+// The first signed-out result can attach guest persistence to that local window.
+function selectWorkspace(current: Workspace, owner: string | null): Workspace {
+  if (current.owner === owner) return current;
+  const initialLocal = current.owner === undefined && (owner === null || owner === "guest");
+  return { owner, generation: current.generation + (initialLocal ? 0 : 1) };
+}
+
 export function useDesktopAccount() {
   const dialog = useRef<HTMLDialogElement>(null);
   const revision = useRef(0);
   const statusRequest = useRef<Promise<AccountStatus> | undefined>(undefined);
   const refreshAfter = useRef(0);
+  const [workspace, setWorkspace] = useState<Workspace>({ owner: undefined, generation: 0 });
   const [account, setAccount] = useState<AccountStatus>({ state: "signedOut" });
   const [error, setError] = useState<ReturnType<typeof desktopErrorKey>>();
   const [action, setAction] = useState<Command | "confirming" | undefined>("status");
@@ -39,6 +50,15 @@ export function useDesktopAccount() {
       if (request !== revision.current) return;
       refreshAfter.current = Date.now() + focusIntervalMs;
       setAccount(result);
+      if (result.state !== "pending" && !(result.state === "offline" && result.keepWorkspace)) {
+        const owner =
+          result.state === "signedIn"
+            ? result.owner
+            : result.state === "signedOut"
+              ? "guest"
+              : null;
+        setWorkspace((current) => selectWorkspace(current, owner));
+      }
       if (result.state === "pending" && !dialog.current?.open) dialog.current?.showModal();
       if (command === "signOut") {
         if (result.state === "signedOut") dialog.current?.close();
@@ -54,6 +74,11 @@ export function useDesktopAccount() {
           ? "errors.ACCOUNT_SIGN_OUT_STORAGE"
           : desktopErrorKey(reason, "ACCOUNT_UNAVAILABLE"),
       );
+      if (reason === "ACCOUNT_CONFIG" || reason === "ACCOUNT_LOCAL_ONLY") {
+        setWorkspace((current) => selectWorkspace(current, "guest"));
+      } else if (reason === "ACCOUNT_CLEANUP" || reason === "ACCOUNT_CHANGED") {
+        setWorkspace((current) => selectWorkspace(current, null));
+      }
       setAccount((current) =>
         (current.state === "signedIn" || current.state === "offline") &&
         reason !== "ACCOUNT_LOCAL_ONLY" &&
@@ -116,6 +141,7 @@ export function useDesktopAccount() {
 
   return {
     dialog,
+    workspace,
     account,
     busy,
     opening,

@@ -1,4 +1,4 @@
-import { useTranslations } from "@kipivo/i18n/desktop";
+import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import {
   Archive,
   ArchiveRestore,
@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Dialog } from "./dialog.tsx";
 import { matchesThread, titleOf, type Thread } from "./library.ts";
 import type { ChatController } from "./use-chat.ts";
@@ -32,39 +32,65 @@ export function ProjectList({
   chat: ChatController;
   close: () => void;
   navigate: () => void;
-  settings: () => void;
+  settings?: () => void;
 }) {
   const t = useTranslations("app");
+  const { locale } = useLocale();
+  const formats = useMemo(
+    () => ({
+      time: new Intl.DateTimeFormat(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }),
+      date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }),
+      full: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+    }),
+    [locale],
+  );
+  const today = new Date().toDateString();
   const { work, busy, blocked } = chat;
   const { current, projects } = work.desk;
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [grouped, setGrouped] = useState(false);
   const [actions, setActions] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [remove, setRemove] = useState<Thread | null>(null);
   const [rename, setRename] = useState<Thread | null>(null);
   const all = threadsOf(work.desk);
-  const visible = all.filter((row) => row.hidden === hidden);
+  const labels = new Map(projects.map((p) => [p.key, p.label]));
+  const filter = query.trim().toLowerCase();
+  const visible = all.filter(
+    (thread) =>
+      thread.hidden === hidden &&
+      (matchesThread(thread, filter) ||
+        labels
+          .get(thread.project ?? "")
+          ?.toLowerCase()
+          .includes(filter)),
+  );
   const groups = new Map<string, { label: string; items: Thread[] }>();
-  for (const thread of visible) {
-    const project = projects.find((p) => p.key === thread.project);
-    if (
-      !matchesThread(thread, query) &&
-      !project?.label.toLowerCase().includes(query.trim().toLowerCase())
-    )
-      continue;
-    const key = thread.pinned ? "pinned" : (thread.project ?? "scratch");
-    const label = thread.pinned ? t("studio.pinned") : (project?.label ?? t("studio.scratch"));
-    if (!groups.has(key)) groups.set(key, { label, items: [] });
-    groups.get(key)!.items.push(thread);
-  }
-  if (work.project && !groups.has(work.project.key) && !hidden && !query)
+  const byProject = grouped && !hidden;
+  if (byProject)
+    for (const thread of visible) {
+      const key = thread.pinned ? "pinned" : (thread.project ?? "scratch");
+      const label = thread.pinned ? t("studio.pinned") : (labels.get(key) ?? t("studio.scratch"));
+      if (!groups.has(key)) groups.set(key, { label, items: [] });
+      groups.get(key)!.items.push(thread);
+    }
+  if (byProject && work.project && !groups.has(work.project.key) && !query)
     groups.set(work.project.key, { label: work.project.label, items: [] });
 
   function row(thread: Thread) {
     const selected = thread.id === current.id;
     const title = titleOf(thread) || t("newChat");
+    const last = thread.messages.at(-1)?.text || thread.tasks.at(-1)?.goal;
+    const preview = last && last !== title ? last.slice(0, 160).replace(/\s+/g, " ").trim() : "";
+    const project = labels.get(thread.project ?? "");
+    const date = new Date(thread.updated);
+    const updated = date.toDateString() === today ? formats.time : formats.date;
     const open = actions === thread.id;
     function patch(properties: Partial<Thread>) {
       work.editThread(thread.id, (t) => ({ ...t, ...properties }));
@@ -74,12 +100,13 @@ export function ProjectList({
       <li key={thread.id} className="group">
         <div
           className={
-            "flex min-w-0 items-center rounded-lg " +
+            "relative flex min-w-0 items-center rounded-lg " +
             (selected ? "bg-ink/7" : "hover:bg-hover focus-within:bg-hover")
           }
         >
           <button
-            className="studio-row min-w-0 flex-1"
+            className="flex w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2.5 text-left focus-visible:-outline-offset-1 disabled:opacity-60"
+            aria-label={title}
             title={title}
             aria-current={selected ? "page" : undefined}
             disabled={!selected && (busy || blocked)}
@@ -88,24 +115,45 @@ export function ProjectList({
               navigate();
             }}
           >
-            {thread.unread ? (
-              <span
-                role="img"
-                aria-label={t("studio.unread")}
-                className="mx-1 size-1.5 shrink-0 rounded-full bg-accent"
-              />
-            ) : selected && busy ? (
-              <Circle className="text-accent motion-safe:animate-pulse" />
-            ) : (
-              <MessageCircle className="text-secondary" />
-            )}
-            <span className="truncate">{title}</span>
+            <span className="mt-0.5 grid size-4 shrink-0 place-items-center text-secondary [&>svg]:size-[15px]">
+              {thread.unread ? (
+                <span
+                  role="img"
+                  aria-label={t("studio.unread")}
+                  className="mx-1 size-1.5 shrink-0 rounded-full bg-accent"
+                />
+              ) : selected && busy ? (
+                <Circle className="text-accent motion-safe:animate-pulse" />
+              ) : thread.pinned ? (
+                <Pin aria-label={t("studio.pinned")} />
+              ) : (
+                <MessageCircle />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-[13px]/5 font-medium">{title}</span>
+                {Number.isFinite(date.getTime()) && (
+                  <time
+                    className="shrink-0 text-[11px] text-secondary tabular-nums"
+                    dateTime={date.toISOString()}
+                    title={formats.full.format(date)}
+                  >
+                    {updated.format(date)}
+                  </time>
+                )}
+              </span>
+              <span className="mt-0.5 block truncate pr-6 text-xs/4.5 text-secondary">
+                {!byProject && project && preview && <span>{project} · </span>}
+                {preview || project || t("studio.scratch")}
+              </span>
+            </span>
           </button>
           <button
             aria-expanded={open}
             aria-label={t("studio.more")}
             className={
-              "tool px-1.5 " +
+              "tool absolute right-0.5 bottom-0.5 px-1.5 " +
               (open ? "" : "opacity-50 group-hover:opacity-100 focus-visible:opacity-100")
             }
             onClick={() => setActions(open ? null : thread.id)}
@@ -161,10 +209,11 @@ export function ProjectList({
   return (
     <>
       <div className="studio-top">
-        <h2>{t(hidden ? "studio.hidden" : "studio.projects")}</h2>
+        <h2>{t(hidden ? "studio.hidden" : "studio.history")}</h2>
         <button
           className="tool"
           aria-label={t("studio.search")}
+          aria-expanded={search}
           onClick={() => {
             setSearch(!search);
             setQuery("");
@@ -176,7 +225,7 @@ export function ProjectList({
           <PanelLeftClose />
         </button>
       </div>
-      <div className="studio-body px-2.5 pb-3">
+      <div className="shrink-0 px-2.5">
         {search && (
           <div className="relative my-2">
             <input
@@ -200,19 +249,58 @@ export function ProjectList({
           </div>
         )}
         {!hidden && (
-          <button
-            className="studio-row mb-2 text-secondary"
-            disabled={busy || blocked}
-            onClick={() => {
-              void chat.reset("choose");
-              navigate();
-            }}
-          >
-            <FolderPlus />
-            {t("studio.newProject")}
-          </button>
+          <div className="mb-2 flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 rounded-lg bg-ink/5 p-0.5">
+              {[false, true].map((projects) => (
+                <button
+                  key={String(projects)}
+                  aria-pressed={projects === grouped}
+                  className="min-w-0 flex-1 truncate rounded-md py-1 text-xs/5 text-secondary aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-xs"
+                  onClick={() => {
+                    setGrouped(projects);
+                    setActions(null);
+                  }}
+                >
+                  {t(projects ? "studio.projects" : "studio.recent")}
+                </button>
+              ))}
+            </div>
+            <button
+              className="tool shrink-0 px-1.5"
+              aria-label={t("studio.newProject")}
+              title={t("studio.newProject")}
+              disabled={busy || blocked}
+              onClick={() => {
+                void chat.reset("choose");
+                navigate();
+              }}
+            >
+              <FolderPlus />
+            </button>
+          </div>
         )}
+      </div>
+      <div className="studio-body overflow-x-hidden px-2.5 pb-3">
         <nav aria-label={t("studio.history")} className="space-y-3">
+          {!byProject && visible.length > 0 && (
+            <>
+              {visible[0]?.pinned && (
+                <section>
+                  <h3 className="studio-section px-2 py-1">{t("studio.pinned")}</h3>
+                  <ul className="space-y-1">
+                    {visible.filter((thread) => thread.pinned).map(row)}
+                  </ul>
+                </section>
+              )}
+              {!visible.at(-1)?.pinned && (
+                <ul
+                  className={"space-y-1 " + (visible[0]?.pinned ? "border-t border-line pt-2" : "")}
+                >
+                  {visible.filter((thread) => !thread.pinned).map(row)}
+                </ul>
+              )}
+            </>
+          )}
           {Array.from(groups, ([key, group]) => {
             const folded = !query && collapsed.has(key);
             return (
@@ -254,9 +342,15 @@ export function ProjectList({
               </section>
             );
           })}
-          {!groups.size && (
+          {!groups.size && !visible.length && (
             <p className="studio-note px-2 py-5">
-              {t(query ? "studio.noResults" : "studio.noHistory")}
+              {t(
+                work.storage.status === "opening"
+                  ? "studio.loadingHistory"
+                  : query
+                    ? "studio.noResults"
+                    : "studio.noHistory",
+              )}
             </p>
           )}
         </nav>
@@ -271,18 +365,40 @@ export function ProjectList({
             }}
           >
             {hidden ? <Folder /> : <Archive />}
-            {t(hidden ? "studio.projects" : "studio.hidden")}
+            {t(hidden ? "studio.history" : "studio.hidden")}
           </button>
         )}
-        <button className="studio-row text-xs text-secondary" onClick={settings}>
-          <span
-            className={
-              "size-1.5 shrink-0 rounded-full " +
-              (work.storage.enabled ? "bg-accent" : "bg-secondary/60")
-            }
-          />
-          {t(work.storage.enabled ? "studio.saved" : "studio.windowOnly")}
-        </button>
+        {settings ? (
+          <button
+            className="studio-row w-full text-xs text-secondary"
+            onClick={settings}
+            title={t("studio.historyLabel")}
+            aria-haspopup="dialog"
+          >
+            <span
+              className={
+                "size-1.5 shrink-0 rounded-full " +
+                (work.storage.enabled || work.storage.status === "error"
+                  ? "bg-accent"
+                  : "bg-secondary/60")
+              }
+            />
+            {t(
+              work.storage.status === "error"
+                ? "studio.saveFailed"
+                : work.storage.status === "saving"
+                  ? "studio.saving"
+                  : work.storage.enabled
+                    ? "studio.saved"
+                    : "studio.windowOnly",
+            )}
+            {!work.storage.enabled && work.storage.status === "saved" && (
+              <span className="ml-auto font-medium text-ink">{t("studio.manageSaving")}</span>
+            )}
+          </button>
+        ) : (
+          <p className="studio-note px-2">{t("studio.windowOnly")}</p>
+        )}
       </div>
       {rename && (
         <Dialog title={t("studio.rename")} close={() => setRename(null)}>

@@ -35,10 +35,14 @@ export function Settings({
               onChange={(e) => (e.target.checked ? setEnabled(true) : setConfirm(true))}
             />
           </label>
-          <p className="studio-note">{t("studio.historyHelp")}</p>
+          <p className="studio-note">
+            {status !== "unavailable" &&
+              t(storage.guest ? "studio.guestHistory" : "studio.accountHistory")}{" "}
+            {t("studio.historyHelp")}
+          </p>
           {confirm ? (
             <div className="rounded-xl bg-hover p-3">
-              <p>{t("studio.historyDelete")}</p>
+              <p>{t(storage.guest ? "studio.guestDelete" : "studio.historyDelete")}</p>
               <div className="mt-2 flex flex-wrap justify-end">
                 <button className="tool" onClick={() => setConfirm(false)}>
                   {t("studio.cancel")}

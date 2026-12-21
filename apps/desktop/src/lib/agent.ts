@@ -1,6 +1,6 @@
 import { createDemoAgent } from "./agent/demo.ts";
 import { createSession } from "./agent/session.ts";
-import { transport } from "./agent/transport.ts";
+import { createTransport } from "./agent/transport.ts";
 import { isDesktop, isDesktopWeb } from "./runtime.ts";
 
 export type { AgentKind, ChatAccess, PromptImage, Turn } from "./agent/session.ts";
@@ -29,8 +29,11 @@ declare global {
   }
 }
 
-export const agent: ReturnType<typeof createSession> | null = isDesktop
-  ? createSession(transport, window.__KIPIVO_EXTERNAL_AGENT__ === true)
-  : isDesktopWeb
-    ? createDemoAgent()
-    : null;
+export type Agent = ReturnType<typeof createSession>;
+
+// A mounted workspace owns its history, provider handles and in-flight turn.
+export function createAgent(current: () => boolean): Agent | null {
+  if (isDesktop)
+    return createSession(createTransport(current), window.__KIPIVO_EXTERNAL_AGENT__ === true);
+  return isDesktopWeb ? createDemoAgent() : null;
+}

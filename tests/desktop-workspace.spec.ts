@@ -20,6 +20,248 @@ function controls(page: Page) {
   return { editor, send, button, open, log };
 }
 
+test("chat history shows the last reply, time and activity order, with a keyboard drawer on small screens", async ({
+  page,
+}) => {
+  const { open, send, button, log } = controls(page);
+  await open();
+  const history = page.getByRole("navigation", { name: "Chat history" });
+  await expect(page.getByRole("heading", { name: "Chat history" })).toBeVisible();
+  await expect(history).toBeVisible();
+  await send("First goal");
+  await expect(history).toContainText("Reply 1");
+  await expect(history.locator("time")).toHaveAttribute("datetime", /^\d{4}-/);
+  await button("New chat").click();
+  await send("Next goal");
+  await expect(history).toContainText("Reply 2");
+  await expect(history.getByRole("listitem").first()).toContainText("Next goal");
+  await button("Projects").click();
+  await expect(button("Projects · example")).toBeVisible();
+  await button("Recent").click();
+  await button("First goal").click();
+  await expect(log).toContainText("Reply 1");
+  await expect(button("First goal")).toHaveAttribute("aria-current", "page");
+  await send("Follow up");
+  await expect(history.getByRole("listitem").first()).toContainText("Reply 3");
+  await page.setViewportSize({ width: 480, height: 520 });
+  await expect(history).toHaveCount(0);
+  await button("Open chat history").press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Chat history" });
+  await expect(drawer).toBeVisible();
+  await button("Search chats").press("Enter");
+  await page.getByRole("textbox", { name: "Search chats" }).fill("Reply 2");
+  await expect(button("First goal")).toHaveCount(0);
+  await button("Next goal").press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(log).toContainText("Reply 2");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(480);
+});
+
+async function accountWorkspace(page: Page) {
+  await page.addInitScript(() => {
+    Object.assign(window, { __KIPIVO_WEB_ORIGIN__: window.location.origin });
+    if (!sessionStorage.initialized) {
+      sessionStorage.initialized = "true";
+      sessionStorage.mockViewer = "one";
+    }
+  });
+  await page.route("**/api/auth/get-session", (route) => {
+    const token = route.request().headers().authorization;
+    if (token === "Bearer offline") return route.abort();
+    const name = token === "Bearer two" ? "Grace" : "Ada";
+    return route.fulfill({
+      json: { user: { id: name, name, email: name.toLowerCase() + "@example.test" } },
+    });
+  });
+  await page.route("**/api/auth/sign-out", (route) => route.fulfill({ json: { success: true } }));
+  await workspaceHost(page);
+  const profile = page.getByRole("button", { name: /Kipivo account for/ });
+  const dialog = page.getByRole("dialog");
+  const history = page.getByRole("navigation", { name: "Chat history" });
+  async function change(token: string, name: string) {
+    await page.evaluate((value) => {
+      sessionStorage.mockViewer = value;
+    }, token);
+    await profile.click();
+    await expect(dialog).toContainText(name);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  async function save() {
+    await page.getByRole("button", { name: "This window only Manage" }).click();
+    const store = page.getByRole("checkbox", { name: "Save history on this device" });
+    await expect(store).not.toBeChecked();
+    await store.check();
+    await expect(dialog).toContainText("Saved on this device");
+    await page.keyboard.press("Escape");
+  }
+  await expect(profile).toHaveAccessibleName(/ada@example.test/);
+  return { profile, dialog, history, change, save };
+}
+
+test("switching verified users revokes live workspace state and isolates opt-in history, deletion and guests", async ({
+  page,
+}) => {
+  const { send, log, button, editor } = controls(page);
+  const { profile, dialog, history, change, save } = await accountWorkspace(page);
+  await save();
+  await button("Choose folder").click();
+  await expect(button("example")).toBeEnabled();
+  await send("First account");
+  await expect(history).toContainText("Reply 1");
+  await editor.fill("Keep with Ada");
+  await change("one-rotated", "Ada");
+  await expect(editor).toHaveValue("Keep with Ada");
+  await expect(log).toContainText("Reply 1");
+  await change("two", "Grace");
+  await expect(log).toHaveCount(0);
+  await expect(history).not.toContainText("First account");
+  await expect(editor).toHaveValue("");
+  await expect(button("Choose folder")).toBeEnabled();
+  await save();
+  await send("Second account");
+  await expect(history).toContainText("Reply 2");
+  await expect(button("Saved on this device")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          Object.keys(sessionStorage).filter(
+            (key) => key.startsWith("mockLibrary:") && sessionStorage[key].includes("Reply 2"),
+          ).length,
+      ),
+    )
+    .toBe(1);
+  await page.reload();
+  await expect(profile).toHaveAccessibleName(/grace@example.test/);
+  await expect(history).toContainText("Second account");
+  await expect(history).not.toContainText("First account");
+  await button("Settings").click();
+  await page.getByRole("checkbox", { name: "Save history on this device" }).click();
+  await button("Turn off and delete").click();
+  await expect(dialog).toContainText("Keep chats in this window only");
+  await page.keyboard.press("Escape");
+  await change("one", "Ada");
+  await expect(history).toContainText("First account");
+  await expect(history).not.toContainText("Second account");
+  await button("First account").click();
+  await expect(log).toContainText("Reply 1");
+  await button("Select the original folder to continue this chat.").click();
+  await send("Hold");
+  await expect(button("Stop reply")).toBeEnabled();
+  await change("two", "Grace");
+  await expect(button("Choose folder")).toBeEnabled();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  await profile.click();
+  await button("Sign out of desktop").click();
+  await expect(button("Sign in")).toBeEnabled();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  await save();
+  await send("Guest only");
+  await expect(history).toContainText("Reply 2");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.mockLibrary?.includes("Guest only")))
+    .toBe(true);
+  await page.evaluate(() => {
+    sessionStorage.mockViewer = "one";
+  });
+  await page.reload();
+  await expect(history).toContainText("First account");
+  await expect(history).not.toContainText("Guest only");
+  await profile.click();
+  await button("Sign out of desktop").click();
+  await expect(history).toContainText("Guest only");
+  await expect(history).not.toContainText("First account");
+});
+
+test("an interrupted refresh keeps the open draft but a different unverified session cannot see it", async ({
+  page,
+}) => {
+  const { history, profile, dialog } = await accountWorkspace(page);
+  const { editor, button, send } = controls(page);
+  await send("First account");
+  await expect(history).toContainText("Reply 1");
+  await editor.fill("Unsent");
+  await page.route("**/api/auth/get-session", (route) => route.abort());
+  await profile.click();
+  await expect(dialog).toContainText("Couldn’t verify");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveValue("Unsent");
+  await expect(history).toContainText("First account");
+  await page.evaluate(() => {
+    sessionStorage.mockViewer = "offline";
+  });
+  await button("Kipivo account").click();
+  await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveValue("");
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+});
+
+test("returning to a workspace waits for its own pending save without blocking another account", async ({
+  page,
+}) => {
+  const { send, button } = controls(page);
+  const { history, change, save } = await accountWorkspace(page);
+  await save();
+  await page.evaluate(() => {
+    sessionStorage.holdWrite = "next";
+  });
+  await send("First account");
+  await expect(history).toContainText("Reply 1");
+  await expect(button("Saving changes…")).toBeVisible();
+  await change("two", "Grace");
+  await send("Second account");
+  await expect(history).toContainText("Reply 2");
+  await change("one", "Ada");
+  await expect(history).toContainText("Loading chat history");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-write")));
+  await expect(history).toContainText("Reply 1");
+  await expect(history).not.toContainText("Second account");
+});
+
+test("late history never replaces the next user's chats and offline startup cannot read saved history", async ({
+  page,
+}) => {
+  const { send, log, button } = controls(page);
+  const { history, profile, change, save } = await accountWorkspace(page);
+  await save();
+  await send("First account");
+  await expect(history).toContainText("Reply 1");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).some(
+          (key) => key.startsWith("mockLibrary:") && sessionStorage[key].includes("Reply 1"),
+        ),
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(() => {
+    sessionStorage.holdHistory = "next";
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-waiting-history", "true");
+  await expect(profile).toHaveAccessibleName(/ada@example.test/);
+  await change("two", "Grace");
+  await send("Second account");
+  await expect(log).toContainText("Reply 1");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-history")));
+  await expect(page.locator("html")).not.toHaveAttribute("data-waiting-history", "true");
+  await expect(history).toContainText("Second account");
+  await expect(history).not.toContainText("First account");
+  await page.evaluate(() => {
+    sessionStorage.mockViewer = "offline";
+    sessionStorage.holdHistory = "next";
+  });
+  await page.reload();
+  await expect(button("Kipivo account")).toBeEnabled();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  await button("Settings").click();
+  await expect(page.getByRole("checkbox", { name: "Save history on this device" })).toBeDisabled();
+  expect(await page.evaluate(() => sessionStorage.holdHistory)).toBe("next");
+});
+
 test("project history is opt in and restores completed context only after reconnecting the same folder", async ({
   page,
 }) => {
@@ -48,8 +290,8 @@ test("project history is opt in and restores completed context only after reconn
   await expect(button("Release plan")).toHaveCount(0);
   await button("Hidden chats").click();
   await button("Chat actions").click();
-  await button("Show in projects").click();
-  await button("Projects").click();
+  await button("Unhide").click();
+  await button("Chat history").click();
   await button("Search chats").click();
   await page.getByRole("textbox", { name: "Search chats" }).fill("Reply 1");
   await button("Release plan").click();
@@ -328,7 +570,7 @@ test("event and clock workflows wait for their trigger and a reload cannot repla
     )
     .toBe("queued");
   await page.reload();
-  await button("Toggle projects").click();
+  await expect(page.getByRole("navigation", { name: "Chat history" })).toBeVisible();
   await button("Normal chat").click();
   await button("Select the original folder to continue this chat.").click();
   await send("Next chat");
@@ -351,7 +593,7 @@ test("a mismatched project stays disconnected from saved messages and project me
     .poll(() => page.evaluate(() => sessionStorage.mockLibrary?.includes("Reply 1")))
     .toBe(true);
   await page.reload();
-  await button("Toggle projects").click();
+  await expect(page.getByRole("navigation", { name: "Chat history" })).toBeVisible();
   await button("First goal").click();
   await page.evaluate(() => {
     document.documentElement.dataset.other = "true";

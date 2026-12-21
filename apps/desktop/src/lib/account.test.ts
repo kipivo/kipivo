@@ -8,7 +8,7 @@ test("the bundled account adapter starts on a non-HTTP WebView origin", async ()
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     endpoint = new Request(input).url;
     return Response.json({
-      user: { name: "Ada", email: "ada@example.test" },
+      user: { id: "user-a", name: "Ada", email: "ada@example.test" },
     });
   });
   vi.stubGlobal("isTauri", true);

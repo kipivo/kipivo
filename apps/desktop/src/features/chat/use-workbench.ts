@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { workspace } from "../../lib/agent.ts";
 import { isDesktop } from "../../lib/runtime.ts";
 import { writer, type Memory, type Thread } from "./library.ts";
@@ -6,45 +6,60 @@ import { changeThread, initialDesk, threadsOf, workbench, type Desk } from "./wo
 
 type SaveStatus = "opening" | "unavailable" | "saved" | "saving" | "error";
 
-export function useWorkbench() {
+// A rapid A → B → A switch waits only for A's last conditional save.
+// Never share a decoded library or a writer between workspaces.
+const writes = new Map<string, Promise<void>>();
+
+export function useWorkbench(owner: string | null) {
   const [desk, dispatch] = useReducer(workbench, undefined, initialDesk);
-  const [status, setStatus] = useState<SaveStatus>(isDesktop ? "opening" : "unavailable");
+  const [status, setStatus] = useState<SaveStatus>(isDesktop && owner ? "opening" : "unavailable");
   const [enabled, setEnabled] = useState(false);
   const [retry, setRetry] = useState(0);
   const save = useRef<ReturnType<typeof writer> | null>(null);
   const persisted = useRef(false);
   const { current, others, projects } = desk;
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!isDesktop || !owner) return;
     let ignore = false;
-    void workspace
-      .load()
-      .then(async ({ content, revision }) => {
+    setStatus("opening");
+    const storage = workspace.library(owner);
+    async function restore(previous: Promise<void> | undefined) {
+      try {
+        if (previous) await previous;
+        if (ignore) return;
+        const { content, revision } = await storage.load();
         if (ignore) return;
         if (content !== null) {
           const { decodeLibrary } = await import("./library-codec.ts");
           if (ignore) return;
           dispatch({ type: "load", data: decodeLibrary(content) });
         }
-        save.current = writer(workspace, revision, setStatus);
+        save.current = writer(storage, revision, setStatus);
         persisted.current = content !== null;
         setEnabled(persisted.current);
         setStatus("saved");
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) setStatus("unavailable");
-      });
+      }
+    }
+    void restore(writes.get(owner));
     return () => {
       ignore = true;
+      save.current = null;
     };
-  }, []);
+  }, [owner]);
 
-  useEffect(() => {
-    if (!save.current || (!enabled && !persisted.current)) return;
+  useLayoutEffect(() => {
+    if (!owner || !save.current || (!enabled && !persisted.current)) return;
     persisted.current = enabled;
     const threads = threadsOf({ current, others });
-    void save.current(enabled ? { version: 1, threads, projects } : null);
-  }, [enabled, current, others, projects, retry]);
+    const pending = save.current(enabled ? { version: 1, threads, projects } : null);
+    if (writes.get(owner) === pending) return;
+    writes.set(owner, pending);
+    void pending.then(() => {
+      if (writes.get(owner) === pending) writes.delete(owner);
+    });
+  }, [owner, enabled, current, others, projects, retry]);
 
   function update(edit: (desk: Desk) => Desk) {
     dispatch({ type: "update", edit });
@@ -70,6 +85,7 @@ export function useWorkbench() {
     memory,
     project: projects.find((p) => p.key === current.project),
     storage: {
+      guest: owner === "guest",
       status,
       enabled,
       setEnabled,

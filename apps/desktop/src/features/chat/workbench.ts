@@ -63,8 +63,21 @@ function pause(thread: Thread) {
 export function workbench(desk: Desk, event: Action): Desk {
   const { current, transcript, live } = desk;
   switch (event.type) {
-    case "load":
-      return { ...desk, others: event.data.threads, projects: event.data.projects };
+    case "load": {
+      // Local use can start while the credential store is still resolving a guest.
+      const ids = new Set([current.id, ...desk.others.map((thread) => thread.id)]);
+      const projects = new Map(event.data.projects.map((project) => [project.key, project]));
+      for (const project of desk.projects) {
+        const saved = projects.get(project.key);
+        if (!saved || Object.values(project.memory).some(Boolean))
+          projects.set(project.key, project);
+      }
+      return {
+        ...desk,
+        others: [...desk.others, ...event.data.threads.filter((thread) => !ids.has(thread.id))],
+        projects: [...projects.values()],
+      };
+    }
     case "update":
       return event.edit(desk);
     case "open": {

@@ -42,15 +42,17 @@ const ideas = [
 
 type ChatProps = {
   account: ReactNode;
+  owner: string | null;
+  switched: boolean;
   terminal: { visible: boolean; maximized: boolean; toggle: ReactNode; panel: ReactNode } | null;
 };
 
-export function Chat({ account, terminal }: ChatProps) {
+export function Chat({ account, terminal, owner, switched }: ChatProps) {
   const t = useTranslations("app");
   const preferences = usePreferences();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const chat = useChat();
+  const chat = useChat(owner, switched);
   const panels = useWorkspacePanels(chat);
   const mentions = useMentions(chat);
   const { current, live } = chat.work.desk;

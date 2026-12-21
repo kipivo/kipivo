@@ -4,6 +4,35 @@ import { outstanding, proposals } from "./proposals.ts";
 import { canResume, nextTask } from "./task-queue.ts";
 import { initialDesk, threadsOf, workbench } from "./workbench.ts";
 
+test("late guest history keeps chats and projects opened while local credentials were pending", () => {
+  const current = blankThread("local");
+  const local = workbench(initialDesk(), {
+    type: "open",
+    thread: current,
+    project: { key: "local", label: "Local" },
+  });
+  const previous = { ...blankThread("local"), title: "Earlier in this window" };
+  const saved = { ...blankThread("other"), title: "From last window" };
+  const restored = workbench(
+    { ...local, others: [previous] },
+    {
+      type: "load",
+      data: {
+        version: 1,
+        threads: [saved, previous],
+        projects: [
+          { ...local.projects[0]!, key: "other", label: "Other" },
+          { ...local.projects[0]!, memory: { ...local.projects[0]!.memory, goal: "Saved goal" } },
+        ],
+      },
+    },
+  );
+  expect(restored.current.id).toBe(current.id);
+  expect(restored.others).toEqual([previous, saved]);
+  expect(restored.projects).toHaveLength(2);
+  expect(restored.projects.find((p) => p.key === "local")?.memory.goal).toBe("Saved goal");
+});
+
 function run(): Run {
   return {
     at: 0,

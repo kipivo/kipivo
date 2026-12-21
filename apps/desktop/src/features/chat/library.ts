@@ -68,12 +68,9 @@ export function writer(
   report: (state: "saving" | "saved" | "error") => void,
 ) {
   let revision = initial;
-  let active = false;
+  let active: Promise<void> | undefined;
   let next: Library | null | undefined;
-  return async (content: Library | null) => {
-    next = content;
-    if (active) return;
-    active = true;
+  async function flush() {
     report("saving");
     try {
       while (next !== undefined) {
@@ -87,7 +84,11 @@ export function writer(
     } catch {
       report("error");
     } finally {
-      active = false;
+      active = undefined;
     }
+  }
+  return (content: Library | null) => {
+    next = content;
+    return (active ??= flush());
   };
 }

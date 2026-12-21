@@ -11,7 +11,15 @@ type Exchange =
 export type Viewer =
   | { state: "signedOut" }
   | { state: "offline" }
-  | { state: "signedIn"; user: { name: string; email: string } };
+  | { state: "signedIn"; owner: string; user: { name: string; email: string } };
+
+// A session token rotates and names and email addresses can change. Keep the
+// server's stable user ID inside the adapter, scoped to this installation's issuer.
+async function historyOwner(origin: string, id: string) {
+  const bytes = new TextEncoder().encode(JSON.stringify([origin, id]));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 // Some system WebViews support AbortController but lack AbortSignal.any and timeout.
 async function withDeadline<T>(request: (signal: AbortSignal) => Promise<T>, cancel?: AbortSignal) {
@@ -142,8 +150,18 @@ export function deviceClient(origin: string, transport?: typeof fetch) {
       )
         return { state: "signedOut" };
       const user = data?.user;
-      if (!error && typeof user?.name === "string" && typeof user.email === "string") {
-        return { state: "signedIn", user: { name: user.name, email: user.email } };
+      if (
+        !error &&
+        typeof user?.id === "string" &&
+        user.id.trim() &&
+        typeof user.name === "string" &&
+        typeof user.email === "string"
+      ) {
+        return {
+          state: "signedIn",
+          owner: await historyOwner(origin, user.id),
+          user: { name: user.name, email: user.email },
+        };
       }
     } catch {
       // Timeouts and invalid responses leave the saved credential intact.

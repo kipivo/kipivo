@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test, vi } from "vitest";
 import { createAccount } from "./session.ts";
 
@@ -11,7 +12,11 @@ const codes = {
   verification_uri_complete: "https://untrusted.example.test/",
 };
 const user = { name: "Ada", email: "ada@example.test" };
-const signedIn = { state: "signedIn", user, temporary: false };
+const ownerOf = (id: string) =>
+  createHash("sha256")
+    .update(JSON.stringify([origin, id]))
+    .digest("hex");
+const signedIn = { state: "signedIn", user, owner: ownerOf("internal"), temporary: false };
 const signedOut = { state: "signedOut" };
 const pending = {
   state: "pending",
@@ -79,6 +84,38 @@ function fixture(memoryOnly = false) {
     },
   };
 }
+
+test("history follows a verified user ID, independent of credentials and profile changes", async () => {
+  const { account, handlers, store } = fixture();
+  await store.save("first");
+  assert.deepEqual(await account.status(), signedIn);
+  await store.save("rotated");
+  const renamed = { name: "Another name", email: "new@example.test" };
+  handlers["get-session"] = () => Response.json({ user: { ...renamed, id: "internal" } });
+  assert.deepEqual(await account.status(), { ...signedIn, user: renamed });
+  handlers["get-session"] = () => Response.json({ user: { ...user, id: "different" } });
+  assert.deepEqual(await account.status(), { ...signedIn, owner: ownerOf("different") });
+  await store.save("unverified");
+  for (const id of [undefined, " ", 5]) {
+    handlers["get-session"] = () => Response.json({ user: { ...user, id } });
+    assert.deepEqual(await account.status(), { state: "offline" });
+  }
+});
+
+test("an offline refresh can only retain the already verified credential's open workspace", async () => {
+  const { account, store, handlers, restart } = fixture();
+  await store.save("known");
+  assert.deepEqual(await account.status(), signedIn);
+  handlers["get-session"] = () => Response.json(null, { status: 503 });
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await account.status(), { state: "offline", keepWorkspace: true });
+  }
+  assert.deepEqual(await restart().status(), { state: "offline" });
+  await store.save("unknown");
+  assert.deepEqual(await account.status(), { state: "offline" });
+  handlers["get-session"] = () => Response.json(null);
+  assert.deepEqual(await account.status(), signedOut);
+});
 
 test("the code and viewer are public projections and the bearer stays scoped to session requests", async () => {
   const { account, store, requests, handlers, opened, advance, restart } = fixture();
@@ -236,6 +273,8 @@ test("only an explicit null session or an unsupported credential clears a saved 
     Response.json(null, { status: 503 }),
     Response.json({ code: "UNAUTHORIZED" }, { status: 401 }),
     Response.json({ user: { id: "x" } }),
+    Response.json({ user }),
+    Response.json({ user: { ...user, id: " " } }),
   ]) {
     handlers["get-session"] = () => response;
     assert.deepEqual(await account.status(), { state: "offline" });
@@ -302,8 +341,12 @@ test("sign-out refreshes a replaced credential without deleting or revoking the 
   assert.deepEqual(await account.status(), signedIn);
   await store.save("second");
   const replacement = { name: "Grace", email: "grace@example.test" };
-  handlers["get-session"] = () => Response.json({ user: replacement });
-  assert.deepEqual(await account.signOut(), { ...signedIn, user: replacement });
+  handlers["get-session"] = () => Response.json({ user: { ...replacement, id: "other" } });
+  assert.deepEqual(await account.signOut(), {
+    ...signedIn,
+    user: replacement,
+    owner: ownerOf("other"),
+  });
   assert.ok((await store.load()) === "second");
   assert.ok(!requests.includes("sign-out"));
 });
@@ -323,10 +366,10 @@ test("sign-out during a refresh stays bound to the displayed account", async () 
   await verifying.promise;
   const leaving = account.signOut();
   const replacement = { name: "Grace", email: "grace@example.test" };
-  handlers["get-session"] = () => Response.json({ user: replacement });
-  response.resolve(Response.json({ user: replacement }));
+  handlers["get-session"] = () => Response.json({ user: { ...replacement, id: "other" } });
+  response.resolve(Response.json({ user: { ...replacement, id: "other" } }));
   await refresh;
-  assert.deepEqual(await leaving, { ...signedIn, user: replacement });
+  assert.deepEqual(await leaving, { ...signedIn, user: replacement, owner: ownerOf("other") });
   assert.ok((await store.load()) === "second");
   assert.ok(!requests.includes("sign-out"));
 });
@@ -356,7 +399,7 @@ test("an invalidated session is signed out even if the credential cannot be remo
   assert.deepEqual(account.cancelSignIn(), signedOut);
   assert.deepEqual(await account.startSignIn(), pending);
   advance();
-  handlers["get-session"] = () => Response.json({ user });
+  handlers["get-session"] = () => Response.json({ user: { ...user, id: "internal" } });
   assert.deepEqual(await account.status(), { ...signedIn, temporary: true });
   assert.ok((await store.load()) === "expired");
 });
@@ -469,7 +512,7 @@ test("sign-out cannot be undone by a pending restore", async () => {
   const checking = account.status();
   await started.promise;
   const done = account.signOut();
-  response.resolve(Response.json({ user }));
+  response.resolve(Response.json({ user: { ...user, id: "internal" } }));
   assert.deepEqual(await checking, signedOut);
   assert.deepEqual(await done, signedOut);
   assert.ok((await store.load()) === null);

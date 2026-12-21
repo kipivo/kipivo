@@ -142,7 +142,7 @@
   .studio-side {
     @apply shrink-0;
     &.studio-left {
-      @apply w-[clamp(13.25rem,18vw,16.5rem)] border-r border-line bg-ink/[0.025];
+      @apply w-[clamp(14rem,19vw,17rem)] border-r border-line bg-ink/[0.025];
     }
     &.studio-right {
       @apply w-[clamp(19.5rem,25vw,24rem)] border-l border-line;
@@ -150,16 +150,18 @@
   }
   /* Keep the canvas at full width while a nested dialog defers the drawer transition. */
   @media (width < 960px) {
-    .studio-side {
-      @apply fixed inset-y-0 z-10;
+    .studio-side.studio-right {
+      @apply fixed inset-y-0 right-0 z-10;
       &:not(:has(dialog[open])) {
         display: none;
       }
-      &.studio-left {
-        @apply left-0 bg-canvas;
-      }
-      &.studio-right {
-        @apply right-0;
+    }
+  }
+  @media (width < 840px) {
+    .studio-side.studio-left {
+      @apply fixed inset-y-0 left-0 z-10 bg-canvas;
+      &:not(:has(dialog[open])) {
+        display: none;
       }
     }
   }

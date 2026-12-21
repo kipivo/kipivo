@@ -85,18 +85,34 @@ export const workspace = {
   inspect: (key: string, action: Inspect) => commands.inspectProject(key, action),
   approve: (key: string, proposal: { patch: string; revision: string }, locale: DialogLocale) =>
     commands.approvePatch(key, proposal.patch, proposal.revision, locale),
-  load: () => commands.loadLibrary(),
-  save: (revision: string, content: string | null) => commands.saveLibrary(revision, content),
+  enter: (owner: string) => commands.newChat(true, owner),
+  // Late writes from an unmounted window must always target their original owner.
+  library: (owner: string) => ({
+    load: () => commands.loadLibrary(owner),
+    save: (revision: string, content: string | null) =>
+      commands.saveLibrary(owner, revision, content),
+  }),
 };
 export type Inspection = Awaited<ReturnType<typeof workspace.inspect>>;
 
-export const transport = {
-  start,
-  reset: (clearFolder: boolean) => commands.newChat(clearFolder),
-  choose: () => commands.chooseFolder(),
-  requestAccess: (access: ChatAccess, locale: DialogLocale) =>
-    commands.requestChatAccess(access, locale),
-  stopPrevious: () => commands.stopReply(null),
-};
+// A provider can finish shutting down after a different workspace has replaced
+// it. Check ownership at dispatch so its continuation cannot reset the new chat.
+export function createTransport(current: () => boolean) {
+  function host() {
+    if (!current()) throw "STOPPED";
+    return commands;
+  }
+  return {
+    start: (...args: Parameters<typeof start>) => {
+      host();
+      return start(...args);
+    },
+    reset: (clearFolder: boolean) => host().newChat(clearFolder, null),
+    choose: () => host().chooseFolder(),
+    requestAccess: (access: ChatAccess, locale: DialogLocale) =>
+      host().requestChatAccess(access, locale),
+    stopPrevious: () => host().stopReply(null),
+  };
+}
 
-export type Transport = typeof transport;
+export type Transport = ReturnType<typeof createTransport>;

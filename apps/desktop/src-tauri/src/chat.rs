@@ -15,7 +15,18 @@ use tauri::{CloseRequestApi, Manager, Runtime, State, Window, ipc::Channel};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[tauri::command]
-pub fn new_chat(chat: State<'_, Chat>, clear_folder: bool) -> Result<Option<String>, ChatError> {
+pub async fn new_chat(
+    chat: State<'_, Chat>,
+    clear_folder: bool,
+    workspace: Option<String>,
+) -> Result<Option<String>, ChatError> {
+    if let Some(owner) = workspace {
+        if !clear_folder {
+            return Err(ChatError::ChatUnavailable);
+        }
+        chat.switch_workspace(owner).await?;
+        return Ok(None);
+    }
     chat.reset(clear_folder)
 }
 
@@ -46,19 +57,23 @@ async fn background<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn load_library(library: State<'_, Library>) -> Result<library::Stored, ChatError> {
+pub async fn load_library(
+    library: State<'_, Library>,
+    owner: String,
+) -> Result<library::Stored, ChatError> {
     let store = library.inner().clone();
-    background(move || store.load()).await
+    background(move || store.load(&owner)).await
 }
 
 #[tauri::command]
 pub async fn save_library(
     library: State<'_, Library>,
+    owner: String,
     revision: String,
     content: Option<String>,
 ) -> Result<String, ChatError> {
     let store = library.inner().clone();
-    background(move || store.save(&revision, content.as_deref())).await
+    background(move || store.save(&owner, &revision, content.as_deref())).await
 }
 
 #[tauri::command]
@@ -218,8 +233,11 @@ async fn scratch_folder<R: Runtime>(window: &Window<R>) -> Result<PathBuf, ChatE
         .path()
         .app_local_data_dir()
         .map_err(|_| ChatError::ChatUnavailable)?
-        .join("scratch");
+        .join(format!("scratch-{}", window.state::<Chat>().workspace()?));
     tauri::async_runtime::spawn_blocking(move || {
+        if scratch.is_symlink() {
+            return Err(ChatError::ScratchCreateFailed);
+        }
         std::fs::create_dir_all(&scratch).map_err(|_| ChatError::ScratchCreateFailed)?;
         Ok(scratch)
     })

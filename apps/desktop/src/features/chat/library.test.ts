@@ -100,9 +100,9 @@ test("edits coalesce behind the in-flight revision and deletion wins over queued
   const write = writer({ save }, "start", report);
   const first = write(sample());
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-  await write(sample("stale"));
+  expect(write(sample("stale"))).toBe(first);
   const latest = sample("latest");
-  await write(latest);
+  expect(write(latest)).toBe(first);
   resolve("a");
   await first;
   expect(save.mock.calls[1]).toEqual(["a", encodeLibrary(latest)]);
@@ -114,8 +114,8 @@ test("edits coalesce behind the in-flight revision and deletion wins over queued
   save.mockReturnValueOnce(blocked.promise).mockResolvedValueOnce("");
   const pending = write(sample("start again"));
   await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(4));
-  await write(sample("do not recreate"));
-  await write(null);
+  expect(write(sample("do not recreate"))).toBe(pending);
+  expect(write(null)).toBe(pending);
   blocked.resolve("c");
   await pending;
   expect(save.mock.calls[4]).toEqual(["c", null]);

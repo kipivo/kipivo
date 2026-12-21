@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test";
 
+test("the simulated desktop shows and reopens chat history without storing it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 920, height: 620 });
+  await page.goto("/");
+  const history = page.getByRole("navigation", { name: "Chat history" });
+  await expect(history).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await editor.fill("Browser draft");
+  await editor.press("Enter");
+  const log = page.getByRole("log");
+  await expect(log).toContainText(/simulated/i);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(log).toHaveCount(0);
+  await history.getByRole("button", { name: "Browser draft" }).click();
+  await expect(log).toContainText("Browser draft");
+  await page.reload();
+  await expect(history).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
+
 test("browser development approves a real device request and forgets it on reload", async ({
   page,
   context,

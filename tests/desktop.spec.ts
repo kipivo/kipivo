@@ -1615,9 +1615,12 @@ async function mockAuth(page: Page) {
       if (route.request().headers().authorization === "Bearer replacement")
         return route.fulfill({
           headers,
-          json: { user: { name: "Grace", email: "grace@example.test" } },
+          json: { user: { id: "user-b", name: "Grace", email: "grace@example.test" } },
         });
-      return route.fulfill({ headers, json: { user: { name: "Ada", email: "ada@example.test" } } });
+      return route.fulfill({
+        headers,
+        json: { user: { id: "user-a", name: "Ada", email: "ada@example.test" } },
+      });
     }
     if (path.endsWith("/sign-out")) {
       state.revoked++;
@@ -1641,7 +1644,7 @@ test("an unconfigured build keeps chat available without touching the keyring", 
   expect(host.reads).toBe(0);
 });
 
-test("cancelling a slow credential prompt closes immediately and preserves the draft and saved session", async ({
+test("cancelling a slow credential prompt keeps the draft until the saved account is verified", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 480, height: 480 });
@@ -1662,10 +1665,11 @@ test("cancelling a slow credential prompt closes immediately and preserves the d
   await draft.fill("Still available");
   gate.resolve("example");
   await expect(signIn).toBeEnabled();
+  await expect(draft).toHaveValue("Still available");
   await signIn.click();
   await expect(page.getByRole("dialog")).toContainText("ada@example.test");
   await page.keyboard.press("Escape");
-  await expect(draft).toHaveValue("Still available");
+  await expect(draft).toHaveValue("");
   expect(host.opened).toHaveLength(0);
 });
 
@@ -1715,7 +1719,7 @@ test("Escape interrupts a delayed code request without opening the system browse
   expect(host.opened).toHaveLength(0);
 });
 
-test("browser sign-in, cancellation, recovery and sign-out preserve the local draft", async ({
+test("cancelled sign-in preserves a guest draft and verified sign-in clears it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 480, height: 480 });
@@ -1751,7 +1755,7 @@ test("browser sign-in, cancellation, recovery and sign-out preserve the local dr
   await page.clock.fastForward(5100);
   await expect(dialog).toContainText("ada@example.test");
   await page.keyboard.press("Escape");
-  await expect(draft).toHaveValue("Keep this draft");
+  await expect(draft).toHaveValue("");
   await page.reload();
   const profile = page.getByRole("button", { name: /ada@example.test/ });
   await expect(profile).toBeVisible();

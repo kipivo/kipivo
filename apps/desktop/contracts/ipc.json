@@ -4,7 +4,7 @@
     "save_token": { "args": { "token": "example" }, "ok": 1 },
     "confirm_token_save": { "args": { "writeId": 1 }, "ok": null },
     "delete_token": { "args": { "token": "example" }, "ok": true },
-    "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
+    "new_chat": { "args": { "clearFolder": false, "workspace": null }, "ok": "example" },
     "provider_settings": { "args": { "action": { "type": "list" } }, "ok": [] },
     "model_catalog": { "args": { "source": "codex" }, "ok": { "models": [] } },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
@@ -18,8 +18,8 @@
       "args": { "key": "missing", "patch": "", "revision": "", "locale": "en" },
       "error": "FOLDER_OPEN_FAILED"
     },
-    "load_library": { "args": {}, "ok": { "revision": "", "content": null } },
-    "save_library": { "args": { "revision": "", "content": null }, "ok": "" },
+    "load_library": { "args": { "owner": "guest" }, "ok": { "revision": "", "content": null } },
+    "save_library": { "args": { "owner": "guest", "revision": "", "content": null }, "ok": "" },
     "request_chat_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
     "start_agent": {
       "args": {

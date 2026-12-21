@@ -7,7 +7,7 @@ export async function workspaceHost(page: Page) {
     let count = 0;
     let folder: string | null = null;
     let known = false;
-    let version = 0;
+    const versions = new Map<string, number>();
     let cancel: (() => void) | undefined;
     let done: (() => void) | undefined;
     let runs = 0;
@@ -31,6 +31,9 @@ export async function workspaceHost(page: Page) {
         async invoke(
           command: string,
           args: {
+            owner: string;
+            workspace: string | null;
+            token: string;
             key: string;
             clearFolder: boolean;
             source: string;
@@ -50,14 +53,39 @@ export async function workspaceHost(page: Page) {
             line: string;
           },
         ) {
-          if (command === "load_token") return null;
-          if (command === "load_library")
-            return { revision: String(version), content: sessionStorage.getItem("mockLibrary") };
-          if (command === "save_library") {
-            if (args.revision !== String(version)) throw "CHAT_BUSY";
-            if (args.content) sessionStorage.setItem("mockLibrary", args.content);
-            else sessionStorage.removeItem("mockLibrary");
-            return String(++version);
+          if (command === "load_token") return sessionStorage.getItem("mockViewer");
+          if (command === "delete_token") {
+            if (args.token !== sessionStorage.getItem("mockViewer")) return false;
+            sessionStorage.removeItem("mockViewer");
+            return true;
+          }
+          if (command === "load_library" || command === "save_library") {
+            const key = args.owner === "guest" ? "mockLibrary" : "mockLibrary:" + args.owner;
+            const version = versions.get(key) ?? 0;
+            if (command === "load_library") {
+              const content = sessionStorage.getItem(key);
+              if (sessionStorage.holdHistory === "next") sessionStorage.holdHistory = key;
+              if (sessionStorage.holdHistory === key) {
+                document.documentElement.dataset.waitingHistory = "true";
+                await new Promise<void>((resolve) =>
+                  window.addEventListener("release-history", () => resolve(), { once: true }),
+                );
+                sessionStorage.removeItem("holdHistory");
+                delete document.documentElement.dataset.waitingHistory;
+              }
+              return { revision: String(version), content };
+            }
+            if (sessionStorage.holdWrite === "next") {
+              sessionStorage.removeItem("holdWrite");
+              await new Promise<void>((resolve) =>
+                window.addEventListener("release-write", () => resolve(), { once: true }),
+              );
+            }
+            if (args.revision !== String(versions.get(key) ?? 0)) throw "CHAT_BUSY";
+            if (args.content) sessionStorage.setItem(key, args.content);
+            else sessionStorage.removeItem(key);
+            versions.set(key, version + 1);
+            return String(version + 1);
           }
           if (command === "provider_settings") return [];
           if (command === "model_catalog") {
@@ -75,6 +103,14 @@ export async function workspaceHost(page: Page) {
             };
           }
           if (command === "new_chat") {
+            if (args.workspace) {
+              cancel?.();
+              known = false;
+              if (pi) {
+                pi = undefined;
+                closePi("STOPPED");
+              }
+            }
             if (active) throw "CHAT_BUSY";
             if (args.clearFolder) folder = null;
             return folder;
@@ -170,6 +206,11 @@ export async function workspaceHost(page: Page) {
             });
           }
           const { prompt, resume, model, access } = args.launch;
+          if (
+            prompt.endsWith("Second account") &&
+            (resume || prompt.includes("First account") || folder || access !== "readOnly")
+          )
+            throw "CHAT_UNAVAILABLE";
           const serial = ++runs;
           const thread = args.events;
           let frames = 0;

@@ -5,6 +5,19 @@ import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
 import type { ChatAccess, DialogLocale, Frame, Inspect, Launch } from "./chat.bindings.gen.ts";
 
+test("a retired provider cannot dispatch a late reset, launch or permission change", async () => {
+  const { createTransport } = await import("./agent/transport.ts");
+  let active = true;
+  const previous = createTransport(() => active);
+  active = false;
+  const stopped = (reason: unknown) => reason === "STOPPED";
+  assert.throws(() => previous.reset(true), stopped);
+  assert.throws(() => previous.requestAccess("workspaceWrite", "en"), stopped);
+  assert.throws(() => previous.choose(), stopped);
+  assert.throws(() => previous.stopPrevious(), stopped);
+  assert.throws(() => previous.start({ kind: "kipivo", access: "readOnly" }, () => {}), stopped);
+});
+
 test("generated chat, terminal and credential commands are separate", async () => {
   const account = await import("./account.bindings.gen.ts");
   const chat = await import("./chat.bindings.gen.ts");
@@ -106,8 +119,9 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { transport, modelCatalog, providerSettings, workspace } =
+  const { createTransport, modelCatalog, providerSettings, workspace } =
     await import("./agent/transport.ts");
+  const transport = createTransport(() => true);
   const { terminal } = await import("./terminal.ts");
   let child: ReturnType<typeof transport.start>;
   const commands = {
@@ -123,8 +137,8 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     reopen_project: () => workspace.reopen("missing"),
     inspect_project: () => workspace.inspect("missing", { type: "files" }),
     approve_patch: () => workspace.approve("missing", { patch: "", revision: "" }, "en"),
-    load_library: workspace.load,
-    save_library: () => workspace.save("", null),
+    load_library: workspace.library("guest").load,
+    save_library: () => workspace.library("guest").save("", null),
     request_chat_access: () => transport.requestAccess("readOnly", "en"),
     start_agent: () => {
       child = transport.start(
@@ -153,8 +167,10 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   }
   await transport.stopPrevious();
   await transport.reset(true);
+  await workspace.enter("guest");
   assert.deepEqual(calls, [
     { name: "stop_reply", args: { channelId: null } },
-    { name: "new_chat", args: { clearFolder: true } },
+    { name: "new_chat", args: { clearFolder: true, workspace: null } },
+    { name: "new_chat", args: { clearFolder: true, workspace: "guest" } },
   ]);
 });

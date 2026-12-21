@@ -7,7 +7,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	newChat: (clearFolder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder }, options),
+	newChat: (clearFolder: boolean, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder, workspace }, options),
 	providerSettings: (action: ProviderAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo[]>("provider_settings", { action }, options),
 	modelCatalog: (source: CatalogSource, options?: InvokeOptions) => __TAURI_INVOKE<Catalog_Serialize>("model_catalog", { source }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
@@ -19,8 +19,8 @@ export const commands = {
 	reopenProject: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reopen_project", { key }, options),
 	inspectProject: (key: string, action: Inspect, options?: InvokeOptions) => __TAURI_INVOKE<Inspection_Serialize>("inspect_project", { key, action }, options),
 	approvePatch: (key: string, patch: string, revision: string, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("approve_patch", { key, patch, revision, locale }, options),
-	loadLibrary: (options?: InvokeOptions) => __TAURI_INVOKE<Stored_Serialize>("load_library", undefined, options),
-	saveLibrary: (revision: string, content: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { revision, content }, options),
+	loadLibrary: (owner: string, options?: InvokeOptions) => __TAURI_INVOKE<Stored_Serialize>("load_library", { owner }, options),
+	saveLibrary: (owner: string, revision: string, content: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { owner, revision, content }, options),
 };
 
 /** Built-in Tauri events */

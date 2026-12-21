@@ -95,6 +95,50 @@ async fn folder_handles_expire_on_reload_and_a_review_cannot_cross_a_reset() {
 }
 
 #[tokio::test]
+async fn account_switch_revokes_picks_permissions_and_live_connections() {
+    let session = Session::default();
+    let path = PathBuf::from("example");
+    let key = project_key(&path);
+    session
+        .select_folder(session.begin_selection().unwrap(), path)
+        .await
+        .unwrap();
+    session
+        .request_access(ChatAccess::FullAccess, async |_| true)
+        .await
+        .unwrap();
+    let (lease, _, _, cancel) = session.reserve(7, Launch::External {}).unwrap();
+    let pending = session.begin_selection().unwrap();
+    assert_eq!(
+        session.switch_workspace("../../other".into()).await,
+        Err(ChatError::ChatUnavailable)
+    );
+    assert!(!*cancel.borrow());
+    let mut switch = pin!(session.switch_workspace("a".repeat(64)));
+    assert!(poll_once(switch.as_mut()).is_pending());
+    assert!(*cancel.borrow());
+    assert!(session.write(7, "stale".into()).is_err());
+    assert_eq!(session.selected_folder(), Ok(None));
+    assert!(session.recalled(&key).is_err());
+    assert_eq!(session.lock().unwrap().access, ChatAccess::ReadOnly);
+    drop(lease);
+    assert_eq!(switch.await, Ok(()));
+    assert_eq!(session.workspace().unwrap(), "a".repeat(64));
+    assert!(
+        session
+            .select_folder(pending, "stale".into())
+            .await
+            .is_err()
+    );
+    assert!(matches!(
+        session.reserve(8, with_access(ChatAccess::FullAccess)),
+        Err(ChatError::AccessRequired)
+    ));
+    session.switch_workspace("guest".into()).await.unwrap();
+    assert_eq!(session.workspace().unwrap(), "guest");
+}
+
+#[tokio::test]
 async fn a_stale_channel_cannot_write_to_or_stop_a_new_connection() {
     let session = Session::default();
     let (lease, _, _job, rx) = session.reserve(2, Launch::External {}).unwrap();

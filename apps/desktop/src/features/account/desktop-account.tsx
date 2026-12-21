@@ -1,13 +1,19 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui";
 import { CircleUserRound, LogIn, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { isDesktopWeb } from "../../lib/runtime.ts";
 import { useDesktopAccount } from "./use-desktop-account.ts";
 
-export function DesktopAccount() {
+export function DesktopAccount({
+  children,
+}: {
+  children: (button: ReactNode, owner: string | null, generation: number) => ReactNode;
+}) {
   const t = useTranslations("app");
   const {
     dialog,
+    workspace,
     account,
     busy,
     opening,
@@ -24,19 +30,22 @@ export function DesktopAccount() {
   } = useDesktopAccount();
   const label = user ? user.name : t(offline ? "account.profileOffline" : "account.signIn");
 
+  const button = (
+    <button
+      className="tool min-w-0"
+      title={user?.email ?? label}
+      aria-label={user ? t("account.profile", { email: user.email }) : label}
+      aria-haspopup="dialog"
+      disabled={busy}
+      onClick={open}
+    >
+      {user || offline ? <CircleUserRound /> : <LogIn />}
+      <span className="max-w-32 truncate max-sm:sr-only">{label}</span>
+    </button>
+  );
   return (
     <>
-      <button
-        className="tool min-w-0"
-        title={user?.email ?? label}
-        aria-label={user ? t("account.profile", { email: user.email }) : label}
-        aria-haspopup="dialog"
-        disabled={busy}
-        onClick={open}
-      >
-        {user || offline ? <CircleUserRound /> : <LogIn />}
-        <span className="max-w-32 truncate max-sm:sr-only">{label}</span>
-      </button>
+      {children(button, workspace.owner ?? null, workspace.generation)}
       <dialog
         ref={dialog}
         aria-labelledby="account-title"
@@ -90,6 +99,9 @@ export function DesktopAccount() {
             </>
           )}
           {offline && <p className="mt-3 text-secondary">{t("account.offline")}</p>}
+          {!isDesktopWeb && (user || offline || account.state === "pending") && (
+            <p className="mt-3 text-xs/5 text-secondary">{t("account.switchNotice")}</p>
+          )}
           {error && (
             <p role="alert" className="mt-3 text-accent">
               {t(

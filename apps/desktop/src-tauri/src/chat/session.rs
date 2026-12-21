@@ -66,6 +66,7 @@ impl Active {
 
 #[derive(Default)]
 struct State {
+    workspace: Option<String>,
     folder: Option<PathBuf>,
     picked: std::collections::BTreeMap<String, PathBuf>,
     access: ChatAccess,
@@ -154,9 +155,54 @@ impl Session {
         state.reset(folder)
     }
 
+    pub(super) fn workspace(&self) -> Result<String, ChatError> {
+        Ok(self
+            .lock()?
+            .workspace
+            .as_deref()
+            .unwrap_or("guest")
+            .to_owned())
+    }
+
+    // Disarm the old workspace before awaiting its process, including an idle
+    // interactive connection. A pending picker or review cannot restore it.
+    pub(super) async fn switch_workspace(&self, owner: String) -> Result<(), ChatError> {
+        if owner != "temporary" {
+            super::library::check_owner(&owner)?;
+        }
+        let (revision, stopped) = {
+            let mut state = self.lock()?;
+            if state.closing {
+                return Err(ChatError::ChatBusy);
+            }
+            state.revision += 1;
+            state.workspace = Some(owner);
+            state.picked.clear();
+            state.folder = None;
+            state.access = ChatAccess::ReadOnly;
+            let stopped = state.active.as_mut().map(|active| {
+                active.input = None;
+                active.stop()
+            });
+            (state.revision, stopped)
+        };
+        if let Some(mut stopped) = stopped {
+            stopped
+                .changed()
+                .await
+                .map_err(|_| ChatError::ChatUnavailable)?;
+        }
+        let state = self.lock()?;
+        if state.revision != revision || state.closing || state.active.is_some() {
+            return Err(ChatError::ChatBusy);
+        }
+        Ok(())
+    }
+
     pub(crate) fn page_started(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.revision += 1;
+        state.workspace = None;
         state.picked.clear();
         state.access = ChatAccess::ReadOnly;
         if let Some(active) = state.active.as_ref().filter(|active| active.may_write) {

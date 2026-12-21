@@ -1,8 +1,17 @@
 import type { conversation } from "@kipivo/client/agent";
 import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/desktop";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  agent,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  createAgent,
+  type Agent,
   builtinModel,
   providerSettings,
   defaultModel,
@@ -36,41 +45,45 @@ type Notice =
 
 type Startup = "opening" | "ready" | "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "STOP_FAILED";
 
-function useChatStartup() {
+function useChatStartup(agent: Agent | null, entry: string | null) {
   const [startup, setStartup] = useState<Startup>(agent ? "opening" : "ready");
   const [profiles, setProfiles] = useState<ProviderInfo[]>([]);
   const opening = useRef(false);
-  const open = useCallback(async (stopPrevious: boolean) => {
-    // Strict Mode can replay the effect before the first IPC call resolves.
-    if (!agent || opening.current) return;
-    opening.current = true;
-    setStartup("opening");
-    try {
-      if (stopPrevious) {
-        try {
-          await agent.stopPrevious();
-        } catch {
-          setStartup("STOP_FAILED");
-          return;
+  const open = useCallback(
+    async (stopPrevious: boolean) => {
+      // Strict Mode can replay the effect before the first IPC call resolves.
+      if (!agent || opening.current) return;
+      opening.current = true;
+      setStartup("opening");
+      try {
+        if (stopPrevious) {
+          try {
+            await agent.stopPrevious();
+          } catch {
+            setStartup("STOP_FAILED");
+            return;
+          }
         }
-      }
-      // A reload loses all visible context. Clear both the native thread and its folder.
-      const folder = await agent.newChat(true, "codex");
-      if (isDesktop && folder === null) {
-        // An unavailable local runtime must not block external models.
-        const saved = await providerSettings({ type: "list" }).catch(() => []);
-        if (saved?.[0]) {
-          await agent.switchSource(builtinModel(saved[0]));
-          setProfiles(saved);
+        // Account switches also retire old native connections and folder grants.
+        const folder =
+          isDesktop && entry ? await workspace.enter(entry) : await agent.newChat(true, "codex");
+        if (isDesktop && folder === null) {
+          // An unavailable local runtime must not block external models.
+          const saved = await providerSettings({ type: "list" }).catch(() => []);
+          if (saved?.[0]) {
+            await agent.switchSource(builtinModel(saved[0]));
+            setProfiles(saved);
+          }
         }
+        setStartup(folder === null ? "ready" : "CHAT_UNAVAILABLE");
+      } catch (reason) {
+        setStartup(reason === "CHAT_BUSY" ? "CHAT_BUSY" : "CHAT_UNAVAILABLE");
+      } finally {
+        opening.current = false;
       }
-      setStartup(folder === null ? "ready" : "CHAT_UNAVAILABLE");
-    } catch (reason) {
-      setStartup(reason === "CHAT_BUSY" ? "CHAT_BUSY" : "CHAT_UNAVAILABLE");
-    } finally {
-      opening.current = false;
-    }
-  }, []);
+    },
+    [agent, entry],
+  );
   useEffect(() => {
     void open(false);
   }, [open]);
@@ -78,7 +91,7 @@ function useChatStartup() {
   return { startup, stopPrevious, retry: () => void open(stopPrevious), profiles, setProfiles };
 }
 
-function useModelCatalog(ready: boolean) {
+function useModelCatalog(agent: Agent | null, ready: boolean) {
   const [groups, setGroups] = useState(
     () => agent?.choices.map((kind) => [defaultModel(kind)]) ?? [],
   );
@@ -99,19 +112,30 @@ function useModelCatalog(ready: boolean) {
       pending.current = false;
       setRefreshing(false);
     }
-  }, []);
+  }, [agent]);
   useEffect(() => {
     if (ready) void refreshModels();
   }, [ready, refreshModels]);
   return { models: groups.flat(), refreshing, refreshModels };
 }
 
-export function useChat() {
+export function useChat(owner: string | null, switched: boolean) {
   const { locale } = useLocale();
-  const { startup, stopPrevious, retry, profiles, setProfiles } = useChatStartup();
-  const external = useModelCatalog(startup === "ready");
+  const mounted = useRef(false);
+  const [agent] = useState(() => createAgent(() => mounted.current));
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const { startup, stopPrevious, retry, profiles, setProfiles } = useChatStartup(
+    agent,
+    switched ? (owner ?? "temporary") : null,
+  );
+  const external = useModelCatalog(agent, startup === "ready");
   const catalog = { ...external, models: [...profiles.map(builtinModel), ...external.models] };
-  const work = useWorkbench();
+  const work = useWorkbench(owner);
   const { current, transcript, paused } = work.desk;
   const dispatch = (action: Parameters<typeof conversation>[1]) =>
     work.dispatch({ type: "event", action });
@@ -247,7 +271,8 @@ export function useChat() {
         const thread = reconnect ? current : blankThread(key);
         setAccess("readOnly");
         setFolder(next);
-        if (reconnect && agent) await agent.newChat(false, kind, completedExchanges(thread));
+        if (mounted.current && reconnect && agent)
+          await agent.newChat(false, kind, completedExchanges(thread));
         work.dispatch({
           type: "open",
           thread,
@@ -278,6 +303,7 @@ export function useChat() {
       const revision = draftRevision.current;
       const keep = !!folder && thread.project === current.project;
       let next = await agent.newChat(!keep, kind, completedExchanges(thread));
+      if (!mounted.current) return;
       if (thread.project && !keep) {
         next = isDesktop
           ? await workspace.reopen(thread.project).catch(() => null)
@@ -310,7 +336,16 @@ export function useChat() {
   }
 
   async function run(ticket: Ticket, task?: Task) {
-    if (!agent || busy || blocked || active.current || changePending.current || detached) return;
+    if (
+      !mounted.current ||
+      !agent ||
+      busy ||
+      blocked ||
+      active.current ||
+      changePending.current ||
+      detached
+    )
+      return;
     const { selection: target, draft: payload, access: profile } = ticket;
     const prompt = task?.goal ?? payload?.text.trim() ?? "";
     if (!prompt) return;
@@ -386,6 +421,8 @@ export function useChat() {
         changePending.current = false;
         setChanging(false);
       }
+      // A queued assignment may have been awaiting a source change during sign-out.
+      if (!mounted.current) return;
       setChosen(assigned ? selection : target);
       try {
         const turn = agent.sendMessage(
