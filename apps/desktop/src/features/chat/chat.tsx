@@ -43,7 +43,6 @@ export function Chat({ account, terminal }: ChatProps) {
     catalog,
     selection,
     changeModel,
-    needsHistoryConsent,
     kind,
     access,
     changeAccess,
@@ -70,11 +69,17 @@ export function Chat({ account, terminal }: ChatProps) {
       : "max-h-[min(28vh,240px)]";
   const sendLabel = t(canChat ? "send" : "copyPrompt");
   const hints = {
-    readOnly: kind === "acp" ? "acpDisclaimer" : "disclaimer",
+    readOnly: "disclaimer",
     workspaceWrite: "permissions.workspaceHint",
     fullAccess: "permissions.fullHint",
   } as const;
-  const hint = !canChat ? "previewHint" : isDesktopWeb ? "demoHint" : hints[access];
+  const hint = !canChat
+    ? "previewHint"
+    : isDesktopWeb
+      ? "demoHint"
+      : kind === "acp"
+        ? "acpDisclaimer"
+        : hints[access];
   return (
     <div className="flex h-dvh flex-col text-sm leading-[1.55]">
       <header className="flex flex-wrap items-center justify-between pt-4.5 pr-6 pb-2.5 pl-4 max-sm:px-2 narrow:px-1 short:pt-2.5 short:pb-0 max-sm:[&_.tool]:px-1.5 narrow:[&_button.tool]:px-1.25">
@@ -233,7 +238,6 @@ export function Chat({ account, terminal }: ChatProps) {
                     {...catalog}
                     selection={selection}
                     onChange={changeModel}
-                    needsHistoryConsent={needsHistoryConsent}
                     hasHistory={!empty}
                     permissions={{
                       access,

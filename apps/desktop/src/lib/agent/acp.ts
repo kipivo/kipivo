@@ -51,13 +51,17 @@ function connect(transport: Transport) {
       }),
     });
   const { agent } = connection;
-  const child = openInteractive(transport, "external", {
-    line(line) {
-      const message = decodeMessage(line, current ? sessionId : undefined);
-      if (message) incoming.enqueue(message);
+  const child = openInteractive(
+    transport,
+    { kind: "external" },
+    {
+      line(line) {
+        const message = decodeMessage(line, current ? sessionId : undefined);
+        if (message) incoming.enqueue(message);
+      },
+      closed: () => connection.close(),
     },
-    closed: () => connection.close(),
-  });
+  );
   const { started, disconnect, close } = child;
   void connection.closed.then(() => disconnect("ACP_FAILED"));
 

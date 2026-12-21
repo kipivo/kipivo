@@ -13,7 +13,7 @@ fn codex() -> Launch {
         model: None,
         prompt: "test".into(),
         resume: None,
-        access: CodexAccess::ReadOnly,
+        access: ChatAccess::ReadOnly,
     }
 }
 
@@ -198,7 +198,7 @@ async fn only_a_confirmed_current_selection_closes_an_idle_interactive_process()
     assert!(session.write(1, "stale".into()).is_err());
 }
 
-fn with_access(access: CodexAccess) -> Launch {
+fn with_access(access: ChatAccess) -> Launch {
     Launch::Codex {
         model: None,
         prompt: "test".into(),
@@ -210,10 +210,13 @@ fn with_access(access: CodexAccess) -> Launch {
 #[tokio::test]
 async fn access_requires_a_picked_project_and_native_confirmation() {
     let session = Session::default();
-    let write = CodexAccess::WorkspaceWrite;
-    let full = CodexAccess::FullAccess;
+    let write = ChatAccess::WorkspaceWrite;
+    let full = ChatAccess::FullAccess;
     let denied = |access| {
         matches!(
+            session.reserve(1, Launch::Pi { access }),
+            Err(ChatError::AccessRequired)
+        ) && matches!(
             session.reserve(1, with_access(access)),
             Err(ChatError::AccessRequired)
         )
@@ -249,8 +252,13 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
     );
     assert!(!session.request_access(full, async |_| false).await.unwrap());
     assert!(denied(full));
-    for id in [1, 2] {
-        let (lease, folder, _, _) = session.reserve(id, with_access(write)).unwrap();
+    for launch in [
+        with_access(write),
+        Launch::External {},
+        Launch::Pi { access: write },
+        with_access(write),
+    ] {
+        let (lease, folder, _, _) = session.reserve(1, launch).unwrap();
         assert_eq!(folder.as_ref(), Some(&project));
         assert_eq!(
             session.request_access(full, async |_| true).await,
@@ -259,7 +267,7 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
         drop(lease);
     }
     session
-        .request_access(CodexAccess::ReadOnly, async |_| {
+        .request_access(ChatAccess::ReadOnly, async |_| {
             panic!("no confirmation for read-only")
         })
         .await
@@ -267,13 +275,13 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
     assert!(denied(write));
     assert!(session.request_access(full, async |_| true).await.unwrap());
     assert!(denied(write));
-    for id in 3..=5 {
-        let (lease, folder, _, _) = session.reserve(id, with_access(full)).unwrap();
+    for launch in [Launch::Pi { access: full }, with_access(full)] {
+        let (lease, folder, _, _) = session.reserve(3, launch).unwrap();
         assert_eq!(folder.as_ref(), Some(&project));
         drop(lease);
     }
     session
-        .request_access(CodexAccess::ReadOnly, async |_| unreachable!())
+        .request_access(ChatAccess::ReadOnly, async |_| unreachable!())
         .await
         .unwrap();
     assert!(denied(full));
@@ -284,18 +292,20 @@ async fn access_requires_a_picked_project_and_native_confirmation() {
 #[tokio::test]
 async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approvals() {
     let session = Session::default();
-    let write = CodexAccess::WorkspaceWrite;
+    let write = ChatAccess::WorkspaceWrite;
     session
         .select_folder(session.begin_selection().unwrap(), "first".into())
         .await
         .unwrap();
     let approve = || session.request_access(write, async |_| true);
     let assert_revoked = || {
-        for mode in [write, CodexAccess::FullAccess] {
-            assert!(matches!(
-                session.reserve(1, with_access(mode)),
-                Err(ChatError::AccessRequired)
-            ));
+        for mode in [write, ChatAccess::FullAccess] {
+            for launch in [with_access(mode), Launch::Pi { access: mode }] {
+                assert!(matches!(
+                    session.reserve(1, launch),
+                    Err(ChatError::AccessRequired)
+                ));
+            }
         }
     };
     approve().await.unwrap();
@@ -325,15 +335,17 @@ async fn a_reload_reset_or_folder_change_revokes_writes_and_rejects_late_approva
         assert_eq!(request.await, Err(ChatError::AccessRequired));
         assert_revoked();
     }
-    for access in [write, CodexAccess::FullAccess] {
-        session
-            .request_access(access, async |_| true)
-            .await
-            .unwrap();
-        let (lease, _, _, cancel) = session.reserve(4, with_access(access)).unwrap();
-        session.page_started();
-        assert!(*cancel.borrow());
-        drop(lease);
-        assert_revoked();
+    for access in [write, ChatAccess::FullAccess] {
+        for launch in [with_access(access), Launch::Pi { access }] {
+            session
+                .request_access(access, async |_| true)
+                .await
+                .unwrap();
+            let (lease, _, _, cancel) = session.reserve(4, launch).unwrap();
+            session.page_started();
+            assert!(*cancel.borrow());
+            drop(lease);
+            assert_revoked();
+        }
     }
 }

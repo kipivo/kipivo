@@ -43,6 +43,10 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     projects: [
       { root: scripts, test: { name: "scripts", include: ["**/*.test.mjs"] } },
+      {
+        root: resolve(root, "crates/agent"),
+        test: { name: "pi-tools", include: ["src/**/*.test.mjs"] },
+      },
       ...projects,
     ],
     coverage: {

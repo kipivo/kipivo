@@ -3,7 +3,7 @@ import { locales } from "@kipivo/i18n";
 import { desktopErrorCode, desktopErrorKey, i18n } from "@kipivo/i18n/desktop";
 import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
-import type { CodexAccess, DialogLocale, Frame, Launch } from "./chat.bindings.gen.ts";
+import type { ChatAccess, DialogLocale, Frame, Launch } from "./chat.bindings.gen.ts";
 
 test("generated chat, terminal and credential commands are separate", async () => {
   const account = await import("./account.bindings.gen.ts");
@@ -26,7 +26,7 @@ test("generated chat, terminal and credential commands are separate", async () =
     "chooseFolder",
     "modelCatalog",
     "newChat",
-    "requestCodexAccess",
+    "requestChatAccess",
     "startAgent",
     "stopReply",
     "writeAgent",
@@ -40,16 +40,16 @@ test("the bridge covers every launch and process frame", () => {
   } satisfies { [E in Frame as E["type"]]: E };
   const launches = {
     codex: { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
-    pi: { kind: "pi" },
+    pi: { kind: "pi", access: "readOnly" },
     external: { kind: "external" },
   } satisfies { [E in Launch as E["kind"]]: E };
   assert.deepEqual(ipc.frames, frames);
   assert.deepEqual(ipc.launches, launches);
   const access = { readOnly: true, workspaceWrite: true, fullAccess: true } satisfies Record<
-    CodexAccess,
+    ChatAccess,
     true
   >;
-  assert.deepEqual(ipc.codexAccess, Object.keys(access));
+  assert.deepEqual(ipc.chatAccess, Object.keys(access));
   assert.deepEqual(ipc.dialogLocales, locales satisfies readonly DialogLocale[]);
 });
 
@@ -102,7 +102,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     model_catalog: () => modelCatalog("codex"),
     new_chat: () => transport.reset(false),
     choose_folder: transport.choose,
-    request_codex_access: () => transport.requestAccess("readOnly", "en"),
+    request_chat_access: () => transport.requestAccess("readOnly", "en"),
     start_agent: () => {
       child = transport.start(
         { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },

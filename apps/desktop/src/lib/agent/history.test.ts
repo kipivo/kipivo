@@ -66,32 +66,21 @@ test("short exchanges can use the first turn's unused budget and the current req
   assert.ok(text.endsWith(request));
 });
 
-test("only confirmed destinations receive completed visible text, never partial output or nested prompts", () => {
+test("history includes completed visible text, never partial output or nested prompts", () => {
   const history = createHistory();
-  const failed = history.begin("A", 0, "discarded");
+  const failed = history.begin(0, "discarded");
   failed.receive({ type: "message", text: "partial" });
-  assert.equal(history.needsConsent("B"), false);
-  const first = history.begin("A", 0, "original");
+  const first = history.begin(0, "original");
   first.receive({ type: "working" });
   first.receive({ type: "delta", text: "draft" });
   first.receive({ type: "replace", text: "corrected" });
   first.receive({ type: "message", text: "next" });
   first.receive({ type: "delta", text: " part" });
   assert.equal(first.commit(), 1);
-  assert.equal(history.needsConsent("A"), false);
-  assert.throws(
-    () => history.begin("B", 0, "not authorized"),
-    (reason) => reason === "HISTORY_REQUIRED",
-  );
-  history.approve("B");
-  const second = history.begin("B", 0, "follow up");
+  const second = history.begin(0, "follow up");
   second.receive({ type: "message", text: "done" });
   assert.equal(second.commit(), 2);
-  assert.equal(history.needsConsent("B"), false);
-  assert.equal(history.needsConsent("A"), true);
-  assert.equal(history.needsConsent("C"), true);
-  history.approve("C");
-  const third = history.begin("C", 0, "question");
+  const third = history.begin(0, "question");
   assert.deepEqual(exchanges(third.prompt), [
     { user: "original", assistant: "corrected\n\nnext part" },
     { user: "follow up", assistant: "done" },

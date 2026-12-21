@@ -1,5 +1,5 @@
 import { desktopErrorCode } from "@kipivo/i18n/desktop";
-import type { Provider } from "./session.ts";
+import type { ChatAccess, Provider } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
 export const startTimeout = 30_000;
@@ -11,11 +11,11 @@ type Peer = Required<Provider> & { readonly retryable?: boolean };
 
 // Only retry setup on the next explicit send. Never replay a prompt or silently
 // replace an established conversation.
-export function interactiveProvider(connect: () => Peer): Provider {
+export function interactiveProvider(connect: (access: ChatAccess) => Peer): Provider {
   let peer: Peer | undefined;
   return {
     send(prompt, receive, options) {
-      if (!peer || peer.retryable) peer = connect();
+      if (!peer || peer.retryable) peer = connect(options?.access ?? "readOnly");
       return peer.send(prompt, receive, options);
     },
     async close() {
@@ -27,10 +27,10 @@ export function interactiveProvider(connect: () => Peer): Provider {
 // One process per conversation. Only the provider interprets records on its channel.
 export function openInteractive(
   transport: Transport,
-  kind: "external" | "pi",
+  launch: Extract<Parameters<Transport["start"]>[0], { kind: "external" | "pi" }>,
   sink: { line(line: string): void; closed(code: string): void },
 ) {
-  const fallback = kind === "pi" ? "PI_FAILED" : "ACP_FAILED";
+  const fallback = launch.kind === "pi" ? "PI_FAILED" : "ACP_FAILED";
   let ready!: (cwd?: string) => void;
   const started = new Promise<string | undefined>((resolve) => {
     ready = resolve;
@@ -39,7 +39,7 @@ export function openInteractive(
   let failure: string | undefined;
   let exited = false;
   let stopping: Promise<boolean> | undefined;
-  const child = transport.start({ kind }, (frame) => {
+  const child = transport.start(launch, (frame) => {
     if (failure) {
       // Native admission may have raced an early stop.
       if (frame.type === "ready") void child.stop().catch(() => {});

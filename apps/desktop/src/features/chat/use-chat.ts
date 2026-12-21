@@ -7,7 +7,7 @@ import {
   discoverModels,
   selectModel,
   sourceKey,
-  type CodexAccess,
+  type ChatAccess,
   type ModelSelection,
   type Turn,
 } from "../../lib/agent.ts";
@@ -85,7 +85,7 @@ export function useChat() {
   const [chosen, setChosen] = useState<ModelSelection | null>(null);
   const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
-  const [access, setAccess] = useState<CodexAccess>("readOnly");
+  const [access, setAccess] = useState<ChatAccess>("readOnly");
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const draftRevision = useRef(0);
@@ -133,9 +133,9 @@ export function useChat() {
     }
   }
 
-  function changeAccess(next: CodexAccess) {
+  function changeAccess(next: ChatAccess) {
     return change(async () => {
-      if (!agent || kind !== "codex" || next === access) return;
+      if (!agent || kind === "acp" || next === access) return;
       if (await agent.requestAccess(next, locale)) {
         setAccess(next);
         setNotice(null);
@@ -144,7 +144,7 @@ export function useChat() {
     }, "ACCESS_REQUIRED");
   }
 
-  function changeModel(next: ModelSelection, shareHistory = false) {
+  function changeModel(next: ModelSelection) {
     if (busy || blocked || active.current || changePending.current) return;
     if (sourceKey(next.model) === sourceKey(selection.model)) {
       setChosen(next);
@@ -152,9 +152,8 @@ export function useChat() {
     }
     void change(async () => {
       if (!agent) return;
-      await agent.switchSource(next.model, shareHistory);
+      await agent.switchSource(next.model);
       setChosen(next);
-      setAccess("readOnly");
       setNotice(null);
       input.current?.focus();
     }, "CHAT_UNAVAILABLE");
@@ -216,7 +215,7 @@ export function useChat() {
           start();
           dispatch(event);
         },
-        { access, selection },
+        { access: kind === "acp" ? "readOnly" : access, selection },
       );
       start();
       active.current = turn;
@@ -263,7 +262,6 @@ export function useChat() {
     },
     selection,
     changeModel,
-    needsHistoryConsent: agent?.needsHistoryConsent ?? (() => false),
     kind,
     access,
     changeAccess,

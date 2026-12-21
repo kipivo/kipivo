@@ -6,7 +6,7 @@ const members = new Map([
   [host, "kipivo-desktop"],
   [agent, "kipivo-agent"],
 ]);
-const agentDependencies = new Set(["serde", "tokio", "process-wrap", "portable-pty"]);
+const agentDependencies = new Set(["serde", "tokio", "process-wrap", "portable-pty", "tempfile"]);
 
 // Use Cargo's resolved package names, including aliases, build scripts and other targets.
 export function checkNativeArchitecture(metadata) {
@@ -41,7 +41,7 @@ export function checkNativeArchitecture(metadata) {
         if (dep.name === "rustix" && dep.target === "cfg(unix)" && !dep.kind) continue;
         // Only IPC types opt in to Specta. Tauri stays in the host.
         if (dep.name === "specta" && dep.optional && !dep.kind) continue;
-        if (dep.kind === "dev" && ["tempfile", "serde_json"].includes(dep.name)) continue;
+        if (dep.kind === "dev" && dep.name === "serde_json") continue;
         errors.push(`${unit}: keep "${dep.name}" outside the local agent`);
       }
     }

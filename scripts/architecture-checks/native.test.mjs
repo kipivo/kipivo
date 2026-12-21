@@ -28,7 +28,7 @@ function workspace() {
           { name: "portable-pty" },
           { name: "rustix", target: "cfg(unix)" },
           { name: "dunce", target: "cfg(windows)" },
-          { name: "tempfile", kind: "dev" },
+          { name: "tempfile" },
         ],
       },
     ],
@@ -42,12 +42,11 @@ test("only the desktop host depends on the local agent", () => {
     { name: "tauri", rename: "shell", target: "cfg(windows)" },
     { name: "reqwest", kind: "build" },
     { name: "keyring-core", kind: "dev" },
-    { name: "tempfile" },
     { name: "kipivo-desktop", path: host },
   );
   const errors = checkNativeArchitecture(data);
-  assert.equal(errors.length, 5);
-  for (const name of ["tauri", "reqwest", "keyring-core", "tempfile", "kipivo-desktop"]) {
+  assert.equal(errors.length, 4);
+  for (const name of ["tauri", "reqwest", "keyring-core", "kipivo-desktop"]) {
     assert.ok(errors.some((message) => message.includes(`"${name}"`)));
   }
 });

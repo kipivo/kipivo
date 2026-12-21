@@ -15,25 +15,25 @@ On Windows, the agent converts canonical paths to ordinary drive paths when the 
 
 ## Choose a model
 
-Open the model name in the composer. Use the left rail to browse a source or favorites. Search across providers by model name, provider or tool. For example, `pi` lists the models configured through Pi, and `pi gemini` narrows them to Gemini. Matching names from different providers show their source. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
+Open the model name in the composer. Use the left rail to browse a source or favorites. The Pi icon groups all Pi providers. Open **+** to browse one provider. Search across providers by model name, provider or tool. For example, `pi` lists the models configured through Pi, and `pi gemini` narrows them to Gemini. Matching names from different providers show their source. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
 
-For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project and draft. It revokes any current write grant.
+For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project, draft and permissions.
 
-The first time another source needs earlier messages in this chat, review the destination and choose **Switch and continue**. Switching alone sends no messages. Your next send shares completed questions and visible replies, which may include code. When you return to a resumable thread, Kipivo supplies only the turns it missed. Other sources receive the available conversation again when they restart. To keep earlier messages private, cancel and start a new chat before switching.
+Switching alone sends no messages. Your next send automatically shares completed questions and visible replies, which may include code. When you return to a resumable thread, Kipivo supplies only the turns it missed. Other sources receive the available conversation again when they restart. To keep earlier messages private, start a new chat before sending.
 
-The current message and any quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, a confirmed folder change or a reload clears the history and sharing choices.
+The current message and any quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, a confirmed folder change or a reload clears the history.
 
 If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Select **+** at the bottom of the source rail, then **Refresh models** after installing a CLI or connecting another provider. Choose a source to browse its models. Refreshing keeps your chat, folder, draft, selected model and permissions. Environment overrides such as `KIPIVO_ACP_BIN` require restarting the app.
 
-## Choose Codex permissions
+## Choose chat permissions
 
 In the desktop app, choose a folder, then open the lock next to Send or **File permissions** in the model picker. Check the project path in the native confirmation dialog before allowing writes. Cancelling keeps the current permissions. Changing permissions keeps the conversation and draft.
 
-- **Read-only** is the default. Codex can inspect files and suggest changes. You can return to this mode at any time between replies.
-- **Workspace write** lets Codex edit project files and run commands under its `workspace-write` sandbox for this chat. Codex can also allow writes to temporary directories.
-- **Full access** runs every subsequent message in this chat without the Codex sandbox. Commands can use the network and change or delete files outside the project with your OS permissions.
+- **Read-only** is the default. Codex and Pi can inspect files and suggest changes. You can return to this mode at any time between replies.
+- **Workspace write** lets Codex edit project files and run commands under its `workspace-write` sandbox for this chat. Codex can also allow writes to temporary directories. Pi can create and edit project files without shell access.
+- **Full access** allows Codex and Pi to edit files and run commands without a sandbox. Commands can use the network and change or delete files outside the project with your OS permissions.
 
-Both write modes remain active after a completed, stopped or failed reply. To revoke access, open the permission menu and choose **Read-only**. Choosing or removing a folder, starting a new chat, switching agents or reloading the window also resets Codex to read-only. Choosing a folder starts a new conversation and keeps your draft. Stopping a reply or revoking access does not undo changes already made. The browser preview has no permission selector.
+Codex and Pi share the same setting across models, providers and replies, including stopped or failed replies. To revoke access, open the permission menu and choose **Read-only**. Choosing or removing a folder, starting a new chat or reloading the window resets both agents to read-only. Choosing a folder starts a new conversation and keeps your draft. Stopping a reply or revoking access does not undo changes already made. The browser preview has no permission selector.
 
 ## Use Pi in chat
 
@@ -47,7 +47,7 @@ Pi is available in the desktop selector independently of Codex and ACP. Kipivo l
 
 The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. If the process disconnects, switch to another source to continue with earlier messages or start a new chat.
 
-The host starts Pi with `--no-session` and enables only `read`, `grep`, `find` and `ls`. It disables extensions, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
+The host starts Pi with `--no-session` and enables `read`, `grep`, `find` and `ls` by default. Workspace write adds Kipivo’s project edit and write tools. Full access adds Pi’s built-in edit, write and shell tools instead. Changing permissions closes the old process. Your next send starts a new process with the current permissions and completed chat history. The host disables extension discovery, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
 
 Kipivo passes `--offline` to suppress startup network activity and automatic helper downloads. Model requests still use the configured provider and can include local files. For content search, make ripgrep (`rg`) available to Pi. File name search requires `fd` or `fdfind`. Pi checks its own `bin` directory and the process PATH. Text chat, file reads and directory listings work without these helpers.
 
@@ -73,7 +73,7 @@ In the desktop app, click **Terminal** or press **Ctrl + backtick**. The first t
 
 Use **New terminal** for up to four independent shells. **Maximize terminal** gives a full-screen program more space. **Hide terminal** keeps the shells running. **Close terminal and stop its shell** ends the active shell. After `exit`, you can read the last output and choose **Restart shell**. Reloading the window or quitting the app closes the sessions.
 
-The local shell runs with your OS account permissions. It can change files and run programs, including an installed `pi` CLI. Changing Codex permissions has no effect on the terminal. Terminal traffic stays out of the conversation. Your shell and the programs you run can maintain their own history and network connections. Opening a terminal needs no account or agent configuration. Browser previews have no terminal.
+The local shell runs with your OS account permissions. It can change files and run programs, including an installed `pi` CLI. Changing chat permissions has no effect on the terminal. Terminal traffic stays out of the conversation. Your shell and the programs you run can maintain their own history and network connections. Opening a terminal needs no account or agent configuration. Browser previews have no terminal.
 
 For a native smoke test, use a disposable folder. Verify the current directory and terminal size, resize the window, interrupt a foreground command with **Ctrl+C**, then hide and reopen the panel. Check that closing one tab leaves the other responsive and that quitting releases its shell.
 
@@ -161,7 +161,7 @@ Stopping targets the active reply. If the agent already finished and the final m
 ## Understand the trust boundary
 
 - The native picker chooses the directory. Without a project, the CLI starts in a scratch folder under the local application data directory. The working directory gives the CLI context. Read-only mode does not confine reads to that folder.
-- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with the [selected sandbox profile](#choose-codex-permissions) on every turn, including follow-ups. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
+- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with the [selected sandbox profile](#choose-chat-permissions) on every turn, including follow-ups. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
 - The main WebView can start a local shell and send arbitrary keystrokes. Treat code running there as trusted local code. Keep untrusted scripts, HTML and remote navigation out of the window. Terminal output cannot invoke the opener or request clipboard access through escape sequences.
 - The configured model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps its transcript in memory. Pi chat uses an in-memory session. Codex and external agents can persist their own session files for follow-ups. Resetting the visible chat does not delete those files.
 - One turn can run at a time. The app limits prompts to 16,000 characters and stops a turn after ten minutes. It filters raw tool output, diagnostics and internal events. Public Markdown responses cannot fetch remote images or navigate the WebView.

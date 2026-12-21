@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use kipivo_agent::{AgentError, CodexAccess, Frame, Job, Launch};
+use kipivo_agent::{AgentError, ChatAccess, Frame, Job, Launch};
 use tokio::sync::{mpsc, watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
@@ -49,7 +49,7 @@ impl Active {
 #[derive(Default)]
 struct State {
     folder: Option<PathBuf>,
-    access: CodexAccess,
+    access: ChatAccess,
     active: Option<Active>,
     revision: u64,
     closing: bool,
@@ -62,7 +62,7 @@ impl State {
         }
         self.revision += 1;
         self.folder = folder;
-        self.access = CodexAccess::ReadOnly;
+        self.access = ChatAccess::ReadOnly;
         Ok(self.folder.as_ref().map(|path| {
             path.file_name()
                 .map(|value| value.to_string_lossy().into_owned())
@@ -130,7 +130,7 @@ impl Session {
     pub(crate) fn page_started(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.revision += 1;
-        state.access = CodexAccess::ReadOnly;
+        state.access = ChatAccess::ReadOnly;
         if let Some(active) = state.active.as_ref().filter(|active| active.may_write) {
             active.stop();
         }
@@ -140,7 +140,7 @@ impl Session {
     // lock while awaiting a decision, and never apply one to a different chat.
     pub(super) async fn request_access(
         &self,
-        access: CodexAccess,
+        access: ChatAccess,
         confirm: impl AsyncFnOnce(PathBuf) -> bool,
     ) -> Result<bool, ChatError> {
         let selection = self.begin_selection()?;
@@ -149,7 +149,7 @@ impl Session {
             if state.active.is_some() || state.closing {
                 return Err(ChatError::ChatBusy);
             }
-            if access == CodexAccess::ReadOnly {
+            if access == ChatAccess::ReadOnly {
                 state.access = access;
                 state.revision += 1;
                 return Ok(true);
@@ -223,19 +223,16 @@ impl Session {
             return Err(ChatError::ChatBusy);
         }
         let (job, input) = launch.prepare();
-        // Both write profiles last for this chat. A read-only launch or
-        // another provider revokes the grant even without an explicit reset.
-        let access = match &job {
-            Job::Once { access, .. } => *access,
-            Job::Interactive(..) => CodexAccess::ReadOnly,
-        };
-        let may_write = access != CodexAccess::ReadOnly;
-        if may_write && (state.folder.is_none() || access != state.access) {
-            return Err(ChatError::AccessRequired);
+        // External processes manage their own permissions and leave the chat grant intact.
+        let profile = job.chat_access();
+        if let Some(access) = profile {
+            if access == ChatAccess::ReadOnly {
+                state.access = access;
+            } else if state.folder.is_none() || access != state.access {
+                return Err(ChatError::AccessRequired);
+            }
         }
-        if !may_write {
-            state.access = CodexAccess::ReadOnly;
-        }
+        let may_write = profile.is_some_and(|access| access != ChatAccess::ReadOnly);
         let (cancel, receiver) = watch::channel(false);
         let (stopped, _) = watch::channel(false);
         state.revision += 1;

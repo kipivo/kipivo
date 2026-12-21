@@ -12,22 +12,24 @@ fn process_frames_and_launch_profiles_match_the_contract() {
     });
     assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
     let launches = ipc::samples!(Launch {
-        Codex { prompt: String::new(), resume: None, access: CodexAccess::ReadOnly, model: None },
-        Pi {},
+        Codex { prompt: String::new(), resume: None, access: ChatAccess::ReadOnly, model: None },
+        Pi { access: ChatAccess::ReadOnly },
         External {},
     });
     assert_eq!(ipc::tagged("kind", launches), ipc::contract()["launches"]);
-    let access = ipc::samples!(CodexAccess {
+    let access = ipc::samples!(ChatAccess {
         ReadOnly,
         WorkspaceWrite,
         FullAccess
     });
-    assert_eq!(json!(access), ipc::contract()["codexAccess"]);
+    assert_eq!(json!(access), ipc::contract()["chatAccess"]);
     let locales = ipc::samples!(DialogLocale { English, Chinese });
     assert_eq!(json!(locales), ipc::contract()["dialogLocales"]);
     for kind in ["pi", "external"] {
         for key in ["bin", "args", "cwd", "prompt", "resume", "access"] {
-            assert!(serde_json::from_value::<Launch>(json!({"kind":kind, (key):"other"})).is_err());
+            let mut profile = ipc::contract()["launches"][kind].clone();
+            profile[key] = json!("other");
+            assert!(serde_json::from_value::<Launch>(profile).is_err());
         }
     }
     assert!(
@@ -146,7 +148,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     exercise("delete_token");
     exercise("load_token");
     exercise("new_chat");
-    exercise("request_codex_access");
+    exercise("request_chat_access");
     exercise("start_agent");
     exercise("write_agent");
     exercise("open_terminal");
@@ -161,7 +163,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     for access in ["workspaceWrite", "fullAccess"] {
         assert_eq!(
             invoke(
-                "request_codex_access",
+                "request_chat_access",
                 json!({"access":access, "locale":"zh-CN"})
             ),
             Err(json!("ACCESS_REQUIRED"))

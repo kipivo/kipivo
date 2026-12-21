@@ -15,6 +15,7 @@ process-wrap = { version = "=11.0.0", default-features = false, features = [
 ] }
 serde = { version = "1.0.230", features = ["derive"] }
 specta = { workspace = true, optional = true }
+tempfile = "3.27.0"
 tokio = { version = "1.54.2", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -25,4 +26,3 @@ dunce = "1.0.5"
 
 [dev-dependencies]
 serde_json = "1.0.157"
-tempfile = "3.27.0"

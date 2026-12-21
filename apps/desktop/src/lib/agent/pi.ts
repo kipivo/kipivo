@@ -7,7 +7,7 @@ import {
 } from "./interactive.ts";
 import { piReply } from "./pi-messages.ts";
 import { isRecord, parseRecord } from "./records.ts";
-import type { Provider } from "./session.ts";
+import type { ChatAccess, Provider } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
 type Run = {
@@ -17,23 +17,32 @@ type Run = {
 
 // Pi correlates command responses by ID. Session events have no ID, so the
 // session manager keeps the channel exclusive until Pi reports agent_settled.
-function connect(transport: Transport) {
+function connect(transport: Transport, access: ChatAccess) {
   let sequence = 0;
   let hasHistory = false;
   let retryable = false;
   let selected: { provider: string; id: string } | undefined;
   let current: Run | undefined;
-  const child = openInteractive(transport, "pi", {
-    line(line) {
-      const value = parseRecord(line);
-      if (!value || typeof value.type !== "string" || value.type === "extension_ui_request")
-        throw "PI_FAILED";
-      current?.record(value);
+  const child = openInteractive(
+    transport,
+    { kind: "pi", access },
+    {
+      line(line) {
+        const value = parseRecord(line);
+        if (!value || typeof value.type !== "string" || value.type === "extension_ui_request")
+          throw "PI_FAILED";
+        current?.record(value);
+      },
+      closed: (code) => current?.finish(code),
     },
-    closed: (code) => current?.finish(code),
-  });
+  );
 
-  const send: Provider["send"] = (prompt, receive, { selection } = {}) => {
+  const send: Provider["send"] = (
+    prompt,
+    receive,
+    { selection, access: requested = "readOnly" } = {},
+  ) => {
+    if (requested !== access) throw "ACCESS_REQUIRED";
     if (child.failure) throw "PI_DISCONNECTED";
     const model = selection?.model;
     const switchId =
@@ -176,5 +185,5 @@ function connect(transport: Transport) {
 }
 
 export function createPi(transport: Transport): Provider {
-  return interactiveProvider(() => connect(transport));
+  return interactiveProvider((access) => connect(transport, access));
 }

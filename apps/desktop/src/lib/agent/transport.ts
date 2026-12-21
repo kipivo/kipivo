@@ -3,7 +3,7 @@ import { Channel } from "@tauri-apps/api/core";
 import {
   commands,
   type CatalogSource,
-  type CodexAccess,
+  type ChatAccess,
   type DialogLocale,
   type Frame,
   type Launch,
@@ -71,8 +71,8 @@ export const transport = {
   start,
   reset: (clearFolder: boolean) => commands.newChat(clearFolder),
   choose: () => commands.chooseFolder(),
-  requestAccess: (access: CodexAccess, locale: DialogLocale) =>
-    commands.requestCodexAccess(access, locale),
+  requestAccess: (access: ChatAccess, locale: DialogLocale) =>
+    commands.requestChatAccess(access, locale),
   stopPrevious: () => commands.stopReply(null),
 };
 

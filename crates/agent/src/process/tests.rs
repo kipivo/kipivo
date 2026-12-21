@@ -8,7 +8,7 @@ fn codex_job(prompt: &str) -> Job {
         model: None,
         prompt: prompt.into(),
         resume: None,
-        access: crate::CodexAccess::ReadOnly,
+        access: crate::ChatAccess::ReadOnly,
     }
     .prepare()
     .0
@@ -201,7 +201,7 @@ async fn live_conversation() {
             model: None,
             prompt: prompt.into(),
             resume: thread.clone(),
-            access: crate::CodexAccess::ReadOnly,
+            access: crate::ChatAccess::ReadOnly,
         }
         .prepare();
         run(dir.path().to_path_buf(), job, cancel.clone(), |frame| {
@@ -235,7 +235,12 @@ async fn live_conversation() {
 #[cfg(unix)]
 #[tokio::test]
 async fn duplex_stdio_exchanges_opaque_lines_until_stopped() {
-    for launch in [Launch::Pi {}, Launch::External {}] {
+    for launch in [
+        Launch::Pi {
+            access: crate::ChatAccess::ReadOnly,
+        },
+        Launch::External {},
+    ] {
         check_duplex(launch).await;
     }
 }

@@ -1,20 +1,20 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { DropdownMenu } from "@kipivo/ui";
 import { ChevronUp, FolderOpen, FolderPen, LockKeyhole, ShieldAlert } from "lucide-react";
-import type { CodexAccess } from "../../lib/agent.ts";
+import type { ChatAccess } from "../../lib/agent.ts";
 
 const icons = {
   readOnly: LockKeyhole,
   workspaceWrite: FolderPen,
   fullAccess: ShieldAlert,
-} satisfies Record<CodexAccess, typeof LockKeyhole>;
+} satisfies Record<ChatAccess, typeof LockKeyhole>;
 
 export type AccessProps = {
-  access: CodexAccess;
+  access: ChatAccess;
   disabled: boolean;
   hasFolder: boolean;
   menu?: { open: boolean; onOpenChange: (open: boolean) => void };
-  onChange: (access: CodexAccess) => void;
+  onChange: (access: ChatAccess) => void;
   onChooseFolder: () => void;
 };
 

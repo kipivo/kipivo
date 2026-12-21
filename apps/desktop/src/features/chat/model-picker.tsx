@@ -1,6 +1,6 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { MotionRoot, Popover } from "@kipivo/ui";
-import { Check, FileSearch, Plug, Plus, Search, Star, Zap } from "lucide-react";
+import { Check, Plug, Plus, Search, Star, Zap } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   effortNames,
@@ -21,13 +21,13 @@ type Props = {
   refreshing: boolean;
   refreshModels: () => Promise<void>;
   selection: ModelSelection;
-  onChange: (selection: ModelSelection, shareHistory?: boolean) => void;
-  needsHistoryConsent: (model: ChatModel) => boolean;
+  onChange: (selection: ModelSelection) => void;
   hasHistory: boolean;
   permissions: AccessProps;
 };
 
 const favoriteKey = "kipivo.favoriteModels";
+const initialModelCount = 6;
 const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 function loadFavorites(): Set<string> {
@@ -66,12 +66,11 @@ function Permissions({
   compact = false,
 }: Pick<Props, "selection" | "permissions"> & { compact?: boolean }) {
   const t = useTranslations("app");
-  if (model.kind === "codex") return <AccessMenu {...permissions} compact={compact} />;
-  const Icon = model.kind === "pi" ? FileSearch : Plug;
-  const label = t(model.kind === "pi" ? "piTools" : "external");
+  if (model.kind !== "acp") return <AccessMenu {...permissions} compact={compact} />;
+  const label = t("external");
   return (
     <span className="flex min-h-8 items-center gap-1.5 px-1.5 text-xs text-secondary" title={label}>
-      <Icon size={15} />
+      <Plug size={15} />
       <span className={compact ? "sr-only" : undefined}>{label}</span>
     </span>
   );
@@ -149,41 +148,39 @@ function Panel({
   refreshModels,
   selection,
   onChange,
-  needsHistoryConsent,
   permissions,
   close,
 }: Props & { close: () => void }) {
   const { t, name, source } = useLabels();
   const { model, effort, fast } = selection;
   const [favorites, setFavorites] = useState(loadFavorites);
-  const [filter, setFilter] = useState(sourceKey(model));
+  const [filter, setFilter] = useState<string>(model.kind);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [managing, setManaging] = useState(false);
-  const [pending, setPending] = useState<ChatModel | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sources = groupSources(models, source);
+  // Pi providers share one rail icon. The source manager can still filter a single provider.
+  const tabs = new Map(Array.from(sources.values(), ({ model }) => [model.kind, model]));
   const active =
-    filter === "favorites" || sources.has(filter)
-      ? filter
-      : sourceKey(models.find((item) => item.kind === model.kind) ?? model);
+    filter === "favorites" || filter === "pi" || sources.has(filter) ? filter : model.kind;
   const looking = query.trim().toLowerCase();
   const results = models.filter((item) =>
     looking
       ? matchesModel(item, looking, [name(item), source(item)])
       : active === "favorites"
         ? favorites.has(modelKey(item))
-        : active === sourceKey(item),
+        : active === item.kind || active === sourceKey(item),
   );
   const visible =
     expanded ||
     looking ||
     active === "favorites" ||
-    results.findIndex((item) => modelKey(item) === modelKey(model)) >= 4
+    results.findIndex((item) => modelKey(item) === modelKey(model)) >= initialModelCount
       ? results
-      : results.slice(0, 4);
+      : results.slice(0, initialModelCount);
 
   useEffect(() => {
     if (managing) return;
@@ -198,7 +195,6 @@ function Panel({
     setFilter(key);
     setQuery("");
     setExpanded(false);
-    setPending(null);
     search.current?.focus();
     list.current?.scrollTo(0, 0);
   }
@@ -216,14 +212,6 @@ function Panel({
 
   function choose(item: ChatModel, dismiss = false) {
     if (permissions.disabled) return;
-    if (
-      sourceKey(item) !== sourceKey(model) &&
-      (needsHistoryConsent(item) || permissions.access !== "readOnly")
-    ) {
-      setPending(item);
-      return;
-    }
-    setPending(null);
     if (modelKey(item) !== modelKey(model)) onChange(selectModel(item));
     if (dismiss || sourceKey(item) !== sourceKey(model)) close();
   }
@@ -235,11 +223,10 @@ function Panel({
       event.stopPropagation();
       // macOS accessibility can keep keyboard focus in search while the menu is open.
       if (accessOpen) setAccessOpen(false);
-      else if (pending) setPending(null);
       else close();
       return;
     }
-    if (accessOpen || pending) return;
+    if (accessOpen) return;
     if ((event.metaKey || event.ctrlKey) && /^[1-9]$/.test(event.key)) {
       event.preventDefault();
       const item = visible[Number(event.key) - 1];
@@ -307,14 +294,14 @@ function Panel({
           </button>
           <div className="mb-0.5 h-px w-8 shrink-0 bg-line" />
           <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:thin]">
-            {Array.from(sources, ([key, { model: item, label }]) => (
+            {Array.from(tabs, ([key, item]) => (
               <button
                 type="button"
                 key={key}
                 className={rail}
-                aria-label={label}
-                title={label}
-                aria-pressed={active === key}
+                aria-label={key === "pi" ? "Pi" : source(item)}
+                title={key === "pi" ? "Pi" : source(item)}
+                aria-pressed={active === key || sources.get(active)?.model.kind === key}
                 onClick={() => show(key)}
               >
                 <ModelIcon model={item} size={20} />
@@ -326,10 +313,7 @@ function Panel({
             className={rail}
             aria-label={t("models.manage")}
             title={t("models.manage")}
-            onClick={() => {
-              setPending(null);
-              setManaging(true);
-            }}
+            onClick={() => setManaging(true)}
           >
             <Plus size={19} />
           </button>
@@ -346,7 +330,6 @@ function Panel({
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
-                setPending(null);
                 list.current?.scrollTo(0, 0);
               }}
             />
@@ -359,12 +342,16 @@ function Panel({
               const key = modelKey(item);
               const selected = modelKey(model) === key;
               const starred = favorites.has(key);
-              const provider = duplicates.has(name(item)) ? source(item) : null;
+              const provider =
+                duplicates.has(name(item)) ||
+                (item.kind === "pi" && item.provider && active !== sourceKey(item))
+                  ? source(item)
+                  : null;
               const label = provider ? name(item) + " · " + provider : name(item);
               return (
                 <div
                   key={key}
-                  className={`group flex ${provider ? "h-11" : "h-8"} min-w-0 items-center rounded-md pr-2 hover:bg-ink/7 focus-within:bg-ink/7 narrow:pr-0.5 ${selected ? "bg-ink/8" : ""}`}
+                  className={`group flex h-8 ${provider ? "max-[520px]:h-11" : ""} min-w-0 items-center rounded-md pr-2 hover:bg-ink/7 focus-within:bg-ink/7 narrow:pr-0.5 ${selected ? "bg-ink/8" : ""}`}
                 >
                   <button
                     type="button"
@@ -375,13 +362,13 @@ function Panel({
                     aria-pressed={selected}
                     onClick={() => choose(item)}
                   >
-                    <span className="shrink-0 text-secondary max-[390px]:hidden">
+                    <span className="shrink-0 text-secondary">
                       <ModelIcon model={item} />
                     </span>
-                    <span className="min-w-0 text-left max-[390px]:text-xs">
+                    <span className="min-w-0 text-left min-[521px]:flex min-[521px]:items-baseline min-[521px]:gap-2 max-[390px]:text-xs">
                       <span className="block truncate">{name(item)}</span>
                       {provider && (
-                        <span className="block truncate text-[11px] text-secondary">
+                        <span className="block truncate text-xs text-secondary min-[521px]:max-w-[42%] min-[521px]:shrink-0 max-[520px]:text-[11px]">
                           {provider}
                         </span>
                       )}
@@ -442,7 +429,6 @@ function Panel({
                 aria-pressed={effort === level}
                 className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left hover:bg-hover narrow:px-1 [@media(height<=620px)]:h-7.5"
                 onClick={() => {
-                  setPending(null);
                   onChange({ ...selection, effort: level });
                 }}
               >
@@ -461,70 +447,47 @@ function Panel({
           </div>
         </section>
       </div>
-      {pending ? (
-        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-line px-3 py-2 text-xs">
-          <span className="min-w-36 flex-1 wrap-anywhere" role="status">
-            {needsHistoryConsent(pending) && t("models.switchHint", { name: source(pending) })}
-            {permissions.access !== "readOnly" &&
-              " " + t("models.revokeAccess", { name: name(pending) })}
-          </span>
-          <button type="button" className="tool text-xs" onClick={() => setPending(null)}>
-            {t("models.cancel")}
-          </button>
-          <button
-            type="button"
-            className="rounded-md bg-ink px-2.5 py-1.5 font-medium text-surface"
-            onClick={() => {
-              onChange(selectModel(pending), needsHistoryConsent(pending));
-              close();
-            }}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-line px-3 narrow:px-1.5">
+        {model.supportsFast ? (
+          <div
+            role="group"
+            aria-label={t("models.speed")}
+            className="flex items-center rounded-lg bg-ink/6 p-0.5 text-xs font-medium text-secondary"
           >
-            {t("models.switch")}
-          </button>
-        </div>
-      ) : (
-        <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-line px-3 narrow:px-1.5">
-          {model.supportsFast ? (
-            <div
-              role="group"
-              aria-label={t("models.speed")}
-              className="flex items-center rounded-lg bg-ink/6 p-0.5 text-xs font-medium text-secondary"
-            >
-              {[false, true].map((value) => (
-                <button
-                  type="button"
-                  key={String(value)}
-                  disabled={permissions.disabled}
-                  aria-pressed={fast === value}
-                  title={value ? t("models.fastHint") : undefined}
-                  className="flex h-6 items-center gap-0.5 rounded-md px-2 hover:text-ink aria-pressed:bg-ink/9 aria-pressed:text-ink"
-                  onClick={() => onChange({ ...selection, fast: value })}
-                >
-                  {value && <Zap className="fill-current" size={13} />}
-                  {t(value ? "models.fast" : "models.standard")}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span className="truncate text-xs text-secondary">{source(model)}</span>
-          )}
-          <Permissions
-            selection={selection}
-            permissions={{
-              ...permissions,
-              menu: { open: accessOpen, onOpenChange: setAccessOpen },
-              onChange: (next) => {
-                close();
-                permissions.onChange(next);
-              },
-              onChooseFolder: () => {
-                close();
-                permissions.onChooseFolder();
-              },
-            }}
-          />
-        </div>
-      )}
+            {[false, true].map((value) => (
+              <button
+                type="button"
+                key={String(value)}
+                disabled={permissions.disabled}
+                aria-pressed={fast === value}
+                title={value ? t("models.fastHint") : undefined}
+                className="flex h-6 items-center gap-0.5 rounded-md px-2 hover:text-ink aria-pressed:bg-ink/9 aria-pressed:text-ink"
+                onClick={() => onChange({ ...selection, fast: value })}
+              >
+                {value && <Zap className="fill-current" size={13} />}
+                {t(value ? "models.fast" : "models.standard")}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="truncate text-xs text-secondary">{source(model)}</span>
+        )}
+        <Permissions
+          selection={selection}
+          permissions={{
+            ...permissions,
+            menu: { open: accessOpen, onOpenChange: setAccessOpen },
+            onChange: (next) => {
+              close();
+              permissions.onChange(next);
+            },
+            onChooseFolder: () => {
+              close();
+              permissions.onChooseFolder();
+            },
+          }}
+        />
+      </div>
     </div>
   );
 }

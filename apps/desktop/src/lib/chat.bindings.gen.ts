@@ -10,7 +10,7 @@ export const commands = {
 	newChat: (clearFolder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder }, options),
 	modelCatalog: (source: CatalogSource, options?: InvokeOptions) => __TAURI_INVOKE<Catalog_Serialize>("model_catalog", { source }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
-	requestCodexAccess: (access: CodexAccess, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_codex_access", { access, locale }, options),
+	requestChatAccess: (access: ChatAccess, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_chat_access", { access, locale }, options),
 	startAgent: (launch: Launch_Deserialize, events: Channel<Frame>, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_agent", { launch, events }, options),
 	writeAgent: (channelId: number, line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_agent", { channelId, line }, options),
 	stopReply: (channelId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("stop_reply", { channelId }, options),
@@ -64,9 +64,9 @@ export type Catalog_Deserialize = ({ models: Model_Deserialize[] }) & { table?: 
 
 export type Catalog_Serialize = ({ models: Model_Serialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
 
-export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
+export type ChatAccess = "readOnly" | "workspaceWrite" | "fullAccess";
 
-export type CodexAccess = "readOnly" | "workspaceWrite" | "fullAccess";
+export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
 
 export type DialogLocale = "en" | "zh-CN";
 
@@ -75,9 +75,9 @@ export type Frame = { type: "ready"; cwd: string } | { type: "stdout"; line: str
 
 export type Launch = Launch_Serialize | Launch_Deserialize;
 
-export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: CodexAccess; model?: ModelSettings_Deserialize | null } | { kind: "pi" } | { kind: "external" };
+export type Launch_Deserialize = { kind: "codex"; prompt: string; resume?: string | null; access: ChatAccess; model?: ModelSettings_Deserialize | null } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
 
-export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: CodexAccess; model: ModelSettings_Serialize | null } | { kind: "pi" } | { kind: "external" };
+export type Launch_Serialize = { kind: "codex"; prompt: string; resume: string | null; access: ChatAccess; model: ModelSettings_Serialize | null } | { kind: "pi"; access: ChatAccess } | { kind: "external" };
 
 export type Level = {
 	effort: string,

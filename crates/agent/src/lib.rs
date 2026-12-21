@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub enum CodexAccess {
+pub enum ChatAccess {
     #[default]
     ReadOnly,
     WorkspaceWrite,
@@ -57,15 +57,17 @@ pub enum Launch {
     Codex {
         prompt: String,
         resume: Option<String>,
-        access: CodexAccess,
+        access: ChatAccess,
         model: Option<ModelSettings>,
     },
-    Pi {},
+    Pi {
+        access: ChatAccess,
+    },
     External {},
 }
 
 pub enum Interactive {
-    Pi,
+    Pi(ChatAccess),
     External,
 }
 
@@ -75,10 +77,21 @@ pub enum Job {
     Once {
         input: String,
         resume: Option<String>,
-        access: CodexAccess,
+        access: ChatAccess,
         model: Option<ModelSettings>,
     },
     Interactive(Interactive, mpsc::Receiver<String>),
+}
+
+impl Job {
+    pub fn chat_access(&self) -> Option<ChatAccess> {
+        match self {
+            Self::Once { access, .. } | Self::Interactive(Interactive::Pi(access), _) => {
+                Some(*access)
+            }
+            Self::Interactive(Interactive::External, _) => None,
+        }
+    }
 }
 
 impl Launch {
@@ -102,7 +115,7 @@ impl Launch {
                 },
                 None,
             ),
-            Self::Pi {} => interactive(Interactive::Pi),
+            Self::Pi { access } => interactive(Interactive::Pi(access)),
             Self::External {} => interactive(Interactive::External),
         }
     }

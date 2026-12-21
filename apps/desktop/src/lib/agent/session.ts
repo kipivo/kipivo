@@ -5,10 +5,10 @@ import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./
 import type { Transport } from "./transport.ts";
 
 export type AgentKind = "codex" | "pi" | "acp";
-export type CodexAccess = Parameters<Transport["requestAccess"]>[0];
+export type ChatAccess = Parameters<Transport["requestAccess"]>[0];
 export type Receive = (event: AgentEvent) => void;
 export type Turn = { finished: Promise<void>; stop(): Promise<boolean> };
-type TurnOptions = { access?: CodexAccess; selection?: ModelSelection };
+type TurnOptions = { access?: ChatAccess; selection?: ModelSelection };
 export interface Provider {
   send(prompt: string, receive: Receive, options?: TurnOptions): Turn;
   close?(): Promise<void>;
@@ -77,28 +77,32 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     });
   }
 
-  function switchSource(model: ChatModel, shareHistory = false) {
+  function switchSource(model: ChatModel) {
     return change(async () => {
       const source = sourceKey(model);
       if (current.source === source) return;
-      const requiresHistory = history.needsConsent(source);
-      if (requiresHistory && !shareHistory) throw "HISTORY_REQUIRED";
       // Only Codex has an independent resume handle. Pi and ACP own the one
       // interactive slot and must receive a fresh transcript after being closed.
       const next =
         model.kind === "codex" && savedCodex
           ? savedCodex
           : { kind: model.kind, provider: await make(model.kind), seen: 0, source };
-      await resetHost(false); // Keep the workspace, revoke native write grants.
+      await current.provider.close?.();
       if (current.kind === "codex") savedCodex = current;
-      if (requiresHistory) history.approve(source);
       current = next;
     });
   }
 
   const requestAccess: Transport["requestAccess"] = (access, locale) => {
-    return change(() => {
-      if (current.kind !== "codex") throw "ACCESS_REQUIRED";
+    return change(async () => {
+      if (current.kind === "acp") throw "ACCESS_REQUIRED";
+      // Pi fixes its tools at launch. Release the native slot before the dialog,
+      // then rebuild from completed turns on the next send, even after cancellation.
+      if (current.kind === "pi") {
+        const provider = await make(current.kind);
+        await current.provider.close?.();
+        current = { ...current, provider, seen: 0 };
+      }
       return transport.requestAccess(access, locale);
     });
   };
@@ -107,14 +111,14 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     if (active || changing) throw "CHAT_BUSY";
     const { access = "readOnly", selection } = options;
     const { kind, provider, seen } = current;
-    if (kind !== "codex" && access !== "readOnly") throw "ACCESS_REQUIRED";
+    if (kind === "acp" && access !== "readOnly") throw "ACCESS_REQUIRED";
     const model = selection?.model ?? defaultModel(kind);
     const source = sourceKey(model);
     if (model.kind !== kind || (current.source && current.source !== source))
       throw "CHAT_UNAVAILABLE";
     const text = prompt.trim();
     if (!text || [...text].length > promptLimit) throw "INVALID_PROMPT";
-    const context = history.begin(source, seen, text);
+    const context = history.begin(seen, text);
     current.source = source;
     const turn = provider.send(
       context.prompt,
@@ -141,7 +145,6 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     choices,
     requestAccess,
     sendMessage,
-    needsHistoryConsent: (model: ChatModel) => history.needsConsent(sourceKey(model)),
     switchSource,
     chooseFolder: () => reset(current.kind, "choose"),
     newChat: (clear = false, next = current.kind) => reset(next, clear ? "clear" : "keep"),

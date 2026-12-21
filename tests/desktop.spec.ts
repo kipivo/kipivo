@@ -7,12 +7,11 @@ function modelPicker(page: Page) {
   return page.getByRole("button", { name: /^(Choose model,|选择模型，)/ });
 }
 
-async function switchModel(page: Page, model: string, confirm = false) {
+async function switchModel(page: Page, model: string) {
   await modelPicker(page).click();
   const panel = page.getByRole("dialog", { name: /Choose model|选择模型/ });
   await panel.getByRole("textbox").fill(model);
   await panel.getByRole("textbox").press("Enter");
-  if (confirm) await panel.getByRole("button", { name: /Switch and continue|切换并继续/ }).click();
   await expect(panel).toBeHidden();
   await expect(modelPicker(page)).toContainText(model);
 }
@@ -288,7 +287,7 @@ test("local chat sends, renders inert markdown and stops while the account is un
         ) {
           if (command === "load_token") return status.promise;
           if (command === "choose_folder") return (folder = "example");
-          if (command === "request_codex_access") return true;
+          if (command === "request_chat_access") return true;
           if (command === "new_chat") return args.clearFolder ? (folder = null) : folder;
           if (command === "stop_reply") {
             if (!cancel) return false;
@@ -380,18 +379,20 @@ test("the model picker searches, saves favorites, and applies settings without l
   page,
 }) => {
   await page.addInitScript(() => {
-    const models = ["Astra", "Sol", "Terra", "Luna", "Other"].map((title, priority) => ({
-      slug: "gpt-" + title.toLowerCase(),
-      display_name: "GPT-6-" + title,
-      priority,
-      visibility: "list",
-      default_reasoning_level: "medium",
-      supported_reasoning_levels: (priority === 0
-        ? ["low", "medium", "high", "persistent"]
-        : ["medium"]
-      ).map((effort) => ({ effort })),
-      additional_speed_tiers: priority === 0 ? ["fast"] : [],
-    }));
+    const models = ["Astra", "Sol", "Terra", "Luna", "Nova", "Vega", "Other"].map(
+      (title, priority) => ({
+        slug: "gpt-" + title.toLowerCase(),
+        display_name: "GPT-6-" + title,
+        priority,
+        visibility: "list",
+        default_reasoning_level: "medium",
+        supported_reasoning_levels: (priority === 0
+          ? ["low", "medium", "high", "persistent"]
+          : ["medium"]
+        ).map((effort) => ({ effort })),
+        additional_speed_tiers: priority === 0 ? ["fast"] : [],
+      }),
+    );
     let folder: string | null = null;
     Object.assign(window, {
       isTauri: true,
@@ -415,7 +416,7 @@ test("the model picker searches, saves favorites, and applies settings without l
               ? { table: "sample local-model 128K 16K yes no" }
               : { models };
           if (command === "choose_folder") return (folder = "example");
-          if (command === "request_codex_access") return true;
+          if (command === "request_chat_access") return true;
           if (command !== "start_agent") throw "CHAT_UNAVAILABLE";
           const { model, access, resume } = args.launch;
           const text = [
@@ -451,6 +452,8 @@ test("the model picker searches, saves favorites, and applies settings without l
   await picker.click();
   await expect(search).toBeFocused();
   await expect(panel).not.toContainText(/\b(Codex|Pi|ACP)\b/);
+  await expect(panel.locator("[data-model]")).toHaveCount(6);
+  await expect(panel.getByRole("button", { name: "GPT-6-Vega", exact: true })).toBeInViewport();
   await panel.getByRole("button", { name: "Show more" }).click();
   await expect(panel.getByRole("button", { name: "GPT-6-Other", exact: true })).toBeVisible();
   await search.fill("astr");
@@ -488,15 +491,15 @@ test("the model picker searches, saves favorites, and applies settings without l
   await expect(panel.getByRole("button", { name: "Fast", exact: true })).toHaveCount(0);
   await search.fill("local-model");
   await search.press("Enter");
-  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel).toBeHidden();
+  await expect(picker).toContainText("local-model");
   await expect(log).toContainText("gpt-sol");
+  await picker.click();
   await search.fill("o");
-  await panel.getByRole("button", { name: "local-model", exact: true }).click();
-  const confirmSwitch = panel.getByRole("button", { name: "Switch and continue" });
-  await expect(confirmSwitch).toBeVisible();
   await panel.getByRole("button", { name: "GPT-6-Sol", exact: true }).click();
-  await expect(confirmSwitch).toBeHidden();
+  await expect(panel).toBeHidden();
   await expect(log).toContainText("gpt-sol");
+  await picker.click();
   await panel.getByRole("button", { name: "OpenAI" }).click();
   await search.press("Control+1");
   await expect(picker).toHaveAccessibleName("Choose model, 6 Astra Medium");
@@ -534,6 +537,10 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
                 "google-ai-ultra gemini-4-neon 1M 64K yes yes",
                 "google-ai-ultra gemini-4-carbon 1M 64K yes yes",
                 "google-vertex gemini-4-neon 1M 64K yes yes",
+                "google gemini-4-flash 1M 64K yes yes",
+                "google gemini-4-hydro 1M 64K yes yes",
+                "google gemini-4-helium 1M 64K yes yes",
+                "google gemini-4-oxygen 1M 64K yes yes",
               ].join("\n"),
             };
           }
@@ -562,7 +569,7 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   await expect(log).toContainText("Earlier reply");
   await editor.fill("Keep my draft");
   await picker.press("Enter");
-  await expect(panel.getByRole("button", { name: "Configured model" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Pi", exact: true })).toBeVisible();
   const manage = panel.getByRole("button", { name: "Manage model sources" });
   await manage.press("Enter");
   await expect(panel.getByRole("button", { name: "Back to models" })).toBeFocused();
@@ -576,8 +583,14 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   await expect(search).toBeFocused();
   await expect(panel.getByRole("button", { name: "Gemini 4 Carbon", exact: true })).toBeVisible();
   await expect(panel.locator("[data-model]")).toHaveCount(2);
+  const pi = panel.getByRole("button", { name: "Pi", exact: true });
+  await pi.click();
+  await expect(panel.locator("[data-model]")).toHaveCount(6);
+  await expect(panel.locator('[data-model] svg[viewBox="0 0 4 4"]')).toHaveCount(6);
+  await expect(panel.getByRole("button", { name: "Show more" })).toBeVisible();
   await search.fill("pi");
-  await expect(panel.locator("[data-model]")).toHaveCount(3);
+  await expect(panel.locator("[data-model]")).toHaveCount(7);
+  await expect(panel.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(
     panel.getByRole("button", { name: "Gemini 4 Neon · Google AI Ultra", exact: true }),
   ).toBeVisible();
@@ -586,10 +599,9 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   ).toBeVisible();
   await search.fill("pi vertex");
   await search.press("Enter");
-  await expect(panel.getByRole("status")).toContainText("Google Vertex AI");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await expect(picker).toHaveText("Default model");
+  await expect(panel).toBeHidden();
+  await expect(picker).toContainText("Gemini 4 Neon · Google Vertex AI");
+  await expect(picker.locator('svg[viewBox="0 0 4 4"]')).toBeVisible();
   await expect(editor).toHaveValue("Keep my draft");
   await expect(log).toContainText("Earlier reply");
 
@@ -605,12 +617,11 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   await expect(search).toBeFocused();
   await search.fill("google ai ultra neon");
   await search.press("Enter");
-  await expect(panel.getByRole("status")).toContainText("Google AI Ultra");
-  await panel.getByRole("button", { name: "切换并继续" }).click();
+  await expect(panel).toBeHidden();
   await expect(picker).toContainText("Gemini 4 Neon · Google AI Ultra");
   await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("Keep my draft");
   await expect(log).toContainText("Earlier reply");
-  await expect(page.getByText("仅读取和搜索")).toBeVisible();
+  await expect(page.getByRole("button", { name: /文件权限/ })).toHaveText("只读");
 });
 
 test("the permission menu never exposes a horizontal scrollbar during opening", async ({
@@ -689,7 +700,7 @@ test("File permissions require a project and persist across turns until revoked 
         ) {
           if (command === "new_chat") return args.clearFolder ? (folder = null) : folder;
           if (command === "choose_folder") return (folder = folder ? "second" : "example");
-          if (command === "request_codex_access") {
+          if (command === "request_chat_access") {
             if (!folder) throw "ACCESS_REQUIRED";
             if (args.access === "fullAccess")
               return ++fullRequests === 2 && args.locale === "zh-CN";
@@ -766,18 +777,22 @@ test("File permissions require a project and persist across turns until revoked 
   await text.press("Enter");
   await expect(log).toContainText("readOnly / ab-12");
   await page.getByRole("radio", { name: "English" }).check();
-  for (const reset of ["folder", "new chat", "switch agent"]) {
+  for (const reset of ["folder", "new chat"]) {
     await menu.click();
     await workspace.click();
+    await expect(menu).toHaveText("Workspace write");
+    await switchModel(page, "Configured model");
+    await expect(menu).toHaveText("Workspace write");
+    await menu.click();
+    await page.getByRole("menuitemradio", { name: /^Read-only/ }).click();
+    await expect(menu).toHaveText("Read-only");
+    await menu.click();
+    await workspace.click();
+    await switchModel(page, "Default model");
     await expect(menu).toHaveText("Workspace write");
     if (reset === "folder") await page.getByRole("button", { name: "example" }).click();
     if (reset === "new chat")
       await page.getByRole("button", { name: "New chat", exact: true }).click();
-    if (reset === "switch agent") {
-      await switchModel(page, "Configured model", true);
-      await expect(menu).toHaveCount(0);
-      await switchModel(page, "Default model");
-    }
     await expect(menu).toHaveText("Read-only");
   }
 });
@@ -809,7 +824,7 @@ test("switching sources keeps the draft and shares only missing completed turns 
           },
         ) {
           if (command === "choose_folder") return (folder = "sample");
-          if (command === "request_codex_access") return !!folder;
+          if (command === "request_chat_access") return !!folder;
           if (command === "new_chat") {
             if (active) throw "CHAT_BUSY";
             return args.clearFolder ? (folder = null) : folder;
@@ -825,7 +840,7 @@ test("switching sources keeps the draft and shares only missing completed turns 
               const resumed =
                 prompt.endsWith("Review") &&
                 resume === "ab-12" &&
-                access === "readOnly" &&
+                access === "fullAccess" &&
                 /Cobalt.*Saffron/s.test(prompt) &&
                 !/Violet|Orchid/.test(prompt);
               if (!first && !resumed) throw "PROCESS_FAILED";
@@ -837,7 +852,8 @@ test("switching sources keeps the draft and shares only missing completed turns 
               emit({ type: "turn.completed" });
               return 3;
             }
-            if (kind !== "pi") throw "PROCESS_FAILED";
+            if (kind !== "pi" || access !== (starts === 5 ? "readOnly" : "fullAccess"))
+              throw "PROCESS_FAILED";
             active = args.events;
             active.onmessage({ type: "ready", cwd: "/sample" });
             return new Promise((_, reject) => {
@@ -898,16 +914,9 @@ test("switching sources keeps the draft and shares only missing completed turns 
   await modelPicker(page).click();
   await panel.getByRole("textbox").fill("Configured model");
   await panel.getByRole("textbox").press("Enter");
-  await expect(panel.getByRole("status")).toContainText("prior conversation");
-  await expect(panel.getByRole("status")).toContainText("revokes");
-  await expect(panel.getByRole("button", { name: "Switch and continue" })).toBeInViewport({
-    ratio: 1,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(modelPicker(page)).toContainText("Configured model");
   await expect(permissions).toHaveText("Full access");
-  await expect(editor).toHaveValue("Cobalt");
-  await switchModel(page, "Configured model", true);
   await expect(editor).toHaveValue("Cobalt");
   await expect(editor).toBeFocused();
   await expect(log).toContainText("Orchid");
@@ -915,8 +924,8 @@ test("switching sources keeps the draft and shares only missing completed turns 
   expect(await starts()).toBe(1);
   await editor.press("Enter");
   await expect(log).toContainText("Saffron");
-  await switchModel(page, "Default model", true);
-  await expect(permissions).toHaveText("Read-only");
+  await switchModel(page, "Default model");
+  await expect(permissions).toHaveText("Full access");
   expect(await starts()).toBe(2);
   await editor.fill("x".repeat(16000));
   await editor.press("Enter");
@@ -932,7 +941,7 @@ test("switching sources keeps the draft and shares only missing completed turns 
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(log).toHaveCount(0);
   await send("Blank", "Empty");
-  await switchModel(page, "Default model", true);
+  await switchModel(page, "Default model");
 });
 
 test("Pi works without ACP, streams, stops, and starts a fresh conversation", async ({ page }) => {
@@ -965,7 +974,8 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
             return null;
           }
           if (command === "start_agent") {
-            if (active || JSON.stringify(args.launch) !== '{"kind":"pi"}') throw "PROCESS_FAILED";
+            if (active || JSON.stringify(args.launch) !== '{"kind":"pi","access":"readOnly"}')
+              throw "PROCESS_FAILED";
             active = args.events;
             count = 0;
             active.onmessage({ type: "ready", cwd: "/private" });
@@ -1019,7 +1029,7 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
   await switchModel(page, "Configured model");
   await expect(input).toHaveValue("Draft");
   await expect(input).toBeFocused();
-  await expect(page.getByText("Read tools only")).toBeVisible();
+  await expect(page.getByRole("button", { name: /File permissions/ })).toHaveText("Read-only");
   await expect(page.getByText(/Relevant files and messages/)).toBeInViewport({ ratio: 1 });
   await input.press("Enter");
   const stream = page.getByRole("log");
@@ -1043,8 +1053,8 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
   await expect(stream.locator("strong")).toHaveText(["1"]);
   await page.getByRole("radio", { name: "简体中文" }).check();
   await expect(page.getByRole("textbox", { name: "发送消息" })).toBeVisible();
-  await expect(page.getByText("仅读取和搜索")).toBeVisible();
-  await switchModel(page, "默认模型", true);
+  await expect(page.getByRole("button", { name: /文件权限/ })).toHaveText("只读");
+  await switchModel(page, "默认模型");
   await expect(stream).toContainText("Fresh");
   await expect(stream.locator("strong")).toHaveText(["1"]);
   await expect(stream).not.toContainText("Follow up");
@@ -1231,7 +1241,7 @@ test("a configured ACP agent hands off only completed turns from the current pro
   await expect(stream.getByText("Turn 3")).toHaveCount(0);
   await page.getByRole("radio", { name: "简体中文" }).check();
   await expect(page.getByText(/可能读写本地文件/)).toBeVisible();
-  await switchModel(page, "默认模型", true);
+  await switchModel(page, "默认模型");
   await expect(page.getByText("只读")).toBeVisible();
   await expect(page.getByRole("button", { name: "example" })).toBeEnabled();
   await expect(stream).toContainText("Turn 1");

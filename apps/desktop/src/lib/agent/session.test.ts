@@ -85,7 +85,7 @@ test("permission changes are exclusive and keep the current Codex thread", async
     .mockReturnValueOnce(decision.promise)
     .mockResolvedValue(false);
   h.transport.requestAccess = request;
-  const chat = createSession(h.transport, false);
+  const chat = createSession(h.transport, true);
   const initial = chat.sendMessage("inspect", () => {});
   await assert.rejects(chat.requestAccess("fullAccess", "en"), (code) => code === "CHAT_BUSY");
   h.thread();
@@ -128,7 +128,7 @@ test("permission changes are exclusive and keep the current Codex thread", async
   h.fail();
   await assert.rejects(follow.finished);
 
-  await chat.newChat(false, "pi");
+  await chat.newChat(false, "acp");
   await assert.rejects(
     chat.requestAccess("fullAccess", "en"),
     (code) => code === "ACCESS_REQUIRED",
@@ -262,18 +262,14 @@ test("switches never share interrupted turns or lose a resumable thread on cance
   h.message("incomplete");
   h.fail();
   await assert.rejects(failed.finished);
-  assert.equal(chat.needsHistoryConsent(other), false);
   const completed = send("keep this");
   h.thread("ab-78");
   h.message("usable");
   h.emit({ type: "turn.completed" });
   h.finish();
   await completed.finished;
-  assert.equal(chat.needsHistoryConsent(other), true);
   assert.equal(await chat.chooseFolder(), null);
-  assert.equal(chat.needsHistoryConsent(other), true);
-  await chat.switchSource(other, true);
-  assert.equal(chat.needsHistoryConsent(original), false);
+  await chat.switchSource(other);
   await chat.switchSource(original);
   const follow = send("continue");
   assert.deepEqual(h.launches.at(-1), {

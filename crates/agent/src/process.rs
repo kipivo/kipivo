@@ -61,7 +61,7 @@ pub async fn run(
     emit: impl FnMut(Frame) -> bool,
 ) -> Result<(), AgentError> {
     // A cancelled blocking lookup may finish, but must never launch a child.
-    let (cmd, job) = tokio::select! {
+    let ((cmd, _extension), job) = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(AgentError::Stopped),
         prepared = tokio::task::spawn_blocking(move || {

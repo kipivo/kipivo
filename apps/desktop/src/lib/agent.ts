@@ -3,7 +3,7 @@ import { createSession } from "./agent/session.ts";
 import { transport } from "./agent/transport.ts";
 import { isDesktop, isDesktopWeb } from "./runtime.ts";
 
-export type { AgentKind, CodexAccess, Turn } from "./agent/session.ts";
+export type { AgentKind, ChatAccess, Turn } from "./agent/session.ts";
 
 export {
   defaultModel,

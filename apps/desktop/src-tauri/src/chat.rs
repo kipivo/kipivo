@@ -4,7 +4,7 @@ mod session;
 
 use std::path::PathBuf;
 
-use kipivo_agent::{CodexAccess, Frame, Launch};
+use kipivo_agent::{ChatAccess, Frame, Launch};
 pub use session::{ChatError, Session as Chat};
 use session::{Close, TurnError};
 use tauri::{CloseRequestApi, Manager, Runtime, State, Window, ipc::Channel};
@@ -26,31 +26,31 @@ pub enum DialogLocale {
 // Only the locale and requested profile come from the WebView. The native
 // prompt owns the warning, duration and actual directory being authorized.
 #[tauri::command]
-pub async fn request_codex_access<R: Runtime>(
+pub async fn request_chat_access<R: Runtime>(
     window: Window<R>,
     chat: State<'_, Chat>,
-    access: CodexAccess,
+    access: ChatAccess,
     locale: DialogLocale,
 ) -> Result<bool, ChatError> {
     chat.request_access(access, async move |folder| {
         let (warning, allow, cancel) = match (access, locale) {
-            (CodexAccess::WorkspaceWrite, DialogLocale::Chinese) => (
-                "允许在本次对话中修改项目文件并运行命令？请只授权你信任的项目。",
+            (ChatAccess::WorkspaceWrite, DialogLocale::Chinese) => (
+                "允许本次对话中的 Codex 和 Pi 修改项目文件？Codex 还可在项目内运行命令。请只授权你信任的项目。",
                 "允许工作区读写", "取消",
             ),
-            (CodexAccess::FullAccess, DialogLocale::Chinese) => (
-                "允许本次对话的所有后续消息使用完全访问？命令将不受沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
+            (ChatAccess::FullAccess, DialogLocale::Chinese) => (
+                "允许本次对话中的 Codex 和 Pi 使用完全访问？命令将不受沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
                 "本次对话允许完全访问", "取消",
             ),
-            (CodexAccess::WorkspaceWrite, DialogLocale::English) => (
-                "Allow file edits and commands in this project for this chat? Only allow projects you trust.",
+            (ChatAccess::WorkspaceWrite, DialogLocale::English) => (
+                "Allow Codex and Pi to edit this project for this chat? Codex can also run commands in the project. Only allow projects you trust.",
                 "Allow workspace writes", "Cancel",
             ),
-            (CodexAccess::FullAccess, DialogLocale::English) => (
-                "Allow full access for all remaining messages in this chat? Commands run outside the sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
+            (ChatAccess::FullAccess, DialogLocale::English) => (
+                "Allow Codex and Pi full access for the rest of this chat? Commands run outside the sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
                 "Allow for this chat", "Cancel",
             ),
-            (CodexAccess::ReadOnly, _) => return false,
+            (ChatAccess::ReadOnly, _) => return false,
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
         window.dialog()

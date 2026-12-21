@@ -19,18 +19,19 @@ async function open() {
     writes.push(JSON.parse(line));
   });
   const start = vi.fn<Transport["start"]>((launch, emit) => {
-    assert.deepEqual(launch, { kind: "pi" });
+    assert.equal(launch.kind, "pi");
     channel = emit;
     exit = Promise.withResolvers<void>();
     return { stop, write, exited: exit.promise };
   });
   const reset = vi.fn<Transport["reset"]>(async () => null);
+  const requestAccess = vi.fn<Transport["requestAccess"]>(async () => true);
   const chat = createSession(
     {
       start,
       choose: async () => null,
       reset,
-      requestAccess: async () => assert.fail(),
+      requestAccess,
       stopPrevious: async () => false,
     },
     false,
@@ -69,6 +70,7 @@ async function open() {
   }
   return {
     chat,
+    requestAccess,
     reset,
     send,
     start,
@@ -379,13 +381,13 @@ test("model changes wait for acknowledgement and never send a prompt to a reject
   assert.equal(h.start.mock.calls.length, 1);
 });
 
-test("a changed Pi provider requires consent and starts a new process only when sending", async () => {
+test("a changed Pi provider starts a new process only when sending", async () => {
   const h = await open();
   const model = { ...defaultModel("pi"), provider: "second", id: "model" };
   const send = (text: string) =>
     h.chat.sendMessage(text, () => {}, { selection: selectModel(model) });
   const first = await h.ask();
-  await assert.rejects(h.chat.switchSource(model, true), (reason) => reason === "CHAT_BUSY");
+  await assert.rejects(h.chat.switchSource(model), (reason) => reason === "CHAT_BUSY");
   h.end("first answer");
   h.settled();
   await first.finished;
@@ -398,11 +400,8 @@ test("a changed Pi provider requires consent and starts a new process only when 
     () => send("no switch"),
     (reason) => reason === "CHAT_UNAVAILABLE",
   );
-  await assert.rejects(h.chat.switchSource(model), (reason) => reason === "HISTORY_REQUIRED");
-  assert.equal(h.stop.mock.calls.length, 0);
-  assert.equal(h.chat.needsHistoryConsent(model), true);
-  await h.chat.switchSource(model, true);
-  assert.equal(h.chat.needsHistoryConsent(model), false);
+  await h.chat.switchSource(model);
+  assert.equal(h.reset.mock.calls.length, 1);
   assert.equal(h.stop.mock.calls.length, 1);
   assert.equal(h.start.mock.calls.length, 1);
   assert.throws(
@@ -458,10 +457,8 @@ test("a failed host reset keeps the old source and can rebuild its closed sessio
   h.end("original result");
   h.settled();
   await first.finished;
-  const target = defaultModel("codex");
   h.reset.mockRejectedValueOnce("CHAT_BUSY");
-  await assert.rejects(h.chat.switchSource(target, true), (code) => code === "CHAT_BUSY");
-  assert.equal(h.chat.needsHistoryConsent(target), true);
+  await assert.rejects(h.chat.newChat(), (code) => code === "CHAT_BUSY");
   const retry = h.send("follow up");
   h.ready();
   await Promise.resolve();
@@ -471,5 +468,31 @@ test("a failed host reset keeps the old source and can rebuild its closed sessio
   h.settled();
   await retry.finished;
   await h.chat.newChat();
-  assert.equal(h.chat.needsHistoryConsent(target), false);
+});
+
+test("changing Pi permissions replaces the process and restores only completed turns", async () => {
+  const h = await open();
+  const first = await h.ask();
+  h.end("original");
+  h.settled();
+  await first.finished;
+  assert.deepEqual(h.start.mock.calls[0]![0], { kind: "pi", access: "readOnly" });
+  for (const [index, access] of (["workspaceWrite", "fullAccess", "readOnly"] as const).entries()) {
+    h.requestAccess.mockImplementationOnce(async () => {
+      assert.equal(h.stop.mock.calls.length, index + 1);
+      return true;
+    });
+    assert.ok(await h.chat.requestAccess(access, "en"));
+    assert.equal(h.start.mock.calls.length, index + 1);
+    const turn = h.chat.sendMessage("continue", () => {}, { access });
+    assert.deepEqual(h.start.mock.calls.at(-1)![0], { kind: "pi", access });
+    h.ready();
+    await Promise.resolve();
+    assert.match(h.writes.at(-1)!.message!, /original.*continue$/s);
+    h.response();
+    h.end("done");
+    h.settled();
+    await turn.finished;
+  }
+  await h.chat.newChat();
 });

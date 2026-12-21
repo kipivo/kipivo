@@ -65,17 +65,8 @@ export function withHistory(turns: readonly Exchange[], seen: number, prompt: st
 
 export function createHistory() {
   const turns: Exchange[] = [];
-  const authors = new Set<string>();
-  const approved = new Set<string>();
 
-  function needsConsent(source: string) {
-    return (
-      !approved.has(source) && (authors.size > 1 || (authors.size === 1 && !authors.has(source)))
-    );
-  }
-
-  function begin(source: string, seen: number, user: string) {
-    if (needsConsent(source)) throw "HISTORY_REQUIRED";
+  function begin(seen: number, user: string) {
     // Reuse presentation semantics for streamed and corrected text. Only the
     // successful turn is retained, never a provider prompt with embedded history.
     let turn = conversation(emptyChat, { type: "send", prompt: user });
@@ -90,11 +81,10 @@ export function createHistory() {
           .map((message) => message.text)
           .join("\n\n");
         turns.push({ user, assistant: excerpt(assistant, promptLimit) });
-        authors.add(source);
         return turns.length;
       },
     };
   }
 
-  return { begin, needsConsent, approve: (source: string) => approved.add(source) };
+  return { begin };
 }

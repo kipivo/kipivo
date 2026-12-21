@@ -7,7 +7,7 @@ use std::{
 use tokio::process::Command;
 
 use super::{
-    AgentError, CatalogSource, CodexAccess, Interactive, Job, ModelSettings, ReasoningEffort,
+    AgentError, CatalogSource, ChatAccess, Interactive, Job, ModelSettings, ReasoningEffort,
 };
 
 const EXTERNAL_BIN: &str = "KIPIVO_ACP_BIN";
@@ -82,8 +82,11 @@ fn resolve(name: &str, bin: Option<OsString>, dirs: &[PathBuf]) -> Option<PathBu
         .find(|file| file.is_file())
 }
 
-pub(super) fn command(directory: &Path, job: &Job) -> Result<Command, AgentError> {
-    match job {
+pub(super) fn command(
+    directory: &Path,
+    job: &Job,
+) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
+    let cmd = match job {
         Job::Once {
             input,
             resume,
@@ -104,8 +107,11 @@ pub(super) fn command(directory: &Path, job: &Job) -> Result<Command, AgentError
         Job::Interactive(Interactive::External, _) => {
             external(directory, env::var_os(EXTERNAL_BIN))
         }
-        Job::Interactive(Interactive::Pi, _) => pi(directory, env::var_os("KIPIVO_PI_BIN")),
-    }
+        Job::Interactive(Interactive::Pi(access), _) => {
+            return pi(directory, *access, env::var_os("KIPIVO_PI_BIN"));
+        }
+    }?;
+    Ok((cmd, None))
 }
 
 fn external(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError> {
@@ -119,19 +125,53 @@ fn external(directory: &Path, binary: Option<OsString>) -> Result<Command, Agent
     piped(directory, &bin, &search_dirs())
 }
 
-fn pi(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError> {
-    let mut command = installed(directory, "pi", binary)?;
-    command.args(["--mode", "rpc"]);
-    restrict_pi(&mut command);
-    Ok(command)
+fn check_workspace(directory: &Path, access: ChatAccess) -> Result<(), AgentError> {
+    // Recheck the picker's canonical path before granting writes, including on resume.
+    if access != ChatAccess::ReadOnly && directory.canonicalize().ok().as_deref() != Some(directory)
+    {
+        return Err(AgentError::FolderUnavailable);
+    }
+    Ok(())
 }
 
-fn restrict_pi(command: &mut Command) {
+fn pi(
+    directory: &Path,
+    access: ChatAccess,
+    binary: Option<OsString>,
+) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
+    let mut command = installed(directory, "pi", binary)?;
+    check_workspace(directory, access)?;
+    command.args(["--mode", "rpc"]);
+    restrict_pi(&mut command, access);
+    // Only the explicitly loaded extension can supply project_edit and project_write.
+    // A failed load must never expose the unrestricted built-ins.
+    let extension = if access == ChatAccess::WorkspaceWrite {
+        use std::io::Write;
+        let mut file = tempfile::Builder::new()
+            .suffix(".mjs")
+            .tempfile()
+            .map_err(|_| AgentError::ProcessStartFailed)?;
+        file.write_all(include_bytes!("pi-workspace.mjs"))
+            .map_err(|_| AgentError::ProcessStartFailed)?;
+        let path = file.into_temp_path();
+        command.arg("--extension").arg(&path);
+        Some(path)
+    } else {
+        None
+    };
+    Ok((command, extension))
+}
+
+fn restrict_pi(command: &mut Command, access: ChatAccess) {
     // Limit the model's tools and ignore project-local configuration and plugins.
     command.args([
         "--no-session",
         "--tools",
-        "read,grep,find,ls",
+        match access {
+            ChatAccess::ReadOnly => "read,grep,find,ls",
+            ChatAccess::WorkspaceWrite => "read,grep,find,ls,project_edit,project_write",
+            ChatAccess::FullAccess => "read,grep,find,ls,edit,write,bash",
+        },
         "--no-extensions",
         "--no-mcp",
         "--no-skills",
@@ -152,7 +192,7 @@ pub(super) fn catalog(directory: &Path, source: CatalogSource) -> Result<Command
         }
         CatalogSource::Pi => {
             let mut cmd = installed(directory, "pi", env::var_os("KIPIVO_PI_BIN"))?;
-            restrict_pi(&mut cmd);
+            restrict_pi(&mut cmd, ChatAccess::ReadOnly);
             cmd.arg("--list-models");
             cmd
         }
@@ -182,7 +222,7 @@ fn installed(
 fn codex(
     directory: &Path,
     resume: Option<&str>,
-    access: CodexAccess,
+    access: ChatAccess,
     model: Option<&ModelSettings>,
     binary: Option<OsString>,
 ) -> Result<Command, AgentError> {
@@ -194,21 +234,16 @@ fn codex(
     {
         return Err(AgentError::ProcessFailed);
     }
-    // Recheck the picker's canonical path before granting writes, including on resume.
-    if access != CodexAccess::ReadOnly
-        && directory.canonicalize().ok().as_deref() != Some(directory)
-    {
-        return Err(AgentError::FolderUnavailable);
-    }
+    check_workspace(directory, access)?;
     let mut command = installed(directory, "codex", binary)?;
     command.args([
         "exec",
         "--json",
         "--sandbox",
         match access {
-            CodexAccess::ReadOnly => "read-only",
-            CodexAccess::WorkspaceWrite => "workspace-write",
-            CodexAccess::FullAccess => "danger-full-access",
+            ChatAccess::ReadOnly => "read-only",
+            ChatAccess::WorkspaceWrite => "workspace-write",
+            ChatAccess::FullAccess => "danger-full-access",
         },
         "--ignore-user-config",
         "--ignore-rules",
@@ -321,9 +356,9 @@ mod tests {
         let binary = env::current_exe().unwrap();
         let directory = env::current_dir().unwrap().canonicalize().unwrap();
         for (access, flag) in [
-            (CodexAccess::ReadOnly, "read-only"),
-            (CodexAccess::WorkspaceWrite, "workspace-write"),
-            (CodexAccess::FullAccess, "danger-full-access"),
+            (ChatAccess::ReadOnly, "read-only"),
+            (ChatAccess::WorkspaceWrite, "workspace-write"),
+            (ChatAccess::FullAccess, "danger-full-access"),
         ] {
             for handle in [None, Some("123-ab")] {
                 let command = codex(
@@ -366,7 +401,7 @@ mod tests {
             let cmd = codex(
                 Path::new("."),
                 resume,
-                CodexAccess::ReadOnly,
+                ChatAccess::ReadOnly,
                 Some(&settings),
                 Some(binary.clone().into()),
             )
@@ -404,7 +439,7 @@ mod tests {
                 codex(
                     Path::new("."),
                     None,
-                    CodexAccess::ReadOnly,
+                    ChatAccess::ReadOnly,
                     Some(&model),
                     Some(binary.clone().into())
                 ),
@@ -425,7 +460,11 @@ mod tests {
         let selected = project.canonicalize().unwrap();
         std::fs::remove_dir(&project).unwrap();
         std::os::unix::fs::symlink(other, &project).unwrap();
-        for access in [CodexAccess::WorkspaceWrite, CodexAccess::FullAccess] {
+        for access in [ChatAccess::WorkspaceWrite, ChatAccess::FullAccess] {
+            assert!(matches!(
+                pi(&selected, access, Some(env::current_exe().unwrap().into())),
+                Err(AgentError::FolderUnavailable)
+            ));
             assert!(matches!(
                 codex(&selected, Some("ab-12"), access, None, None),
                 Err(AgentError::FolderUnavailable)
@@ -462,7 +501,7 @@ mod tests {
             &"a".repeat(65),
         ] {
             assert!(matches!(
-                codex(Path::new("."), Some(id), CodexAccess::ReadOnly, None, None),
+                codex(Path::new("."), Some(id), ChatAccess::ReadOnly, None, None),
                 Err(AgentError::ProcessFailed)
             ));
         }
@@ -509,9 +548,38 @@ mod tests {
     }
 
     #[test]
+    fn pi_only_offers_unrestricted_tools_for_full_access() {
+        let bin = env::current_exe().unwrap();
+        let root = env::current_dir().unwrap().canonicalize().unwrap();
+        let (cmd, extension) =
+            pi(&root, ChatAccess::WorkspaceWrite, Some(bin.clone().into())).unwrap();
+        let path = extension.unwrap();
+        let args: Vec<_> = cmd.as_std().get_args().collect();
+        assert_eq!(args[4], "read,grep,find,ls,project_edit,project_write");
+        assert_eq!(args[args.len() - 2], "--extension");
+        assert_eq!(args.last().unwrap(), &path.as_os_str());
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            include_bytes!("pi-workspace.mjs")
+        );
+        let (cmd, extension) = pi(&root, ChatAccess::FullAccess, Some(bin.into())).unwrap();
+        assert!(extension.is_none());
+        assert_eq!(
+            cmd.as_std().get_args().nth(4).unwrap(),
+            "read,grep,find,ls,edit,write,bash"
+        );
+    }
+
+    #[test]
     fn pi_uses_a_fixed_ephemeral_rpc_profile_with_read_tools() {
         let bin = env::current_exe().unwrap();
-        let cmd = pi(Path::new("."), Some(bin.clone().into())).unwrap();
+        let (cmd, extension) = pi(
+            Path::new("."),
+            ChatAccess::ReadOnly,
+            Some(bin.clone().into()),
+        )
+        .unwrap();
+        assert!(extension.is_none());
         assert_eq!(cmd.as_std().get_program(), bin);
         assert!(cmd.as_std().get_args().eq(
             "--mode rpc --no-session --tools read,grep,find,ls --no-extensions --no-mcp \
