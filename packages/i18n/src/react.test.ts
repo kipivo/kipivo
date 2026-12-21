@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { test } from "vitest";
 import * as desktop from "./desktop.ts";
 import { locales, type Locale } from "./index.ts";
 import * as web from "./web.ts";

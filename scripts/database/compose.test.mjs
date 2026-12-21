@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { parseEnv } from "node:util";
+import { test } from "vitest";
 import { localDatabase, projectName } from "./compose.mjs";
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "kipivo-db-test-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   return join(directory, ".env");
 }
 

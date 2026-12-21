@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { test } from "vitest";
 import { generate } from "./generate.mjs";
 
 test("declarations keep ICU literals and follow catalog renames", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kipivo-i18n-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const source = join(dir, "account.json");
   const text = 'Hello, "{name}"\n';
   writeFileSync(source, JSON.stringify({ greeting: { title: text } }));

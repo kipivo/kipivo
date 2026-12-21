@@ -31,7 +31,9 @@
     "fix": "oxlint --fix . && pnpm format",
     "typecheck": "node scripts/workspace/turbo.mjs typecheck",
     "typecheck:tests": "tsc --noEmit",
-    "test": "node scripts/workspace/check.mjs test",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest watch",
     "test:browser:install": "node scripts/workspace/browser.mjs install",
     "test:e2e": "node scripts/workspace/browser.mjs test",
     "test:agent": "pnpm --filter desktop test:agent",
@@ -45,12 +47,15 @@
     "@kipivo/tsconfig": "workspace:*",
     "@playwright/test": "catalog:dev",
     "@types/node": "catalog:dev",
+    "@vitest/coverage-v8": "catalog:dev",
     "lefthook": "catalog:dev",
     "oxc-parser": "catalog:dev",
     "oxfmt": "catalog:dev",
     "oxlint": "catalog:dev",
     "turbo": "catalog:dev",
-    "typescript": "catalog:dev"
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
   },
   "engines": {
     "node": ">=24"

@@ -8,7 +8,7 @@
     "build": "vite build",
     "bundle": "node scripts/desktop.mjs build",
     "check:desktop": "node scripts/desktop.mjs check",
-    "test": "node --test \"scripts/*.test.mjs\"",
+    "test": "pnpm -w run test --project desktop",
     "test:agent": "node scripts/desktop.mjs agent",
     "typecheck": "tsc --noEmit"
   },
@@ -33,6 +33,7 @@
     "@vitejs/plugin-react": "catalog:dev",
     "tailwindcss": "catalog:dev",
     "typescript": "catalog:dev",
-    "vite": "catalog:dev"
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
   }
 }

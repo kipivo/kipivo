@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { conversation, emptyChat } from "./agent.ts";
 
 test("a chat allows only one active turn and preserves ordered replies", () => {

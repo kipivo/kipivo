@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { test } from "vitest";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
 import { desktopCommand } from "./environment.mjs";
 

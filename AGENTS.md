@@ -13,7 +13,7 @@
 - Name applications in `apps/<name>` after their directory. Name shared packages in `packages/<name>` as `@kipivo/<name>`. Use public package entry points. Applications must not import one another.
 - Extend the appropriate `@kipivo/tsconfig` preset. Use strict TypeScript, `import type` for types, and explicit file extensions for relative imports. Production functions in CLI, Core, Storage, and Daemon take at most three parameters. Group related updates or similar identifiers in a typed input object with named fields.
 - Keep package commands short. Put app-specific automation in `apps/<name>/scripts/` and shared automation in the root `scripts/` directory. Use `.mjs` files and place tests next to the scripts they cover.
-- Use `node:test` and place `*.test.ts` files next to the TypeScript code they test. Cover observable behavior with isolated data. Extend the [boundary tests](./scripts/architecture-checks/run.test.mjs) when changing architecture rules.
+- Use explicit imports from `vitest` and place `*.test.ts` or `*.test.tsx` files next to the code they test. Keep script tests alongside their scripts as `*.test.mjs`. Cover observable behavior with isolated data. Extend the [boundary tests](./scripts/architecture-checks/run.test.mjs) when changing architecture rules.
 
 ## Application boundaries
 

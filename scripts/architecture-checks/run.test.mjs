@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import { test } from "vitest";
 import { checkWorkspaceArchitecture } from "./run.mjs";
 
 function check(t, unit, manifest, sources = {}, packages = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "kipivo-arch-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   function write(name, content) {
     const file = path.join(root, name);
     mkdirSync(path.dirname(file), { recursive: true });
@@ -218,7 +218,7 @@ test("checks type imports, re-exports and paths that cross package boundaries", 
       export { readFile } from "fs";
       // import "node:child_process";
     `,
-      "src/index.test.ts": 'import test from "node:test";',
+      "src/index.test.ts": 'import { test } from "vitest";',
     },
   );
   assert.equal(errors.length, 3);

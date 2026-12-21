@@ -12,7 +12,7 @@
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "postinstall": "pnpm generate",
-    "test": "node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "pnpm -w run test --project @kipivo/i18n",
     "typecheck": "pnpm generate && tsc --noEmit"
   },
   "dependencies": {
@@ -25,7 +25,8 @@
     "@types/react-dom": "catalog:dev",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "typescript": "catalog:dev"
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
   },
   "peerDependencies": {
     "react": "^19.0.0"

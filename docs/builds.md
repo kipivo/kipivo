@@ -15,6 +15,17 @@ The [Turbo wrapper](../scripts/workspace/turbo.mjs) uses `$XDG_CACHE_HOME/kipivo
 
 The [desktop wrapper](../apps/desktop/scripts/desktop.mjs) uses sccache when installed and respects explicit Rust compiler wrapper settings. With sccache it defaults `CARGO_INCREMENTAL` to `0` and [`SCCACHE_BASEDIRS`](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md) to the checkout root so paths can match across worktrees. [Dev and Prod installers](./desktop.md#desktop-environments) use separate target directories in each checkout. Native installers and live test results are never restored from the Turbo cache.
 
+## Run Vitest
+
+`pnpm test` runs the [Vitest projects](../vitest.config.ts) once in Node.js. Workers start with `NODE_ENV=test` even when the parent shell uses production settings. Each workspace project uses its package name. Vitest discovers `src/**/*.test.ts`, `src/**/*.test.tsx` and `scripts/**/*.test.mjs` in each package. The `scripts` project owns tests under the root `scripts/` directory. Playwright and native Rust tests have separate commands.
+
+- `pnpm --filter desktop test` and `pnpm test --project desktop` run the same tests.
+- `pnpm test:watch --project @kipivo/client` reruns affected client tests as files change.
+- `pnpm test:watch --project api` also reruns API tests when you add or edit a Drizzle migration SQL file.
+- `pnpm test apps/api/src/device.test.ts -t "the shipped desktop client"` runs one case against an isolated PGlite database. The [database fixture](../apps/api/src/test-support/database.ts) closes the instance after each test.
+- `pnpm test:coverage` prints V8 coverage and writes `coverage/vitest/coverage-summary.json`. It includes application, package and script sources, even files that no test imported. It excludes tests, test helpers, declarations and generated bindings.
+- `pnpm test:coverage --project desktop` limits both tests and coverage to the desktop package. Use `--project scripts` to check root automation alone.
+
 ## Verify a checkout
 
 Run `pnpm install --frozen-lockfile`, then `pnpm check`. Run `pnpm check:all` on a machine with the [desktop prerequisites](./desktop.md). Run `pnpm build` twice to see Turbo reuse outputs. An edit to `packages/ui/src/theme.css` should invalidate web and desktop builds while preserving the API build.

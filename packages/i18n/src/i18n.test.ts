@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { assertCatalogsMatch } from "@voidmix/intl/audit";
+import { test } from "vitest";
 import { desktopErrorKey, i18n as desktop } from "./desktop.ts";
 import { defaultLocale, storageKey } from "./index.ts";
 import { resolveLocale } from "./server.ts";

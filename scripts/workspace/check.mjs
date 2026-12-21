@@ -12,22 +12,16 @@ function pnpm(...args) {
   else run(cli ?? "pnpm", ...args);
 }
 
-const mode = process.argv[2] ?? "workspace";
-if (mode === "test") {
-  pnpm("-r", "run", "test");
-  run(process.execPath, "--test", "scripts/**/*.test.mjs");
-} else {
-  for (const script of [
-    "lint",
-    "format:check",
-    "check:arch",
-    "check:skills",
-    "db:check",
-    "typecheck",
-    "typecheck:tests",
-    "test",
-    "build",
-  ])
-    pnpm("run", script);
-  if (mode === "all") pnpm("run", "check:desktop");
-}
+for (const script of [
+  "lint",
+  "format:check",
+  "check:arch",
+  "check:skills",
+  "db:check",
+  "typecheck",
+  "typecheck:tests",
+  "test",
+  "build",
+])
+  pnpm("run", script);
+if (process.argv[2] === "all") pnpm("run", "check:desktop");

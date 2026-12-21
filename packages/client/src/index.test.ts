@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { greet } from "./index.ts";
 
 test("greets the supplied name without surrounding spaces", () => {

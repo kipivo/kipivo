@@ -52,7 +52,9 @@ Edit the [JSON catalogs](./packages/i18n/src/messages) in both languages. Use `c
 | `pnpm start:api`, `pnpm start:web`              | Serve the built applications in separate terminals after configuring PostgreSQL and Better Auth.                           |
 | `pnpm lint`, `pnpm format:check`                | Run Oxlint and Oxfmt without changing files.                                                                               |
 | `pnpm format`, `pnpm fix`                       | Format files or apply lint fixes followed by formatting.                                                                   |
-| `pnpm typecheck`, `pnpm test`                   | Run workspace type checks or automated tests.                                                                              |
+| `pnpm typecheck`, `pnpm test`                   | Check TypeScript or run all Vitest projects once.                                                                          |
+| `pnpm test --project desktop`                   | Run a single project by package name. Use `scripts` for the root scripts.                                                  |
+| `pnpm test:watch`, `pnpm test:coverage`         | Watch for changes or collect [workspace coverage](./docs/builds.md#run-vitest).                                            |
 | `pnpm check`                                    | Check formatting, lint, architecture, skills, migrations, types, tests and application builds.                             |
 | `pnpm check:all`                                | Run the complete workspace check plus Rust formatting, Clippy and native tests.                                            |
 | `pnpm test:browser:install`, `pnpm test:e2e`    | Install a project-local Chromium runtime, then exercise the web and desktop flows.                                         |

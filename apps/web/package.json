@@ -8,7 +8,7 @@
     "start": "node ../../scripts/workspace/start.mjs web",
     "generate": "tsr generate",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "pnpm -w run test --project web"
   },
   "dependencies": {
     "@kipivo/auth": "workspace:*",
@@ -33,6 +33,7 @@
     "nitro": "catalog:dev",
     "tailwindcss": "catalog:dev",
     "typescript": "catalog:dev",
-    "vite": "catalog:dev"
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
   }
 }

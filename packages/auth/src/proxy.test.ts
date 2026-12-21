@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { clientIp, trustedProxyIps } from "./proxy.ts";
 
 const peers = trustedProxyIps.parse("192.0.2.1, 2001:db8::1");

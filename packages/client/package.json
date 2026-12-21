@@ -7,12 +7,13 @@
     "./agent": "./src/agent.ts"
   },
   "scripts": {
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "pnpm -w run test --project @kipivo/client",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",
     "@types/node": "catalog:dev",
-    "typescript": "catalog:dev"
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
   }
 }

@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node ../../scripts/workspace/start.mjs api",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "pnpm -w run test --project api",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
     "@types/node": "catalog:dev",
     "nitro": "catalog:dev",
     "typescript": "catalog:dev",
-    "vite": "catalog:dev"
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
   }
 }

@@ -12,7 +12,8 @@ Start with the root [package.json](../../../package.json), [pnpm-workspace.yaml]
 - Follow the root `packageManager` and `engines` fields. The optional [mise configuration](../../../mise.toml) pins tools for local development. Keep runtime versions in the default catalog, development tools in `catalogs.dev`, and workspace dependencies on `workspace:*`.
 - Give each new app or package a distinct responsibility. Use unscoped names for apps and `@kipivo/<directory-name>` for shared packages. Register allowed dependencies in the [architecture checks](../../../scripts/architecture-checks/run.mjs) and test both permitted and forbidden imports.
 - After changing dependencies, run `pnpm install`, inspect the lockfile, and run `pnpm peers check` and `pnpm install --frozen-lockfile`. Review package skills and lifecycle scripts independently. Dependency skills installed by pnpm are local to the checkout.
-- Select a [shared TypeScript preset](../../../packages/tsconfig) through the development dependency `@kipivo/tsconfig`. The CLI and Node tests execute TypeScript directly. Preserve `erasableSyntaxOnly` and explicit extensions on relative imports.
+- Select a [shared TypeScript preset](../../../packages/tsconfig) through the development dependency `@kipivo/tsconfig`. The CLI executes TypeScript directly. Preserve `erasableSyntaxOnly` and explicit extensions on relative imports.
+- The [Vitest configuration](../../../vitest.config.ts) creates a project for each workspace package and one for root scripts. Declare `vitest` in the package's development dependencies with `catalog:dev`. Use `pnpm test --project <package-name>` for a single run or `pnpm test:watch --project <package-name>` during development. Keep Playwright tests under `tests/`.
 
 ## Build cache
 

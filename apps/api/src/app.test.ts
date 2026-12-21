@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { test } from "node:test";
 import type { AuthEmailMessage } from "@kipivo/auth/server";
 import type { ApiClient } from "@kipivo/contract/api";
-import { createTestDatabase } from "@kipivo/db/testing";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createApi } from "./app.ts";
+import { databaseTest } from "./test-support/database.ts";
 
 const origin = "http://127.0.0.1:3100";
 
@@ -18,61 +17,92 @@ function sessionCookie(response: Response) {
   return header.slice(0, header.indexOf(";"));
 }
 
-test("Better Auth and the oRPC client share a database-backed session", async (t) => {
-  const database = await createTestDatabase();
-  t.after(() => database.close());
-  const api = createApi(database.db, {
-    baseURL: origin,
-    secret: randomBytes(32).toString("base64url"),
-  });
+const test = databaseTest
+  .extend("client", ({ database }) => {
+    const api = createApi(database.db, {
+      baseURL: origin,
+      secret: randomBytes(32).toString("base64url"),
+    });
 
-  function post(path: string, data: object, cookie = "") {
-    return api(
-      new Request(origin + "/api/auth/" + path, {
-        method: "POST",
-        headers: { origin, "content-type": "application/json", cookie },
-        body: JSON.stringify(data),
-      }),
-    );
-  }
-
-  function rpc(cookie = "") {
-    return createORPCClient<ApiClient>(
-      new RPCLink({
-        origin,
-        url: "/api/rpc",
-        headers: { origin, cookie },
-        fetch: async (url, init) => api(new Request(url, init)),
-      }),
-    );
-  }
-
-  await t.test("the health check and anonymous session work without credentials", async () => {
-    const health = await api(new Request(origin + "/api/health"));
-    assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true });
-    assert.equal(await rpc().me(), null);
-    assert.deepEqual(await rpc().authCapabilities(), { providers: [], email: false });
-  });
-
-  await t.test("auth and RPC reject missing or unrelated origins", async () => {
-    for (const path of ["/api/auth/sign-up/email", "/api/rpc/me"]) {
-      for (const badOrigin of ["", "https://unrelated.example"]) {
-        const headers = new Headers();
-        if (badOrigin) headers.set("origin", badOrigin);
-        const response = await api(new Request(origin + path, { method: "POST", headers }));
-        assert.equal(response.status, 403);
-      }
+    function post(path: string, data: object, cookie = "") {
+      return api(
+        new Request(origin + "/api/auth/" + path, {
+          method: "POST",
+          headers: { origin, "content-type": "application/json", cookie },
+          body: JSON.stringify(data),
+        }),
+      );
     }
+
+    function rpc(cookie = "") {
+      return createORPCClient<ApiClient>(
+        new RPCLink({
+          origin,
+          url: "/api/rpc",
+          headers: { origin, cookie },
+          fetch: async (url, init) => api(new Request(url, init)),
+        }),
+      );
+    }
+
+    return { api, post, rpc };
+  })
+  .extend("registered", async ({ client }) => {
+    const { post } = client;
+    const name = "Ada";
+    const email = "ada@example.com";
+    const password = randomBytes(24).toString("base64url");
+    const signUp = await post("sign-up/email", { name, email, password });
+    assert.equal(signUp.status, 200);
+    assert.equal(signUp.headers.get("cache-control"), "no-store");
+    const cookie = sessionCookie(signUp);
+    return { name, email, password, cookie };
   });
 
-  const name = "Ada";
-  const email = "ada@example.com";
-  const password = randomBytes(24).toString("base64url");
-  const signUp = await post("sign-up/email", { name, email, password });
-  assert.equal(signUp.status, 200);
-  assert.equal(signUp.headers.get("cache-control"), "no-store");
-  const cookie = sessionCookie(signUp);
+test("the health check and anonymous session work without credentials", async ({
+  client: { api, rpc },
+}) => {
+  const health = await api(new Request(origin + "/api/health"));
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
+  assert.equal(await rpc().me(), null);
+  assert.deepEqual(await rpc().authCapabilities(), { providers: [], email: false });
+});
+
+test("auth and RPC reject missing or unrelated origins", async ({ client: { api } }) => {
+  for (const path of ["/api/auth/sign-up/email", "/api/rpc/me"]) {
+    for (const badOrigin of ["", "https://unrelated.example"]) {
+      const headers = new Headers();
+      if (badOrigin) headers.set("origin", badOrigin);
+      const response = await api(new Request(origin + path, { method: "POST", headers }));
+      assert.equal(response.status, 403);
+    }
+  }
+});
+
+test("RPC forwards Better Auth's renewed session cookie", async ({
+  database,
+  client: { api, post, rpc },
+  registered: { cookie, email },
+}) => {
+  await database.exec(`UPDATE "session" SET expires_at = NOW() + INTERVAL '1 day'`);
+  const refresh = await api(
+    new Request(origin + "/api/rpc/me", { method: "POST", headers: { origin, cookie } }),
+  );
+  assert.equal(refresh.status, 200);
+  assert.equal(refresh.headers.get("cache-control"), "no-store");
+  const renewed = sessionCookie(refresh);
+  const session = rpc(renewed);
+  assert.equal((await session.me())?.email, email);
+  assert.equal((await post("sign-out", {}, renewed)).status, 200);
+  assert.equal(await session.me(), null, "signing out must revoke the renewed session");
+});
+
+test("Better Auth and the oRPC client share a database-backed session", async ({
+  client: { post, rpc },
+  registered,
+}) => {
+  const { name, email, password, cookie } = registered;
   const session = rpc(cookie);
   const viewer = await session.me();
   assert.ok(viewer?.id);
@@ -82,16 +112,6 @@ test("Better Auth and the oRPC client share a database-backed session", async (t
     email,
     emailVerified: false,
     hasPassword: true,
-  });
-
-  await t.test("RPC forwards Better Auth's renewed session cookie", async () => {
-    await database.exec(`UPDATE "session" SET expires_at = NOW() + INTERVAL '1 day'`);
-    const refresh = await api(
-      new Request(origin + "/api/rpc/me", { method: "POST", headers: { origin, cookie } }),
-    );
-    assert.equal(refresh.status, 200);
-    assert.equal(refresh.headers.get("cache-control"), "no-store");
-    sessionCookie(refresh);
   });
 
   const signOut = await post("sign-out", {}, cookie);
@@ -106,9 +126,9 @@ test("Better Auth and the oRPC client share a database-backed session", async (t
   assert.deepEqual(await rpc(sessionCookie(signIn)).me(), viewer);
 });
 
-test("account management, session revocation, OAuth linking and email flows work end to end", async (t) => {
-  const database = await createTestDatabase();
-  t.after(() => database.close());
+test("account management, session revocation, OAuth linking and email flows work end to end", async ({
+  database,
+}) => {
   const outbox: AuthEmailMessage[] = [];
   const api = createApi(database.db, {
     baseURL: origin,
