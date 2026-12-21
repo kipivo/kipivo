@@ -49,6 +49,8 @@ export function createDemoAgent() {
   return {
     choices: [],
     requestAccess: async () => false,
+    needsHistoryConsent: () => false,
+    switchSource: async () => {},
     chooseFolder,
     newChat,
     sendMessage,

@@ -16,7 +16,8 @@ import { ModelIcon } from "./model-icon.tsx";
 type Props = {
   models: ChatModel[];
   selection: ModelSelection;
-  onChange: (selection: ModelSelection) => void;
+  onChange: (selection: ModelSelection, shareHistory?: boolean) => void;
+  needsHistoryConsent: (model: ChatModel) => boolean;
   hasHistory: boolean;
   permissions: AccessProps;
 };
@@ -139,8 +140,8 @@ function Panel({
   models,
   selection,
   onChange,
+  needsHistoryConsent,
   permissions,
-  hasHistory,
   close,
 }: Props & { close: () => void }) {
   const { t, name, source } = useLabels();
@@ -203,7 +204,10 @@ function Panel({
 
   function choose(item: ChatModel, dismiss = false) {
     if (permissions.disabled) return;
-    if (sourceKey(item) !== sourceKey(model) && (hasHistory || permissions.access !== "readOnly")) {
+    if (
+      sourceKey(item) !== sourceKey(model) &&
+      (needsHistoryConsent(item) || permissions.access !== "readOnly")
+    ) {
       setPending(item);
       return;
     }
@@ -405,7 +409,9 @@ function Panel({
       {pending ? (
         <div className="flex flex-wrap items-center justify-end gap-1 border-t border-line px-3 py-2 text-xs">
           <span className="min-w-36 flex-1 wrap-anywhere" role="status">
-            {t("models.switchHint", { name: name(pending) })}
+            {needsHistoryConsent(pending) && t("models.switchHint", { name: source(pending) })}
+            {permissions.access !== "readOnly" &&
+              " " + t("models.revokeAccess", { name: name(pending) })}
           </span>
           <button type="button" className="tool text-xs" onClick={() => setPending(null)}>
             {t("models.cancel")}
@@ -414,7 +420,7 @@ function Panel({
             type="button"
             className="rounded-md bg-ink px-2.5 py-1.5 font-medium text-surface"
             onClick={() => {
-              onChange(selectModel(pending));
+              onChange(selectModel(pending), needsHistoryConsent(pending));
               close();
             }}
           >

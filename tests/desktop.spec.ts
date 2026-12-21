@@ -12,8 +12,7 @@ async function switchModel(page: Page, model: string, confirm = false) {
   const panel = page.getByRole("dialog", { name: /Choose model|选择模型/ });
   await panel.getByRole("textbox").fill(model);
   await panel.getByRole("textbox").press("Enter");
-  if (confirm)
-    await panel.getByRole("button", { name: /Switch and start chat|切换并新建对话/ }).click();
+  if (confirm) await panel.getByRole("button", { name: /Switch and continue|切换并继续/ }).click();
   await expect(panel).toBeHidden();
   await expect(modelPicker(page)).toContainText(model);
 }
@@ -493,7 +492,7 @@ test("the model picker searches, saves favorites, and applies settings without l
   await expect(log).toContainText("gpt-sol");
   await search.fill("o");
   await panel.getByRole("button", { name: "local-model", exact: true }).click();
-  const confirmSwitch = panel.getByRole("button", { name: "Switch and start chat" });
+  const confirmSwitch = panel.getByRole("button", { name: "Switch and continue" });
   await expect(confirmSwitch).toBeVisible();
   await panel.getByRole("button", { name: "GPT-6-Sol", exact: true }).click();
   await expect(confirmSwitch).toBeHidden();
@@ -679,6 +678,159 @@ test("File permissions require a project and persist across turns until revoked 
   }
 });
 
+test("switching sources keeps the draft and shares only missing completed turns on the next send", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.addInitScript(() => {
+    type Channel = { id: number; onmessage(frame: object): void };
+    let channel = 0;
+    let active: Channel | undefined;
+    let exit: (reason: string) => void;
+    let folder: string | null = null;
+    let starts = 0;
+    Object.assign(window, {
+      isTauri: true,
+      starts: () => starts,
+      __TAURI_INTERNALS__: {
+        transformCallback: () => ++channel,
+        async invoke(
+          command: string,
+          args: {
+            channelId: number;
+            clearFolder: boolean;
+            launch: { kind: string; prompt: string; resume: string | null; access: string };
+            events: Channel;
+            line: string;
+          },
+        ) {
+          if (command === "choose_folder") return (folder = "sample");
+          if (command === "request_codex_access") return !!folder;
+          if (command === "new_chat") {
+            if (active) throw "CHAT_BUSY";
+            return args.clearFolder ? (folder = null) : folder;
+          }
+          if (command === "start_agent") {
+            if (active || !folder) throw "PROCESS_FAILED";
+            starts++;
+            const { kind, prompt, resume, access } = args.launch;
+            if (kind === "codex") {
+              const emit = (record: object) =>
+                args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+              const first = prompt === "Violet" && resume === null && access === "fullAccess";
+              const resumed =
+                prompt.endsWith("Review") &&
+                resume === "ab-12" &&
+                access === "readOnly" &&
+                /Cobalt.*Saffron/s.test(prompt) &&
+                !/Violet|Orchid/.test(prompt);
+              if (!first && !resumed) throw "PROCESS_FAILED";
+              emit({ type: "thread.started", thread_id: "ab-12" });
+              emit({
+                type: "item.completed",
+                item: { type: "agent_message", text: first ? "Orchid" : "Amber" },
+              });
+              emit({ type: "turn.completed" });
+              return 3;
+            }
+            if (kind !== "pi") throw "PROCESS_FAILED";
+            active = args.events;
+            active.onmessage({ type: "ready", cwd: "/sample" });
+            return new Promise((_, reject) => {
+              exit = reject;
+            });
+          }
+          if (!active || active.id !== args.channelId) throw "CHAT_UNAVAILABLE";
+          if (command === "stop_reply") {
+            active = undefined;
+            exit("STOPPED");
+            return true;
+          }
+          if (command !== "write_agent") throw "CHAT_UNAVAILABLE";
+          const { type, id, message } = JSON.parse(args.line);
+          const emit = (record: object) =>
+            active?.onmessage({ type: "stdout", line: JSON.stringify(record) });
+          const first = /Violet.*Orchid.*Cobalt$/s.test(message);
+          const returning = /Violet.*Orchid.*Cobalt.*Saffron.*Review.*Amber.*Finish$/s.test(
+            message,
+          );
+          const fresh = message === "Blank";
+          if (
+            type !== "prompt" ||
+            (!first && !returning && !fresh) ||
+            /Violet.*Violet|ab-12/s.test(message)
+          )
+            throw "PROCESS_FAILED";
+          emit({ type: "response", command: type, id, success: true });
+          const text = fresh ? "Empty" : first ? "Saffron" : "Complete";
+          emit({
+            type: "message_end",
+            message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] },
+          });
+          emit({ type: "agent_settled", aborted: false });
+          return null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const starts = () =>
+    page.evaluate(() => (window as Window & { starts?: () => number }).starts?.());
+  const editor = page.getByRole("textbox", { name: "Message" });
+  const log = page.getByRole("log");
+  const permissions = page.getByRole("button", { name: /File permissions/ });
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  const send = async (prompt: string, answer: string) => {
+    await editor.fill(prompt);
+    await editor.press("Enter");
+    await expect(log).toContainText(answer);
+    await expect(modelPicker(page)).toBeEnabled();
+  };
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await permissions.click();
+  await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
+  await send("Violet", "Orchid");
+  await editor.fill("Cobalt");
+  await modelPicker(page).click();
+  await panel.getByRole("textbox").fill("Configured model");
+  await panel.getByRole("textbox").press("Enter");
+  await expect(panel.getByRole("status")).toContainText("prior conversation");
+  await expect(panel.getByRole("status")).toContainText("revokes");
+  await expect(panel.getByRole("button", { name: "Switch and continue" })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(permissions).toHaveText("Full access");
+  await expect(editor).toHaveValue("Cobalt");
+  await switchModel(page, "Configured model", true);
+  await expect(editor).toHaveValue("Cobalt");
+  await expect(editor).toBeFocused();
+  await expect(log).toContainText("Orchid");
+  await expect(page.getByRole("button", { name: "sample" })).toBeVisible();
+  expect(await starts()).toBe(1);
+  await editor.press("Enter");
+  await expect(log).toContainText("Saffron");
+  await switchModel(page, "Default model", true);
+  await expect(permissions).toHaveText("Read-only");
+  expect(await starts()).toBe(2);
+  await editor.fill("x".repeat(16000));
+  await editor.press("Enter");
+  await expect(page.getByRole("status")).toContainText("Shorten this message");
+  expect((await editor.inputValue()).length).toBe(16000);
+  await expect(log.getByRole("article")).toHaveCount(4);
+  expect(await starts()).toBe(2);
+  await send("Review", "Amber");
+  await switchModel(page, "Configured model");
+  await send("Finish", "Complete");
+  await expect(log.getByRole("heading", { name: "Assistant" })).toHaveCount(4);
+  await expect(log).not.toContainText("Current user request");
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(log).toHaveCount(0);
+  await send("Blank", "Empty");
+  await switchModel(page, "Default model", true);
+});
+
 test("Pi works without ACP, streams, stops, and starts a fresh conversation", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 480 });
   await page.addInitScript(() => {
@@ -789,7 +941,9 @@ test("Pi works without ACP, streams, stops, and starts a fresh conversation", as
   await expect(page.getByRole("textbox", { name: "发送消息" })).toBeVisible();
   await expect(page.getByText("仅读取和搜索")).toBeVisible();
   await switchModel(page, "默认模型", true);
-  await expect(stream).toHaveCount(0);
+  await expect(stream).toContainText("Fresh");
+  await expect(stream.locator("strong")).toHaveText(["1"]);
+  await expect(stream).not.toContainText("Follow up");
   await expect(page.getByRole("textbox", { name: "发送消息" })).toBeFocused();
 });
 
@@ -821,11 +975,11 @@ test("a missing Pi installation gives localized setup guidance and leaves other 
   await expect(page.getByRole("alert")).toContainText("请检查本地安装");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("button", { name: "编辑提问" }).click();
-  await switchModel(page, "默认模型", true);
+  await switchModel(page, "默认模型");
   await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("Test");
 });
 
-test("a configured ACP agent streams, cancels and switches back to Codex without sharing context", async ({
+test("a configured ACP agent hands off only completed turns from the current project", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -858,7 +1012,7 @@ test("a configured ACP agent streams, cancels and switches back to Codex without
           command: string,
           args: {
             channelId: number;
-            launch: { kind: string; resume: string | null };
+            launch: { kind: string; resume: string | null; prompt: string };
             events: Channel;
             line: string;
           },
@@ -878,13 +1032,21 @@ test("a configured ACP agent streams, cancels and switches back to Codex without
           if (command === "start_agent") {
             if (active) throw "CHAT_BUSY";
             if (args.launch.kind === "codex") {
-              if (args.launch.resume !== null) throw "CHAT_UNAVAILABLE";
+              const { prompt, resume } = args.launch;
+              if (
+                resume !== null ||
+                !prompt.includes("Use the new folder") ||
+                !prompt.includes("Turn 1") ||
+                !prompt.endsWith("New") ||
+                /Preserve draft|Turn [23]|agent-session/.test(prompt)
+              )
+                throw "PROCESS_FAILED";
               const output = (record: object) =>
                 args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
               output({ type: "thread.started", thread_id: "aa-11" });
               output({
                 type: "item.completed",
-                item: { type: "agent_message", text: "Fresh Codex context" },
+                item: { type: "agent_message", text: "Received prior turn" },
               });
               output({ type: "turn.completed" });
               return 3;
@@ -968,10 +1130,10 @@ test("a configured ACP agent streams, cancels and switches back to Codex without
   await switchModel(page, "默认模型", true);
   await expect(page.getByText("只读")).toBeVisible();
   await expect(page.getByRole("button", { name: "example" })).toBeEnabled();
-  await expect(stream).toHaveCount(0);
+  await expect(stream).toContainText("Turn 1");
   await input.fill("New");
   await input.press("Enter");
-  await expect(stream).toContainText("Fresh Codex context");
+  await expect(stream).toContainText("Received prior turn");
 });
 
 test("reloading a busy chat blocks sends until the previous project and thread are cleared", async ({

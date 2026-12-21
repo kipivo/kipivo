@@ -17,7 +17,11 @@ On Windows, the agent converts canonical paths to ordinary drive paths when the 
 
 Open the model name in the composer. Use the left rail to browse a source or favorites, or search across sources. Star a row to save it on this device. While the picker is open, use the arrow keys and Enter or the displayed number shortcut (Command on macOS, Ctrl elsewhere). Escape closes the picker.
 
-For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources starts a new conversation with the same project and draft. The app asks before discarding a conversation or a write grant.
+For the default source, the picker lists visible models from the installed Codex CLI’s bundled catalog. Account access can vary. The picker offers the reasoning levels and Fast mode advertised for that model. Fast uses the priority service tier and can consume more quota. Changing models within a source keeps the conversation and permissions. Switching sources keeps the chat, project and draft. It revokes any current write grant.
+
+The first time another source needs earlier messages in this chat, review the destination and choose **Switch and continue**. Switching alone sends no messages. Your next send shares completed questions and visible replies, which may include code. When you return to a resumable thread, Kipivo supplies only the turns it missed. Other sources receive the available conversation again when they restart. To keep earlier messages private, cancel and start a new chat before switching.
+
+The current message and any quoted history share a 16,000-character limit. Long conversations use excerpts that prioritize the original task and recent answers. If your message leaves too little room for context, shorten it and send again. A new chat, a confirmed folder change or a reload clears the history and sharing choices.
 
 If discovery is unavailable, **Default model** uses the Codex CLI default and **Configured model** uses the Pi default. The external connection manages its own model. Reload the app to rediscover models after installing or configuring a tool. Reloading clears the current chat and folder.
 
@@ -39,7 +43,7 @@ Both write modes remain active after a completed, stopped or failed reply. To re
 
 Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
 
-The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. Start a new chat to recover from a disconnected process.
+The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication. When you choose a specific model, Kipivo waits for Pi to accept it before sending your message. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. If the process disconnects, switch to another source to continue with earlier messages or start a new chat.
 
 The host starts Pi with `--no-session` and enables only `read`, `grep`, `find` and `ls`. It disables extensions, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
 
@@ -53,13 +57,13 @@ To add **External model** to the model picker, set `KIPIVO_ACP_BIN` to the absol
 KIPIVO_ACP_BIN=/absolute/path/to/agent-acp pnpm dev:desktop
 ```
 
-Choose **External model** in the model picker. The first message starts the program. Follow-ups share one session. Switching agents or choosing a different folder clears the conversation and keeps the draft. Cancelling the folder picker keeps the current session. Only the ACP option requires this path. Browser previews omit the entire selector.
+Choose **External model** in the model picker. The first message starts the program. Follow-ups share one session. Switching sources closes the connection and keeps the chat. Choosing a different folder clears the conversation and keeps the draft. Cancelling the folder picker keeps the current session. Only the ACP option requires this path. Browser previews omit the entire selector.
 
 The external executable runs with its own permissions and can read or modify local files, inherit the native environment and contact its model service. Only configure a program you trust. The ACP client advertises no filesystem or terminal capabilities, supplies no MCP servers and declines agent requests for permission. These limits apply to operations requested through the client. They do not sandbox the executable itself.
 
 The trusted desktop WebView receives raw process output, session identifiers and the working directory needed by ACP. The [TypeScript client](../apps/desktop/src/lib/agent/acp.ts) handles the handshake, permission responses and message filtering. React gets only status and assistant text. The native host chooses the executable and working directory and validates the size and framing of writes. It cannot enforce which protocol methods a compromised WebView might send to the configured executable. Keep remote scripts and untrusted HTML out of the desktop app.
 
-**Stop reply** asks the agent to cancel. If it does not respond within two seconds, the host terminates the process. A disconnected agent requires **New chat**. Initialization has a 30-second deadline and each prompt has a ten-minute deadline. A working ACP installation needs no additional runtime bundled by Kipivo.
+**Stop reply** asks the agent to cancel. If it does not respond within two seconds, the host terminates the process. After a disconnect, switch sources to continue or select **New chat** to start over. Initialization has a 30-second deadline and each prompt has a ten-minute deadline. A working ACP installation needs no additional runtime bundled by Kipivo.
 
 ## Use the local terminal
 

@@ -126,13 +126,23 @@ export function useChat() {
     }, "ACCESS_REQUIRED");
   }
 
-  function changeModel(next: ModelSelection) {
+  function changeModel(next: ModelSelection, shareHistory = false) {
     if (busy || blocked || active.current || changePending.current) return;
-    if (sourceKey(next.model) === sourceKey(selection.model)) setChosen(next);
-    else void reset("switch", next);
+    if (sourceKey(next.model) === sourceKey(selection.model)) {
+      setChosen(next);
+      return;
+    }
+    void change(async () => {
+      if (!agent) return;
+      await agent.switchSource(next.model, shareHistory);
+      setChosen(next);
+      setAccess("readOnly");
+      setNotice(null);
+      input.current?.focus();
+    }, "CHAT_UNAVAILABLE");
   }
 
-  function reset(mode: "new" | "choose" | "clear" | "switch", nextModel = selection) {
+  function reset(mode: "new" | "choose" | "clear") {
     return change(
       async () => {
         const revision = draftRevision.current;
@@ -140,11 +150,10 @@ export function useChat() {
           ? null
           : mode === "choose"
             ? await agent.chooseFolder()
-            : await agent.newChat(mode === "clear", nextModel.model.kind);
+            : await agent.newChat(mode === "clear", kind);
         if (mode === "choose" && next === null) return;
         dispatch({ type: "reset" });
         setAccess("readOnly");
-        if (mode === "switch") setChosen(nextModel);
         setFolder(next);
         // The editor remains usable while the host resets the previous conversation.
         if (mode === "new" && draftRevision.current === revision) write("");
@@ -170,23 +179,39 @@ export function useChat() {
       }
       return;
     }
-    follow.current = true;
-    dispatch({ type: "send", prompt });
-    write("");
+    // Keep the draft on local validation failures. A provider can deliver
+    // its first event synchronously, before sendMessage returns a turn.
+    let started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      follow.current = true;
+      dispatch({ type: "send", prompt });
+      write("");
+    }
     try {
       // A slow catalog probe must not change models midway through a conversation.
       setChosen(selection);
-      const turn = agent.sendMessage(prompt, dispatch, { access, selection });
+      const turn = agent.sendMessage(
+        prompt,
+        (event) => {
+          start();
+          dispatch(event);
+        },
+        { access, selection },
+      );
+      start();
       active.current = turn;
       await turn.finished;
       dispatch({ type: "done" });
     } catch (reason) {
       if (reason === "ACCESS_REQUIRED") setAccess("readOnly");
-      dispatch({ type: "failed", reason: desktopErrorCode(reason) });
+      if (started) dispatch({ type: "failed", reason: desktopErrorCode(reason) });
+      else setNotice(desktopErrorKey(reason));
     } finally {
       active.current = null;
       stopping.current = null;
-      setNotice(null);
+      if (started) setNotice(null);
     }
   }
 
@@ -213,6 +238,7 @@ export function useChat() {
     models,
     selection,
     changeModel,
+    needsHistoryConsent: agent?.needsHistoryConsent ?? (() => false),
     kind,
     access,
     changeAccess,

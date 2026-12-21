@@ -1,6 +1,7 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { createCodex } from "./codex.ts";
-import type { ModelSelection } from "./models.ts";
+import { createHistory, promptLimit } from "./history.ts";
+import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.ts";
 import type { Transport } from "./transport.ts";
 
 export type AgentKind = "codex" | "pi" | "acp";
@@ -13,10 +14,13 @@ export interface Provider {
   close?(): Promise<void>;
 }
 
+type Binding = { kind: AgentKind; provider: Provider; seen: number; source?: string };
+
 export function createSession(transport: Transport, acpAvailable: boolean) {
   const choices: readonly AgentKind[] = acpAvailable ? ["codex", "pi", "acp"] : ["codex", "pi"];
-  let kind: AgentKind = "codex";
-  let provider = createCodex(transport);
+  let current: Binding = { kind: "codex", provider: createCodex(transport), seen: 0 };
+  let savedCodex: Binding | undefined;
+  let history = createHistory();
   let active: Turn | undefined;
   let changing = false;
 
@@ -41,6 +45,20 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     }
   }
 
+  async function resetHost(clearFolder: boolean) {
+    await current.provider.close?.();
+    try {
+      return await transport.reset(clearFolder);
+    } catch (reason) {
+      // The picker still shows the original source. If its process has already
+      // closed, the next explicit send must restore its context from scratch.
+      if (current.provider.close) {
+        current = { ...current, provider: await make(current.kind), seen: 0 };
+      }
+      throw reason;
+    }
+  }
+
   function reset(next: AgentKind, mode: "keep" | "clear" | "choose") {
     return change(async () => {
       const replacement = await make(next);
@@ -50,18 +68,37 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
         if (folder === null) return null;
         // On confirmation the native picker already disconnected the old process.
       } else {
-        await provider.close?.();
-        folder = await transport.reset(mode === "clear");
+        folder = await resetHost(mode === "clear");
       }
-      kind = next;
-      provider = replacement;
+      current = { kind: next, provider: replacement, seen: 0 };
+      savedCodex = undefined;
+      history = createHistory();
       return folder;
+    });
+  }
+
+  function switchSource(model: ChatModel, shareHistory = false) {
+    return change(async () => {
+      const source = sourceKey(model);
+      if (current.source === source) return;
+      const requiresHistory = history.needsConsent(source);
+      if (requiresHistory && !shareHistory) throw "HISTORY_REQUIRED";
+      // Only Codex has an independent resume handle. Pi and ACP own the one
+      // interactive slot and must receive a fresh transcript after being closed.
+      const next =
+        model.kind === "codex" && savedCodex
+          ? savedCodex
+          : { kind: model.kind, provider: await make(model.kind), seen: 0, source };
+      await resetHost(false); // Keep the workspace, revoke native write grants.
+      if (current.kind === "codex") savedCodex = current;
+      if (requiresHistory) history.approve(source);
+      current = next;
     });
   }
 
   const requestAccess: Transport["requestAccess"] = (access, locale) => {
     return change(() => {
-      if (kind !== "codex") throw "ACCESS_REQUIRED";
+      if (current.kind !== "codex") throw "ACCESS_REQUIRED";
       return transport.requestAccess(access, locale);
     });
   };
@@ -69,16 +106,33 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   const sendMessage: Provider["send"] = (prompt, receive, options = {}) => {
     if (active || changing) throw "CHAT_BUSY";
     const { access = "readOnly", selection } = options;
+    const { kind, provider, seen } = current;
     if (kind !== "codex" && access !== "readOnly") throw "ACCESS_REQUIRED";
-    if (selection && selection.model.kind !== kind) throw "CHAT_UNAVAILABLE";
+    const model = selection?.model ?? defaultModel(kind);
+    const source = sourceKey(model);
+    if (model.kind !== kind || (current.source && current.source !== source))
+      throw "CHAT_UNAVAILABLE";
     const text = prompt.trim();
-    if (!text || [...text].length > 16_000) throw "INVALID_PROMPT";
-    const turn = provider.send(text, receive, options);
+    if (!text || [...text].length > promptLimit) throw "INVALID_PROMPT";
+    const context = history.begin(source, seen, text);
+    current.source = source;
+    const turn = provider.send(
+      context.prompt,
+      (event) => {
+        context.receive(event);
+        receive(event);
+      },
+      options,
+    );
     active = turn;
     return {
-      finished: turn.finished.finally(() => {
-        active = undefined;
-      }),
+      finished: turn.finished
+        .then(() => {
+          current.seen = context.commit();
+        })
+        .finally(() => {
+          active = undefined;
+        }),
       stop: () => (active === turn ? turn.stop() : Promise.resolve(false)),
     };
   };
@@ -87,8 +141,10 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     choices,
     requestAccess,
     sendMessage,
-    chooseFolder: () => reset(kind, "choose"),
-    newChat: (clear = false, next = kind) => reset(next, clear ? "clear" : "keep"),
+    needsHistoryConsent: (model: ChatModel) => history.needsConsent(sourceKey(model)),
+    switchSource,
+    chooseFolder: () => reset(current.kind, "choose"),
+    newChat: (clear = false, next = current.kind) => reset(next, clear ? "clear" : "keep"),
     stopPrevious: transport.stopPrevious,
   };
 }

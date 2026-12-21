@@ -42,6 +42,8 @@ test("desktop translates errors synchronously without displaying private native 
       "PI_UNAVAILABLE",
       "ACP_UNAVAILABLE",
       "ACCESS_REQUIRED",
+      "HISTORY_REQUIRED",
+      "CONTEXT_TOO_LONG",
     ]) {
       const message = translate(desktopErrorKey(code));
       assert.doesNotMatch(message, /\b(?:Codex|Pi|ACP)\b|KIPIVO_/i);

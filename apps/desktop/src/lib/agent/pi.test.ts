@@ -24,11 +24,12 @@ async function open() {
     exit = Promise.withResolvers<void>();
     return { stop, write, exited: exit.promise };
   });
+  const reset = vi.fn<Transport["reset"]>(async () => null);
   const chat = createSession(
     {
       start,
       choose: async () => null,
-      reset: async () => null,
+      reset,
       requestAccess: async () => assert.fail(),
       stopPrevious: async () => false,
     },
@@ -68,6 +69,7 @@ async function open() {
   }
   return {
     chat,
+    reset,
     send,
     start,
     stop,
@@ -375,4 +377,84 @@ test("model changes wait for acknowledgement and never send a prompt to a reject
     ["set_model", "prompt", "prompt", "set_model", "set_model"],
   );
   assert.equal(h.start.mock.calls.length, 1);
+});
+
+test("a changed Pi provider requires consent and starts a new process only when sending", async () => {
+  const h = await open();
+  const model = { ...defaultModel("pi"), provider: "second", id: "model" };
+  const send = (text: string) =>
+    h.chat.sendMessage(text, () => {}, { selection: selectModel(model) });
+  const first = await h.ask();
+  await assert.rejects(h.chat.switchSource(model, true), (reason) => reason === "CHAT_BUSY");
+  h.end("first answer");
+  h.settled();
+  await first.finished;
+  const failed = await h.ask();
+  h.chunk("incomplete answer");
+  h.end("error details", "error");
+  h.settled();
+  await assert.rejects(failed.finished);
+  assert.throws(
+    () => send("no switch"),
+    (reason) => reason === "CHAT_UNAVAILABLE",
+  );
+  await assert.rejects(h.chat.switchSource(model), (reason) => reason === "HISTORY_REQUIRED");
+  assert.equal(h.stop.mock.calls.length, 0);
+  assert.equal(h.chat.needsHistoryConsent(model), true);
+  await h.chat.switchSource(model, true);
+  assert.equal(h.chat.needsHistoryConsent(model), false);
+  assert.equal(h.stop.mock.calls.length, 1);
+  assert.equal(h.start.mock.calls.length, 1);
+  assert.throws(
+    () => send("x".repeat(16000)),
+    (reason) => reason === "CONTEXT_TOO_LONG",
+  );
+  assert.equal(h.start.mock.calls.length, 1);
+  const rejected = send("not sent");
+  h.ready();
+  await Promise.resolve();
+  assert.equal(h.writes.at(-1)?.type, "set_model");
+  h.response({ success: false });
+  await assert.rejects(rejected.finished, (reason) => reason === "PI_PROMPT_FAILED");
+  const retry = send("retry");
+  await Promise.resolve();
+  h.response();
+  const prompt = h.writes.at(-1)!.message!;
+  assert.match(prompt, /example.*first answer.*retry$/s);
+  assert.doesNotMatch(prompt, /incomplete answer|not sent|error details|private/);
+  h.response();
+  h.end("accepted");
+  h.settled();
+  await retry.finished;
+  const next = send("same provider");
+  await Promise.resolve();
+  assert.equal(h.writes.at(-1)?.message, "same provider");
+  h.response();
+  h.end("done");
+  h.settled();
+  await next.finished;
+  assert.equal(h.start.mock.calls.length, 2);
+  await h.chat.newChat();
+});
+
+test("a failed host reset keeps the old source and can rebuild its closed session", async () => {
+  const h = await open();
+  const first = await h.ask();
+  h.end("original result");
+  h.settled();
+  await first.finished;
+  const target = defaultModel("codex");
+  h.reset.mockRejectedValueOnce("CHAT_BUSY");
+  await assert.rejects(h.chat.switchSource(target, true), (code) => code === "CHAT_BUSY");
+  assert.equal(h.chat.needsHistoryConsent(target), true);
+  const retry = h.send("follow up");
+  h.ready();
+  await Promise.resolve();
+  assert.match(h.writes.at(-1)!.message!, /original result.*follow up$/s);
+  h.response();
+  h.end("continued");
+  h.settled();
+  await retry.finished;
+  await h.chat.newChat();
+  assert.equal(h.chat.needsHistoryConsent(target), false);
 });

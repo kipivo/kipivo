@@ -245,3 +245,56 @@ test("a Codex turn requires exactly one thread ID", async () => {
     await assert.rejects(turn.finished, (code) => code === "CODEX_FAILED");
   }
 });
+
+test("switches never share interrupted turns or lose a resumable thread on cancellation", async () => {
+  const h = host();
+  const chat = createSession(h.transport, false);
+  const send = (text: string) => chat.sendMessage(text, () => {});
+  const original = defaultModel("codex");
+  const other = defaultModel("pi");
+  const stopped = send("stop this");
+  h.thread();
+  h.message("partial");
+  await stopped.stop();
+  await assert.rejects(stopped.finished, (reason) => reason === "STOPPED");
+  const failed = send("fail this");
+  h.thread();
+  h.message("incomplete");
+  h.fail();
+  await assert.rejects(failed.finished);
+  assert.equal(chat.needsHistoryConsent(other), false);
+  const completed = send("keep this");
+  h.thread("ab-78");
+  h.message("usable");
+  h.emit({ type: "turn.completed" });
+  h.finish();
+  await completed.finished;
+  assert.equal(chat.needsHistoryConsent(other), true);
+  assert.equal(await chat.chooseFolder(), null);
+  assert.equal(chat.needsHistoryConsent(other), true);
+  await chat.switchSource(other, true);
+  assert.equal(chat.needsHistoryConsent(original), false);
+  await chat.switchSource(original);
+  const follow = send("continue");
+  assert.deepEqual(h.launches.at(-1), {
+    kind: "codex",
+    access: "readOnly",
+    prompt: "continue",
+    resume: "ab-78",
+  });
+  h.fail();
+  await assert.rejects(follow.finished);
+  await chat.switchSource(other);
+  h.transport.choose = async () => "different";
+  await chat.chooseFolder();
+  await chat.switchSource(original);
+  const clean = send("fresh");
+  assert.deepEqual(h.launches.at(-1), {
+    kind: "codex",
+    access: "readOnly",
+    prompt: "fresh",
+    resume: null,
+  });
+  h.fail();
+  await assert.rejects(clean.finished);
+});

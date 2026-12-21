@@ -43,6 +43,7 @@ export function Chat({ account, terminal }: ChatProps) {
     models,
     selection,
     changeModel,
+    needsHistoryConsent,
     kind,
     access,
     changeAccess,
@@ -232,6 +233,7 @@ export function Chat({ account, terminal }: ChatProps) {
                     models={models}
                     selection={selection}
                     onChange={changeModel}
+                    needsHistoryConsent={needsHistoryConsent}
                     hasHistory={!empty}
                     permissions={{
                       access,
