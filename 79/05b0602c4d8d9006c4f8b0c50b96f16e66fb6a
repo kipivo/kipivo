@@ -1,0 +1,33 @@
+packages/agent/src/test-support/server.ts
+  s_e9eb3855f7fa85::t_1abbf2c3fd08de 2,25
+  s_e9eb3855f7fa85::t_ceb200c06f1924 15-17
+docs/desktop.md
+  s_e9eb3855f7fa85::t_2845336423903a 18,20
+docs/local-runtime.md
+  s_e9eb3855f7fa85::t_2845336423903a 98
+packages/i18n/src/messages/en/app.json
+  s_e9eb3855f7fa85::t_2845336423903a 151
+packages/i18n/src/messages/zh-CN/app.json
+  s_e9eb3855f7fa85::t_2845336423903a 151
+packages/agent/src/runner.ts
+  s_e9eb3855f7fa85::t_2845336423903a 85-89
+packages/agent/src/runner.test.ts
+  s_e9eb3855f7fa85::t_4cf328232320c4 1-15,18-19,26,32,43-44,52,55,57,62,64-66,71
+  s_e9eb3855f7fa85::t_ceb200c06f1924 16-17,20-25,27-31,33-42,45-51,53-54,56,58-61,63,67-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7905b0602c4d8d9006c4f8b0c50b96f16e66fb6a",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
