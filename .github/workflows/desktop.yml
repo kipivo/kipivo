@@ -68,6 +68,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Check Windows disk space and prune oversized caches
+        if: matrix.os == 'win-ci-01'
+        run: node scripts/workspace/windows-cache.mjs
       - name: Configure persistent Windows caches
         if: matrix.os == 'win-ci-01'
         shell: pwsh
@@ -75,7 +78,6 @@ jobs:
           # Keep this checkout's caches outside git clean's reach.
           $root = Join-Path $env:RUNNER_WORKSPACE 'desktop-cache-v1'
           Write-Host "Cache directory exists: $(Test-Path -LiteralPath $root)"
-          Write-Host "Free space: $([math]::Round((Get-Item $env:RUNNER_WORKSPACE).PSDrive.Free / 1GB, 1)) GiB"
           @(
             "PNPM_CONFIG_STORE_DIR=$root\pnpm"
             "TURBO_CACHE_DIR=$root\turbo"
