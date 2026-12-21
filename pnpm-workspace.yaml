@@ -6,6 +6,7 @@ allowBuilds:
   lefthook: true
 
 catalog:
+  "@agentclientprotocol/sdk": "2.15.0"
   "@orpc/client": "2.0.0-beta.55"
   "@orpc/contract": "2.0.0-beta.55"
   "@orpc/server": "2.0.0-beta.55"
@@ -17,6 +18,8 @@ catalog:
   "@voidmix/env": "0.1.2"
   "@voidmix/intl": "1.0.1"
   "@voidmix/ui": "0.6.0"
+  "@xterm/addon-fit": "0.11.0"
+  "@xterm/xterm": "6.0.0"
   better-auth: "1.7.31"
   drizzle-orm: "1.0.0-rc.6"
   hono: "5.0.3"

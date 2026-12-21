@@ -10,6 +10,7 @@ enum Layer {
     Account,
     Chat,
     Session,
+    Terminal,
 }
 
 struct Boundary {
@@ -27,6 +28,7 @@ impl Boundary {
             Layer::Account => matches!(
                 root,
                 "chat"
+                    | "terminal"
                     | "kipivo_agent"
                     | "reqwest"
                     | "open"
@@ -34,17 +36,36 @@ impl Boundary {
                     | "webview"
                     | "*"
             ),
-            Layer::Chat => matches!(root, "account" | "*"),
+            Layer::Chat => {
+                matches!(root, "account" | "terminal" | "*")
+                    || (root == "kipivo_agent" && matches!(parts.next(), Some("pty" | "*")))
+            }
+            Layer::Terminal => {
+                matches!(root, "account" | "*" | "tauri_plugin_dialog")
+                    || (root == "chat" && path != "crate::chat::workspace")
+                    || (root == "kipivo_agent" && parts.next() != Some("pty"))
+                    || path.starts_with("std::process::")
+                    || path.starts_with("tokio::process::")
+            }
             Layer::Session => {
                 matches!(
                     root,
-                    "account" | "tauri" | "Chat" | "Codex" | "reqwest" | "keyring_core" | "*"
+                    "account"
+                        | "terminal"
+                        | "tauri"
+                        | "Chat"
+                        | "Codex"
+                        | "Pi"
+                        | "External"
+                        | "reqwest"
+                        | "keyring_core"
+                        | "*"
                 ) || root.starts_with("tauri_plugin_")
                     || (root == "chat" && !path.starts_with("crate::chat::session::"))
                     || matches!(path, "kipivo_agent::*" | "super::scratch_folder")
                     || path.starts_with("std::process::")
                     || path.starts_with("tokio::process::")
-                    || parts.any(|part| part == "Codex")
+                    || parts.any(|part| matches!(part, "Codex" | "Pi" | "External" | "pty"))
             }
         };
         if forbidden {
@@ -145,7 +166,11 @@ fn check_sources(path: &Path, layer: Layer) {
 #[test]
 fn native_features_stay_separate_and_the_session_is_provider_independent() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for (name, layer) in [("account", Layer::Account), ("chat", Layer::Chat)] {
+    for (name, layer) in [
+        ("account", Layer::Account),
+        ("chat", Layer::Chat),
+        ("terminal", Layer::Terminal),
+    ] {
         check_sources(&root.join(name).with_extension("rs"), layer);
         check_sources(&root.join(name), layer);
     }
@@ -155,13 +180,23 @@ fn native_features_stay_separate_and_the_session_is_provider_independent() {
 fn checks_grouped_imports_aliases_and_qualified_paths_without_matching_comments_or_tests() {
     for (layer, source) in [
         (Layer::Account, "use crate::{self, chat as other};"),
-        (Layer::Account, "fn send() { kipivo_agent::Codex; }"),
+        (
+            Layer::Account,
+            "fn send() { kipivo_agent::Launch::External {}; }",
+        ),
         (Layer::Account, "use reqwest::Client;"),
         (Layer::Account, "use tauri_plugin_opener::OpenerExt;"),
         (Layer::Chat, "use super::account::Account;"),
+        (Layer::Chat, "use crate::terminal::Terminals;"),
+        (Layer::Chat, "use kipivo_agent::pty::Terminal;"),
+        (Layer::Session, "use kipivo_agent::pty as shell;"),
+        (Layer::Session, "fn leak() { Launch::Pi {}; }"),
+        (Layer::Terminal, "use kipivo_agent::Launch;"),
+        (Layer::Terminal, "use crate::chat::start_agent;"),
+        (Layer::Terminal, "use crate::account::Credentials;"),
         (
             Layer::Session,
-            "use kipivo_agent::{Provider, Codex as DefaultProvider};",
+            "use kipivo_agent::Launch::{Codex as DefaultProvider, External};",
         ),
         (Layer::Session, "fn leak(_: Option<tauri::Window>) {}"),
         (Layer::Session, "use super::*;"),
@@ -174,7 +209,7 @@ fn checks_grouped_imports_aliases_and_qualified_paths_without_matching_comments_
         assert!(!Boundary::inspect(layer, source).is_empty(), "{source}");
     }
     let valid = r#"
-        use kipivo_agent::{Provider, Request};
+        use kipivo_agent::{Launch, Job};
         fn local() { let _ = TurnError::Chat(ChatError::ChatBusy); }
         // tauri::Window is outside this layer.
         #[cfg(test)] mod tests { use super::*; }

@@ -210,6 +210,9 @@ settings:
 
 catalogs:
   default:
+    '@agentclientprotocol/sdk':
+      specifier: 2.15.0
+      version: 2.15.0
     '@orpc/client':
       specifier: 2.0.0-beta.55
       version: 2.0.0-beta.55
@@ -243,6 +246,12 @@ catalogs:
     '@voidmix/ui':
       specifier: 0.6.0
       version: 0.6.0
+    '@xterm/addon-fit':
+      specifier: 0.11.0
+      version: 0.11.0
+    '@xterm/xterm':
+      specifier: 6.0.0
+      version: 6.0.0
     better-auth:
       specifier: 1.7.31
       version: 1.7.31
@@ -456,6 +465,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 'catalog:'
+        version: 2.15.0(zod@4.6.7)
       '@kipivo/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -474,6 +486,12 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: 'catalog:'
         version: 2.7.3
+      '@xterm/addon-fit':
+        specifier: 'catalog:'
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: 'catalog:'
+        version: 6.0.0
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -489,6 +507,9 @@ importers:
       remark-gfm:
         specifier: 'catalog:'
         version: 4.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@kipivo/tsconfig':
         specifier: workspace:*
@@ -761,6 +782,15 @@ importers:
         version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
 
 packages:
+
+  '@agentclientprotocol/sdk@2.15.0':
+    resolution: {integrity: sha512-mB6TH8bRutv8sIO6/nfUzPbTGU+8wYgrK/YCl77CZppBw+LJngYIWVqho5W5ZdkUc7gApjw973HrRIAwfu6Cbg==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@animate-ui/react@2.4.6':
     resolution: {integrity: sha512-l+1cdJz+4XHScBXAsIwhU0O4S82OQob5Bo1i6WejaQD2MqWnwSvShBHczKNypuz+yc+/vfNAJk/MlASZax188g==}
@@ -2361,6 +2391,12 @@ packages:
       vite:
         optional: true
 
+  '@xterm/addon-fit@0.11.0':
+    resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
+
+  '@xterm/xterm@6.0.0':
+    resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
+
   ansis@4.6.0:
     resolution: {integrity: sha512-wz6SzXjMHELF8Q0dvMj3HKSRvnOxFwE91kH2BSgAf3ogDujfsjCdwUAsMfKtFonIIH8zSJHJXjeeDeyBkUP5ZQ==}
     engines: {node: '>=14'}
@@ -3642,6 +3678,10 @@ packages:
 
 snapshots:
 
+  '@agentclientprotocol/sdk@2.15.0(zod@4.6.7)':
+    dependencies:
+      zod: 4.6.7
+
   '@animate-ui/react@2.4.6(@base-ui/react@1.9.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       motion: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4837,6 +4877,10 @@ snapshots:
       - react-aria-components
       - remix
       - shiki
+
+  '@xterm/addon-fit@0.11.0': {}
+
+  '@xterm/xterm@6.0.0': {}
 
   ansis@4.6.0: {}
 

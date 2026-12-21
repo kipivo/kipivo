@@ -1,0 +1,99 @@
+import { desktopErrorCode } from "@kipivo/i18n/desktop";
+import type { Provider } from "./session.ts";
+import type { Transport } from "./transport.ts";
+
+export const startTimeout = 30_000;
+export const promptTimeout = 600_000;
+export const cancelGrace = 2_000;
+export const maxReplyLength = 8 * 1024 * 1024;
+
+type Peer = Required<Provider> & { readonly retryable?: boolean };
+
+// Only retry setup on the next explicit send. Never replay a prompt or silently
+// replace an established conversation.
+export function interactiveProvider(connect: () => Peer): Provider {
+  let peer: Peer | undefined;
+  return {
+    send(prompt, receive) {
+      if (!peer || peer.retryable) peer = connect();
+      return peer.send(prompt, receive);
+    },
+    async close() {
+      await peer?.close();
+    },
+  };
+}
+
+// One process per conversation. Only the provider interprets records on its channel.
+export function openInteractive(
+  transport: Transport,
+  kind: "external" | "pi",
+  sink: { line(line: string): void; closed(code: string): void },
+) {
+  const fallback = kind === "pi" ? "PI_FAILED" : "ACP_FAILED";
+  let ready!: (cwd?: string) => void;
+  const started = new Promise<string | undefined>((resolve) => {
+    ready = resolve;
+  });
+  let admitted = false;
+  let failure: string | undefined;
+  let exited = false;
+  let stopping: Promise<boolean> | undefined;
+  const child = transport.start({ kind }, (frame) => {
+    if (failure) {
+      // Native admission may have raced an early stop.
+      if (frame.type === "ready") void child.stop().catch(() => {});
+      return;
+    }
+    if (frame.type === "ready") {
+      if (admitted || !frame.cwd) return disconnect(fallback);
+      admitted = true;
+      ready(frame.cwd);
+      return;
+    }
+    try {
+      sink.line(frame.line);
+    } catch (error) {
+      disconnect(error === "EVENT_TOO_LARGE" ? error : fallback);
+    }
+  });
+
+  // Share a pending stop. If IPC fails, an explicit reset can retry it.
+  function stopProcess() {
+    if (exited) return;
+    stopping ??= Promise.resolve()
+      .then(() => child.stop())
+      .catch(() => {
+        stopping = undefined;
+        throw "STOP_FAILED";
+      });
+    return stopping;
+  }
+
+  function disconnect(code: string) {
+    if (failure) return;
+    failure = code;
+    ready();
+    sink.closed(code);
+    void stopProcess()?.catch(() => {});
+  }
+  function onExit(reason?: unknown) {
+    exited = true;
+    disconnect(desktopErrorCode(reason, fallback));
+  }
+  void child.exited.then(onExit, onExit);
+
+  async function close() {
+    disconnect("STOPPED");
+    await stopProcess();
+  }
+  return {
+    started,
+    get failure() {
+      return failure;
+    },
+    write: child.write,
+    disconnect,
+    close,
+  };
+}

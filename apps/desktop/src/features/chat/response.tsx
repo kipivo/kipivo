@@ -1,6 +1,6 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -32,7 +32,8 @@ const elements = [
   "td",
 ];
 
-export function Response({ text }: { text: string }) {
+// Streaming a reply should not reparse the Markdown of every previous turn.
+export default memo(function Response({ text }: { text: string }) {
   const t = useTranslations("app");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
@@ -49,12 +50,12 @@ export function Response({ text }: { text: string }) {
   }
 
   return (
-    <div className="response">
+    <div className="response leading-[1.65] wrap-anywhere">
       <Markdown allowedElements={elements} unwrapDisallowed skipHtml remarkPlugins={[remarkGfm]}>
         {text}
       </Markdown>
       <button
-        className="tool copy"
+        className="tool mt-3 -ml-1.75 inline-flex px-1.75"
         aria-label={t(copied ? "copied" : "copyResponse")}
         title={t("copyResponse")}
         onClick={() => void copy()}
@@ -64,4 +65,4 @@ export function Response({ text }: { text: string }) {
       {error && <span role="status">{t("copyManually")}</span>}
     </div>
   );
-}
+});

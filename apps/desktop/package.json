@@ -16,17 +16,21 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "catalog:",
     "@kipivo/auth": "workspace:*",
     "@kipivo/client": "workspace:*",
     "@kipivo/i18n": "workspace:*",
     "@kipivo/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "@tauri-apps/plugin-opener": "catalog:",
+    "@xterm/addon-fit": "catalog:",
+    "@xterm/xterm": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
-    "remark-gfm": "catalog:"
+    "remark-gfm": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",

@@ -25,6 +25,8 @@ function workspace() {
         dependencies: [
           { name: "tokio" },
           { name: "process-wrap" },
+          { name: "portable-pty" },
+          { name: "rustix", target: "cfg(unix)" },
           { name: "dunce", target: "cfg(windows)" },
           { name: "tempfile", kind: "dev" },
         ],
@@ -50,12 +52,13 @@ test("only the desktop host depends on the local agent", () => {
   }
 });
 
-test("path compatibility stays Windows-specific and the agent uses one process wrapper", () => {
+test("path compatibility stays Windows-specific and terminal handling stays in the agent crate", () => {
   const data = workspace();
   const deps = data.packages[1].dependencies;
   assert.deepEqual(checkNativeArchitecture(data), []);
-  deps.push({ name: "dunce" }, { name: "nix", target: "cfg(unix)" });
-  assert.equal(checkNativeArchitecture(data).length, 2);
+  deps.push({ name: "dunce" }, { name: "rustix" }, { name: "nix", target: "cfg(unix)" });
+  data.packages[0].dependencies.push({ name: "portable-pty", rename: "pty" });
+  assert.equal(checkNativeArchitecture(data).length, 4);
 });
 
 test("the agent can optionally derive Specta types without taking a Tauri dependency", () => {
@@ -81,4 +84,13 @@ test("crate names and dependency paths must match registered workspace members",
   assert.match(errors.join("\n"), /expected crate name "kipivo-desktop"/);
   assert.match(errors.join("\n"), /crates\/other: register/);
   assert.match(errors.join("\n"), /crates\/agent: missing/);
+});
+
+test("JSON protocol decoding stays outside the production process crate", () => {
+  const data = workspace();
+  const deps = data.packages[1].dependencies;
+  deps.push({ name: "serde_json", kind: "dev" });
+  assert.deepEqual(checkNativeArchitecture(data), []);
+  deps.push({ name: "serde_json", rename: "json" });
+  assert.match(checkNativeArchitecture(data).join("\n"), /serde_json/);
 });

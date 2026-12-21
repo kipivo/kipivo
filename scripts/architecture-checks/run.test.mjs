@@ -283,8 +283,8 @@ test("desktop adapters cannot forward native bindings through local exports", (t
   }
   assert.deepEqual(
     check(t, "apps/desktop", desktop, {
-      "src/lib/agent.ts":
-        'import { commands } from "./chat.bindings.gen.ts"; const send = () => commands.sendMessage(); export { send };',
+      "src/lib/agent/transport.ts":
+        'import { commands } from "../chat.bindings.gen.ts"; const send = () => commands.startAgent(); export { send };',
       "src/lib/runtime.ts":
         'import { isTauri } from "@tauri-apps/api/core"; export const isDesktop = isTauri();',
       "src/lib/account/storage.ts":
@@ -297,9 +297,9 @@ test("desktop adapters cannot forward native bindings through local exports", (t
 test("only native adapters consume generated IPC and only generated code imports invoke", (t) => {
   const sources = {
     "src/lib/chat.bindings.gen.ts":
-      'import { invoke as call } from "@tauri-apps/api/core"; export const commands = { sendMessage: () => call("send_message") };',
-    "src/lib/agent.ts":
-      'import { commands as api } from "./chat.bindings.gen.js"; export const leaked = api.sendMessage;',
+      'import { invoke as call } from "@tauri-apps/api/core"; export const commands = { startAgent: () => call("start_agent") };',
+    "src/lib/agent/transport.ts":
+      'import { commands as api } from "../chat.bindings.gen.js"; export const leaked = api.startAgent;',
     "src/lib/account/storage.ts": 'export * from "../account.bindings.gen.ts";',
     "src/main.tsx": 'import "./lib/chat.bindings.gen";',
     "src/features/chat/chat.tsx": 'await import("../../lib/chat.bindings.gen.ts?raw");',
@@ -325,6 +325,12 @@ test("each native adapter can call only its own generated command group", (t) =>
     {
       "src/lib/account.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
       "src/lib/chat.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
+      "src/lib/terminal.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
+      "src/lib/terminal.ts":
+        'import { commands } from "./terminal.bindings.gen.ts"; export const open = () => commands.openTerminal();',
+      "src/lib/agent/acp.ts": 'import { open } from "../terminal.ts";',
+      "src/features/terminal/pane.tsx":
+        'import { commands } from "../../lib/terminal.bindings.gen.ts";',
       "src/lib/agent.ts":
         'import { commands } from "./account.bindings.gen.js"; export const read = () => commands.loadToken();',
       "src/lib/account/storage.ts":
@@ -332,9 +338,11 @@ test("each native adapter can call only its own generated command group", (t) =>
       "src/lib/bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
     },
   );
-  assert.equal(errors.length, 3);
+  assert.equal(errors.length, 5);
+  assert.ok(errors.some((e) => e.includes("acp.ts: compose separate desktop features")));
+  assert.ok(errors.some((e) => e.includes("pane.tsx: only src/lib/terminal.ts")));
   assert.ok(errors.some((e) => e.includes("agent.ts: only src/lib/account/storage.ts")));
-  assert.ok(errors.some((e) => e.includes("storage.ts: only src/lib/agent.ts")));
+  assert.ok(errors.some((e) => e.includes("storage.ts: only src/lib/agent/transport.ts")));
   assert.ok(errors.some((e) => e.includes("raw Tauri invoke")));
 });
 
@@ -557,4 +565,21 @@ test("approved web imports stay inside their server handlers even through a loca
   );
   assert.equal(errors.length, 2);
   for (const error of errors) assert.match(error, /server adapter/);
+});
+
+test("chat views and the entry cannot access an agent stream or protocol directly", (t) => {
+  const errors = check(
+    t,
+    "apps/desktop",
+    { name: "desktop" },
+    {
+      "src/lib/agent.ts": 'import "./agent/transport.ts";',
+      "src/lib/agent/transport.ts": "export const pipe = {};",
+      "src/lib/agent/acp.ts": 'import "./transport.ts";',
+      "src/main.tsx": 'import "./lib/agent/acp";',
+      "src/features/chat/view.tsx": 'import "../../lib/agent/transport.js";',
+    },
+  );
+  assert.equal(errors.length, 2);
+  assert.ok(errors.every((error) => error.includes("inside the desktop agent adapter")));
 });

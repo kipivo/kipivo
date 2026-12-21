@@ -37,7 +37,7 @@ export function createDemoAgent() {
       };
       receive({ type: "working" });
     });
-    return { channelId, finished };
+    return { finished, stop: () => stopReply(channelId) };
   }
 
   async function stopReply(channelId: number | null) {
@@ -46,5 +46,11 @@ export function createDemoAgent() {
     return true;
   }
 
-  return { chooseFolder, newChat, sendMessage, stopReply };
+  return {
+    choices: [],
+    chooseFolder,
+    newChat,
+    sendMessage,
+    stopPrevious: () => stopReply(null),
+  };
 }

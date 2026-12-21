@@ -1,11 +1,11 @@
-//! In-memory conversation state and turn coordination. No window or process APIs.
+//! Native workspace selection and exclusive process ownership.
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use kipivo_agent::{AgentError, Event, Provider, Request};
-use tokio::sync::watch;
+use kipivo_agent::{AgentError, Frame, Job, Launch};
+use tokio::sync::{mpsc, watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -14,114 +14,6 @@ pub enum ChatError {
     ChatUnavailable,
     FolderOpenFailed,
     ScratchCreateFailed,
-}
-
-struct ActiveTurn {
-    channel_id: u32,
-    cancel: watch::Sender<bool>,
-    stopped: watch::Sender<bool>,
-}
-
-struct Conversation<T> {
-    folder: Option<PathBuf>,
-    thread: Option<T>,
-    active: Option<ActiveTurn>,
-    revision: u64,
-    closing: bool,
-}
-
-impl<T> Default for Conversation<T> {
-    fn default() -> Self {
-        Self {
-            folder: None,
-            thread: None,
-            active: None,
-            revision: 0,
-            closing: false,
-        }
-    }
-}
-
-impl<T> Conversation<T> {
-    fn idle(&self) -> Result<(), ChatError> {
-        if self.active.is_some() || self.closing {
-            Err(ChatError::ChatBusy)
-        } else {
-            Ok(())
-        }
-    }
-
-    fn reset(&mut self, folder: Option<PathBuf>) -> Result<Option<String>, ChatError> {
-        self.idle()?;
-        self.revision += 1;
-        self.thread = None;
-        self.folder = folder;
-        Ok(self.folder.as_ref().map(|path| {
-            path.file_name()
-                .map(|value| value.to_string_lossy().into_owned())
-                .unwrap_or_else(|| std::path::MAIN_SEPARATOR_STR.into())
-        }))
-    }
-
-    fn select_folder(&mut self, revision: u64, path: PathBuf) -> Result<Option<String>, ChatError> {
-        // A native picker can outlive the WebView that opened it.
-        if self.revision != revision {
-            return Err(ChatError::ChatUnavailable);
-        }
-        self.reset(Some(path))
-    }
-
-    fn start(&mut self, channel_id: u32) -> Result<watch::Receiver<bool>, ChatError> {
-        self.idle()?;
-        self.revision += 1;
-        let (cancel, receiver) = watch::channel(false);
-        let (stopped, _) = watch::channel(false);
-        self.active = Some(ActiveTurn {
-            channel_id,
-            cancel,
-            stopped,
-        });
-        Ok(receiver)
-    }
-
-    fn cancel(&self, channel_id: Option<u32>) -> Option<watch::Receiver<bool>> {
-        let active = self.active.as_ref()?;
-        if channel_id.is_some_and(|id| id != active.channel_id) {
-            return None;
-        }
-        let stopped = active.stopped.subscribe();
-        let _ = active.cancel.send(true);
-        Some(stopped)
-    }
-
-    fn finish(&mut self, result: Result<T, AgentError>) {
-        let stopped = matches!(result, Err(AgentError::Stopped));
-        if let Ok(thread) = result {
-            self.thread = Some(thread);
-        }
-        if let Some(active) = self.active.take() {
-            // A stop request can race with successful completion. Report the actual outcome.
-            let _ = active.stopped.send(stopped);
-        }
-    }
-}
-
-// The native callback keeps the picker reserved even if the WebView goes away.
-// A separate revision check prevents an old selection from undoing a reset.
-pub(super) struct Selection {
-    revision: u64,
-    _permit: tokio::sync::OwnedMutexGuard<()>,
-}
-
-pub struct Session<P: Provider> {
-    picker: Arc<tokio::sync::Mutex<()>>,
-    provider: P,
-    state: Mutex<Conversation<P::Thread>>,
-}
-
-pub(super) struct Turn<'a> {
-    pub channel_id: u32,
-    pub prompt: &'a str,
 }
 
 #[derive(Debug, PartialEq, serde::Serialize, specta::Type)]
@@ -137,38 +29,88 @@ impl From<ChatError> for TurnError {
     }
 }
 
+struct Active {
+    id: u32,
+    input: Option<mpsc::Sender<String>>,
+    cancel: watch::Sender<bool>,
+    stopped: watch::Sender<bool>,
+}
+
+impl Active {
+    fn stop(&self) -> watch::Receiver<bool> {
+        let stopped = self.stopped.subscribe();
+        let _ = self.cancel.send(true);
+        stopped
+    }
+}
+
+#[derive(Default)]
+struct State {
+    folder: Option<PathBuf>,
+    active: Option<Active>,
+    revision: u64,
+    closing: bool,
+}
+
+impl State {
+    fn reset(&mut self, folder: Option<PathBuf>) -> Result<Option<String>, ChatError> {
+        if self.active.is_some() || self.closing {
+            return Err(ChatError::ChatBusy);
+        }
+        self.revision += 1;
+        self.folder = folder;
+        Ok(self.folder.as_ref().map(|path| {
+            path.file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_else(|| std::path::MAIN_SEPARATOR_STR.into())
+        }))
+    }
+}
+
+// The native callback holds this permit even after its WebView disappears.
+pub(super) struct Selection {
+    revision: u64,
+    _permit: tokio::sync::OwnedMutexGuard<()>,
+}
+
+#[derive(Default)]
+pub struct Session {
+    picker: Arc<tokio::sync::Mutex<()>>,
+    state: Mutex<State>,
+}
+
 pub(super) enum Close {
     Allow,
     Waiting,
     AfterTurn(watch::Receiver<bool>),
 }
 
-// Own the single active slot until the provider future has been dropped. An aborted
-// task or a panic must release the slot and wake both stop and close waiters.
-struct TurnGuard<'a, T> {
-    state: &'a Mutex<Conversation<T>>,
-    outcome: Result<T, AgentError>,
+// Release the process slot after the process future drops, including on task abort.
+struct Lease<'a> {
+    state: &'a Mutex<State>,
+    stopped: bool,
 }
 
-impl<T> Drop for TurnGuard<'_, T> {
+impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        let result = std::mem::replace(&mut self.outcome, Err(AgentError::Stopped));
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
-        state.finish(result);
-    }
-}
-
-impl<P: Provider> Session<P> {
-    pub fn new(provider: P) -> Self {
-        Self {
-            provider,
-            state: Mutex::default(),
-            picker: Default::default(),
+        if let Some(active) = state.active.take() {
+            let _ = active.stopped.send(self.stopped);
         }
     }
+}
 
-    fn lock(&self) -> Result<MutexGuard<'_, Conversation<P::Thread>>, ChatError> {
+impl Session {
+    fn lock(&self) -> Result<MutexGuard<'_, State>, ChatError> {
         self.state.lock().map_err(|_| ChatError::ChatUnavailable)
+    }
+
+    pub(super) fn selected_folder(&self) -> Result<Option<PathBuf>, ChatError> {
+        let state = self.lock()?;
+        if state.closing {
+            return Err(ChatError::ChatBusy);
+        }
+        Ok(state.folder.clone())
     }
 
     pub(super) fn reset(&self, clear_folder: bool) -> Result<Option<String>, ChatError> {
@@ -181,19 +123,18 @@ impl<P: Provider> Session<P> {
         state.reset(folder)
     }
 
-    #[cfg(test)]
-    pub(super) fn start_test_turn(
-        &self,
-        channel_id: u32,
-    ) -> (watch::Receiver<bool>, watch::Sender<bool>) {
-        let mut state = self.lock().unwrap();
-        let cancel = state.start(channel_id).unwrap();
-        (cancel, state.active.as_ref().unwrap().stopped.clone())
-    }
-
     pub(super) fn begin_selection(&self) -> Result<Selection, ChatError> {
         let state = self.lock()?;
-        state.idle()?;
+        // An interactive process can stay open between requests. Cancelling the native
+        // picker must leave that connection and the visible conversation intact.
+        if state.closing
+            || state
+                .active
+                .as_ref()
+                .is_some_and(|active| active.input.is_none())
+        {
+            return Err(ChatError::ChatBusy);
+        }
         let permit = self
             .picker
             .clone()
@@ -205,38 +146,63 @@ impl<P: Provider> Session<P> {
         })
     }
 
-    pub(super) fn select_folder(
+    pub(super) async fn select_folder(
         &self,
         selection: Selection,
         path: PathBuf,
     ) -> Result<Option<String>, ChatError> {
-        self.lock()?.select_folder(selection.revision, path)
+        let checked = || {
+            let state = self.lock()?;
+            if state.revision != selection.revision {
+                return Err(ChatError::ChatUnavailable);
+            }
+            Ok(state)
+        };
+        let stop = checked()?.active.as_ref().map(Active::stop);
+        if let Some(mut stopped) = stop {
+            stopped
+                .changed()
+                .await
+                .map_err(|_| ChatError::ChatUnavailable)?;
+        }
+        checked()?.reset(Some(path))
     }
 
-    pub(super) async fn send<F>(
+    fn reserve(
         &self,
-        turn: Turn<'_>,
-        scratch: impl FnOnce() -> F,
-        mut deliver: impl FnMut(Event) -> bool + Send,
-    ) -> Result<usize, TurnError>
-    where
-        F: Future<Output = Result<PathBuf, ChatError>> + Send,
-    {
-        let (folder, thread, mut cancel) = {
-            let mut state = self.lock()?;
-            (
-                state.folder.clone(),
-                state.thread.clone(),
-                state.start(turn.channel_id)?,
-            )
-        };
-
-        let mut guard = TurnGuard {
+        id: u32,
+        launch: Launch,
+    ) -> Result<(Lease<'_>, Option<PathBuf>, Job, watch::Receiver<bool>), ChatError> {
+        let mut state = self.lock()?;
+        if state.active.is_some() || state.closing {
+            return Err(ChatError::ChatBusy);
+        }
+        let (job, input) = launch.prepare();
+        let (cancel, receiver) = watch::channel(false);
+        let (stopped, _) = watch::channel(false);
+        state.revision += 1;
+        state.active = Some(Active {
+            id,
+            input,
+            cancel,
+            stopped,
+        });
+        let lease = Lease {
             state: &self.state,
-            outcome: Err(AgentError::Stopped),
+            stopped: true,
         };
-        // Neither filesystem work nor the provider may block stop or close on the lock.
-        let folder = match folder {
+        Ok((lease, state.folder.clone(), job, receiver))
+    }
+
+    pub(super) async fn run(
+        &self,
+        id: u32,
+        launch: Launch,
+        scratch: impl AsyncFnOnce() -> Result<PathBuf, ChatError>,
+        mut deliver: impl FnMut(Frame) -> bool + Send,
+    ) -> Result<u32, TurnError> {
+        let (mut lease, folder, job, mut cancel) = self.reserve(id, launch)?;
+        let directory = match folder {
             Some(path) => path,
             None => tokio::select! {
                 biased;
@@ -244,33 +210,45 @@ impl<P: Provider> Session<P> {
                 result = scratch() => result?,
             },
         };
-        let mut sent = 0;
-        let request = Request {
-            directory: &folder,
-            thread: thread.as_ref(),
-            prompt: turn.prompt,
-        };
-        guard.outcome = self
-            .provider
-            .send(request, cancel, |event| {
-                if !deliver(event) {
-                    return false;
-                }
-                sent += 1;
-                true
-            })
-            .await;
-        guard
-            .outcome
-            .as_ref()
-            .map(|_| sent)
-            .map_err(|error| TurnError::Agent(*error))
+        let mut sent = 0u32;
+        let result = kipivo_agent::run(directory, job, cancel, |frame| {
+            if sent == u32::MAX || !deliver(frame) {
+                return false;
+            }
+            sent += 1;
+            true
+        })
+        .await;
+        lease.stopped = result == Err(AgentError::Stopped);
+        result.map(|()| sent).map_err(TurnError::Agent)
     }
 
-    pub(super) async fn stop(&self, channel_id: Option<u32>) -> Result<bool, ChatError> {
-        // Only reload recovery has no channel. Release the lock before waiting for finish.
-        let outcome = self.lock()?.cancel(channel_id);
-        let Some(mut stopped) = outcome else {
+    pub(super) fn write(&self, id: u32, line: String) -> Result<(), ChatError> {
+        if line.is_empty() || line.len() > 128 * 1024 || line.contains(['\r', '\n', '\0']) {
+            return Err(ChatError::ChatUnavailable);
+        }
+        let mut state = self.lock()?;
+        let input = state
+            .active
+            .as_ref()
+            .filter(|active| active.id == id && !state.closing)
+            .and_then(|active| active.input.as_ref())
+            .ok_or(ChatError::ChatUnavailable)?;
+        input
+            .try_send(line)
+            .map_err(|_| ChatError::ChatUnavailable)?;
+        state.revision += 1;
+        Ok(())
+    }
+
+    pub(super) async fn stop(&self, id: Option<u32>) -> Result<bool, ChatError> {
+        let stopped = self
+            .lock()?
+            .active
+            .as_ref()
+            .filter(|active| id.is_none_or(|key| key == active.id))
+            .map(Active::stop);
+        let Some(mut stopped) = stopped else {
             return Ok(false);
         };
         stopped
@@ -287,9 +265,10 @@ impl<P: Provider> Session<P> {
         if state.closing {
             return Close::Waiting;
         }
-        let Some(stopped) = state.cancel(None) else {
+        let Some(active) = &state.active else {
             return Close::Allow;
         };
+        let stopped = active.stop();
         state.closing = true;
         Close::AfterTurn(stopped)
     }

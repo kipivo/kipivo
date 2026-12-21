@@ -77,10 +77,6 @@ fn bindings() -> Vec<(String, String)> {
         ));
     }
 
-    // The shared reducer needs the channel payload without importing the desktop app or Tauri.
-    let types = specta::Types::default().register::<kipivo_agent::Event>();
-    let event = exporter.export(&types, specta_serde::Format).unwrap();
-    generated.push(("packages/client/src/agent-event.gen.ts".into(), event));
     generated
 }
 

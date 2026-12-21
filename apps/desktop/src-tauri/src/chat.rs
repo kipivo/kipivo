@@ -3,13 +3,11 @@ mod session;
 
 use std::path::PathBuf;
 
-use kipivo_agent::{Codex, Event};
-pub use session::ChatError;
-use session::{Close, Turn, TurnError};
+use kipivo_agent::{Frame, Launch};
+pub use session::{ChatError, Session as Chat};
+use session::{Close, TurnError};
 use tauri::{CloseRequestApi, Manager, Runtime, State, Window, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
-
-pub type Chat = session::Session<Codex>;
 
 #[tauri::command]
 pub fn new_chat(chat: State<'_, Chat>, clear_folder: bool) -> Result<Option<String>, ChatError> {
@@ -44,7 +42,7 @@ pub async fn choose_folder<R: Runtime>(
     .await
     .map_err(|_| ChatError::FolderOpenFailed)?
     .ok_or(ChatError::FolderOpenFailed)?;
-    chat.select_folder(selection, path)
+    chat.select_folder(selection, path).await
 }
 
 async fn scratch_folder<R: Runtime>(window: &Window<R>) -> Result<PathBuf, ChatError> {
@@ -61,26 +59,32 @@ async fn scratch_folder<R: Runtime>(window: &Window<R>) -> Result<PathBuf, ChatE
     .map_err(|_| ChatError::ScratchCreateFailed)?
 }
 
+pub(crate) async fn workspace<R: Runtime>(window: &Window<R>) -> Result<PathBuf, ChatError> {
+    match window.state::<Chat>().selected_folder()? {
+        Some(folder) => Ok(folder),
+        None => scratch_folder(window).await,
+    }
+}
+
 #[tauri::command]
-pub async fn send_message<R: Runtime>(
+pub async fn start_agent<R: Runtime>(
     window: Window<R>,
     chat: State<'_, Chat>,
-    prompt: String,
-    events: Channel<Event>,
+    launch: Launch,
+    events: Channel<Frame>,
 ) -> Result<u32, TurnError> {
-    let turn = Turn {
-        channel_id: events.id(),
-        prompt: &prompt,
-    };
-    let sent = chat
-        .send(
-            turn,
-            || scratch_folder(&window),
-            |event| events.send(event).is_ok(),
-        )
-        .await?;
-    // Keep the wire count within JavaScript's exact integer range on 64-bit hosts.
-    u32::try_from(sent).map_err(|_| ChatError::ChatUnavailable.into())
+    chat.run(
+        events.id(),
+        launch,
+        async || scratch_folder(&window).await,
+        |frame| events.send(frame).is_ok(),
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn write_agent(chat: State<'_, Chat>, channel_id: u32, line: String) -> Result<(), ChatError> {
+    chat.write(channel_id, line)
 }
 
 // The send task itself may be cancelled, so the window owns its close waiter.

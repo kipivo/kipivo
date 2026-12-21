@@ -6,28 +6,54 @@
     "delete_token": { "args": { "token": "example" }, "ok": true },
     "new_chat": { "args": { "clearFolder": false }, "ok": "example" },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },
-    "send_message": {
-      "args": { "prompt": "", "events": "__CHANNEL__:42" },
+    "start_agent": {
+      "args": {
+        "launch": { "kind": "codex", "prompt": "", "resume": null },
+        "events": "__CHANNEL__:42"
+      },
       "error": "INVALID_PROMPT"
     },
-    "stop_reply": { "args": { "channelId": 42 }, "ok": false }
+    "write_agent": { "args": { "channelId": 42, "line": "sample" }, "error": "CHAT_UNAVAILABLE" },
+    "stop_reply": { "args": { "channelId": 42 }, "ok": false },
+    "open_terminal": {
+      "args": { "size": { "cols": 0, "rows": 24 } },
+      "error": "TERMINAL_INVALID_INPUT"
+    },
+    "read_terminal": { "args": { "id": 42 }, "error": "TERMINAL_CLOSED" },
+    "write_terminal": { "args": { "id": 42, "data": [3] }, "error": "TERMINAL_CLOSED" },
+    "resize_terminal": {
+      "args": { "id": 42, "size": { "cols": 80, "rows": 24 } },
+      "error": "TERMINAL_CLOSED"
+    },
+    "close_terminal": { "args": { "id": 42 }, "ok": false }
   },
-  "events": {
-    "working": { "type": "working" },
-    "message": { "type": "message", "text": "Hello" }
+  "launches": {
+    "codex": { "kind": "codex", "prompt": "", "resume": null },
+    "pi": { "kind": "pi" },
+    "external": { "kind": "external" }
+  },
+  "frames": {
+    "ready": { "type": "ready", "cwd": "/example" },
+    "stdout": { "type": "stdout", "line": "sample" }
   },
   "errors": {
     "chat": ["CHAT_BUSY", "CHAT_UNAVAILABLE", "FOLDER_OPEN_FAILED", "SCRATCH_CREATE_FAILED"],
     "agent": [
       "INVALID_PROMPT",
       "FOLDER_UNAVAILABLE",
-      "CODEX_UNAVAILABLE",
-      "CODEX_START_FAILED",
-      "CODEX_TIMEOUT",
-      "CODEX_EVENT_TOO_LARGE",
-      "CODEX_FAILED",
+      "PROCESS_UNAVAILABLE",
+      "PROCESS_START_FAILED",
+      "PROCESS_TIMEOUT",
+      "EVENT_TOO_LARGE",
+      "PROCESS_FAILED",
       "STOPPED"
     ],
-    "account": ["ACCOUNT_CONFIG", "ACCOUNT_STORAGE"]
+    "account": ["ACCOUNT_CONFIG", "ACCOUNT_STORAGE"],
+    "terminal": [
+      "TERMINAL_UNAVAILABLE",
+      "TERMINAL_CLOSED",
+      "TERMINAL_LIMIT",
+      "TERMINAL_INVALID_INPUT"
+    ]
   }
 }

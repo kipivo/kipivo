@@ -1,6 +1,9 @@
-import type { Event as AgentEvent } from "./agent-event.gen.ts";
-
-export type { AgentEvent };
+// Presentation events belong to the client, independent of IPC or a particular provider.
+export type AgentEvent =
+  | { type: "working" }
+  | { type: "message"; text: string }
+  | { type: "replace"; text: string }
+  | { type: "delta"; text: string };
 export type ChatMessage = { role: "user" | "assistant"; text: string };
 
 export interface Conversation {
@@ -21,6 +24,18 @@ type Action =
   | { type: "failed"; reason: string }
   | { type: "reset" };
 
+function append(
+  messages: ChatMessage[],
+  action: Exclude<AgentEvent, { type: "working" }>,
+): ChatMessage[] {
+  const last = messages.at(-1);
+  if (action.type !== "message" && last?.role === "assistant") {
+    const text = action.type === "replace" ? action.text : last.text + action.text;
+    return [...messages.slice(0, -1), { role: "assistant", text }];
+  }
+  return [...messages, { role: "assistant", text: action.text }];
+}
+
 export function conversation(state: Conversation, action: Action): Conversation {
   if (state.phase === "idle") {
     if (action.type === "reset") return emptyChat;
@@ -36,19 +51,16 @@ export function conversation(state: Conversation, action: Action): Conversation 
     const error = action.type === "failed" ? action.reason : null;
     return {
       phase: action.type === "resume" ? "waiting" : "idle",
-      messages:
-        state.pending && error !== "STOPPED"
-          ? [...state.messages, ...state.pending]
-          : state.messages,
+      messages: state.pending && error !== "STOPPED" ? state.pending : state.messages,
       error,
     };
   }
   if (state.phase === "stopping") {
     // Stop is a request. The host may have completed before the channel delivered its last message.
-    if (action.type !== "message") return state;
+    if (!("text" in action)) return state;
     return {
       ...state,
-      pending: [...(state.pending ?? []), { role: "assistant", text: action.text }],
+      pending: append(state.pending ?? state.messages, action),
     };
   }
   switch (action.type) {
@@ -56,11 +68,13 @@ export function conversation(state: Conversation, action: Action): Conversation 
       return { ...state, phase: "stopping" };
     case "working":
       return { ...state, phase: "working" };
+    case "delta":
+    case "replace":
     case "message":
       return {
         ...state,
         phase: "waiting",
-        messages: [...state.messages, { role: "assistant", text: action.text }],
+        messages: append(state.messages, action),
       };
     default:
       return state;

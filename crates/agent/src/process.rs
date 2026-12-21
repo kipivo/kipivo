@@ -1,0 +1,175 @@
+//! Own the whole process tree, even after the launcher exits or the task is dropped.
+use crate::{AgentError, Frame, Job, executable};
+use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
+use std::{path::PathBuf, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::Command,
+    sync::watch,
+    time::sleep,
+};
+
+const MAX_LINE: u64 = 8 * 1024 * 1024;
+const DEADLINE: Duration = Duration::from_secs(600);
+
+pub async fn run(
+    directory: PathBuf,
+    job: Job,
+    mut cancel: watch::Receiver<bool>,
+    emit: impl FnMut(Frame) -> bool,
+) -> Result<(), AgentError> {
+    // A cancelled blocking lookup may finish, but must never launch a child.
+    let (cmd, job) = tokio::select! {
+        biased;
+        _ = cancel.changed() => return Err(AgentError::Stopped),
+        prepared = tokio::task::spawn_blocking(move || {
+            executable::command(&directory, &job).map(|cmd| (cmd, job))
+        }) => prepared.map_err(|_| AgentError::ProcessStartFailed)??,
+    };
+    execute(cmd, job, cancel, emit).await
+}
+
+async fn execute(
+    cmd: Command,
+    job: Job,
+    mut cancel: watch::Receiver<bool>,
+    mut emit: impl FnMut(Frame) -> bool,
+) -> Result<(), AgentError> {
+    use AgentError::{ProcessFailed, Stopped};
+    if *cancel.borrow() {
+        return Err(Stopped);
+    }
+    let interactive = matches!(job, Job::Interactive(..));
+    let cwd = if interactive {
+        let path = cmd
+            .as_std()
+            .get_current_dir()
+            .and_then(|path| path.to_str());
+        Some(path.ok_or(AgentError::FolderUnavailable)?.to_owned())
+    } else {
+        None
+    };
+    let mut process = ProcessTree::spawn(cmd)?;
+    let exchange = async {
+        let launcher = process.child.inner_mut();
+        let mut stdin = launcher.stdin().take().ok_or(ProcessFailed)?;
+        let stdout = launcher.stdout().take().ok_or(ProcessFailed)?;
+        if let Some(cwd) = cwd
+            && !emit(Frame::Ready { cwd })
+        {
+            return Err(Stopped);
+        }
+
+        // Neither a full stdin pipe nor a worker holding stdout open can block
+        // the opposite direction or prevent us detecting a failed launcher.
+        let write = async move {
+            match job {
+                Job::Once { input, .. } => stdin
+                    .write_all(input.as_bytes())
+                    .await
+                    .map_err(|_| ProcessFailed),
+                Job::Interactive(_, mut input) => {
+                    while let Some(mut line) = input.recv().await {
+                        line.push('\n');
+                        stdin
+                            .write_all(line.as_bytes())
+                            .await
+                            .map_err(|_| ProcessFailed)?;
+                    }
+                    Err(Stopped)
+                }
+            }
+        };
+        let read = async {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = String::new();
+                let count = (&mut reader)
+                    .take(MAX_LINE)
+                    .read_line(&mut line)
+                    .await
+                    .map_err(|_| ProcessFailed)?;
+                if count == 0 {
+                    return if interactive {
+                        Err(ProcessFailed)
+                    } else {
+                        Ok(())
+                    };
+                }
+                if count as u64 == MAX_LINE {
+                    return Err(AgentError::EventTooLarge);
+                }
+                if line.ends_with('\n') {
+                    line.pop();
+                    if line.ends_with('\r') {
+                        line.pop();
+                    }
+                }
+                if !emit(Frame::Stdout { line }) {
+                    return Err(Stopped);
+                }
+            }
+        };
+        let exit = async {
+            let status = launcher.wait().await.map_err(|_| ProcessFailed)?;
+            if interactive || !status.success() {
+                return Err(ProcessFailed);
+            }
+            Ok(())
+        };
+        tokio::try_join!(write, read, exit).map(|_| ())
+    };
+    let result = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(Stopped),
+        _ = sleep(DEADLINE), if !interactive => Err(AgentError::ProcessTimeout),
+        result = exchange => result,
+    };
+    if result.is_ok() {
+        process.armed = false;
+    } else {
+        process.terminate();
+        let _ = process.child.inner_mut().wait().await;
+    }
+    result
+}
+
+// Keep the group or job alive independently of the launcher's exit status.
+struct ProcessTree {
+    child: Box<dyn ChildWrapper>,
+    armed: bool,
+}
+
+impl ProcessTree {
+    fn spawn(cmd: Command) -> Result<Self, AgentError> {
+        let mut command = CommandWrap::from(cmd);
+        command.wrap(KillOnDrop);
+        #[cfg(unix)]
+        command.wrap(process_wrap::tokio::ProcessGroup::leader());
+        #[cfg(windows)]
+        command
+            .wrap(process_wrap::tokio::CreationFlags(0x08000000)) // CREATE_NO_WINDOW
+            .wrap(process_wrap::tokio::JobObject);
+        Ok(Self {
+            child: command
+                .spawn()
+                .map_err(|_| AgentError::ProcessStartFailed)?,
+            armed: true,
+        })
+    }
+
+    fn terminate(&mut self) {
+        if std::mem::take(&mut self.armed) && self.child.start_kill().is_err() {
+            let _ = self.child.inner_mut().start_kill();
+        }
+    }
+}
+
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
+#[cfg(test)]
+mod tests;

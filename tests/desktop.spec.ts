@@ -5,6 +5,10 @@ test.use({ locale: "en-US" });
 
 test("preview allows drafting without claiming to have a native agent", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Choose agent" })).toHaveCount(0);
+  await page.keyboard.press("Control+Backquote");
+  await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Terminal" })).toHaveCount(0);
   await page.getByRole("button", { name: "Explain code" }).click();
   const composer = page.getByRole("textbox", { name: "Message Codex" });
   await expect(composer).toHaveValue(/Explain how/);
@@ -82,6 +86,169 @@ test.describe("desktop locale detection", () => {
   });
 });
 
+type TerminalProbe = { opened: number; closed: number[]; resized: number[]; input: number[] };
+
+// Use the real terminal emulator and a deterministic, byte-oriented host.
+async function terminalHost(page: Page) {
+  await page.addInitScript(() => {
+    const state: TerminalProbe = { opened: 0, closed: [], resized: [], input: [] };
+    const readers = new Map<number, (data: number[]) => void>();
+    const output = new Map<number, number[][]>();
+    Object.assign(window, {
+      isTauri: true,
+      terminalTest: state,
+      __TAURI_INTERNALS__: {
+        async invoke(
+          command: string,
+          args: { id: number; size: { cols: number; rows: number }; data: number[] },
+        ) {
+          if (command === "new_chat") return null;
+          if (command === "open_terminal" || command === "resize_terminal") {
+            if (
+              Object.keys(args.size).sort().join() !== "cols,rows" ||
+              !args.size.cols ||
+              !args.size.rows
+            )
+              throw "TERMINAL_INVALID_INPUT";
+          }
+          if (command === "open_terminal") {
+            if (Object.keys(args).length !== 1) throw "TERMINAL_INVALID_INPUT";
+            const id = ++state.opened;
+            const bytes = new TextEncoder().encode("shell-" + id + " 你好\r\n");
+            output.set(id, [Array.from(bytes.slice(0, 9)), Array.from(bytes.slice(9))]);
+            return id;
+          }
+          const { id } = args;
+          if (command === "read_terminal") {
+            return (
+              output.get(id)?.shift() ??
+              new Promise<number[]>((resolve) => readers.set(id, resolve))
+            );
+          }
+          if (command === "write_terminal") {
+            state.input.push(...args.data);
+            if (args.data[0] === 4) readers.get(id)?.([]);
+            return null;
+          }
+          if (command === "resize_terminal") {
+            state.resized.push(args.size.rows);
+            return null;
+          }
+          if (command === "close_terminal") {
+            readers.get(id)?.([]);
+            state.closed.push(id);
+            return true;
+          }
+          throw new Error("Unexpected command");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  return () =>
+    page.evaluate(
+      () => (window as Window & typeof globalThis & { terminalTest: TerminalProbe }).terminalTest,
+    );
+}
+
+test("the terminal keeps local shells and the chat draft separate across visibility and preference changes", async ({
+  page,
+}) => {
+  const state = await terminalHost(page);
+  const composer = page.getByRole("textbox", { name: "Message Codex" });
+  await composer.fill("keep this draft");
+  expect((await state()).opened).toBe(0);
+  await page.keyboard.press("Control+Backquote");
+  const panel = page.getByRole("region", { name: "Terminal" });
+  const input = panel.getByRole("textbox", { name: "Terminal input" });
+  const rows = panel.locator(".xterm-rows:visible");
+  await expect(input).toBeFocused();
+  await expect(rows).toContainText("shell-1 你好");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Control+c");
+  await expect.poll(async () => (await state()).input).toEqual([27, 91, 65, 3]);
+  await page.keyboard.press("Control+Backquote");
+  await expect(panel).toBeHidden();
+  const toggle = page.getByRole("button", { name: "Terminal", exact: true });
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(input).toBeFocused();
+  await expect(rows).toContainText("shell-1");
+  await panel.getByTitle("New terminal").click();
+  await expect(rows).toContainText("shell-2");
+  await panel.getByRole("button", { name: "Terminal 1" }).click();
+  await expect(rows).toContainText("shell-1");
+  const before = (await state()).resized.length;
+  await panel.getByTitle("Maximize terminal").click();
+  await expect.poll(async () => (await state()).resized.length).toBeGreaterThan(before);
+  await expect(composer).toBeHidden();
+  await page.keyboard.press("Control+Backquote");
+  await expect(panel).toBeHidden();
+  await expect(composer).toBeInViewport({ ratio: 1 });
+  await expect(composer).toHaveValue("keep this draft");
+  await page.keyboard.press("Control+Backquote");
+  await expect(composer).toBeHidden();
+  await panel.getByTitle("Restore terminal").click();
+  await page.getByRole("radio", { name: "Dark" }).check();
+  await page.getByRole("radio", { name: "English" }).press("ArrowRight");
+  await expect(page.getByRole("textbox", { name: "终端输入" })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toHaveValue(
+    "keep this draft",
+  );
+  expect(await state()).toMatchObject({ opened: 2, closed: [], input: [27, 91, 65, 3] });
+  await page.getByTitle("关闭终端并结束 Shell").click();
+  await expect.poll(async () => (await state()).closed).toEqual([1]);
+  await expect(page.locator(".xterm-rows:visible")).toContainText("shell-2");
+  await page.getByTitle("关闭终端并结束 Shell").click();
+  await expect.poll(async () => (await state()).closed).toEqual([1, 2]);
+  await expect(page.getByRole("button", { name: "终端", exact: true })).toBeFocused();
+});
+
+test("the desktop toolbar stays on one row as the window grows from its minimum size", async ({
+  page,
+}) => {
+  await terminalHost(page);
+  const agent = page.getByRole("combobox", { name: "Choose agent" });
+  const toggle = page.getByRole("button", { name: "Terminal", exact: true });
+  await expect(agent).toBeEnabled();
+  // A 480px tall macOS window leaves 448px for the WebView below the title bar.
+  for (const width of [480, 550, 580, 640]) {
+    await page.setViewportSize({ width, height: 448 });
+    const agentBox = await agent.boundingBox();
+    const toggleBox = await toggle.boundingBox();
+    expect(toggleBox!.y).toBeLessThan(agentBox!.y + agentBox!.height);
+    await expect(page.getByRole("button", { name: "Explain code" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("contentinfo")).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("a shell can exit and restart and the terminal controls fit a small window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  const state = await terminalHost(page);
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  const rows = page.locator(".xterm-rows:visible");
+  await expect(rows).toContainText("shell-1");
+  await page.keyboard.press("Control+d");
+  await expect(page.getByText("Shell exited.")).toBeVisible();
+  await page.getByRole("button", { name: "Restart shell" }).click();
+  await expect(rows).toContainText("shell-2");
+  expect((await state()).closed).toEqual([1]);
+  for (let n = 3; n <= 5; n++) {
+    await page.getByTitle("New terminal").click();
+    await expect(rows).toContainText("shell-" + n);
+  }
+  await expect(page.getByTitle("New terminal")).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 480 });
+  await expect(page.getByTitle("Hide terminal")).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Terminal 4" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByTitle("Hide terminal").click();
+  expect(await state()).toMatchObject({ opened: 5, closed: [1] });
+});
+
 // Exercise the webview boundary without using credentials or starting a model in CI.
 // The opt-in Rust live test covers the actual CLI and its session IDs.
 test("local chat sends, renders inert markdown and stops while the account is unavailable", async ({
@@ -102,7 +269,7 @@ test("local chat sends, renders inert markdown and stops while the account is un
           command: string,
           args: {
             clearFolder: boolean;
-            prompt: string;
+            launch: { prompt: string; resume: string | null };
             events: { onmessage: (event: object) => void };
           },
         ) {
@@ -114,30 +281,45 @@ test("local chat sends, renders inert markdown and stops while the account is un
             cancel();
             return true;
           }
-          if (command !== "send_message") throw new Error("Unexpected native command");
+          if (command !== "start_agent") throw new Error("Unexpected native command");
           status.resolve("example");
-          args.events.onmessage({ type: "working" });
-          if (args.prompt === "follow up") {
+          const output = (record: object) =>
+            args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+          output({ type: "thread.started", thread_id: "aa-11" });
+          output({ type: "item.started", item: { type: "command_execution", command: "private" } });
+          if (args.launch.prompt === "follow up") {
+            if (args.launch.resume !== "aa-11") throw "PROCESS_FAILED";
             await new Promise<void>((_, reject) => {
               cancel = () => reject("STOPPED");
             });
           } else {
             // Larger Tauri channel payloads may arrive after invoke() resolves.
-            setTimeout(
-              () =>
-                args.events.onmessage({
-                  type: "message",
-                  text: "The sum is **11**. [Read more](https://example.test/) ![image](https://example.test/file)",
-                }),
-              30,
-            );
-            return 2;
+            setTimeout(() => {
+              output({
+                type: "item.completed",
+                item: {
+                  type: "agent_message",
+                  text: [
+                    "The sum is **11**. [Read more](https://example.test/) ![image](https://example.test/file)",
+                    "- Add the values\n- Check the result",
+                    "| Result |\n| --- |\n| 11 |",
+                    "```ts\n// " + "x".repeat(200) + "\n```",
+                  ].join("\n\n"),
+                },
+              });
+              output({ type: "turn.completed" });
+            }, 30);
+            return 4;
           }
         },
       },
     });
   });
   await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Choose agent" }).locator("option")).toHaveText([
+    "Codex",
+    "Pi",
+  ]);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Choose folder" }).click();
   const text = page.getByRole("textbox");
@@ -149,6 +331,12 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await expect(stream.locator("strong")).toHaveText("11");
   await expect(page.getByRole("button", { name: "Kipivo account" })).toBeEnabled();
   await expect(stream.locator("img, a")).toHaveCount(0);
+  await expect(stream.getByRole("listitem")).toHaveCount(2);
+  await expect(stream.getByRole("cell")).toHaveText("11");
+  await page.setViewportSize({ width: 480, height: 480 });
+  const code = stream.locator("pre");
+  expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await stream.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(480);
   await text.fill("follow up");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("button", { name: "example" })).toBeDisabled();
@@ -166,6 +354,303 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await expect(page.getByRole("button", { name: "example" })).toBeVisible();
   await page.getByRole("button", { name: /Remove folder/ }).click();
   await expect(page.getByRole("button", { name: "Choose folder" })).toBeVisible();
+});
+
+test("Pi works without ACP, streams, stops, and starts a fresh conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.addInitScript(() => {
+    type Channel = { id: number; onmessage(frame: object): void };
+    let active: Channel | undefined;
+    let exit: (reason: string) => void;
+    let channel = 0;
+    let count = 0;
+    const emit = (event: object) =>
+      active?.onmessage({ type: "stdout", line: JSON.stringify(event) });
+    Object.assign(window, {
+      isTauri: true,
+      __KIPIVO_WEB_ORIGIN__: "https://app.example.test",
+      __TAURI_INTERNALS__: {
+        transformCallback: () => ++channel,
+        async invoke(
+          command: string,
+          args: {
+            channelId: number;
+            launch: object;
+            events: Channel;
+            line: string;
+          },
+        ) {
+          if (command === "load_token") return null;
+          if (command === "new_chat") {
+            if (active) throw "CHAT_BUSY";
+            return null;
+          }
+          if (command === "start_agent") {
+            if (active || JSON.stringify(args.launch) !== '{"kind":"pi"}') throw "PROCESS_FAILED";
+            active = args.events;
+            count = 0;
+            active.onmessage({ type: "ready", cwd: "/private" });
+            return new Promise((_, reject) => {
+              exit = reject;
+            });
+          }
+          if (!active || args.channelId !== active.id) throw "CHAT_UNAVAILABLE";
+          if (command === "stop_reply") {
+            active = undefined;
+            exit("STOPPED");
+            return true;
+          }
+          if (command !== "write_agent") throw "CHAT_UNAVAILABLE";
+          const { type, id } = JSON.parse(args.line);
+          emit({ type: "response", command: type, id, success: true });
+          if (type === "abort") {
+            emit({ type: "agent_settled", aborted: true });
+          } else if (type === "prompt") {
+            count++;
+            emit({ type: "tool_execution_start", args: { path: "/private" } });
+            emit({
+              type: "message_update",
+              assistantMessageEvent: { type: "thinking_delta", delta: "private" },
+            });
+            for (const delta of ["Reply ", "**" + count + "**"])
+              emit({
+                type: "message_update",
+                assistantMessageEvent: { type: "text_delta", delta },
+              });
+            if (count !== 2) {
+              const content = [{ type: "text", text: "Reply **" + count + "**" }];
+              emit({
+                type: "message_end",
+                message: { role: "assistant", stopReason: "stop", content },
+              });
+              emit({ type: "agent_end", messages: [] });
+              emit({ type: "agent_settled", aborted: false });
+            }
+          } else throw "CHAT_UNAVAILABLE";
+          return null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const selector = page.getByRole("combobox", { name: "Choose agent" });
+  const input = page.getByRole("textbox", { name: "Message Pi" });
+  await page.getByRole("textbox").fill("Draft");
+  await expect(selector).toBeEnabled();
+  await selector.press("p");
+  await expect(input).toHaveValue("Draft");
+  await expect(input).toBeFocused();
+  await expect(page.getByText("Read tools only")).toBeVisible();
+  await expect(page.getByText(/Pi can read local files/)).toBeInViewport({ ratio: 1 });
+  await input.press("Enter");
+  const stream = page.getByRole("log");
+  await expect(stream.getByRole("heading", { name: "Pi" })).toBeVisible();
+  await expect(stream.locator("strong")).toHaveText(["1"]);
+  await input.fill("Follow up");
+  await input.press("Enter");
+  await expect(stream.locator("strong")).toHaveText(["1", "2"]);
+  await expect(selector).toBeDisabled();
+  await input.press("Escape");
+  await expect(page.getByRole("alert")).toContainText("Stopped.");
+  await input.fill("Continue");
+  await input.press("Enter");
+  await expect(stream.locator("strong")).toHaveText(["1", "2", "3"]);
+  await expect(stream).not.toContainText("private");
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(stream).toHaveCount(0);
+  await expect(selector).toHaveValue("pi");
+  await input.fill("Fresh");
+  await input.press("Enter");
+  await expect(stream.locator("strong")).toHaveText(["1"]);
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await expect(page.getByRole("textbox", { name: "给 Pi 发消息" })).toBeVisible();
+  await expect(page.getByText("仅读取和搜索")).toBeVisible();
+  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
+  await expect(stream).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toBeFocused();
+});
+
+test("a missing Pi installation gives localized setup guidance and leaves other agents usable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      isTauri: true,
+      __KIPIVO_WEB_ORIGIN__: "https://app.example.test",
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        async invoke(command: string) {
+          if (command === "start_agent") throw "PROCESS_UNAVAILABLE";
+          return null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Choose agent" }).selectOption("pi");
+  const input = page.getByRole("textbox", { name: "Message Pi" });
+  await input.fill("Test");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("KIPIVO_PI_BIN");
+  await expect(page.getByRole("alert")).toContainText("npm install");
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await expect(page.getByRole("alert")).toContainText("安装 Pi");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole("button", { name: "编辑提问" }).click();
+  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
+  await expect(page.getByRole("textbox", { name: "给 Codex 发消息" })).toHaveValue("Test");
+});
+
+test("a configured ACP agent streams, cancels and switches back to Codex without sharing context", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    type Channel = { id: number; onmessage(frame: object): void };
+    let active: Channel | undefined;
+    let end: (reason: string) => void;
+    let channel = 0;
+    let prompt: number | undefined;
+    let count = 0;
+    let picks = 0;
+    let folder: string | null = null;
+    const reply = (body: object) =>
+      active?.onmessage({ type: "stdout", line: JSON.stringify({ jsonrpc: "2.0", ...body }) });
+    const chunk = (text: string) =>
+      reply({
+        method: "session/update",
+        params: {
+          sessionId: "agent-session",
+          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+        },
+      });
+    Object.assign(window, {
+      isTauri: true,
+      __KIPIVO_EXTERNAL_AGENT__: true,
+      __KIPIVO_WEB_ORIGIN__: "https://app.example.test",
+      __TAURI_INTERNALS__: {
+        transformCallback: () => ++channel,
+        async invoke(
+          command: string,
+          args: {
+            channelId: number;
+            launch: { kind: string; resume: string | null };
+            events: Channel;
+            line: string;
+          },
+        ) {
+          if (command === "load_token") return null;
+          if (command === "choose_folder") {
+            if (++picks === 1) return null;
+            // The native picker closes an idle process only on confirmation.
+            active = undefined;
+            end("STOPPED");
+            return (folder = "example");
+          }
+          if (command === "new_chat") {
+            if (active) throw "CHAT_BUSY";
+            return folder;
+          }
+          if (command === "start_agent") {
+            if (active) throw "CHAT_BUSY";
+            if (args.launch.kind === "codex") {
+              if (args.launch.resume !== null) throw "CHAT_UNAVAILABLE";
+              const output = (record: object) =>
+                args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+              output({ type: "thread.started", thread_id: "aa-11" });
+              output({
+                type: "item.completed",
+                item: { type: "agent_message", text: "Fresh Codex context" },
+              });
+              output({ type: "turn.completed" });
+              return 3;
+            }
+            if (args.launch.kind !== "external") throw "PROCESS_FAILED";
+            count = 0;
+            active = args.events;
+            active.onmessage({ type: "ready", cwd: folder ? "/example" : "/scratch" });
+            return new Promise((_, reject) => {
+              end = reject;
+            });
+          }
+          if (!active || active.id !== args.channelId) throw "CHAT_UNAVAILABLE";
+          if (command === "stop_reply") {
+            active = undefined;
+            end("STOPPED");
+            return true;
+          }
+          if (command !== "write_agent") throw new Error("Unexpected command");
+          const { method, id, params } = JSON.parse(args.line);
+          if (method === "initialize")
+            reply({
+              id,
+              result: { protocolVersion: params.protocolVersion, agentCapabilities: {} },
+            });
+          else if (method === "session/new") {
+            if (params.cwd !== (folder ? "/example" : "/scratch")) throw "PROCESS_FAILED";
+            reply({ id, result: { sessionId: "agent-session" } });
+          } else if (params.sessionId !== "agent-session") throw "PROCESS_FAILED";
+          else if (method === "session/prompt") {
+            prompt = id;
+            count++;
+            chunk("Turn ");
+            chunk(String(count));
+            if (count !== 2) reply({ id, result: { stopReason: "end_turn" } });
+          } else if (method === "session/cancel")
+            reply({ id: prompt, result: { stopReason: "cancelled" } });
+          else throw new Error("Unexpected ACP method");
+          return null;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const selector = page.getByRole("combobox", { name: "Choose agent" });
+  const input = page.getByRole("textbox");
+  await expect(selector).toHaveValue("codex");
+  await input.fill("Preserve draft");
+  await selector.selectOption("acp");
+  await expect(page.getByRole("textbox", { name: "Message the ACP agent" })).toHaveValue(
+    "Preserve draft",
+  );
+  await expect(page.getByText("Read-only")).toHaveCount(0);
+  await expect(page.getByText(/may read or modify files/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await input.press("Enter");
+  const stream = page.getByRole("log");
+  await expect(stream.getByText("Turn 1")).toBeVisible();
+  await expect(stream.getByRole("heading", { name: "ACP agent", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await expect(stream.getByText("Turn 1")).toBeVisible();
+  await input.fill("Stop");
+  // The editor stays writable until the asynchronous picker closes.
+  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+  await input.press("Enter");
+  await expect(stream.getByText("Turn 2")).toBeVisible();
+  await expect(selector).toBeDisabled();
+  await input.press("Escape");
+  await expect(page.getByRole("alert")).toContainText("Stopped.");
+  await input.fill("Continue");
+  await input.press("Enter");
+  await expect(stream.getByText("Turn 3")).toBeVisible();
+  await input.fill("Use the new folder");
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await expect(stream).toHaveCount(0);
+  await expect(input).toHaveValue("Use the new folder");
+  await expect(page.getByRole("button", { name: "example" })).toBeEnabled();
+  await input.press("Enter");
+  await expect(stream.getByText("Turn 1")).toBeVisible();
+  await expect(stream.getByText("Turn 3")).toHaveCount(0);
+  await page.getByRole("radio", { name: "简体中文" }).check();
+  await expect(page.getByText(/可能读写本地文件/)).toBeVisible();
+  await page.getByRole("combobox", { name: "选择智能体" }).selectOption("codex");
+  await expect(page.getByText("只读")).toBeVisible();
+  await expect(page.getByRole("button", { name: "example" })).toBeEnabled();
+  await expect(stream).toHaveCount(0);
+  await input.fill("New");
+  await input.press("Enter");
+  await expect(stream).toContainText("Fresh Codex context");
 });
 
 test("reloading a busy chat blocks sends until the previous project and thread are cleared", async ({
@@ -208,16 +693,23 @@ test("reloading a busy chat blocks sends until the previous project and thread a
             delete host.running;
             return true;
           }
-          if (command !== "send_message") throw new Error("Unexpected command");
+          if (command !== "start_agent") throw new Error("Unexpected command");
           host.sends = String(Number(host.sends ?? 0) + 1);
+          const output = (record: object) =>
+            args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
+          output({ type: "thread.started", thread_id: "bb-22" });
           if (host.folder || host.thread) {
             host.running = "yes";
             host.thread = "previous";
-            args.events.onmessage({ type: "working" });
+            output({ type: "item.started", item: { type: "command_execution" } });
             return new Promise(() => {});
           }
-          args.events.onmessage({ type: "message", text: "Fresh scratch context" });
-          return 1;
+          output({
+            type: "item.completed",
+            item: { type: "agent_message", text: "Fresh scratch context" },
+          });
+          output({ type: "turn.completed" });
+          return 3;
         },
       },
     });
@@ -226,7 +718,7 @@ test("reloading a busy chat blocks sends until the previous project and thread a
   const send = page.getByRole("button", { name: "Send message" });
   const folder = page.getByRole("button", { name: "Choose folder" });
   const retry = page.getByRole("button", { name: "Stop previous reply and retry" });
-  await page.setViewportSize({ width: 480, height: 480 });
+  await page.setViewportSize({ width: 480, height: 448 });
   await page.goto("/");
   await folder.click();
   await input.fill("First turn");
@@ -341,6 +833,8 @@ test("stopping during channel delivery preserves success and a failed stop can b
     type Events = { id: number; onmessage(event: object): void };
     let nextChannel = 0;
     let channel: Events;
+    const output = (record: object) =>
+      channel.onmessage({ type: "stdout", line: JSON.stringify(record) });
     let cancel: (() => void) | undefined;
     let rejectStop = true;
     Object.assign(window, {
@@ -348,14 +842,18 @@ test("stopping during channel delivery preserves success and a failed stop can b
       __KIPIVO_WEB_ORIGIN__: "https://app.example.test",
       __TAURI_INTERNALS__: {
         transformCallback: () => ++nextChannel,
-        async invoke(command: string, args: { channelId: number; events: Events; prompt: string }) {
+        async invoke(
+          command: string,
+          args: { channelId: number; events: Events; launch: { prompt: string } },
+        ) {
           if (command === "load_token") return null;
           if (command === "new_chat") return null;
-          if (command === "send_message") {
+          if (command === "start_agent") {
             channel = args.events;
-            channel.onmessage({ type: "working" });
+            output({ type: "thread.started", thread_id: "cc-11" });
+            output({ type: "item.started", item: { type: "command_execution" } });
             // The host has finished. Hold the last channel event until the stop button is clicked.
-            if (args.prompt === "First") return 2;
+            if (args.launch.prompt === "First") return 4;
             return new Promise((_, reject) => {
               cancel = () => reject("STOPPED");
             });
@@ -363,14 +861,21 @@ test("stopping during channel delivery preserves success and a failed stop can b
           if (command !== "stop_reply" || args.channelId !== channel.id)
             throw new Error("Wrong channel");
           if (!cancel) {
-            channel.onmessage({ type: "message", text: "Completed answer" });
+            output({
+              type: "item.completed",
+              item: { type: "agent_message", text: "Completed answer" },
+            });
+            output({ type: "turn.completed" });
             return false;
           }
           if (rejectStop) {
             rejectStop = false;
             throw new Error("Unexpected IPC failure");
           }
-          channel.onmessage({ type: "message", text: "Cancelled answer" });
+          output({
+            type: "item.completed",
+            item: { type: "agent_message", text: "Cancelled answer" },
+          });
           cancel();
           return true;
         },

@@ -8,291 +8,146 @@ fn poll_once<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
     future.poll(&mut Context::from_waker(Waker::noop()))
 }
 
-#[test]
-fn root_folder_label_is_language_neutral() {
-    let root = std::path::MAIN_SEPARATOR_STR;
-    let mut chat = Conversation::<u32>::default();
-    assert_eq!(chat.reset(Some(root.into())), Ok(Some(root.into())));
-}
-
-#[test]
-fn busy_turn_keeps_its_original_folder_until_exit() {
-    let mut chat = Conversation::<u32>::default();
-    let folder = PathBuf::from("private/example");
-    assert_eq!(chat.reset(Some(folder.clone())), Ok(Some("example".into())));
-    let cancel = chat.start(1).unwrap();
-    assert_eq!(chat.reset(None), Err(ChatError::ChatBusy));
-    assert_eq!(chat.start(2).unwrap_err(), ChatError::ChatBusy);
-    assert_eq!(chat.folder, Some(folder));
-    let stopped = chat.cancel(None).unwrap();
-    assert!(*cancel.borrow());
-    assert_eq!(chat.reset(None), Err(ChatError::ChatBusy));
-    chat.finish(Err(AgentError::Stopped));
-    assert!(*stopped.borrow());
-    assert_eq!(chat.reset(None), Ok(None));
-}
-
-#[test]
-fn a_late_stop_cannot_cancel_the_next_channel() {
-    let mut chat = Conversation::<u32>::default();
-    let first = chat.start(1).unwrap();
-    let pending = chat.cancel(Some(1)).unwrap();
-    assert!(*first.borrow());
-    chat.finish(Err(AgentError::CodexFailed));
-    assert!(!*pending.borrow());
-    assert!(chat.cancel(Some(1)).is_none());
-
-    let second = chat.start(2).unwrap();
-    assert!(chat.cancel(Some(1)).is_none());
-    assert!(!*second.borrow());
-}
-
-#[test]
-fn a_delayed_picker_cannot_restore_a_folder_after_reset() {
-    let mut chat = Conversation::<u32>::default();
-    chat.reset(Some("previous".into())).unwrap();
-    let revision = chat.revision;
-    chat.reset(None).unwrap();
-    assert_eq!(
-        chat.select_folder(revision, "old".into()),
-        Err(ChatError::ChatUnavailable)
-    );
-    assert_eq!(chat.folder, None);
-    assert_eq!(
-        chat.select_folder(chat.revision, "current".into()),
-        Ok(Some("current".into()))
-    );
-}
-
-/// Uses an integer handle and no filesystem, CLI, or WebView.
-struct TestProvider;
-
-impl Provider for TestProvider {
-    type Thread = u32;
-
-    async fn send(
-        &self,
-        request: Request<'_, u32>,
-        mut cancel: watch::Receiver<bool>,
-        mut emit: impl FnMut(Event) -> bool + Send,
-    ) -> Result<u32, AgentError> {
-        if request.prompt == "panic" {
-            panic!("synthetic provider failure");
-        }
-        if request.prompt == "wait" {
-            cancel.changed().await.unwrap();
-            assert!(*cancel.borrow());
-            return Err(AgentError::Stopped);
-        }
-        let next = request.thread.copied().unwrap_or_default() + 1;
-        let text = format!("{}:{next}", request.directory.display());
-        if !emit(Event::Working) || !emit(Event::Message { text }) {
-            return Err(AgentError::Stopped);
-        }
-        Ok(next)
+fn codex() -> Launch {
+    Launch::Codex {
+        prompt: "test".into(),
+        resume: None,
     }
 }
 
-fn turn(channel_id: u32, prompt: &str) -> Turn<'_> {
-    Turn { channel_id, prompt }
+impl Session {
+    pub(in crate::chat) fn start_test_turn(
+        &self,
+        id: u32,
+    ) -> (watch::Receiver<bool>, watch::Sender<bool>) {
+        let (cancel, rx) = watch::channel(false);
+        let (stopped, _) = watch::channel(false);
+        self.lock().unwrap().active = Some(Active {
+            id,
+            cancel,
+            stopped: stopped.clone(),
+            input: None,
+        });
+        (rx, stopped)
+    }
 }
 
-async fn project_turn(
-    chat: &Session<TestProvider>,
-    channel_id: u32,
-    accept_message: bool,
-) -> String {
-    let mut events = vec![];
-    let result = chat
-        .send(
-            turn(channel_id, "test"),
-            async || panic!("selected project must take precedence"),
-            |event| {
-                let accepted = accept_message || event == Event::Working;
-                events.push(event);
-                accepted
-            },
-        )
-        .await;
+#[tokio::test]
+async fn only_a_label_is_exposed_and_the_folder_cannot_change_during_a_turn() {
+    let session = Session::default();
+    let select = session.begin_selection().unwrap();
+    let root = std::path::MAIN_SEPARATOR_STR;
     assert_eq!(
-        result,
-        if accept_message {
-            Ok(2)
-        } else {
-            Err(TurnError::Agent(AgentError::Stopped))
-        }
+        session.select_folder(select, root.into()).await,
+        Ok(Some(root.into()))
     );
-    let [Event::Working, Event::Message { text }] = events.as_slice() else {
-        panic!("expected one public message after working");
-    };
-    text.clone()
+    let select = session.begin_selection().unwrap();
+    assert_eq!(
+        session
+            .select_folder(select, "private/example".into())
+            .await,
+        Ok(Some("example".into()))
+    );
+    let (lease, folder, ..) = session.reserve(1, codex()).unwrap();
+    assert_eq!(folder, Some("private/example".into()));
+    assert_eq!(session.selected_folder().unwrap(), folder);
+    assert_eq!(session.reset(true), Err(ChatError::ChatBusy));
+    assert!(matches!(
+        session.begin_selection(),
+        Err(ChatError::ChatBusy)
+    ));
+    assert!(matches!(
+        session.reserve(2, Launch::External {}),
+        Err(ChatError::ChatBusy)
+    ));
+    assert!(session.write(1, "{}".into()).is_err());
+    drop(lease);
+    assert_eq!(session.reset(false), Ok(Some("example".into())));
+    assert_eq!(session.reset(true), Ok(None));
 }
 
 #[tokio::test]
-async fn only_delivered_turns_advance_the_handle_and_reset_keeps_the_selected_folder() {
-    let chat = Session::new(TestProvider);
-    let revision = chat.begin_selection().unwrap();
-    chat.select_folder(revision, "project".into()).unwrap();
-
-    assert_eq!(project_turn(&chat, 1, true).await, "project:1");
-    assert_eq!(project_turn(&chat, 2, false).await, "project:2");
-    assert_eq!(project_turn(&chat, 3, true).await, "project:2");
-    assert_eq!(chat.reset(false).unwrap().as_deref(), Some("project"));
-    assert_eq!(project_turn(&chat, 4, true).await, "project:1");
-}
-
-#[tokio::test]
-async fn dropping_a_turn_releases_waiters_and_preserves_the_last_handle() {
-    let chat = Session::new(TestProvider);
-    chat.select_folder(chat.begin_selection().unwrap(), "project".into())
-        .unwrap();
-    assert_eq!(project_turn(&chat, 1, true).await, "project:1");
-
-    let mut running = Box::pin(chat.send(turn(2, "wait"), async || unreachable!(), |_| true));
-    assert!(poll_once(running.as_mut()).is_pending());
-    let mut stop = pin!(chat.stop(Some(2)));
+async fn a_stale_channel_cannot_write_to_or_stop_a_new_connection() {
+    let session = Session::default();
+    let (lease, _, _job, rx) = session.reserve(2, Launch::External {}).unwrap();
+    assert_eq!(session.stop(Some(1)).await, Ok(false));
+    assert!(!*rx.borrow());
+    assert_eq!(
+        session.write(1, "stale".into()),
+        Err(ChatError::ChatUnavailable)
+    );
+    assert!(session.write(2, "x".repeat(128 * 1024 + 1)).is_err());
+    for invalid in ["", "one\ntwo", "one\rtwo", "one\0"] {
+        assert!(session.write(2, invalid.into()).is_err());
+    }
+    for _ in 0..8 {
+        session.write(2, "current".into()).unwrap();
+    }
+    assert!(session.write(2, "overflow".into()).is_err());
+    let mut stop = pin!(session.stop(Some(2)));
     assert!(poll_once(stop.as_mut()).is_pending());
-    drop(running);
-
-    assert_eq!(poll_once(stop.as_mut()), Poll::Ready(Ok(true)));
-    assert!(matches!(chat.request_close(), Close::Allow));
-    assert_eq!(project_turn(&chat, 3, true).await, "project:2");
-    assert_eq!(chat.reset(true), Ok(None));
+    assert!(*rx.borrow());
+    drop(lease);
+    assert_eq!(stop.await, Ok(true));
+    assert!(session.write(2, "{}".into()).is_err());
 }
 
 #[tokio::test]
-async fn a_provider_panic_cannot_leave_a_busy_session() {
-    let chat = std::sync::Arc::new(Session::new(TestProvider));
-    let worker = chat.clone();
-    let task = tokio::spawn(async move {
-        worker
-            .send(turn(1, "panic"), async || Ok("scratch".into()), |_| true)
-            .await
-    });
-    assert!(task.await.is_err_and(|error| error.is_panic()));
-    assert_eq!(chat.reset(true), Ok(None));
-    assert!(matches!(chat.request_close(), Close::Allow));
+async fn an_interrupted_scratch_setup_releases_the_slot_and_close_waiters() {
+    for close in [false, true] {
+        let session = Session::default();
+        let mut task =
+            Box::pin(session.run(1, codex(), async || std::future::pending().await, |_| true));
+        assert!(poll_once(task.as_mut()).is_pending());
+        if close {
+            let Close::AfterTurn(mut stopped) = session.request_close() else {
+                panic!()
+            };
+            assert!(matches!(session.request_close(), Close::Waiting));
+            assert_eq!(session.selected_folder(), Err(ChatError::ChatBusy));
+            drop(task);
+            stopped.changed().await.unwrap();
+            assert!(*stopped.borrow());
+            assert_eq!(session.reset(true), Err(ChatError::ChatBusy));
+            session.close_failed();
+        } else {
+            let mut stop = pin!(session.stop(Some(1)));
+            assert!(poll_once(stop.as_mut()).is_pending());
+            assert_eq!(task.await, Err(TurnError::Agent(AgentError::Stopped)));
+            assert_eq!(stop.await, Ok(true));
+        }
+        assert_eq!(session.reset(true), Ok(None));
+        assert!(matches!(session.request_close(), Close::Allow));
+    }
 }
 
 #[tokio::test]
-async fn scratch_setup_is_reserved_for_one_turn_and_failure_releases_it() {
-    let chat = Session::new(TestProvider);
-    let result = chat
-        .send(
-            turn(1, "test"),
-            async || {
-                // Directory creation must not hold the session lock.
-                assert!(
-                    chat.state
-                        .try_lock()
-                        .is_ok_and(|state| state.active.is_some())
-                );
-                Err(ChatError::ScratchCreateFailed)
-            },
+async fn scratch_failure_and_panic_release_the_slot() {
+    let session = Arc::new(Session::default());
+    let failure = session
+        .run(
+            1,
+            codex(),
+            async || Err(ChatError::ScratchCreateFailed),
             |_| true,
         )
         .await;
-    assert_eq!(result, Err(TurnError::Chat(ChatError::ScratchCreateFailed)));
-    assert_eq!(chat.reset(true), Ok(None));
-}
-
-#[tokio::test]
-async fn stop_and_close_do_not_wait_for_scratch_creation() {
-    for close in [false, true] {
-        let chat = Session::new(TestProvider);
-        let mut sending = pin!(chat.send(turn(1, "panic"), std::future::pending, |_| true));
-        assert!(poll_once(sending.as_mut()).is_pending());
-        let mut stopping = pin!(async {
-            if close {
-                let Close::AfterTurn(mut stopped) = chat.request_close() else {
-                    panic!("closing should wait on the current turn");
-                };
-                stopped.changed().await.unwrap();
-                *stopped.borrow()
-            } else {
-                chat.stop(Some(1)).await.unwrap()
-            }
-        });
-        assert!(poll_once(stopping.as_mut()).is_pending());
-        assert_eq!(
-            poll_once(sending.as_mut()),
-            Poll::Ready(Err(TurnError::Agent(AgentError::Stopped)))
-        );
-        assert_eq!(poll_once(stopping.as_mut()), Poll::Ready(true));
-        if !close {
-            assert_eq!(chat.reset(true), Ok(None));
-        }
-    }
-}
-
-#[tokio::test]
-async fn stopping_and_closing_can_interrupt_an_active_provider() {
-    let chat = Session::new(TestProvider);
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        for (id, close) in [(1, false), (2, true)] {
-            let (result, ()) = tokio::join!(
-                biased;
-                chat.send(turn(id, "wait"), async || Ok("scratch".into()), |_| true),
-                async {
-                    assert!(matches!(chat.begin_selection(), Err(ChatError::ChatBusy)));
-                    assert_eq!(chat.stop(Some(id - 1)).await, Ok(false));
-                    if close {
-                        let Close::AfterTurn(mut stopped) = chat.request_close() else {
-                            panic!("closing should wait on the current turn");
-                        };
-                        assert!(matches!(chat.request_close(), Close::Waiting));
-                        stopped.changed().await.unwrap();
-                        assert!(*stopped.borrow());
-                    } else {
-                        assert_eq!(chat.stop(Some(id)).await, Ok(true));
-                    }
-                }
-            );
-            assert_eq!(result, Err(TurnError::Agent(AgentError::Stopped)));
-            if close {
-                assert!(matches!(chat.request_close(), Close::Waiting));
-            } else {
-                assert!(matches!(chat.request_close(), Close::Allow));
-            }
-        }
-    })
-    .await
-    .unwrap();
-}
-
-#[test]
-fn closing_outlives_a_dropped_send_and_rejects_racing_turns() {
-    let chat = Session::new(TestProvider);
-    let mut running = Box::pin(chat.send(turn(1, "wait"), async || Ok("scratch".into()), |_| true));
-    assert!(poll_once(running.as_mut()).is_pending());
-    let Close::AfterTurn(mut stopped) = chat.request_close() else {
-        panic!("closing should wait on the current turn");
-    };
-    drop(running);
-    assert!(matches!(
-        poll_once(pin!(stopped.changed())),
-        Poll::Ready(Ok(()))
-    ));
-    assert!(*stopped.borrow());
-    assert!(matches!(chat.request_close(), Close::Waiting));
-    assert_eq!(chat.reset(true), Err(ChatError::ChatBusy));
-    let next = chat.send(
-        turn(2, "test"),
-        async || panic!("must reject before setup"),
-        |_| true,
-    );
     assert_eq!(
-        poll_once(pin!(next)),
-        Poll::Ready(Err(TurnError::Chat(ChatError::ChatBusy)))
+        failure,
+        Err(TurnError::Chat(ChatError::ScratchCreateFailed))
     );
-    chat.close_failed();
-    assert_eq!(chat.reset(true), Ok(None));
-    assert!(matches!(chat.request_close(), Close::Allow));
+    let copy = session.clone();
+    let task = tokio::spawn(async move {
+        copy.run(2, codex(), async || panic!("test"), |_| true)
+            .await
+    });
+    assert!(task.await.unwrap_err().is_panic());
+    assert_eq!(session.reset(true), Ok(None));
 }
 
-#[test]
-fn a_picker_outlives_its_caller_and_cannot_overwrite_a_reset() {
-    let session = Session::new(TestProvider);
+#[tokio::test]
+async fn a_picker_outlives_its_caller_and_cannot_overwrite_a_reset() {
+    let session = Session::default();
     let ticket = session.begin_selection().unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel();
     let callback = move || {
@@ -307,8 +162,35 @@ fn a_picker_outlives_its_caller_and_cannot_overwrite_a_reset() {
     let ticket = session.begin_selection().unwrap();
     session.reset(true).unwrap();
     assert_eq!(
-        session.select_folder(ticket, "delayed".into()),
+        session.select_folder(ticket, "delayed".into()).await,
         Err(ChatError::ChatUnavailable)
     );
     assert!(session.begin_selection().is_ok());
+}
+
+#[tokio::test]
+async fn only_a_confirmed_current_selection_closes_an_idle_interactive_process() {
+    let session = Session::default();
+    let (lease, _, _job, rx) = session.reserve(1, Launch::External {}).unwrap();
+    drop(session.begin_selection().unwrap());
+    let stale = session.begin_selection().unwrap();
+    session.write(1, "{}".into()).unwrap();
+    assert_eq!(
+        session.select_folder(stale, "old".into()).await,
+        Err(ChatError::ChatUnavailable)
+    );
+    assert!(!*rx.borrow());
+    let workspace = tempfile::tempdir().unwrap();
+    let project = workspace.path().join("next");
+    std::fs::create_dir(&project).unwrap();
+    let project = project.canonicalize().unwrap();
+    let ticket = session.begin_selection().unwrap();
+    let mut change = pin!(session.select_folder(ticket, project.clone()));
+    assert!(poll_once(change.as_mut()).is_pending());
+    assert!(*rx.borrow());
+    drop(lease);
+    assert_eq!(change.await, Ok(Some("next".into())));
+    let (_lease, folder, ..) = session.reserve(2, Launch::External {}).unwrap();
+    assert_eq!(folder, Some(project));
+    assert!(session.write(1, "stale".into()).is_err());
 }

@@ -15,7 +15,7 @@
     "**/routeTree.gen.ts",
     "apps/desktop/src/lib/account.bindings.gen.ts",
     "apps/desktop/src/lib/chat.bindings.gen.ts",
-    "packages/client/src/agent-event.gen.ts",
+    "apps/desktop/src/lib/terminal.bindings.gen.ts",
     "packages/db/drizzle/**",
     "**/.output/**",
     "**/.nitro/**",

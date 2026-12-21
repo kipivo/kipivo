@@ -6,7 +6,7 @@ const members = new Map([
   [host, "kipivo-desktop"],
   [agent, "kipivo-agent"],
 ]);
-const agentDependencies = new Set(["serde", "serde_json", "tokio", "process-wrap"]);
+const agentDependencies = new Set(["serde", "tokio", "process-wrap", "portable-pty"]);
 
 // Use Cargo's resolved package names, including aliases, build scripts and other targets.
 export function checkNativeArchitecture(metadata) {
@@ -34,11 +34,14 @@ export function checkNativeArchitecture(metadata) {
           continue;
         }
         errors.push(`${unit}: forbidden native dependency "${dep.name}"`);
+      } else if (unit === host && dep.name === "portable-pty") {
+        errors.push(`${unit}: keep "portable-pty" inside the local agent`);
       } else if (unit === agent && !agentDependencies.has(dep.name)) {
         if (dep.name === "dunce" && dep.target === "cfg(windows)" && !dep.kind) continue;
-        // Only public protocol types opt in to Specta. Tauri stays in the host.
+        if (dep.name === "rustix" && dep.target === "cfg(unix)" && !dep.kind) continue;
+        // Only IPC types opt in to Specta. Tauri stays in the host.
         if (dep.name === "specta" && dep.optional && !dep.kind) continue;
-        if (dep.kind === "dev" && dep.name === "tempfile") continue;
+        if (dep.kind === "dev" && ["tempfile", "serde_json"].includes(dep.name)) continue;
         errors.push(`${unit}: keep "${dep.name}" outside the local agent`);
       }
     }

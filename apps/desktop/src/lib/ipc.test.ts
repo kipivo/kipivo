@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
-import type { AgentEvent } from "@kipivo/client/agent";
 import { locales } from "@kipivo/i18n";
 import { desktopErrorCode, desktopErrorKey, i18n } from "@kipivo/i18n/desktop";
 import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
+import type { Frame, Launch } from "./chat.bindings.gen.ts";
 
-test("generated chat and credential commands are separate", async () => {
+test("generated chat, terminal and credential commands are separate", async () => {
   const account = await import("./account.bindings.gen.ts");
   const chat = await import("./chat.bindings.gen.ts");
+  const terminal = await import("./terminal.bindings.gen.ts");
+  assert.deepEqual(Object.keys(terminal.commands).sort(), [
+    "closeTerminal",
+    "openTerminal",
+    "readTerminal",
+    "resizeTerminal",
+    "writeTerminal",
+  ]);
   assert.deepEqual(Object.keys(account.commands).sort(), [
     "confirmTokenSave",
     "deleteToken",
@@ -17,30 +25,45 @@ test("generated chat and credential commands are separate", async () => {
   assert.deepEqual(Object.keys(chat.commands).sort(), [
     "chooseFolder",
     "newChat",
-    "sendMessage",
+    "startAgent",
     "stopReply",
+    "writeAgent",
   ]);
 });
 
-test("the bridge covers every public agent event", () => {
-  const events = {
-    working: { type: "working" },
-    message: { type: "message", text: "Hello" },
-  } satisfies { [E in AgentEvent as E["type"]]: E };
-  assert.deepEqual(ipc.events, events);
+test("the bridge covers every launch and process frame", () => {
+  const frames = {
+    ready: { type: "ready", cwd: "/example" },
+    stdout: { type: "stdout", line: "sample" },
+  } satisfies { [E in Frame as E["type"]]: E };
+  const launches = {
+    codex: { kind: "codex", prompt: "", resume: null },
+    pi: { kind: "pi" },
+    external: { kind: "external" },
+  } satisfies { [E in Launch as E["kind"]]: E };
+  assert.deepEqual(ipc.frames, frames);
+  assert.deepEqual(ipc.launches, launches);
 });
 
-test("every public IPC error has a distinct code and a message in each desktop locale", () => {
+test("every public IPC error has a distinct code and a message in each desktop locale", async () => {
+  const { processError } = await import("./agent/transport.ts");
   const codes = Object.values(ipc.errors).flat();
   assert.equal(new Set(codes).size, codes.length);
   for (const locale of locales) {
     const t = i18n.createTranslator(locale, "app", {});
-    for (const code of codes) {
-      assert.equal(desktopErrorCode(code), code);
-      const key = desktopErrorKey(code);
-      const message = t(key);
-      assert.notEqual(message, key);
-      assert.ok(message.trim(), `${locale} needs a translation for ${code}`);
+    for (const raw of codes) {
+      for (const profile of ["codex", "pi", "external"] as const) {
+        const code = processError(profile, raw);
+        assert.notEqual(code, "INTERRUPTED");
+        if (raw.startsWith("PROCESS_"))
+          assert.ok(code.startsWith(profile === "external" ? "ACP_" : `${profile.toUpperCase()}_`));
+        else assert.equal(code, raw);
+        assert.equal(desktopErrorCode(code), code);
+        const key = desktopErrorKey(code);
+        const message = t(key);
+        assert.notEqual(message, key);
+        assert.ok(message.trim(), `${locale} needs a translation for ${code}`);
+      }
     }
   }
 });
@@ -60,22 +83,27 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { agent } = await import("./agent.ts");
-  assert.ok(agent);
-  const { chooseFolder, newChat, sendMessage, stopReply } = agent;
+  const { transport } = await import("./agent/transport.ts");
+  const { terminal } = await import("./terminal.ts");
+  let child: ReturnType<typeof transport.start>;
   const commands = {
     load_token: credentials.load,
     save_token: () => credentials.save("example"),
     confirm_token_save: () => credentials.confirm(1),
     delete_token: () => credentials.delete("example"),
-    new_chat: () => newChat(false),
-    choose_folder: chooseFolder,
-    send_message: () => {
-      const turn = sendMessage("", () => {});
-      assert.equal(turn.channelId, 42);
-      return turn.finished;
+    new_chat: () => transport.reset(false),
+    choose_folder: transport.choose,
+    start_agent: () => {
+      child = transport.start({ kind: "codex", prompt: "", resume: null }, () => {});
+      return child.exited;
     },
-    stop_reply: () => stopReply(42),
+    write_agent: () => child.write("sample"),
+    stop_reply: () => child.stop(),
+    open_terminal: () => terminal.open({ cols: 0, rows: 24 }),
+    read_terminal: () => terminal.read(42),
+    write_terminal: () => terminal.write(42, [3]),
+    resize_terminal: () => terminal.resize(42, { cols: 80, rows: 24 }),
+    close_terminal: () => terminal.close(42),
   } satisfies Record<keyof typeof ipc.commands, () => Promise<unknown>>;
   for (const name of Object.keys(commands) as Array<keyof typeof commands>) {
     const example = ipc.commands[name];
@@ -87,8 +115,8 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     }
     assert.deepEqual(calls.splice(0), [{ name, args: example.args }]);
   }
-  await stopReply(null);
-  await newChat(true);
+  await transport.stopPrevious();
+  await transport.reset(true);
   assert.deepEqual(calls, [
     { name: "stop_reply", args: { channelId: null } },
     { name: "new_chat", args: { clearFolder: true } },

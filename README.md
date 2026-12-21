@@ -1,6 +1,6 @@
 # Kipivo
 
-Kipivo is a work in progress. Its Tauri desktop app can ask a local Codex CLI about a project and continue the conversation. Its desktop app can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
+Kipivo is a work in progress. Its Tauri desktop app can chat with Codex CLI, [Pi](./docs/desktop.md#use-pi-in-chat) or a configured [ACP agent](./docs/desktop.md#use-an-external-acp-agent) about a project. Its desktop app can also sign in to a Kipivo account through the system browser. The web app supports email and password accounts through a separate API. You can run either surface on its own.
 
 ## Get started
 
@@ -17,7 +17,7 @@ With no database configuration, development uses in-memory PGlite. Restarting th
 
 ## Chat with a local coding agent
 
-Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform and a current [Codex CLI](https://developers.openai.com/codex/cli/). Use `codex login` if you have not already authenticated. Building the app and trying its controls require no Codex account.
+Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. To chat, install and sign in to [Codex CLI](https://developers.openai.com/codex/cli/) or [Pi](./docs/desktop.md#use-pi-in-chat). You can build and explore the app without either agent.
 
 ```sh
 pnpm dev:desktop
@@ -29,13 +29,17 @@ To try [desktop sign-in](./docs/desktop.md#sign-in-through-the-browser), keep `p
 
 For [desktop development in a browser](./docs/desktop.md#develop-in-a-browser), run `pnpm dev:desktop-web` and open [the desktop UI](http://127.0.0.1:1420). This starts the local website and API with a disposable database. Sign-in uses Better Auth. The folder picker and chat use simulated data, so you can work without Rust or Codex.
 
-Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current Codex thread. **New chat** starts a fresh conversation in the same folder. Changing folders starts a fresh conversation as well.
+Choose a folder and ask a question, or paste code without opening a project. Press **Enter** to send, **Shift+Enter** for a newline, and **Escape** in the editor to stop an active reply. Follow-up questions reuse the current agent session. **New chat** starts a fresh conversation in the same folder. Changing folders or switching agents also starts a fresh conversation.
 
-Kipivo launches Codex with read-only permissions. The CLI can read local files and send relevant context to the configured model service. Model requests use your Codex account. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
+Codex is the default and uses its read-only sandbox. Choose **Pi** beside **New chat** to chat with the installed Pi CLI directly. Pi chat enables only reading and search tools. Both agents use their own model configuration and can send relevant local files to their model service. The web account and API are independent of this local connection. See [desktop behavior and packaging](./docs/desktop.md) for discovery, privacy, and troubleshooting.
+
+## Open a local terminal
+
+Click **Terminal** or press **Ctrl + backtick** in the desktop app. A new tab starts in the selected project or the app's scratch folder. You can run an installed CLI such as `pi` directly. The [local terminal](./docs/desktop.md#use-the-local-terminal) uses your OS account permissions, independently of the read-only Codex chat.
 
 ## Change the language
 
-Choose **English** or **简体中文** beside the appearance controls. Switching languages keeps form values, drafts, and the current conversation intact. Messages from you and Codex stay in their original language.
+Choose **English** or **简体中文** beside the appearance controls. Switching languages keeps form values, drafts, and the current conversation intact. Existing messages stay in their original language.
 
 The web app reads the `kipivo.locale` cookie before the browser’s `Accept-Language` header. The desktop app remembers the choice locally and otherwise uses the system language. Both default to English when no supported language matches.
 

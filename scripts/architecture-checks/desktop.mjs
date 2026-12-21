@@ -1,6 +1,7 @@
 export const desktopBindings = new Map([
   ["src/lib/account.bindings.gen.ts", "src/lib/account/storage.ts"],
-  ["src/lib/chat.bindings.gen.ts", "src/lib/agent.ts"],
+  ["src/lib/chat.bindings.gen.ts", "src/lib/agent/transport.ts"],
+  ["src/lib/terminal.bindings.gen.ts", "src/lib/terminal.ts"],
 ]);
 
 function desktopFeature(file) {
@@ -17,6 +18,13 @@ export function desktopImportError(file, target) {
   if (owner) {
     if (owner === file) return;
     return `only ${owner} can import generated bindings for this feature`;
+  }
+  if (
+    target.startsWith("src/lib/agent/") &&
+    file !== "src/lib/agent.ts" &&
+    !file.startsWith("src/lib/agent/")
+  ) {
+    return "keep process channels and protocol traffic inside the desktop agent adapter";
   }
   if (
     target.startsWith("src/lib/account/") &&

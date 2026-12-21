@@ -5,12 +5,29 @@ use serde_json::json;
 use tauri::ipc::InvokeError;
 
 #[test]
-fn only_public_events_cross_the_bridge() {
-    let events = ipc::samples!(Event {
-        Working,
-        Message { text: "Hello".into() },
+fn process_frames_and_launch_profiles_match_the_contract() {
+    let events = ipc::samples!(Frame {
+        Ready { cwd: "/example".into() },
+        Stdout { line: "sample".into() },
     });
-    assert_eq!(ipc::tagged("type", events), ipc::contract()["events"]);
+    assert_eq!(ipc::tagged("type", events), ipc::contract()["frames"]);
+    let launches = ipc::samples!(Launch {
+        Codex { prompt: String::new(), resume: None },
+        Pi {},
+        External {},
+    });
+    assert_eq!(ipc::tagged("kind", launches), ipc::contract()["launches"]);
+    for kind in ["pi", "external"] {
+        for key in ["bin", "args", "cwd", "prompt", "resume"] {
+            assert!(serde_json::from_value::<Launch>(json!({"kind":kind, (key):"other"})).is_err());
+        }
+    }
+    assert!(
+        serde_json::from_value::<Launch>(
+            json!({"kind":"codex","prompt":"test","resume":null,"args":["other"]})
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -24,11 +41,11 @@ fn invoke_errors_reject_with_codes_only() {
     let agent = ipc::samples!(AgentError {
         InvalidPrompt,
         FolderUnavailable,
-        CodexUnavailable,
-        CodexStartFailed,
-        CodexTimeout,
-        CodexEventTooLarge,
-        CodexFailed,
+        ProcessUnavailable,
+        ProcessStartFailed,
+        ProcessTimeout,
+        EventTooLarge,
+        ProcessFailed,
         Stopped,
     });
     let contract = ipc::contract();
@@ -53,12 +70,15 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     };
 
     // A synthetic selection avoids creating the application scratch directory.
-    let chat = Chat::new(Codex);
-    chat.select_folder(chat.begin_selection().unwrap(), "private/example".into())
-        .unwrap();
+    let chat = Chat::default();
+    tauri::async_runtime::block_on(
+        chat.select_folder(chat.begin_selection().unwrap(), "private/example".into()),
+    )
+    .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let app = mock_builder()
         .manage(chat)
+        .manage(crate::terminal::Terminals::default())
         .manage(crate::account::Credentials::mock(
             "ipc",
             "https://app.example.test",
@@ -104,7 +124,13 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     exercise("delete_token");
     exercise("load_token");
     exercise("new_chat");
-    exercise("send_message");
+    exercise("start_agent");
+    exercise("write_agent");
+    exercise("open_terminal");
+    exercise("read_terminal");
+    exercise("write_terminal");
+    exercise("resize_terminal");
+    exercise("close_terminal");
     assert_eq!(
         invoke("new_chat", json!({"clearFolder": true})),
         Ok(Value::Null)

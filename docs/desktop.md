@@ -1,17 +1,57 @@
 # Desktop development
 
-The desktop app uses React and Vite in a Tauri 2 WebView. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and call an [in-memory session](../apps/desktop/src-tauri/src/chat/session.rs). The [Rust agent crate](../crates/agent) launches the local Codex CLI and forwards public messages and work status through a Tauri channel. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for IPC, state ownership and provider boundaries.
+The desktop app uses React and Vite in a Tauri 2 WebView. A [TypeScript session](../apps/desktop/src/lib/agent/session.ts) coordinates the Codex, Pi and ACP providers. The [native chat commands](../apps/desktop/src-tauri/src/chat.rs) own the folder picker and process slot. The [Rust agent crate](../crates/agent) launches the selected process and transports bounded lines over stdio. The [client reducer](../packages/client/src/agent.ts) keeps the transcript in memory. See the [local runtime design](./local-runtime.md) for state ownership and IPC.
 
 ## Run the app
 
 1. Install the [platform prerequisites](https://v2.tauri.app/start/prerequisites/), Rust with Clippy and rustfmt, and the workspace dependencies. The [mise configuration](../mise.toml) pins the development toolchain.
-2. Check `codex --version` and `codex login status`. Install the [Codex CLI](https://developers.openai.com/codex/cli/) or run `codex login` if needed. Do not put credentials in the frontend environment.
+2. Set up the agent you plan to use. For the default [Codex CLI](https://developers.openai.com/codex/cli/), check `codex --version` and `codex login status`. Run `codex login` if needed. You can also [use Pi](#use-pi-in-chat) or [configure ACP](#use-an-external-acp-agent). Keep credentials out of the frontend environment.
 3. Run `pnpm dev:desktop`. Tauri starts Vite at `http://127.0.0.1:1420`. Stop any desktop preview first.
 4. Choose a project you trust. Try asking which file starts the application and follow up by asking how it is tested. Use **Stop reply** to interrupt a turn. Use **Edit prompt** after a failed turn to revise and resend the question.
 
 The desktop searches the process PATH and common installation directories, including Homebrew and nvm on macOS. For a nonstandard installation, set `KIPIVO_CODEX_BIN` to an absolute executable path in the environment that starts the app. A desktop launcher may have a different PATH from your terminal.
 
 On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
+
+## Use Pi in chat
+
+1. Install the [Pi CLI](https://pi.dev/) and check `pi --version`. This integration was tested with Pi 1.10.0. For an npm installation, use `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
+2. Run `pi` in a terminal. Configure a model provider with `/login` if needed. Open `/model` and press **Ctrl+S** on the model to make it the default for new sessions. You can also use a local model configured in Pi.
+3. In the desktop app, choose **Pi** beside **New chat**. Select a trusted folder or start with pasted text. Send a question and a follow-up. Press **Escape** in the editor to stop generation. A confirmed stop keeps the session available for a follow-up.
+
+Pi is available in the desktop selector independently of Codex and ACP. Kipivo looks for `pi` on PATH, in common installation directories and in `~/.pi/agent/bin`. If the desktop launcher cannot find it, set `KIPIVO_PI_BIN` to the absolute executable path in the environment that starts Kipivo. For example, in a shell where `pi` resolves to a file, run `KIPIVO_PI_BIN="$(command -v pi)" pnpm dev:desktop`.
+
+The first message starts one local [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) process. It uses Pi's own authentication and default model. No ACP adapter or open terminal is required. The chat sends text only. Run interactive commands such as `/login` in the [terminal](#use-the-local-terminal). If the first message fails because Pi is missing or needs configuration, complete setup, choose **Edit prompt** and send again. Kipivo retries setup only on a new send. Start a new chat to change models in an established conversation or recover from a disconnected process.
+
+The host starts Pi with `--no-session` and enables only `read`, `grep`, `find` and `ls`. It disables extensions, MCP, skills, prompt templates, themes, automatic context files and trust-gated project configuration. The tool list restricts model actions, but Pi runs with your OS permissions and can read outside the selected folder. Use a trusted Pi installation and configuration.
+
+Kipivo passes `--offline` to suppress startup network activity and automatic helper downloads. Model requests still use the configured provider and can include local files. For content search, make ripgrep (`rg`) available to Pi. File name search requires `fd` or `fdfind`. Pi checks its own `bin` directory and the process PATH. Text chat, file reads and directory listings work without these helpers.
+
+## Use an external ACP agent
+
+To add **ACP** to the agent selector, set `KIPIVO_ACP_BIN` to the absolute path of a trusted, installed executable in the environment **starting** the desktop app. The program must speak Agent Client Protocol (ACP v1) over newline-delimited JSON on standard input and output with no additional arguments. Configure authentication and any required flags outside Kipivo. Other CLIs need an ACP adapter unless Kipivo supports their protocol directly.
+
+```sh
+KIPIVO_ACP_BIN=/absolute/path/to/agent-acp pnpm dev:desktop
+```
+
+Choose **ACP** next to **New chat**. The first message starts the program. Follow-ups share one session. Switching agents or choosing a different folder clears the conversation and keeps the draft. Cancelling the folder picker keeps the current session. Only the ACP option requires this path. Browser previews omit the entire selector.
+
+The external executable runs with its own permissions and can read or modify local files, inherit the native environment and contact its model service. Only configure a program you trust. The ACP client advertises no filesystem or terminal capabilities, supplies no MCP servers and declines agent requests for permission. These limits apply to operations requested through the client. They do not sandbox the executable itself.
+
+The trusted desktop WebView receives raw process output, session identifiers and the working directory needed by ACP. The [TypeScript client](../apps/desktop/src/lib/agent/acp.ts) handles the handshake, permission responses and message filtering. React gets only status and assistant text. The native host chooses the executable and working directory and validates the size and framing of writes. It cannot enforce which protocol methods a compromised WebView might send to the configured executable. Keep remote scripts and untrusted HTML out of the desktop app.
+
+**Stop reply** asks the agent to cancel. If it does not respond within two seconds, the host terminates the process. A disconnected agent requires **New chat**. Initialization has a 30-second deadline and each prompt has a ten-minute deadline. A working ACP installation needs no additional runtime bundled by Kipivo.
+
+## Use the local terminal
+
+In the desktop app, click **Terminal** or press **Ctrl + backtick**. The first tab starts your system shell in the selected project or the app's scratch directory. Choose the project before opening a tab. Changing projects affects new shells. Existing shells keep their current directories.
+
+Use **New terminal** for up to four independent shells. **Maximize terminal** gives a full-screen program more space. **Hide terminal** keeps the shells running. **Close terminal and stop its shell** ends the active shell. After `exit`, you can read the last output and choose **Restart shell**. Reloading the window or quitting the app closes the sessions.
+
+The local shell runs with your OS account permissions. It can change files and run programs, including an installed `pi` CLI. The **Read-only** label applies to the Codex chat. Terminal traffic stays out of the conversation. Your shell and the programs you run can maintain their own history and network connections. Opening a terminal needs no account or agent configuration. Browser previews have no terminal.
+
+For a native smoke test, use a disposable folder. Verify the current directory and terminal size, resize the window, interrupt a foreground command with **Ctrl+C**, then hide and reopen the panel. Check that closing one tab leaves the other responsive and that quitting releases its shell.
 
 ## Develop in a browser
 
@@ -41,7 +81,7 @@ pnpm --filter desktop test
 pnpm check:desktop
 ```
 
-Commit the [chat bindings](../apps/desktop/src/lib/chat.bindings.gen.ts), [account bindings](../apps/desktop/src/lib/account.bindings.gen.ts) and [shared event type](../packages/client/src/agent-event.gen.ts) with the Rust change. The browser and TypeScript builds use these files directly and need no Rust toolchain. Each adapter can import only its own command group. The architecture checks enforce this rule. The shared reducer imports just the event type.
+Commit the [chat bindings](../apps/desktop/src/lib/chat.bindings.gen.ts), [terminal bindings](../apps/desktop/src/lib/terminal.bindings.gen.ts) and [account bindings](../apps/desktop/src/lib/account.bindings.gen.ts) with the Rust change. Browser and TypeScript builds use the checked-in files without a Rust toolchain. Only the [chat transport](../apps/desktop/src/lib/agent/transport.ts), [terminal adapter](../apps/desktop/src/lib/terminal.ts) and [credential adapter](../apps/desktop/src/lib/account/storage.ts) import their respective command groups. The TypeScript providers parse stdout lines and emit only [client events](../packages/client/src/agent.ts).
 
 Keep the [wire examples](../apps/desktop/contracts/ipc.json) in sync with public inputs, results and errors. The adapter tests exercise the examples against a simulated host. The native checks run the registered handlers in Tauri's mock runtime and compare freshly generated files with the checked-in copies. A missing or stale file fails CI without rewriting the source tree.
 
@@ -92,19 +132,20 @@ Set the public `KIPIVO_WEB_URL` repository variable for the Desktop workflow. Ch
 
 **New chat** clears the conversation and the old draft, and keeps the visible folder. Reloading the window clears both the conversation and its folder. You can type while the host resets. The editor keeps those edits and enables sending once the host confirms the reset. If a previous reply is still running, select **Stop previous reply and retry** to cancel it and finish opening a clean chat.
 
-Stopping targets the active reply. If Codex already finished and the final message is still in transit, the completed reply appears in the transcript. A confirmed cancellation shows **Stopped**.
+Stopping targets the active reply. If the agent already finished and the final message is still in transit, the completed reply appears in the transcript. A confirmed cancellation shows **Stopped**.
 
 ## Understand the trust boundary
 
 - The native picker chooses the directory. Without a project, the CLI starts in a scratch folder under the local application data directory. The working directory gives the CLI context. Read-only mode does not confine reads to that folder.
-- The adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with a read-only sandbox. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The app has no arbitrary shell or filesystem command exposed to the WebView.
-- The Codex model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps its transcript in memory. Codex can persist its own session files for follow-ups. Resetting the visible chat does not delete those files.
+- The default adapter uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with a read-only sandbox. It ignores user configuration and rule files, retains CLI authentication, and supplies the prompt through standard input. The chat adapter has no shell or filesystem command.
+- The main WebView can start a local shell and send arbitrary keystrokes. Treat code running there as trusted local code. Keep untrusted scripts, HTML and remote navigation out of the window. Terminal output cannot invoke the opener or request clipboard access through escape sequences.
+- The configured model service receives prompts and may receive local file contents. Only use projects whose contents you can share. Kipivo keeps its transcript in memory. Pi chat uses an in-memory session. Codex and external agents can persist their own session files for follow-ups. Resetting the visible chat does not delete those files.
 - One turn can run at a time. The app limits prompts to 16,000 characters and stops a turn after ten minutes. It filters raw tool output, diagnostics and internal events. Public Markdown responses cannot fetch remote images or navigate the WebView.
 - The browser preview can edit and copy a prompt. Native execution requires the desktop app. Neither the local API nor a web account is required to use the installed app.
 
 ## Desktop environments
 
-You can install both builds together. Each has its own application ID and executable. Each remembers its own language and appearance preferences. Both use the same local Codex CLI and its existing login.
+You can install both builds together. Each has its own application ID and executable. Each remembers its own language and appearance preferences. Both use the same locally installed agents and their existing logins.
 
 | Environment | App name   | Application ID           | Executable           | Default bundle directory     |
 | ----------- | ---------- | ------------------------ | -------------------- | ---------------------------- |

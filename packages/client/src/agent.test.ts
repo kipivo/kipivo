@@ -67,3 +67,39 @@ test("a rejected stop resumes delivery and allows another attempt", () => {
     ["Hello", "Before retry"],
   );
 });
+
+test("ACP chunks preserve whitespace and commit late text only when cancellation loses", () => {
+  const sent = conversation(emptyChat, { type: "send", prompt: "Test" });
+  const first = conversation(sent, { type: "delta", text: "Hello" });
+  const space = conversation(first, { type: "delta", text: " " });
+  const stop = conversation(space, { type: "stop" });
+  const last = conversation(stop, { type: "delta", text: "world" });
+  assert.deepEqual(last.messages, space.messages);
+  assert.deepEqual(conversation(last, { type: "done" }).messages, [
+    { role: "user", text: "Test" },
+    { role: "assistant", text: "Hello world" },
+  ]);
+  assert.deepEqual(
+    conversation(last, { type: "failed", reason: "STOPPED" }).messages,
+    space.messages,
+  );
+  assert.equal(space.messages.at(-1)?.text, "Hello ");
+});
+
+test("a final correction replaces only the last assistant message and respects a pending stop", () => {
+  const sent = conversation(emptyChat, { type: "send", prompt: "Example" });
+  const partial = conversation(sent, { type: "message", text: "partial" });
+  const correction = { type: "replace", text: "final" } as const;
+  const expected = [
+    { role: "user", text: "Example" },
+    { role: "assistant", text: "final" },
+  ];
+  assert.deepEqual(conversation(partial, correction).messages, expected);
+  const pending = conversation(conversation(partial, { type: "stop" }), correction);
+  assert.deepEqual(pending.messages, partial.messages);
+  assert.deepEqual(conversation(pending, { type: "done" }).messages, expected);
+  assert.deepEqual(
+    conversation(pending, { type: "failed", reason: "STOPPED" }).messages,
+    partial.messages,
+  );
+});

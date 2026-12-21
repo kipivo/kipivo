@@ -1,7 +1,7 @@
 import { conversation, emptyChat } from "@kipivo/client/agent";
 import { desktopErrorCode, desktopErrorKey } from "@kipivo/i18n/desktop";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { agent, type Turn } from "../../lib/agent.ts";
+import { agent, type AgentKind, type Turn } from "../../lib/agent.ts";
 
 type Notice = ReturnType<typeof desktopErrorKey> | "promptCopied" | "copyPromptManually";
 
@@ -18,14 +18,14 @@ function useChatStartup() {
     try {
       if (stopPrevious) {
         try {
-          await agent.stopReply(null);
+          await agent.stopPrevious();
         } catch {
           setStartup("STOP_FAILED");
           return;
         }
       }
       // A reload loses all visible context. Clear both the native thread and its folder.
-      const folder = await agent.newChat(true);
+      const folder = await agent.newChat(true, "codex");
       setStartup(folder === null ? "ready" : "CHAT_UNAVAILABLE");
     } catch (reason) {
       setStartup(reason === "CHAT_BUSY" ? "CHAT_BUSY" : "CHAT_UNAVAILABLE");
@@ -43,6 +43,7 @@ function useChatStartup() {
 export function useChat() {
   const { startup, stopPrevious, retry } = useChatStartup();
   const [transcript, dispatch] = useReducer(conversation, emptyChat);
+  const [kind, setKind] = useState<AgentKind>("codex");
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const draftRevision = useRef(0);
@@ -72,7 +73,7 @@ export function useChat() {
     input.current?.focus();
   }
 
-  async function reset(mode: "new" | "choose" | "clear") {
+  async function reset(mode: "new" | "choose" | "clear" | "switch", nextKind = kind) {
     if (busy || blocked || active.current || resetting.current) return;
     const revision = draftRevision.current;
     resetting.current = true;
@@ -82,9 +83,10 @@ export function useChat() {
         ? null
         : mode === "choose"
           ? await agent.chooseFolder()
-          : await agent.newChat(mode === "clear");
+          : await agent.newChat(mode === "clear", nextKind);
       if (mode === "choose" && next === null) return;
       dispatch({ type: "reset" });
+      setKind(nextKind);
       setFolder(next);
       // The editor remains usable while the host resets the previous conversation.
       if (mode === "new" && draftRevision.current === revision) write("");
@@ -139,7 +141,7 @@ export function useChat() {
     setNotice(null);
     dispatch({ type: "stop" });
     try {
-      if (await agent.stopReply(turn.channelId)) return;
+      if (await turn.stop()) return;
     } catch (reason) {
       if (active.current === turn) setNotice(desktopErrorKey(reason, "STOP_FAILED"));
     }
@@ -152,6 +154,8 @@ export function useChat() {
 
   return {
     canChat: !!agent,
+    choices: agent?.choices ?? [],
+    kind,
     startup,
     stopPrevious,
     retry,

@@ -27,7 +27,7 @@ export function DesktopAccount() {
   return (
     <>
       <button
-        className="tool"
+        className="tool min-w-0"
         title={user?.email ?? label}
         aria-label={user ? t("account.profile", { email: user.email }) : label}
         aria-haspopup="dialog"
@@ -35,7 +35,7 @@ export function DesktopAccount() {
         onClick={open}
       >
         {user || offline ? <CircleUserRound /> : <LogIn />}
-        <span className="max-w-32 truncate max-[580px]:sr-only">{label}</span>
+        <span className="max-w-32 truncate max-sm:sr-only">{label}</span>
       </button>
       <dialog
         ref={dialog}

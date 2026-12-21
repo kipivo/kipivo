@@ -6,9 +6,10 @@ mod architecture;
 mod chat;
 #[cfg(test)]
 mod ipc;
+mod terminal;
 mod webview;
 
-use tauri::{Manager, Runtime, WindowEvent};
+use tauri::{Manager, RunEvent, Runtime, WindowEvent, webview::PageLoadEvent};
 
 // One registration list for the real and mock handlers, with a separate export per module.
 macro_rules! desktop_commands {
@@ -34,7 +35,8 @@ macro_rules! desktop_commands {
 desktop_commands! {
     R;
     account { load_token, save_token, confirm_token_save, delete_token }
-    chat { new_chat, choose_folder::<R>, send_message::<R>, stop_reply }
+    chat { new_chat, choose_folder::<R>, start_agent::<R>, write_agent, stop_reply }
+    terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
 }
 
 fn main() {
@@ -42,10 +44,11 @@ fn main() {
     let origin = webview::configure(context.config_mut(), option_env!("KIPIVO_WEB_URL"));
     tauri::Builder::default()
         .append_invoke_initialization_script(format!(
-            "Object.defineProperty(window, '__KIPIVO_WEB_ORIGIN__', {{value: {}}});",
-            serde_json::json!(origin)
+            "Object.defineProperty(window, '__KIPIVO_WEB_ORIGIN__', {{value: {}}});Object.defineProperty(window, '__KIPIVO_EXTERNAL_AGENT__', {{value: {}}});",
+            serde_json::json!(origin), kipivo_agent::external_configured()
         ))
-        .manage(chat::Chat::new(kipivo_agent::Codex))
+        .manage(chat::Chat::default())
+        .manage(terminal::Terminals::default())
         .setup(move |app| {
             app.manage(account::Credentials::new(
                 &app.config().identifier,
@@ -63,12 +66,24 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, page| {
+            if webview.label() == "main" && matches!(page.event(), PageLoadEvent::Started) {
+                webview.state::<terminal::Terminals>().reset();
+            }
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 chat::close(window, api);
+            } else if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                window.state::<terminal::Terminals>().reset();
             }
         })
         .invoke_handler(commands().invoke_handler())
-        .run(context)
-        .expect("failed to run Kipivo");
+        .build(context)
+        .expect("failed to build Kipivo")
+        .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                app.state::<terminal::Terminals>().reset();
+            }
+        });
 }
