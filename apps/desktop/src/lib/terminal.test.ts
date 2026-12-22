@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test, vi } from "vitest";
-import { connectTerminal, type terminal } from "./terminal.ts";
+import { connectTerminal, type terminal } from "./terminal.js";
 
 const size = { cols: 80, rows: 24 };
 

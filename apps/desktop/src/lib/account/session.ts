@@ -1,5 +1,5 @@
-import { deviceClient, type Viewer } from "./device.ts";
-import type { credentials } from "./storage.ts";
+import { deviceClient, type Viewer } from "./device.js";
+import type { credentials } from "./storage.js";
 
 type Active =
   | { state: "signedOut" }

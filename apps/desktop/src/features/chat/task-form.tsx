@@ -1,10 +1,10 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { CalendarClock, ListPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { modelKey, providerName, selectModel } from "../../lib/agent.ts";
-import { Dialog } from "./dialog.tsx";
-import { newTask } from "./tasks.ts";
-import type { ChatController } from "./use-chat.ts";
+import { modelKey, providerName, selectModel } from "../../lib/agent.js";
+import { Dialog } from "./dialog.js";
+import { newTask } from "./tasks.js";
+import type { ChatController } from "./use-chat.js";
 
 const team = ["implement", "review", "verify"] as const;
 type Role = (typeof team)[number];

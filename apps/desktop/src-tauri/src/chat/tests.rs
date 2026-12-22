@@ -125,30 +125,59 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
             "https://app.example.test",
             &directory,
         ))
-        .invoke_handler(crate::commands().invoke_handler())
+        .invoke_handler(crate::handler())
         .build(mock_context(noop_assets()))
         .unwrap();
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
         .unwrap();
-    let invoke = |name: &str, body: Value| {
-        get_ipc_response(
-            &window,
-            InvokeRequest {
-                cmd: name.into(),
-                callback: CallbackFn(0),
-                error: CallbackFn(1),
-                url: window.url().unwrap(),
-                body: InvokeBody::Json(body),
-                headers: Default::default(),
-                invoke_key: INVOKE_KEY.into(),
-            },
-        )
-        .map(|body| body.deserialize::<Value>().unwrap())
-    };
+    let call =
+        |window: &tauri::WebviewWindow<tauri::test::MockRuntime>, name: &str, body: Value| {
+            get_ipc_response(
+                window,
+                InvokeRequest {
+                    cmd: name.into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: window.url().unwrap(),
+                    body: InvokeBody::Json(body),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.into(),
+                },
+            )
+            .map(|body| body.deserialize::<Value>().unwrap())
+        };
 
+    let invoke = |name: &str, body: Value| call(&window, name, body);
     let contract = ipc::contract();
     let commands = contract["commands"].as_object().unwrap();
+    let settings = WebviewWindowBuilder::new(&app, "settings", Default::default())
+        .build()
+        .unwrap();
+    for (name, example) in commands {
+        if name != "control_settings" {
+            assert_eq!(
+                call(&settings, name, example["args"].clone()),
+                Err(json!("ACCESS_REQUIRED")),
+                "{name}"
+            );
+        }
+    }
+    assert_eq!(
+        invoke(
+            "open_settings",
+            json!({"locale": "en", "channel": "invalid"})
+        ),
+        Ok(json!(false))
+    );
+    assert_eq!(
+        call(
+            &settings,
+            "control_settings",
+            json!({"action":{"type":"title","locale":"zh-CN"}})
+        ),
+        Ok(json!(true))
+    );
     let exercise = |name: &str| {
         let example = &commands[name];
         let actual = invoke(name, example["args"].clone());
@@ -158,6 +187,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
         };
         assert_eq!(actual, expected, "command {name}");
     };
+    exercise("control_settings");
     exercise("load_token");
     exercise("save_token");
     exercise("confirm_token_save");

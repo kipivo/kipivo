@@ -1,6 +1,6 @@
 import type { AgentStep } from "@kipivo/client/agent";
-import type { Library, Memory, Thread } from "./library-codec.ts";
-export type { Library, Thread, Memory, Project, Run, Task } from "./library-codec.ts";
+import type { Library, Memory, Thread } from "./library-codec.js";
+export type { Library, Thread, Memory, Project, Run, Task } from "./library-codec.js";
 
 export const blankMemory: Memory = { goal: "", constraints: "", decisions: "", references: "" };
 export function blankThread(project: string | null = null): Thread {
@@ -77,7 +77,7 @@ export function writer(
         const value = next;
         next = undefined;
         const content =
-          value === null ? null : (await import("./library-codec.ts")).encodeLibrary(value);
+          value === null ? null : (await import("./library-codec.js")).encodeLibrary(value);
         revision = await storage.save(revision, content);
       }
       report("saved");

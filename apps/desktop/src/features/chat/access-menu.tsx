@@ -1,7 +1,7 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { DropdownMenu } from "@kipivo/ui";
 import { ChevronUp, FolderOpen, FolderPen, LockKeyhole, ShieldAlert } from "lucide-react";
-import type { ChatAccess } from "../../lib/agent.ts";
+import type { ChatAccess } from "../../lib/agent.js";
 
 const icons = {
   readOnly: LockKeyhole,

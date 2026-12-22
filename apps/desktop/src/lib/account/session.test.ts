@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test, vi } from "vitest";
-import { createAccount } from "./session.ts";
+import { createAccount } from "./session.js";
 
 const origin = "https://app.example.test";
 const codes = {

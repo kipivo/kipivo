@@ -1,9 +1,9 @@
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { Check, FileDiff, PencilLine, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { workspace, type Inspection } from "../../lib/agent.ts";
-import { Dialog } from "./dialog.tsx";
-import type { Proposal } from "./proposals.ts";
+import { workspace, type Inspection } from "../../lib/agent.js";
+import { Dialog } from "./dialog.js";
+import type { Proposal } from "./proposals.js";
 
 export function Diff({ text }: { text: string }) {
   const rows: { tone: string; text: string }[] = [];

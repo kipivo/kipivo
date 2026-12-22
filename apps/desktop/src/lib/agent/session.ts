@@ -1,9 +1,9 @@
 import type { AgentEvent } from "@kipivo/client/agent";
-import { createCodex } from "./codex.ts";
-import { createHistory, promptLimit, type Exchange } from "./history.ts";
-import { createKipivo } from "./kipivo.ts";
-import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.ts";
-import type { Transport } from "./transport.ts";
+import { createCodex } from "./codex.js";
+import { createHistory, promptLimit, type Exchange } from "./history.js";
+import { createKipivo } from "./kipivo.js";
+import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.js";
+import type { Transport } from "./transport.js";
 
 export type ExternalKind = "codex" | "pi" | "acp";
 export type AgentKind = "kipivo" | ExternalKind;
@@ -37,11 +37,11 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
     if (next === "kipivo") return createKipivo(transport);
     if (next === "codex") return createCodex(transport);
     if (next === "pi") {
-      const { createPi } = await import("./pi.ts");
+      const { createPi } = await import("./pi.js");
       return createPi(transport);
     }
     if (!acpAvailable) throw "ACP_UNAVAILABLE";
-    const { createAcp } = await import("./acp.ts");
+    const { createAcp } = await import("./acp.js");
     return createAcp(transport);
   }
 

@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import { defineEnv, env } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
-import { apiEnvKeys } from "./src/env.ts";
-import { API_PORT } from "./src/port.ts";
+import { apiEnvKeys } from "./src/env.js";
+import { API_PORT } from "./src/port.js";
 
 export default defineConfig(({ command, mode }) => {
   if (command === "serve") {

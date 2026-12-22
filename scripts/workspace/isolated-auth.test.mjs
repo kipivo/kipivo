@@ -9,7 +9,7 @@ for (const production of [false, true]) {
     vi.stubEnv("KIPIVO_E2E_DATABASE_URL", database);
     vi.stubEnv("BETTER_AUTH_SECRET", "unused");
     vi.resetModules();
-    const { default: config } = await import("../../playwright.config.ts");
+    const { default: config } = await import("../../playwright.config.js");
     assert.equal(config.webServer.length, 3);
     for (const { env, url } of config.webServer) {
       assert.equal(env.WEB_TRUSTED_PROXY_IPS, "none");

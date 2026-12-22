@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { assertCatalogsMatch } from "@voidmix/intl/audit";
 import { test } from "vitest";
-import { desktopErrorKey, i18n as desktop } from "./desktop.ts";
-import { defaultLocale, storageKey } from "./index.ts";
-import { resolveLocale } from "./server.ts";
-import { i18n as web } from "./web.ts";
+import { desktopErrorKey, i18n as desktop } from "./desktop.js";
+import { defaultLocale, storageKey } from "./index.js";
+import { resolveLocale } from "./server.js";
+import { i18n as web } from "./web.js";
 
 test("desktop accepts legacy and regional preferences and ignores broken tags", () => {
   assert.equal(desktop.matchLocale("zh"), "zh-CN");

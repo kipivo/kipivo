@@ -4,17 +4,19 @@ import { Check, Plug, Plus, Search, Star, Zap } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   effortNames,
+  loadFavorites,
   matchesModel,
+  saveFavorites,
   modelKey,
   providerName,
   selectModel,
   sourceKey,
   type ChatModel,
   type ModelSelection,
-} from "../../lib/agent.ts";
-import AccessMenu, { type AccessProps } from "./access-menu.tsx";
-import { ModelIcon } from "./model-icon.tsx";
-import { groupSources, ModelSources } from "./model-sources.tsx";
+} from "../../lib/agent.js";
+import AccessMenu, { type AccessProps } from "./access-menu.js";
+import { ModelIcon } from "./model-icon.js";
+import { groupSources, ModelSources } from "./model-sources.js";
 
 type Props = {
   models: ChatModel[];
@@ -27,19 +29,8 @@ type Props = {
   permissions: AccessProps;
 };
 
-const favoriteKey = "kipivo.favoriteModels";
 const initialModelCount = 6;
 const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
-
-function loadFavorites(): Set<string> {
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(favoriteKey) ?? "[]");
-    if (Array.isArray(list)) return new Set(list.filter((key) => typeof key === "string"));
-  } catch {
-    // The picker also works without persistent storage.
-  }
-  return new Set();
-}
 
 function shortName(name: string) {
   return name.replace(/^GPT-(\d[\d.]*)(?:-| |$)/, "$1 ").trim();
@@ -216,11 +207,7 @@ function Panel({
     // restore focus to its outer shell, outside this panel's Escape handler.
     else if (active === "favorites" && !looking) search.current?.focus();
     setFavorites(next);
-    try {
-      localStorage.setItem(favoriteKey, JSON.stringify([...next]));
-    } catch {
-      // Retain the in-memory choice when local storage is unavailable.
-    }
+    saveFavorites(next);
   }
 
   function choose(item: ChatModel, dismiss = false) {

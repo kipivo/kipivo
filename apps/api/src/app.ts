@@ -5,8 +5,8 @@ import type { Database } from "@kipivo/db";
 import { COMMON_ERROR_STATUSES } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
-import { checkOrigin } from "./desktop.ts";
-import { router } from "./rpc.ts";
+import { checkOrigin } from "./desktop.js";
+import { router } from "./rpc.js";
 
 const rpcPrefix = "/api/rpc";
 

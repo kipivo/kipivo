@@ -36,10 +36,27 @@ desktop_commands! {
     R;
     account { load_token, save_token, confirm_token_save, delete_token }
     chat {
-        new_chat, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply,
+        new_chat, device_preferences::<R>, model_preference::<R>, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply,
         selected_project, reopen_project, inspect_project, approve_patch::<R>, load_library, save_library, background_tasks
     }
+    webview { open_settings::<R>, control_settings::<R> }
     terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
+}
+
+// A settings webview is never an account, terminal, or agent client.
+fn handler<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    let commands = commands::<R>();
+    move |invoke: tauri::ipc::Invoke<R>| {
+        let label = invoke.message.webview_ref().label();
+        if label == "main"
+            || (label == "settings" && invoke.message.command() == "control_settings")
+        {
+            commands.invoke_handler()(invoke)
+        } else {
+            invoke.resolver.reject("ACCESS_REQUIRED");
+            true
+        }
+    }
 }
 
 fn profile_directory(
@@ -56,7 +73,25 @@ fn profile_directory(
         .map(|home| home.join(root))
 }
 
-fn main() {
+fn main() -> std::io::Result<()> {
+    let flag = std::env::args_os().nth(1);
+    if flag.as_deref() == Some(std::ffi::OsStr::new("--node-license")) {
+        use std::io::Write;
+        #[cfg(bundled_node)]
+        let notice = include_bytes!(env!("KIPIVO_NODE_LICENSE"));
+        #[cfg(not(bundled_node))]
+        let notice = b"This build uses an external Node.js runtime.\n";
+        return std::io::stdout().lock().write_all(notice);
+    }
+    #[cfg(bundled_node)]
+    if flag.as_deref() == Some(std::ffi::OsStr::new("--third-party-notices")) {
+        use std::io::Write;
+        let mut out = std::io::stdout().lock();
+        out.write_all(include_bytes!(env!("KIPIVO_NODE_LICENSE")))?;
+        out.write_all(b"\n\n")?;
+        return out.write_all(include_bytes!(env!("KIPIVO_TOOL_NOTICES")));
+    }
+
     let mut context = tauri::generate_context!();
     let origin = webview::configure(context.config_mut(), option_env!("KIPIVO_WEB_URL"));
     tauri::Builder::default()
@@ -86,18 +121,21 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .on_page_load(|webview, page| {
             if webview.label() == "main" && matches!(page.event(), PageLoadEvent::Started) {
+                webview::destroy_settings(webview.app_handle());
                 webview.state::<chat::Chat>().page_started();
                 webview.state::<terminal::Terminals>().reset();
             }
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 chat::close(window, api);
-            } else if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+            } else if matches!(event, WindowEvent::Destroyed) {
+                webview::destroy_settings(window.app_handle());
                 window.state::<terminal::Terminals>().reset();
             }
         })
-        .invoke_handler(commands().invoke_handler())
+        .invoke_handler(handler())
         .build(context)
         .expect("failed to build Kipivo")
         .run(|app, event| {
@@ -105,4 +143,5 @@ fn main() {
                 app.state::<terminal::Terminals>().reset();
             }
         });
+    Ok(())
 }

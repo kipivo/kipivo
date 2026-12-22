@@ -1,7 +1,8 @@
 import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { createKernel, type Failure, type Update } from "./kernel.ts";
-import { connectionFor, settings } from "./providers.ts";
+import { createKernel, type Failure, type Update } from "./kernel.js";
+import { nativeTools } from "./native-tools.js";
+import { connectionFor, settings } from "./providers.js";
 
 function send(id: number, event: Update | { type: "done"; error?: Failure | "KIPIVO_CONFIG" }) {
   process.stdout.write(JSON.stringify({ id, ...event }) + "\n");
@@ -12,7 +13,11 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
   let stopped = false;
   let selected: string | undefined;
   let kernel: ReturnType<typeof createKernel> | undefined;
-  const project = { root: realpathSync(process.cwd()), access };
+  const native =
+    process.env.KIPIVO_NATIVE_TOOLS === "1"
+      ? nativeTools((frame) => process.stdout.write(frame + "\n"))
+      : undefined;
+  const project = { root: realpathSync(process.cwd()), access, native };
 
   async function run(
     command: { type: "prompt"; text: string; provider: string } | { type: "compact" },
@@ -28,7 +33,9 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
       if (!kernel || (command.type === "prompt" && command.provider !== selected))
         throw new Error();
       const error =
-        command.type === "prompt" ? await kernel.prompt(command.text) : await kernel.compact();
+        command.type === "prompt"
+          ? await kernel.prompt(command.text).finally(() => native?.close())
+          : await kernel.compact();
       send(id, { type: "done", error });
     } catch {
       send(id, { type: "done", error: kernel ? "KIPIVO_FAILED" : "KIPIVO_CONFIG" });
@@ -40,6 +47,7 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   try {
     for await (const line of input) {
+      if (native?.receive(line)) continue;
       const command: unknown = JSON.parse(line);
       if (
         !command ||
@@ -78,6 +86,7 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
   } finally {
     stopped = true;
     kernel?.abort();
+    native?.disconnect();
   }
 }
 
@@ -92,7 +101,12 @@ async function main() {
   if (mode === "settings") {
     let raw = "";
     for await (const chunk of process.stdin.setEncoding("utf8")) raw += chunk;
-    process.stdout.write(JSON.stringify(await settings(profile, JSON.parse(raw))));
+    const request = JSON.parse(raw);
+    const result =
+      request?.type === "devicePreferences" || request?.type === "modelPreference"
+        ? (await import("./preferences.js")).preferences(profile, request)
+        : await settings(profile, request);
+    process.stdout.write(JSON.stringify(result));
     return;
   }
   if (mode !== "readOnly" && mode !== "workspaceWrite" && mode !== "fullAccess") throw new Error();

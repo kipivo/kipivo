@@ -64,10 +64,11 @@ test("the desktop account adapter owns the public auth client and credential sto
   const desktop = { name: "desktop", dependencies: { "@kipivo/auth": "workspace:*" } };
   const client = 'import { createDesktopAuthClient } from "@kipivo/auth/client/desktop";';
   const allowed = {
+    "src/lib/account.bindings.gen.ts": "export const commands = {};",
     "src/lib/account/device.ts": client,
-    "src/lib/account/storage.ts": 'import { commands } from "../account.bindings.gen.ts";',
-    "src/lib/account.ts": 'import "./account/storage.ts"; import "./account/device.ts";',
-    "src/features/account/view.ts": 'import "../../lib/account.ts";',
+    "src/lib/account/storage.ts": 'import { commands } from "../account.bindings.gen.js";',
+    "src/lib/account.ts": 'import "./account/storage.js"; import "./account/device.js";',
+    "src/features/account/view.ts": 'import "../../lib/account.js";',
   };
   assert.deepEqual(check(t, "apps/desktop", desktop, allowed), []);
   const errors = check(t, "apps/desktop", desktop, {
@@ -77,8 +78,8 @@ test("the desktop account adapter owns the public auth client and credential sto
     "src/lib/account/proxy.ts": 'import "@kipivo/auth/proxy";',
     "src/features/account/raw.ts": client,
     "src/lib/agent.ts": client,
-    "src/features/account/unsafe.ts": 'import "../../lib/account/storage.ts";',
-    "src/main.tsx": 'await import("./lib/account/device.ts");',
+    "src/features/account/unsafe.ts": 'import "../../lib/account/storage.js";',
+    "src/main.tsx": 'await import("./lib/account/device.js");',
   });
   assert.equal(
     errors.filter((error) => error.includes("use @kipivo/auth/client/desktop")).length,
@@ -98,14 +99,14 @@ test("only the API and server-side web proxy can import the address resolver", (
   );
   assert.deepEqual(check(t, "apps/web", web, { "src/proxy.server.ts": proxy }), []);
   assert.match(check(t, "apps/web", web, { "src/page.tsx": proxy })[0], /runtime-specific/);
-  const client = { "src/client.ts": 'export * from "./proxy.ts";' };
+  const client = { "src/client.ts": 'export * from "./proxy.js";' };
   assert.match(check(t, "packages/auth", { name: "@kipivo/auth" }, client)[0], /server adapter/);
 });
 
 test("the browser auth client cannot expose its server adapter or the database", (t) => {
   const sources = {
     "src/server.ts": 'import "@kipivo/db/schema";',
-    "src/client.ts": 'export * from "./server.ts"; await import("@kipivo/db");',
+    "src/client.ts": 'export * from "./server.js"; await import("@kipivo/db");',
   };
   const auth = { name: "@kipivo/auth", dependencies: { "@kipivo/db": "workspace:*" } };
   const errors = check(t, "packages/auth", auth, sources);
@@ -176,7 +177,7 @@ test("only the i18n server adapter can load server helpers", (t) => {
     { name: "@kipivo/i18n" },
     {
       "src/server.ts": 'import "node:http"; import "@voidmix/intl/server";',
-      "src/index.ts": 'export * from "./server.ts";',
+      "src/index.ts": 'export * from "./server.js";',
       "src/web.ts": 'import "@voidmix/intl/server";',
       "src/desktop.ts": 'import "node:os";',
       "src/locale.test.ts": 'import "node:assert/strict";',
@@ -224,7 +225,7 @@ test("only desktop adapters import Tauri, including types, re-exports and dynami
     check(t, "apps/desktop", desktop, {
       "src/lib/account.ts": 'import { openUrl } from "@tauri-apps/plugin-opener";',
       "src/features/account/use-account.ts":
-        'import { nativeAccount } from "../../lib/account.ts";',
+        'import { nativeAccount } from "../../lib/account.js";',
     }),
     [],
   );
@@ -283,12 +284,14 @@ test("desktop adapters cannot forward native bindings through local exports", (t
   }
   assert.deepEqual(
     check(t, "apps/desktop", desktop, {
+      "src/lib/chat.bindings.gen.ts": "export const commands = {};",
+      "src/lib/account.bindings.gen.ts": "export const commands = {};",
       "src/lib/agent/transport.ts":
-        'import { commands } from "../chat.bindings.gen.ts"; const send = () => commands.startAgent(); export { send };',
+        'import { commands } from "../chat.bindings.gen.js"; const send = () => commands.startAgent(); export { send };',
       "src/lib/runtime.ts":
         'import { isTauri } from "@tauri-apps/api/core"; export const isDesktop = isTauri();',
       "src/lib/account/storage.ts":
-        'import { commands } from "../account.bindings.gen.ts"; export const credentials = { load: () => commands.loadToken() };',
+        'import { commands } from "../account.bindings.gen.js"; export const credentials = { load: () => commands.loadToken() };',
     }),
     [],
   );
@@ -296,14 +299,15 @@ test("desktop adapters cannot forward native bindings through local exports", (t
 
 test("only native adapters consume generated IPC and only generated code imports invoke", (t) => {
   const sources = {
+    "src/lib/account.bindings.gen.ts": "export const commands = {};",
     "src/lib/chat.bindings.gen.ts":
       'import { invoke as call } from "@tauri-apps/api/core"; export const commands = { startAgent: () => call("start_agent") };',
     "src/lib/agent/transport.ts":
       'import { commands as api } from "../chat.bindings.gen.js"; export const leaked = api.startAgent;',
-    "src/lib/account/storage.ts": 'export * from "../account.bindings.gen.ts";',
+    "src/lib/account/storage.ts": 'export * from "../account.bindings.gen.js";',
     "src/main.tsx": 'import "./lib/chat.bindings.gen";',
-    "src/features/chat/chat.tsx": 'await import("../../lib/chat.bindings.gen.ts?raw");',
-    "src/lib/account/session.ts": 'import { commands } from "../account.bindings.gen.ts";',
+    "src/features/chat/chat.tsx": 'await import("../../lib/chat.bindings.gen.js?raw");',
+    "src/lib/account/session.ts": 'import { commands } from "../account.bindings.gen.js";',
     "src/lib/agent/other.ts": 'import { invoke as call } from "@tauri-apps/api/core";',
     "src/lib/unsafe.ts": 'import * as core from "@tauri-apps/api/core";',
     "src/lib/root.ts": 'import { core } from "@tauri-apps/api";',
@@ -325,20 +329,26 @@ test("each native adapter can call only its own generated command group", (t) =>
     {
       "src/lib/account.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
       "src/lib/chat.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
+      "src/lib/webview.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
+      "src/lib/agent/settings.ts":
+        'import { commands } from "../webview.bindings.gen.js"; export const open = () => commands.openSettings();',
+      "src/features/chat/settings.tsx":
+        'import { commands } from "../../lib/webview.bindings.gen.js";',
       "src/lib/terminal.bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
       "src/lib/terminal.ts":
-        'import { commands } from "./terminal.bindings.gen.ts"; export const open = () => commands.openTerminal();',
-      "src/lib/agent/acp.ts": 'import { open } from "../terminal.ts";',
+        'import { commands } from "./terminal.bindings.gen.js"; export const open = () => commands.openTerminal();',
+      "src/lib/agent/acp.ts": 'import { open } from "../terminal.js";',
       "src/features/terminal/pane.tsx":
-        'import { commands } from "../../lib/terminal.bindings.gen.ts";',
+        'import { commands } from "../../lib/terminal.bindings.gen.js";',
       "src/lib/agent.ts":
         'import { commands } from "./account.bindings.gen.js"; export const read = () => commands.loadToken();',
       "src/lib/account/storage.ts":
-        'export async function stop() { return (await import("../chat.bindings.gen.ts")).commands.stopReply(null); }',
+        'export async function stop() { return (await import("../chat.bindings.gen.js")).commands.stopReply(null); }',
       "src/lib/bindings.gen.ts": 'import { invoke } from "@tauri-apps/api/core";',
     },
   );
-  assert.equal(errors.length, 5);
+  assert.equal(errors.length, 6);
+  assert.ok(errors.some((e) => e.includes("settings.tsx: only src/lib/agent/settings.ts")));
   assert.ok(errors.some((e) => e.includes("acp.ts: compose separate desktop features")));
   assert.ok(errors.some((e) => e.includes("pane.tsx: only src/lib/terminal.ts")));
   assert.ok(errors.some((e) => e.includes("agent.ts: only src/lib/account/storage.ts")));
@@ -385,21 +395,23 @@ test("desktop features compose at the root and cannot reach into each other's na
   const desktop = { name: "desktop" };
   assert.deepEqual(
     check(t, "apps/desktop", desktop, {
+      "src/lib/runtime.ts": "export {};",
       "src/main.tsx":
-        'import "./features/chat/chat.tsx"; import "./features/account/desktop-account.tsx";',
+        'import "./features/chat/chat.js"; import "./features/account/desktop-account.js";',
       "src/features/chat/use-chat.ts":
-        'import "../../lib/agent.ts"; import "../../lib/runtime.ts";',
-      "src/lib/account.ts": 'import "./runtime.ts";',
+        'import "../../lib/agent.js"; import "../../lib/runtime.js";',
+      "src/lib/account.ts": 'import "./runtime.js";',
     }),
     [],
   );
   const errors = check(t, "apps/desktop", desktop, {
-    "src/lib/agent.ts": 'export * from "../features/chat/use-chat.ts";',
-    "src/features/chat/chat.tsx": 'import "../account/desktop-account.tsx";',
-    "src/features/account/use-account.ts": 'await import("../../lib/agent.ts?raw");',
-    "src/lib/agent/bridge.ts": 'import "../account.ts";',
-    "src/lib/index.ts": 'export * from "./account.ts";',
-    "src/features/chat/entry.ts": 'import "../../main.tsx";',
+    "src/main.tsx": "export {};",
+    "src/lib/agent.ts": 'export * from "../features/chat/use-chat.js";',
+    "src/features/chat/chat.tsx": 'import "../account/desktop-account.js";',
+    "src/features/account/use-account.ts": 'await import("../../lib/agent.js?raw");',
+    "src/lib/agent/bridge.ts": 'import "../account.js";',
+    "src/lib/index.ts": 'export * from "./account.js";',
+    "src/features/chat/entry.ts": 'import "../../main.js";',
   });
   assert.equal(errors.length, 6);
   assert.equal(errors.filter((error) => error.includes("compose separate")).length, 4);
@@ -486,7 +498,7 @@ test("checks type imports, re-exports and paths that cross package boundaries", 
     {
       "src/index.ts": `
       import type { A } from "@kipivo/core/types";
-      export * from "../../core/src/index.ts";
+      export * from "../../core/src/index.js";
       export { readFile } from "fs";
       // import "node:child_process";
     `,
@@ -524,12 +536,12 @@ test("new desktop adapters are private to their feature unless explicitly shared
     "apps/desktop",
     { name: "desktop" },
     {
-      "src/lib/projects.ts": 'import "./runtime.ts";',
-      "src/lib/projects/helpers.ts": 'import "../projects.ts";',
-      "src/features/projects/list.ts": 'import "../../lib/projects.ts";',
+      "src/lib/projects.ts": 'import "./runtime.js";',
+      "src/lib/projects/helpers.ts": 'import "../projects.js";',
+      "src/features/projects/list.ts": 'import "../../lib/projects.js";',
       "src/features/chat/view.ts": 'import "../../lib/projects.js";',
-      "src/lib/account.ts": 'export * from "./projects/helpers.ts";',
-      "src/lib/runtime.ts": 'export * from "./projects.ts";',
+      "src/lib/account.ts": 'export * from "./projects/helpers.js";',
+      "src/lib/runtime.ts": 'export * from "./projects.js";',
     },
   );
   assert.equal(errors.length, 3);
@@ -545,7 +557,7 @@ test("browser helpers cannot forward server code through aliases, barrels or sym
       {
         "src/server.ts": 'import "node:net";',
         "src/alias.ts": { link: "server.ts" },
-        "src/client.ts": 'import "./alias.js?raw"; export * from "./helper.ts";',
+        "src/client.ts": 'import "./alias.js?raw"; export * from "./helper.js";',
         "src/helper.ts": 'export * from "./server.js#entry"; import "node:crypto";',
       },
     );
@@ -559,9 +571,9 @@ test("web browser modules only cross the server boundary at the two named route 
   const routes = {
     "src/server/locale.server.ts": 'import "@tanstack/react-start/server";',
     "src/server/api-proxy.server.ts": 'import "node:net";',
-    "src/server/private.ts": 'export * from "./locale.server.ts";',
-    "src/routes/__root.tsx": 'import { readRequestLocale } from "../server/locale.server.ts";',
-    "src/routes/api.$.ts": 'import { proxyToApi } from "../server/api-proxy.server.ts";',
+    "src/server/private.ts": 'export * from "./locale.server.js";',
+    "src/routes/__root.tsx": 'import { readRequestLocale } from "../server/locale.server.js";',
+    "src/routes/api.$.ts": 'import { proxyToApi } from "../server/api-proxy.server.js";',
   };
   assert.deepEqual(check(t, "apps/web", { name: "web" }, routes), []);
   const errors = check(
@@ -570,11 +582,11 @@ test("web browser modules only cross the server boundary at the two named route 
     { name: "web" },
     {
       ...routes,
-      "src/routes/__root.tsx": 'export { readRequestLocale } from "../server/locale.server.ts";',
-      "src/routes/api.$.ts": 'import { extra } from "../server/api-proxy.server.ts";',
+      "src/routes/__root.tsx": 'export { readRequestLocale } from "../server/locale.server.js";',
+      "src/routes/api.$.ts": 'import { extra } from "../server/api-proxy.server.js";',
       "src/routes/other.ts": 'export * from "../server/api-proxy.server.js";',
       "src/features/account/card.tsx": 'import "../../server/private";',
-      "src/features/account/client.ts": 'await import("../../server/locale.server.ts?url");',
+      "src/features/account/client.ts": 'await import("../../server/locale.server.js?url");',
       "src/lib/helper.ts":
         'import "@tanstack/react-start/server"; export * from "./hidden.server.mts";',
     },
@@ -586,12 +598,14 @@ test("web browser modules only cross the server boundary at the two named route 
 
 test("approved web imports stay inside their server handlers even through a local alias", (t) => {
   const routes = {
+    "src/server/locale.server.ts": "export function readRequestLocale() {}",
+    "src/server/api-proxy.server.ts": "export function proxyToApi() {}",
     "src/routes/__root.tsx": `
-      import { readRequestLocale as read } from "../server/locale.server.ts";
+      import { readRequestLocale as read } from "../server/locale.server.js";
       const locale = createServerFn().handler(() => read());
     `,
     "src/routes/api.$.ts": `
-      import { proxyToApi as proxy } from "../server/api-proxy.server.ts";
+      import { proxyToApi as proxy } from "../server/api-proxy.server.js";
       export const Route = createFileRoute("/api/$")({
         server: { handlers: { GET: ({ request }) => proxy(request) } }
       });
@@ -603,6 +617,7 @@ test("approved web imports stay inside their server handlers even through a loca
     "apps/web",
     { name: "web" },
     {
+      ...routes,
       "src/routes/__root.tsx": routes["src/routes/__root.tsx"] + "export { read };",
       "src/routes/api.$.ts":
         routes["src/routes/api.$.ts"] + "const browser = () => proxy(request);",
@@ -618,9 +633,9 @@ test("chat views and the entry cannot access an agent stream or protocol directl
     "apps/desktop",
     { name: "desktop" },
     {
-      "src/lib/agent.ts": 'import "./agent/transport.ts";',
+      "src/lib/agent.ts": 'import "./agent/transport.js";',
       "src/lib/agent/transport.ts": "export const pipe = {};",
-      "src/lib/agent/acp.ts": 'import "./transport.ts";',
+      "src/lib/agent/acp.ts": 'import "./transport.js";',
       "src/main.tsx": 'import "./lib/agent/acp";',
       "src/features/chat/view.tsx": 'import "../../lib/agent/transport.js";',
     },

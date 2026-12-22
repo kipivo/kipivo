@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { onTestFinished, test } from "vitest";
-import { settings } from "./providers.ts";
-import { endpoint, stream } from "./test-support/server.ts";
+import { settings } from "./providers.js";
+import { endpoint, stream } from "./test-support/server.js";
 
 test("the isolated runner uses only the selected profile and rejects a mid-process provider change", async () => {
   const root = await mkdtemp(join(tmpdir(), "kipivo-runner-"));
@@ -31,7 +31,9 @@ test("the isolated runner uses only the selected profile and rejects a mid-proce
     apiKey: "fixture",
   });
   const runner = fileURLToPath(new URL("./runner.ts", import.meta.url));
-  const child = spawn(process.execPath, [runner, "readOnly", join(root, ".kipivo-dev")], {
+  const loader = new URL("../../../scripts/workspace/typescript.mjs", import.meta.url).href;
+  const args = ["--import", loader, runner, "readOnly", join(root, ".kipivo-dev")];
+  const child = spawn(process.execPath, args, {
     cwd: root,
     stdio: ["pipe", "pipe", "ignore"],
     env: {

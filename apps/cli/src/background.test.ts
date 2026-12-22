@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { onTestFinished, test } from "vitest";
 
-const entry = fileURLToPath(new URL("./index.ts", import.meta.url));
+const entry = fileURLToPath(new URL("../scripts/dev.mjs", import.meta.url));
 
 function complete(response: ServerResponse) {
   const choices = [

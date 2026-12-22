@@ -22,7 +22,7 @@ test("the bundled account adapter starts on a non-HTTP WebView origin", async ()
       },
     },
   });
-  const { desktopAccount } = await import("./account.ts");
+  const { desktopAccount } = await import("./account.js");
   assert.equal((await desktopAccount.status()).state, "signedIn");
   assert.equal(endpoint, "https://app.example.test/api/auth/get-session");
   assert.deepEqual(calls, ["load_token"]);

@@ -7,8 +7,8 @@ import { localModels, profileDirectory } from "@kipivo/agent/local";
 import { listen, localRequest, prepareDirectory } from "@kipivo/link";
 import type { Action, Submission } from "@kipivo/protocol/tasks";
 import { onTestFinished, test, vi } from "vitest";
-import { startService, stopOrphan } from "./index.ts";
-import { openStore } from "./store.ts";
+import { startService, stopOrphan } from "./index.js";
+import { openStore } from "./store.js";
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "kp-"));

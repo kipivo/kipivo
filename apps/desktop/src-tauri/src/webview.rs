@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use glob::Pattern;
 use serde_json::json;
 use tauri::{
-    Url,
+    AppHandle, Manager, Runtime, Url, WebviewWindow, WebviewWindowBuilder,
     ipc::CapabilityBuilder,
     utils::config::{Config, CspDirectiveSources},
 };
@@ -65,6 +65,73 @@ pub fn verification_capability(origin: &str) -> CapabilityBuilder {
             vec![json!({ "url": verification_pattern(origin) })],
             vec![],
         )
+}
+
+fn settings_title(locale: crate::chat::DialogLocale) -> &'static str {
+    match locale {
+        crate::chat::DialogLocale::English => "Settings",
+        crate::chat::DialogLocale::Chinese => "设置",
+    }
+}
+
+pub fn destroy_settings<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(settings) = app.get_webview_window("settings") {
+        let _ = settings.destroy();
+    }
+}
+
+// Creating a WebView from a synchronous command can deadlock on Windows.
+#[tauri::command]
+pub async fn open_settings<R: Runtime>(
+    app: AppHandle<R>,
+    locale: crate::chat::DialogLocale,
+    channel: String,
+) -> bool {
+    static OPEN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    if channel.len() != 32 || !channel.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return false;
+    }
+    let _guard = OPEN.lock().await;
+    if let Some(existing) = app.get_webview_window("settings") {
+        let _ = existing.unminimize();
+        return existing.show().is_ok() && existing.set_focus().is_ok();
+    }
+    let init =
+        format!("Object.defineProperty(window, '__KIPIVO_SETTINGS__', {{value:'{channel}'}});");
+    WebviewWindowBuilder::new(
+        &app,
+        "settings",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .initialization_script(init)
+    .title(settings_title(locale))
+    .inner_size(540., 455.)
+    .min_inner_size(380., 320.)
+    .center()
+    .disable_drag_drop_handler()
+    .build()
+    .is_ok()
+}
+
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum SettingsControl {
+    Title { locale: crate::chat::DialogLocale },
+    Close,
+}
+
+#[tauri::command]
+pub async fn control_settings<R: Runtime>(
+    window: WebviewWindow<R>,
+    action: SettingsControl,
+) -> bool {
+    if window.label() != "settings" {
+        return false;
+    }
+    match action {
+        SettingsControl::Title { locale } => window.set_title(settings_title(locale)).is_ok(),
+        SettingsControl::Close => window.close().is_ok(),
+    }
 }
 
 #[cfg(test)]

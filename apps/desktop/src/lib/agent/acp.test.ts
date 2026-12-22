@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { ClientContext, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { afterEach, test, vi } from "vitest";
-import { createSession } from "./session.ts";
-import type { Transport } from "./transport.ts";
+import { createSession } from "./session.js";
+import type { Transport } from "./transport.js";
 
 // Only the native transport is simulated. The real SDK must validate, dispatch and
 // correlate JSON-RPC messages on the same channel across prompts.

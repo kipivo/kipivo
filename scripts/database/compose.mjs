@@ -134,7 +134,14 @@ async function main(task) {
     const address = run("docker", [...compose, "port", "postgres", "5432"], env, true);
     if (address !== `127.0.0.1:${dbPort}`)
       throw new Error("Unexpected Compose endpoint. Migration stopped.");
-    run(process.execPath, ["packages/db/src/migrate.ts"], { ...process.env, DATABASE_URL: url });
+    run(
+      process.execPath,
+      ["--import", "./scripts/workspace/typescript.mjs", "packages/db/src/migrate.ts"],
+      {
+        ...process.env,
+        DATABASE_URL: url,
+      },
+    );
   }
 }
 

@@ -4,11 +4,11 @@ import {
   openInteractive,
   promptTimeout,
   startTimeout,
-} from "./interactive.ts";
-import { parseRecord } from "./records.ts";
-import type { ChatAccess, Provider, Receive, Turn } from "./session.ts";
-import { activity } from "./steps.ts";
-import type { Transport } from "./transport.ts";
+} from "./interactive.js";
+import { parseRecord } from "./records.js";
+import type { ChatAccess, Provider, Receive, Turn } from "./session.js";
+import { activity } from "./steps.js";
+import type { Transport } from "./transport.js";
 
 type Request = { type: "prompt"; text: string; provider: string } | { type: "compact" };
 
@@ -94,7 +94,12 @@ function connect(transport: Transport, access: ChatAccess) {
             typeof sequence !== "number" ||
             !Number.isSafeInteger(sequence) ||
             sequence <= 0 ||
-            (kind !== "read" && kind !== "list" && kind !== "edit" && kind !== "tool") ||
+            (kind !== "read" &&
+              kind !== "list" &&
+              kind !== "edit" &&
+              kind !== "tool" &&
+              kind !== "search" &&
+              kind !== "browser") ||
             (status !== "running" && status !== "succeeded" && status !== "failed")
           )
             break;

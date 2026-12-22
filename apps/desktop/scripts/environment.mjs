@@ -55,7 +55,7 @@ export function desktopCommand(task, args, cargoTargetDir = defaultTarget) {
 }
 
 // CI builds native release targets. On macOS test the re-signed executable inside the app.
-export function packagedNodePath(
+export function packagedExecutables(
   environment,
   cargoTargetDir = defaultTarget,
   platform = process.platform,
@@ -66,17 +66,17 @@ export function packagedNodePath(
     targetDir ?? cargoTargetDir,
     "release",
   );
-  if (platform === "darwin") {
-    const product = environment === "dev" ? development : config;
-    return join(
-      release,
-      "bundle",
-      "macos",
-      product.productName + ".app",
-      "Contents",
-      "MacOS",
-      node,
-    );
-  }
-  return join(release, node + (platform === "win32" ? ".exe" : ""));
+  const product = environment === "dev" ? development : config;
+  const directory =
+    platform === "darwin"
+      ? join(release, "bundle", "macos", product.productName + ".app", "Contents", "MacOS")
+      : release;
+  const suffix = platform === "win32" ? ".exe" : "";
+  const prefix = environment === "dev" ? "kipivo-dev-" : "kipivo-";
+  return {
+    node: join(directory, node + suffix),
+    rg: join(directory, prefix + "rg" + suffix),
+    browser: join(directory, prefix + "agent-browser" + suffix),
+    desktop: join(directory, (product.mainBinaryName ?? "kipivo-desktop") + suffix),
+  };
 }

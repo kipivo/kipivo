@@ -6,10 +6,10 @@ import {
   type Task,
   type Submission,
 } from "@kipivo/protocol/tasks";
-import { feed } from "./feed.ts";
-import type { Job, Outcome, TaskPorts, TaskStore } from "./ports/tasks.ts";
+import { feed } from "./feed.js";
+import type { Job, Outcome, TaskPorts, TaskStore } from "./ports/tasks.js";
 
-export type { Job, Outcome, TaskPorts, TaskStore } from "./ports/tasks.ts";
+export type { Job, Outcome, TaskPorts, TaskStore } from "./ports/tasks.js";
 
 type Active = { job: Job; abort: () => void };
 const ok = { type: "ok" } as const;

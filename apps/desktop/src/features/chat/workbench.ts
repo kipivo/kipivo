@@ -7,8 +7,8 @@ import {
   type Project,
   type Run,
   type Thread,
-} from "./library.ts";
-import { changeTask } from "./task-queue.ts";
+} from "./library.js";
+import { changeTask } from "./task-queue.js";
 
 export type Desk = {
   transcript: Conversation;

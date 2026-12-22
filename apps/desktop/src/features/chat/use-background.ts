@@ -1,7 +1,7 @@
 import { TaskError, type Action, type Task, type TaskList } from "@kipivo/client/tasks";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { backgroundClient } from "../../lib/agent.ts";
-import { isDesktop } from "../../lib/runtime.ts";
+import { backgroundClient } from "../../lib/agent.js";
+import { isDesktop } from "../../lib/runtime.js";
 
 type State = {
   status: "connecting" | "online" | "offline" | "unavailable";

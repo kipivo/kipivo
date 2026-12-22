@@ -183,7 +183,7 @@ pub async fn request_chat_access<R: Runtime>(
                 "允许工作区读写", "取消",
             ),
             (ChatAccess::FullAccess, DialogLocale::Chinese) => (
-                "允许本次对话中的智能体使用完全访问？命令将不受沙箱限制，可能读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
+                "允许本次对话中的智能体使用完全访问？内置智能体可在独立浏览器中访问网页、点击和填表。支持命令的智能体可在沙箱外运行命令、读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
                 "本次对话允许完全访问", "取消",
             ),
             (ChatAccess::WorkspaceWrite, DialogLocale::English) => (
@@ -191,7 +191,7 @@ pub async fn request_chat_access<R: Runtime>(
                 "Allow workspace writes", "Cancel",
             ),
             (ChatAccess::FullAccess, DialogLocale::English) => (
-                "Allow agents full access for the rest of this chat? Commands run outside the sandbox and can access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
+                "Allow full access for the rest of this chat? The built-in agent can browse sites, click and fill forms in an isolated browser. Agents with command tools can run outside the sandbox, access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
                 "Allow for this chat", "Cancel",
             ),
             (ChatAccess::ReadOnly, _) => return false,
@@ -304,14 +304,71 @@ pub async fn provider_settings<R: Runtime>(
     chat: State<'_, Chat>,
     action: ProviderAction,
 ) -> Result<Vec<ProviderInfo>, TurnError> {
+    profile_request(&window, &chat, &action, 16_384).await
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePreferences {
+    locale: Option<DialogLocale>,
+    theme: Option<String>,
+    favorites: Option<Vec<String>>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct ModelPreference {
+    model: String,
+    effort: Option<String>,
+    fast: bool,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SavedModel {
+    selection: Option<ModelPreference>,
+}
+
+#[tauri::command]
+pub async fn device_preferences<R: Runtime>(
+    window: Window<R>,
+    chat: State<'_, Chat>,
+    migrate: bool,
+    values: DevicePreferences,
+) -> Result<DevicePreferences, TurnError> {
+    let mut request = serde_json::to_value(values).map_err(|_| ChatError::ChatUnavailable)?;
+    request["type"] = "devicePreferences".into();
+    request["migrate"] = migrate.into();
+    profile_request(&window, &chat, &request, 512 * 1024).await
+}
+
+#[tauri::command]
+pub async fn model_preference<R: Runtime>(
+    window: Window<R>,
+    chat: State<'_, Chat>,
+    owner: String,
+    selection: Option<ModelPreference>,
+) -> Result<SavedModel, TurnError> {
+    library::check_owner(&owner)?;
+    let request =
+        serde_json::json!({"type":"modelPreference", "owner":owner, "selection":selection});
+    profile_request(&window, &chat, &request, 4096).await
+}
+
+async fn profile_request<R: Runtime, T: serde::de::DeserializeOwned>(
+    window: &Window<R>,
+    chat: &Chat,
+    action: &impl serde::Serialize,
+    limit: usize,
+) -> Result<T, TurnError> {
     static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let profile = chat.profile.clone().ok_or(ChatError::ChatUnavailable)?;
-    let request = serde_json::to_vec(&action).map_err(|_| ChatError::ChatUnavailable)?;
-    if request.len() > 16384 {
+    let request = serde_json::to_vec(action).map_err(|_| ChatError::ChatUnavailable)?;
+    if request.len() > limit {
         return Err(ChatError::ChatUnavailable.into());
     }
     let _guard = GATE.lock().await;
-    let output = kipivo_agent::provider_settings(scratch_folder(&window).await?, profile, request)
+    let output = kipivo_agent::profile_settings(scratch_folder(window).await?, profile, request)
         .await
         .map_err(TurnError::Agent)?;
     serde_json::from_slice(&output).map_err(|_| TurnError::Chat(ChatError::ChatUnavailable))

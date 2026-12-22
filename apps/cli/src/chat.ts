@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { openReadOnlyChat, type Failure, type Profile, type Update } from "@kipivo/agent/local";
-import { label, printable, readInput } from "./io.ts";
+import { label, printable, readInput } from "./io.js";
 
 type Selection = { profile: Profile; id: string; name: string; project: string };
 const commands = "/new  /usage  /compact  /exit  ·  Ctrl+C stops the current reply";

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "vitest";
-import * as desktop from "./desktop.ts";
-import { locales, type Locale } from "./index.ts";
-import * as web from "./web.ts";
+import * as desktop from "./desktop.js";
+import { locales, type Locale } from "./index.js";
+import * as web from "./web.js";
 
 function Account() {
   const t = web.useTranslations("common");

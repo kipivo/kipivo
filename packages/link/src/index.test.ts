@@ -5,8 +5,8 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test, vi } from "vitest";
-import { location, readKey, socketName } from "./endpoint.ts";
-import { listen, localRequest, prepareDirectory } from "./index.ts";
+import { location, readKey, socketName } from "./endpoint.js";
+import { listen, localRequest, prepareDirectory } from "./index.js";
 
 async function fixture() {
   const profile = await mkdtemp(join(tmpdir(), "kp-"));

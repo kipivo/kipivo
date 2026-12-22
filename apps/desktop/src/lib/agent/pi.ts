@@ -4,12 +4,12 @@ import {
   openInteractive,
   promptTimeout,
   startTimeout,
-} from "./interactive.ts";
-import { piReply } from "./pi-messages.ts";
-import { piSettings, type PiSetting } from "./pi-settings.ts";
-import { isRecord, parseRecord } from "./records.ts";
-import type { ChatAccess, PromptImage, Provider } from "./session.ts";
-import type { Transport } from "./transport.ts";
+} from "./interactive.js";
+import { piReply } from "./pi-messages.js";
+import { piSettings, type PiSetting } from "./pi-settings.js";
+import { isRecord, parseRecord } from "./records.js";
+import type { ChatAccess, PromptImage, Provider } from "./session.js";
+import type { Transport } from "./transport.js";
 
 type Run = {
   record(value: Record<string, unknown>): void;

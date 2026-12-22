@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Account } from "../features/account/account.tsx";
+import { Account } from "../features/account/account.js";
 
 export const Route = createFileRoute("/")({
   validateSearch: ({ error, verified }): { error?: string; verified?: boolean } => ({

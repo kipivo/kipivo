@@ -1,5 +1,5 @@
-import { modelKey, type ModelSelection } from "../../lib/agent.ts";
-import type { Memory, Task } from "./library.ts";
+import { modelKey, type ModelSelection } from "../../lib/agent.js";
+import type { Memory, Task } from "./library.js";
 
 export type TaskRole = Task["role"];
 

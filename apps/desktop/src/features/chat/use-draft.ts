@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { attachmentIssue, readAttachment, type Attachment } from "./attachments.ts";
+import { attachmentIssue, readAttachment, type Attachment } from "./attachments.js";
 
 export type Draft = { text: string; parts: Attachment[]; review: boolean };
 

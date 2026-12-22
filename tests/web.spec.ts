@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { withinAuthLimit } from "./auth-window.ts";
+import { withinAuthLimit } from "./auth-window.js";
 
 test.use({ locale: "en-US" });
 

@@ -16,6 +16,7 @@
     "apps/desktop/src/lib/account.bindings.gen.ts",
     "apps/desktop/src/lib/chat.bindings.gen.ts",
     "apps/desktop/src/lib/terminal.bindings.gen.ts",
+    "apps/desktop/src/lib/webview.bindings.gen.ts",
     "packages/db/drizzle/**",
     "**/.output/**",
     "**/.nitro/**",

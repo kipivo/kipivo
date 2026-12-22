@@ -3,9 +3,9 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { createKernel, type Update } from "./kernel.ts";
-import { configure } from "./model.ts";
-import { endpoint, stream, type Request } from "./test-support/server.ts";
+import { createKernel, type Update } from "./kernel.js";
+import { configure } from "./model.js";
+import { endpoint, stream, type Request } from "./test-support/server.js";
 
 async function setup(handler: Parameters<typeof endpoint>[0], write = false) {
   const config = await endpoint(handler);

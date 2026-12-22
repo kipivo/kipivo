@@ -1,12 +1,12 @@
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { AlertCircle, ArrowUpRight, Check, FileDiff, Pause, Play, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { BackgroundTasks } from "./background-tasks.tsx";
-import { titleOf, type Task } from "./library.ts";
-import { lastIncident, needsAcceptance, outstanding, type Proposal } from "./proposals.ts";
-import { TaskForm } from "./task-form.tsx";
-import { Elapsed } from "./timeline.tsx";
-import type { ChatController } from "./use-chat.ts";
+import { BackgroundTasks } from "./background-tasks.js";
+import { titleOf, type Task } from "./library.js";
+import { lastIncident, needsAcceptance, outstanding, type Proposal } from "./proposals.js";
+import { TaskForm } from "./task-form.js";
+import { Elapsed } from "./timeline.js";
+import type { ChatController } from "./use-chat.js";
 
 export function attentionCount(chat: ChatController) {
   return (

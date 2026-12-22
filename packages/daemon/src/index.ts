@@ -3,8 +3,8 @@ import { profileDirectory, type Profile } from "@kipivo/agent/local";
 import { canStop, createQueue } from "@kipivo/core";
 import { clearOrphan, hasEndpoint, listen, prepareDirectory } from "@kipivo/link";
 import type { Response } from "@kipivo/protocol/tasks";
-import { execution } from "./execution.ts";
-import { openStore } from "./store.ts";
+import { execution } from "./execution.js";
+import { openStore } from "./store.js";
 
 // A stop after a crash must disarm recovery without briefly starting queued jobs.
 export async function stopOrphan(profile: Profile, owner: string): Promise<Response> {

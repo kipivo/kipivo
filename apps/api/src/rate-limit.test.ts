@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { trustedProxyIps } from "@kipivo/auth/proxy";
 import { vi } from "vitest";
-import { databaseTest as test } from "./test-support/database.ts";
+import { databaseTest as test } from "./test-support/database.js";
 
 test("production auth limits are per client and ignore untrusted forwarding headers", async ({
   database,
 }) => {
   // Better Auth reads the environment when the module is first loaded in this worker.
   vi.stubEnv("NODE_ENV", "production");
-  const { createApi } = await import("./app.ts");
+  const { createApi } = await import("./app.js");
   const origin = "https://app.example.test";
   const api = createApi(database.db, {
     baseURL: origin,

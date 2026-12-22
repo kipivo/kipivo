@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 
 // An in-memory host exposes observable outcomes only. The storage mock sees synthetic data.
-export async function workspaceHost(page: Page) {
-  await page.addInitScript(() => {
+export async function workspaceHost(page: Page, separateSettings = false) {
+  await page.addInitScript((separateSettings) => {
     type Channel = { id: number; onmessage: (frame: object) => void };
     let count = 0;
     let folder: string | null = null;
@@ -34,6 +34,10 @@ export async function workspaceHost(page: Page) {
           command: string,
           args: {
             owner: string;
+            channel: string;
+            migrate: boolean;
+            values: Record<string, unknown>;
+            selection: object | null;
             workspace: string | null;
             token: string;
             key: string;
@@ -55,6 +59,26 @@ export async function workspaceHost(page: Page) {
             line: string;
           },
         ) {
+          if (command === "open_settings") {
+            if (!separateSettings) return false;
+            document.documentElement.dataset.settings = args.channel;
+            return true;
+          }
+          if (command === "device_preferences") {
+            const prefs = JSON.parse(
+              sessionStorage.devicePrefs ?? '{"locale":null,"theme":null,"favorites":null}',
+            );
+            for (const [key, value] of Object.entries(args.values)) {
+              if (value != null && (!args.migrate || prefs[key] == null)) prefs[key] = value;
+            }
+            sessionStorage.devicePrefs = JSON.stringify(prefs);
+            return prefs;
+          }
+          if (command === "model_preference") {
+            const key = "model:" + args.owner;
+            if (args.selection) sessionStorage.setItem(key, JSON.stringify(args.selection));
+            return { selection: JSON.parse(sessionStorage.getItem(key) ?? "null") };
+          }
           if (command === "load_token") return sessionStorage.getItem("mockViewer");
           if (command === "delete_token") {
             if (args.token !== sessionStorage.getItem("mockViewer")) return false;
@@ -337,6 +361,6 @@ export async function workspaceHost(page: Page) {
         },
       },
     });
-  });
+  }, separateSettings);
   await page.goto("/");
 }

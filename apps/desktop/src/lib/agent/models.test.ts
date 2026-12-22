@@ -9,7 +9,7 @@ import {
   providerName,
   selectModel,
   sourceKey,
-} from "./models.ts";
+} from "./models.js";
 
 test("the picker uses visible models in priority order and only supported controls", () => {
   const row = {
@@ -123,4 +123,19 @@ test("Pi models are searchable by runner, provider and display name without chan
   assert.equal(matchesModel(vertex, "ultra", [vertex.name, providerName(vertex)]), false);
   assert.equal(matchesModel(defaultModel("codex"), "pi", ["OpenAI API"]), false);
   assert.ok(matchesModel(defaultModel("pi"), "本机", ["本机配置的模型"]));
+});
+
+test("restoration matches the provider and drops unsupported effort and speed", async () => {
+  const { restoreModel } = await import("./preferences.js");
+  const model = { ...defaultModel("pi"), provider: "first", id: "example" };
+  const other = { ...model, provider: "second" };
+  const stored = { model: modelKey(model), effort: "high", fast: true };
+  assert.equal(restoreModel(stored, [other]), null);
+  assert.deepEqual(restoreModel(stored, [other, model]), selectModel(model));
+  const available = { ...model, levels: ["high" as const], supportsFast: true };
+  assert.deepEqual(restoreModel(stored, [available]), {
+    model: available,
+    effort: "high",
+    fast: true,
+  });
 });

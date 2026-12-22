@@ -325,7 +325,7 @@ async fn bundled_provider_settings_round_trip_only_public_metadata() {
     }
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("profile");
-    let invoke = |request| provider_settings(temp.path().into(), root.clone(), request);
+    let invoke = |request| profile_settings(temp.path().into(), root.clone(), request);
     let list = br#"{"type":"list"}"#;
     assert_eq!(invoke(list.to_vec()).await.unwrap(), b"[]");
     let save = serde_json::json!({
@@ -346,4 +346,222 @@ async fn bundled_provider_settings_round_trip_only_public_metadata() {
     let remove = serde_json::json!({ "type": "remove", "id": public[0]["id"] });
     let result = invoke(serde_json::to_vec(&remove).unwrap()).await.unwrap();
     assert_eq!(result, b"[]");
+}
+
+#[tokio::test]
+async fn bundled_preferences_survive_a_new_process_without_a_provider() {
+    if option_env!("KIPIVO_AGENT_BUNDLE").is_none() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("profile");
+    let invoke = |request| profile_settings(temp.path().into(), root.clone(), request);
+    for request in [
+        br#"{"type":"devicePreferences","migrate":false,"theme":"dark"}"#.to_vec(),
+        br#"{"type":"devicePreferences","migrate":true,"theme":"light"}"#.to_vec(),
+    ] {
+        let reply = invoke(request).await.unwrap();
+        let snapshot: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        assert_eq!(
+            snapshot,
+            serde_json::json!({"locale":null,"theme":"dark","favorites":null})
+        );
+    }
+    assert!(root.join("settings.sqlite").is_file());
+    assert!(!root.join("providers.json").exists());
+}
+
+#[tokio::test]
+#[ignore = "requires staged tools and a local Chromium browser"]
+async fn desktop_tools() {
+    use crate::ChatAccess;
+    use std::{fs, process::Stdio};
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().canonicalize().unwrap().join("project");
+    fs::create_dir(&workspace).unwrap();
+    fs::write(workspace.join("example.txt"), "first\nFindMe\n").unwrap();
+    fs::write(workspace.join(".env"), "FindMe").unwrap();
+    fs::write(workspace.join("ignored"), "FindMe").unwrap();
+    fs::write(workspace.join(".gitignore"), "ignored\n").unwrap();
+    let outside = temp.path().join("private");
+    fs::write(&outside, "FindMe").unwrap();
+    fs::hard_link(&outside, workspace.join("linked")).unwrap();
+    let mut server = Command::new(std::env::var_os("KIPIVO_NODE_BIN").unwrap())
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/process/tool-fixture.mjs"
+        ))
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut address = String::new();
+    let mut progress = BufReader::new(server.stdout.take().unwrap());
+    progress.read_line(&mut address).await.unwrap();
+    assert!(address.trim().starts_with("http://127.0.0.1:"));
+    let profile = temp.path().join("profile");
+    let config = serde_json::json!({
+        "type":"save", "name":"fixture", "model":"fixture", "contextWindow":16384,
+        "baseUrl":format!("{}/v1",address.trim()), "apiKey":""
+    });
+    let bytes = profile_settings(
+        workspace.clone(),
+        profile.clone(),
+        config.to_string().into_bytes(),
+    )
+    .await
+    .unwrap();
+    let provider = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()[0]["id"].clone();
+    let (job, input) = Launch::Kipivo {
+        access: ChatAccess::FullAccess,
+    }
+    .prepare();
+    let sender = input.unwrap();
+    let prompt = |id: u32, text: &str| {
+        sender
+            .try_send(
+                serde_json::json!({"id":id, "type":"prompt", "text":text, "provider":provider})
+                    .to_string(),
+            )
+            .unwrap();
+    };
+    prompt(1, "run fixture");
+    let stop = sender.clone();
+    let interrupt = tokio::spawn(async move {
+        let mut marker = String::new();
+        progress.read_line(&mut marker).await.unwrap();
+        assert_eq!(marker.trim(), "loading");
+        stop.send(r#"{"id":2,"type":"abort"}"#.into())
+            .await
+            .unwrap();
+        (std::time::Instant::now(), progress)
+    });
+    let (_stop, cancel) = watch::channel(false);
+    let mut steps = Vec::new();
+    let mut reply = String::new();
+    let mut stopped = None;
+    let result = tokio::time::timeout(
+        Duration::from_secs(65),
+        run(workspace, job, Some(profile), cancel, |frame| {
+            if let Frame::Stdout { line } = frame {
+                assert!(
+                    !line.contains("FindMe")
+                        && !line.contains("Test page")
+                        && !line.contains("127.0.0.1")
+                );
+                let record = serde_json::from_str::<serde_json::Value>(&line).unwrap();
+                match record["type"].as_str().unwrap() {
+                    "step" if record["status"] == "succeeded" => {
+                        steps.push(record["kind"].as_str().unwrap().to_owned())
+                    }
+                    "message" | "delta" => reply.push_str(record["text"].as_str().unwrap()),
+                    "done" if record["id"] == 1 => {
+                        assert_eq!(reply, "done");
+                        prompt(2, "interrupt");
+                    }
+                    "done" if record["id"] == 2 => {
+                        stopped = Some(std::time::Instant::now());
+                        assert_eq!(record["error"], "STOPPED");
+                        prompt(3, "resume");
+                    }
+                    "done" => return false,
+                    _ => {}
+                }
+            }
+            true
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, Err(AgentError::Stopped));
+    assert_eq!(reply, "doneresumed");
+    assert_eq!(steps, ["search", "browser", "browser", "search"]);
+    let (started, mut progress) = interrupt.await.unwrap();
+    assert!(stopped.unwrap().duration_since(started) < Duration::from_secs(2));
+    let mut marker = String::new();
+    tokio::time::timeout(Duration::from_secs(3), progress.read_line(&mut marker))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(marker.trim(), "closed");
+}
+
+#[tokio::test]
+async fn browser_permissions_are_enforced_before_starting_a_process() {
+    use crate::ChatAccess;
+    let root = tempfile::tempdir().unwrap();
+    for access in [
+        ChatAccess::ReadOnly,
+        ChatAccess::WorkspaceWrite,
+        ChatAccess::FullAccess,
+    ] {
+        let mut session = tools::Session::new(root.path().to_owned(), access);
+        let (requests, receive) = mpsc::channel(2);
+        let (replies, mut results) = mpsc::channel(2);
+        let host = if access == ChatAccess::FullAccess {
+            "*"
+        } else {
+            "example.com"
+        };
+        let runner = async move {
+            requests
+                .send(format!("\x1e1\tbrowser\t{host}\t[]"))
+                .await
+                .unwrap();
+            assert_eq!(results.recv().await.as_deref(), Some("\x1e1\tinvalid\t"));
+            requests.send("\x1e2\tclose\t\t".into()).await.unwrap();
+            assert_eq!(results.recv().await.as_deref(), Some("\x1e2\tok\t"));
+        };
+        let (result, ()) = tokio::join!(session.serve(receive, replies), runner);
+        result.unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn tool_frames_are_private_and_cannot_be_written_by_the_renderer() {
+    use std::process::Stdio;
+    for forged in [true, false] {
+        let (job, input) = Launch::Kipivo {
+            access: crate::ChatAccess::ReadOnly,
+        }
+        .prepare();
+        let input = input.unwrap();
+        if forged {
+            input.send("\x1e1\tok\t".into()).await.unwrap();
+        }
+        let mut cmd = Command::new("sh");
+        cmd.current_dir(std::env::current_dir().unwrap())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .args([
+                "-c",
+                r#"printf '\0361\tbrowser\texample.com\t[]\n'
+                IFS= read -r reply
+                if [ "$reply" = "$(printf '\0361\tinvalid\t')" ]; then echo denied; fi
+                cat >/dev/null"#,
+            ]);
+        let (_stop, cancel) = watch::channel(false);
+        let mut output = Vec::new();
+        let result = timeout(
+            Duration::from_secs(3),
+            execute(cmd, job, cancel, |frame| {
+                if let Frame::Stdout { line } = frame {
+                    output.push(line);
+                    return false;
+                }
+                true
+            }),
+        )
+        .await
+        .unwrap();
+        if forged {
+            assert_eq!(result, Err(AgentError::ProcessFailed));
+            assert!(output.is_empty());
+        } else {
+            assert_eq!(result, Err(AgentError::Stopped));
+            assert_eq!(output, ["denied"]);
+        }
+    }
 }

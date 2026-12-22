@@ -1,5 +1,5 @@
 import type { Response, Task } from "@kipivo/protocol/tasks";
-import type { TaskStore } from "./ports/tasks.ts";
+import type { TaskStore } from "./ports/tasks.js";
 
 type Change = { id: string; task: Task | null };
 const capacity = 256;

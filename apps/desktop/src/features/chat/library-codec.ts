@@ -1,6 +1,6 @@
 import type { AgentStep } from "@kipivo/client/agent";
 import { z } from "zod";
-import { settleSteps } from "./library.ts";
+import { settleSteps } from "./library.js";
 
 const id = z.string().min(1).max(256);
 const label = z.string().max(512);
@@ -8,7 +8,7 @@ const stamp = z.number().int().nonnegative();
 const message = z.object({ role: z.enum(["user", "assistant"]), text: z.string() });
 const step = z.object({
   id: z.number().int().positive(),
-  kind: z.enum(["list", "read", "search", "edit", "command", "check", "tool"]),
+  kind: z.enum(["list", "read", "search", "browser", "edit", "command", "check", "tool"]),
   status: z.enum(["running", "succeeded", "failed", "denied", "interrupted", "unknown"]),
   file: label.optional(),
 }) satisfies z.ZodType<AgentStep>;

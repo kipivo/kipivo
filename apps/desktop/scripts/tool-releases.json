@@ -1,0 +1,42 @@
+{
+  "browser": "0.45.1",
+  "ripgrep": "16.0.0",
+  "licenseHash": "a53242fcac9709ea795726da14d622a2dcdd11a7aa7c82749ce16511ce430526",
+  "targets": {
+    "aarch64-apple-darwin": {
+      "platform": "darwin-arm64",
+      "browser": "2d066f18d715ef7e89eb5bd4026cd2a266e9532c9e1dcd07fe018bdf87183fc7",
+      "ripgrep": "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1"
+    },
+    "x86_64-apple-darwin": {
+      "platform": "darwin-x64",
+      "browser": "8bedfd15ffc822f171ea835272d2afb0524489ecbf1204ea4d52d8c8dcf17e7b",
+      "ripgrep": "aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa"
+    },
+    "aarch64-unknown-linux-gnu": {
+      "platform": "linux-arm64",
+      "browser": "dfb777dc8730ed24ddbb9f832265307d3027c302660a04bd6c83f60fc7dc78c3",
+      "ripgrep": "0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740"
+    },
+    "x86_64-unknown-linux-gnu": {
+      "platform": "linux-x64",
+      "browser": "02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603",
+      "ripgrep": "165451eaf35f977c0bd6cff1fb93e4fcce0ebd87e90a4b5e976507baf50f4a03"
+    },
+    "x86_64-unknown-linux-musl": {
+      "platform": "linux-musl-x64",
+      "browser": "34c35e3092926ac095dc36a1772980463a1d10012d2a93699bc253869b013a55",
+      "ripgrep": "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0"
+    },
+    "x86_64-pc-windows-msvc": {
+      "platform": "win32-x64.exe",
+      "browser": "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29",
+      "ripgrep": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931"
+    },
+    "aarch64-pc-windows-msvc": {
+      "platform": "win32-x64.exe",
+      "browser": "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29",
+      "ripgrep": "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a"
+    }
+  }
+}

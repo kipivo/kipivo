@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createHistory, promptLimit, withHistory } from "./history.ts";
+import { createHistory, promptLimit, withHistory } from "./history.js";
 
 function exchanges(text: string) {
   return text

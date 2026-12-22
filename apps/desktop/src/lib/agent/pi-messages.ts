@@ -1,7 +1,7 @@
-import { maxReplyLength } from "./interactive.ts";
-import { isRecord } from "./records.ts";
-import type { Receive } from "./session.ts";
-import { activity } from "./steps.ts";
+import { maxReplyLength } from "./interactive.js";
+import { isRecord } from "./records.js";
+import type { Receive } from "./session.js";
+import { activity } from "./steps.js";
 
 // A prompt can span tool calls and automatic retries. Only the final assistant
 // message determines whether the settled run produced a complete answer.

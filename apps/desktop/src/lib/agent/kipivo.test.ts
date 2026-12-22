@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { test, vi } from "vitest";
-import { builtinModel, selectModel } from "./models.ts";
-import { createSession } from "./session.ts";
-import type { Transport } from "./transport.ts";
+import { builtinModel, selectModel } from "./models.js";
+import { createSession } from "./session.js";
+import type { Transport } from "./transport.js";
 
 async function open() {
   const model = builtinModel({
@@ -57,6 +57,40 @@ async function open() {
   }
   return { chat, start, send, first, ready, emit, events, writes, selection, receive };
 }
+
+test("native steps expose progress without file matches, links or page content", async () => {
+  const h = await open();
+  const turn = h.send("check");
+  h.ready();
+  await Promise.resolve();
+  const expected = [];
+  for (const [sequence, kind] of [
+    [1, "search"],
+    [2, "browser"],
+  ] as const) {
+    for (const status of ["running", "succeeded"]) {
+      h.emit({
+        id: 1,
+        type: "step",
+        sequence,
+        kind,
+        status,
+        url: "hidden",
+        text: "hidden",
+        file: "hidden",
+      });
+      expected.push({ type: "step", step: { id: sequence, kind, status } });
+    }
+  }
+  h.emit({ id: 1, type: "message", text: "ok" });
+  h.emit({ id: 1, type: "done" });
+  await turn.finished;
+  assert.deepEqual(
+    h.events.filter((event) => event.type === "step"),
+    expected,
+  );
+  await h.chat.newChat();
+});
 
 test("the built-in agent aborts only the active request and isolates compaction from chat output", async () => {
   const h = await open();

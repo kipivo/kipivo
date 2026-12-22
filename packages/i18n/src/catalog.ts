@@ -1,5 +1,5 @@
 import { defineLocale } from "@voidmix/intl/core";
-import { defaultLocale, locales } from "./index.ts";
+import { defaultLocale, locales } from "./index.js";
 import en from "./messages/en/shared.json" with { type: "json" };
 import zh from "./messages/zh-CN/shared.json" with { type: "json" };
 

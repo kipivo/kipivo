@@ -5,7 +5,7 @@
   "scripts": {
     "build": "vite build",
     "bundle": "pnpm run build && node scripts/bundle.mjs",
-    "start": "node src/index.ts",
+    "start": "node scripts/dev.mjs",
     "test": "pnpm -w run test --project cli",
     "typecheck": "tsc --noEmit"
   },

@@ -1,5 +1,5 @@
 import { methods, type AnyMessage } from "@agentclientprotocol/sdk";
-import { isRecord, parseRecord } from "./records.ts";
+import { isRecord, parseRecord } from "./records.js";
 
 // Keep diagnostics, tool arguments and private reasoning out of the SDK's
 // notification handlers. The SDK validates and correlates the responses.

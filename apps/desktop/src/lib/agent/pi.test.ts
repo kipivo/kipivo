@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { afterEach, test, vi } from "vitest";
-import { defaultModel, selectModel, type ModelSelection } from "./models.ts";
-import { createSession } from "./session.ts";
-import type { Transport } from "./transport.ts";
+import { defaultModel, selectModel, type ModelSelection } from "./models.js";
+import { createSession } from "./session.js";
+import type { Transport } from "./transport.js";
 
 async function open() {
   const events: AgentEvent[] = [];

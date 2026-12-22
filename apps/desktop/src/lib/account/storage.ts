@@ -1,4 +1,4 @@
-import { commands } from "../account.bindings.gen.ts";
+import { commands } from "../account.bindings.gen.js";
 
 export const credentials = {
   load: () => commands.loadToken(),

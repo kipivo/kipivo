@@ -1,6 +1,6 @@
 import { openDatabase } from "@kipivo/db";
 import { definePlugin } from "nitro";
-import { loadApiEnv, loadDevAuth } from "./env.ts";
+import { loadApiEnv, loadDevAuth } from "./env.js";
 
 async function connect() {
   if (import.meta.dev && !process.env.DATABASE_URL) {

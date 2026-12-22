@@ -6,11 +6,13 @@ import {
   type CatalogSource,
   type ChatAccess,
   type DialogLocale,
+  type DevicePreferences_Deserialize,
+  type ModelPreference_Deserialize,
   type Frame,
   type Inspect,
   type Launch,
   type ProviderAction,
-} from "../chat.bindings.gen.ts";
+} from "../chat.bindings.gen.js";
 
 // Map generic process failures to provider-specific messages in the client.
 export function processError(kind: Launch["kind"], reason: unknown) {
@@ -66,6 +68,14 @@ function start(launch: Launch, receive: (frame: Frame) => void) {
     },
     stop: () => commands.stopReply(id),
   };
+}
+
+export function devicePreferences(migrate: boolean, values: DevicePreferences_Deserialize) {
+  return commands.devicePreferences(migrate, values);
+}
+
+export function modelPreference(owner: string, selection: ModelPreference_Deserialize | null) {
+  return commands.modelPreference(owner, selection);
 }
 
 export async function providerSettings(action: ProviderAction) {

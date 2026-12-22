@@ -1,6 +1,7 @@
 export const desktopBindings = new Map([
   ["src/lib/account.bindings.gen.ts", "src/lib/account/storage.ts"],
   ["src/lib/chat.bindings.gen.ts", "src/lib/agent/transport.ts"],
+  ["src/lib/webview.bindings.gen.ts", "src/lib/agent/settings.ts"],
   ["src/lib/terminal.bindings.gen.ts", "src/lib/terminal.ts"],
 ]);
 

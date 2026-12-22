@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { greet } from "./index.ts";
+import { greet } from "./index.js";
 
 test("greets the supplied name without surrounding spaces", () => {
   assert.equal(greet("  Ada  "), "Hello, Ada!");

@@ -8,6 +8,7 @@ import {
   Clock3,
   FilePenLine,
   FolderSearch,
+  Globe,
   ListChecks,
   LoaderCircle,
   Search,
@@ -15,12 +16,13 @@ import {
   Wrench,
 } from "lucide-react";
 import { memo, useEffect, useState } from "react";
-import type { Run, Task } from "./library.ts";
+import type { Run, Task } from "./library.js";
 
 const icons = {
   read: FolderSearch,
   list: FolderSearch,
   search: Search,
+  browser: Globe,
   edit: FilePenLine,
   command: Terminal,
   check: ListChecks,

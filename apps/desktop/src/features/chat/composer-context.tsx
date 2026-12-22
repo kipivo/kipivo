@@ -12,9 +12,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { matchesModel, providerName, selectModel, workspace } from "../../lib/agent.ts";
-import { Dialog } from "./dialog.tsx";
-import type { ChatController } from "./use-chat.ts";
+import { matchesModel, providerName, selectModel, workspace } from "../../lib/agent.js";
+import { Dialog } from "./dialog.js";
+import type { ChatController } from "./use-chat.js";
 
 type Choice = { file: boolean; title: string; detail: string; choose: () => void };
 

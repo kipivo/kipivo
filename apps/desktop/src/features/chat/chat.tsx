@@ -18,16 +18,16 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
-import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
-import { ContextButton, ContextChips, useMentions } from "./composer-context.tsx";
-import { Timeline } from "./timeline.tsx";
-import { useChat } from "./use-chat.ts";
-import { useWorkspacePanels } from "./workspace-panels.tsx";
+import { isDesktop, isDesktopWeb } from "../../lib/runtime.js";
+import { ContextButton, ContextChips, useMentions } from "./composer-context.js";
+import { Timeline } from "./timeline.js";
+import { useChat } from "./use-chat.js";
+import { useWorkspacePanels } from "./workspace-panels.js";
 
-const ContextPanel = lazy(() => import("./context-panel.tsx"));
-const ProviderSettings = lazy(() => import("./provider-settings.tsx"));
-const ModelPicker = lazy(() => import("./model-picker.tsx"));
-const Response = lazy(() => import("./response.tsx"));
+const ContextPanel = lazy(() => import("./context-panel.js"));
+const ProviderSettings = lazy(() => import("./provider-settings.js"));
+const ModelPicker = lazy(() => import("./model-picker.js"));
+const Response = lazy(() => import("./response.js"));
 
 const chatWidth = "w-[calc(100%-3rem)] max-w-2xl max-sm:w-[calc(100%-2rem)]";
 const sendButton =
@@ -113,7 +113,9 @@ export function Chat({ account, terminal, owner, switched }: ChatProps) {
       : kind === "acp"
         ? "acpDisclaimer"
         : kind === "kipivo" && access !== "readOnly"
-          ? "permissions.builtinHint"
+          ? access === "fullAccess"
+            ? "permissions.builtinBrowserHint"
+            : "permissions.builtinHint"
           : hints[access];
   return (
     <div className="flex h-dvh min-w-0 overflow-hidden text-sm leading-[1.55]">

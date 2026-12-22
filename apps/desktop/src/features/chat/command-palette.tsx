@@ -14,11 +14,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { matchesModel, providerName, selectModel } from "../../lib/agent.ts";
-import { Dialog } from "./dialog.tsx";
-import { matchesThread, titleOf } from "./library.ts";
-import type { ChatController } from "./use-chat.ts";
-import { threadsOf } from "./workbench.ts";
+import { matchesModel, providerName, selectModel } from "../../lib/agent.js";
+import { Dialog } from "./dialog.js";
+import { matchesThread, titleOf } from "./library.js";
+import type { ChatController } from "./use-chat.js";
+import { threadsOf } from "./workbench.js";
 
 export type Tab = "changes" | "tasks" | "memory";
 type Entry = {

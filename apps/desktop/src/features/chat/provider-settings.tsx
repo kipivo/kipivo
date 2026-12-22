@@ -2,7 +2,7 @@ import { desktopErrorKey, useTranslations } from "@kipivo/i18n/desktop";
 import { Dialog, SecretField, TextField } from "@kipivo/ui";
 import { Check, ChevronLeft, KeyRound, Plus, Server, Trash2 } from "lucide-react";
 import { useEffect, useState, type SubmitEvent } from "react";
-import { providerSettings, type ProviderInfo, type SaveProvider } from "../../lib/agent.ts";
+import { providerSettings, type ProviderInfo, type SaveProvider } from "../../lib/agent.js";
 
 type Fields = Pick<ProviderInfo, "name" | "baseUrl" | "model" | "contextWindow"> &
   Partial<Pick<ProviderInfo, "id" | "hasKey">>;

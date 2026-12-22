@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { validateModel, type ModelConfig } from "./config.ts";
+import { validateModel, type ModelConfig } from "./config.js";
 
 type Profile = ModelConfig & { id: string; name: string };
 
@@ -66,7 +66,7 @@ async function load(root: string): Promise<Profile[]> {
 export async function connectionFor(root: string, id: string) {
   const selected = (await load(root)).find((entry) => entry.id === id);
   if (!selected) throw new Error("Unknown provider");
-  const { configure } = await import("./model.ts");
+  const { configure } = await import("./model.js");
   return configure(selected);
 }
 

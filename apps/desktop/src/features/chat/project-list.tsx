@@ -18,10 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Dialog } from "./dialog.tsx";
-import { matchesThread, titleOf, type Thread } from "./library.ts";
-import type { ChatController } from "./use-chat.ts";
-import { threadsOf } from "./workbench.ts";
+import { Dialog } from "./dialog.js";
+import { matchesThread, titleOf, type Thread } from "./library.js";
+import type { ChatController } from "./use-chat.js";
+import { threadsOf } from "./workbench.js";
 
 export function ProjectList({
   chat,

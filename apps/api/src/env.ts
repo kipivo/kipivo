@@ -3,7 +3,7 @@ import { trustedProxyIps } from "@kipivo/auth/proxy";
 import type { SocialProvidersConfig } from "@kipivo/auth/server";
 import { databaseEnv } from "@kipivo/db";
 import { defineEnv, definePreset, z } from "@voidmix/env";
-import type { MailerConfig } from "./mailer.ts";
+import type { MailerConfig } from "./mailer.js";
 
 const loopbackHosts = new Set(["127.0.0.1", "[::1]", "localhost"]);
 

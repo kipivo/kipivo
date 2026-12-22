@@ -1,6 +1,6 @@
 import type { Submission, Task } from "@kipivo/protocol/tasks";
 import { expect, test, vi } from "vitest";
-import { createQueue, type Job, type Outcome, type TaskPorts, type TaskStore } from "./index.ts";
+import { createQueue, type Job, type Outcome, type TaskPorts, type TaskStore } from "./index.js";
 
 const owner = "guest";
 const other = "a".repeat(64);

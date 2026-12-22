@@ -3,8 +3,8 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { KipivoIcon, MotionRoot, Popover } from "@kipivo/ui";
 import { Gauge } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import type { ChatModel } from "../../lib/agent.ts";
-import { UsageReadout } from "./usage-readout.tsx";
+import type { ChatModel } from "../../lib/agent.js";
+import { UsageReadout } from "./usage-readout.js";
 
 export default function ContextPanel({
   model,

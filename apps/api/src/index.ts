@@ -1,8 +1,8 @@
 import { defineServerEntry } from "nitro";
-import { createApi } from "./app.ts";
-import { client, env } from "./database.ts";
-import { createMailer } from "./mailer.ts";
-import { API_PORT } from "./port.ts";
+import { createApi } from "./app.js";
+import { client, env } from "./database.js";
+import { createMailer } from "./mailer.js";
+import { API_PORT } from "./port.js";
 
 export default defineServerEntry({
   hostname: "127.0.0.1",

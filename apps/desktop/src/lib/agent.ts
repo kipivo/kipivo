@@ -1,11 +1,11 @@
-import { createDemoAgent } from "./agent/demo.ts";
-import { createSession } from "./agent/session.ts";
-import { createTransport } from "./agent/transport.ts";
-import { isDesktop, isDesktopWeb } from "./runtime.ts";
+import { createDemoAgent } from "./agent/demo.js";
+import { createSession } from "./agent/session.js";
+import { createTransport } from "./agent/transport.js";
+import { isDesktop, isDesktopWeb } from "./runtime.js";
 
-export type { AgentKind, ChatAccess, PromptImage, Turn } from "./agent/session.ts";
-export { displayFile } from "./agent/steps.ts";
-export { backgroundClient, workspace, type Inspection } from "./agent/transport.ts";
+export type { AgentKind, ChatAccess, PromptImage, Turn } from "./agent/session.js";
+export { displayFile } from "./agent/steps.js";
+export { backgroundClient, workspace, type Inspection } from "./agent/transport.js";
 
 export {
   builtinModel,
@@ -19,9 +19,21 @@ export {
   sourceKey,
   type ChatModel,
   type ModelSelection,
-} from "./agent/models.ts";
+} from "./agent/models.js";
 
-export { providerSettings, type ProviderInfo, type SaveProvider } from "./agent/transport.ts";
+export { controlSettings, openSettings, settingsChannel } from "./agent/settings.js";
+export {
+  initializePreferences,
+  loadFavorites,
+  loadModel,
+  preferenceStatus,
+  restoreModel,
+  saveAppearance,
+  saveFavorites,
+  saveModel,
+  type Appearance,
+} from "./agent/preferences.js";
+export { providerSettings, type ProviderInfo, type SaveProvider } from "./agent/transport.js";
 
 declare global {
   interface Window {

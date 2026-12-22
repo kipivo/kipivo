@@ -3,7 +3,7 @@ import { Preferences, ThemeProvider, VoidmixProvider } from "@kipivo/ui";
 import { createRootRoute, HeadContent, Link, Scripts, useHydrated } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
-import { readRequestLocale } from "../server/locale.server.ts";
+import { readRequestLocale } from "../server/locale.server.js";
 import styles from "../styles.css?url";
 
 const loadLocale = createServerFn().handler(() => readRequestLocale());

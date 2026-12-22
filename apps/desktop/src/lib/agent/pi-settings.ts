@@ -1,5 +1,5 @@
-import { piEfforts, piLevel, type ModelSelection } from "./models.ts";
-import { isRecord } from "./records.ts";
+import { piEfforts, piLevel, type ModelSelection } from "./models.js";
+import { isRecord } from "./records.js";
 
 type Level = ReturnType<typeof piLevel>;
 type Model = { provider: string; id: string };

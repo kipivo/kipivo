@@ -1,6 +1,6 @@
 import { profileDirectory } from "@kipivo/agent/local";
 import { ownerSchema } from "@kipivo/protocol/tasks";
-import { serve, stopOrphan } from "./index.ts";
+import { serve, stopOrphan } from "./index.js";
 
 // The native host supplies a fixed profile directory, never a script or argument
 // selected by the WebView. Only the bundled entry accepts this invocation.

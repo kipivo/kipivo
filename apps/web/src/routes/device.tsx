@@ -1,7 +1,7 @@
 import { useTranslations } from "@kipivo/i18n/web";
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
-import { Account } from "../features/account/account.tsx";
+import { Account } from "../features/account/account.js";
 
 export const Route = createFileRoute("/device")({
   validateSearch: ({ user_code, error }) => ({

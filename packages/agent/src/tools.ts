@@ -4,6 +4,9 @@ import { lstat, mkdir, open, opendir, realpath, rename, unlink, writeFile } from
 import { dirname, isAbsolute, join } from "node:path";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { int, obj, opt, str } from "@earendil-works/pi-schema";
+import { browserTool } from "./browser.js";
+import type { NativeTools } from "./native-tools.js";
+import { searchTool } from "./search.js";
 
 export type Access = "readOnly" | "workspaceWrite" | "fullAccess";
 
@@ -37,7 +40,7 @@ async function execute(
   }
 }
 
-export function projectTools(root: string, access: Access) {
+export function projectTools(root: string, access: Access, native?: NativeTools) {
   // A user may select their profile itself or a parent of it as a project.
   if (root.split(/[\\/]/).some((part) => blocked.test(part))) return [];
   async function locate(input: string, mode: "dir" | "read" | "write") {
@@ -128,7 +131,9 @@ export function projectTools(root: string, access: Access) {
         return text.length > 8000 ? text.slice(0, 8000) + "\n[truncated]" : text || "(empty)";
       }),
   };
-  if (access === "readOnly") return [list, readFile];
+  const tools: AgentTool[] = [list, readFile];
+  if (native) tools.push(searchTool(native, read));
+  if (access === "readOnly") return tools;
   const writeFileTool: AgentTool<typeof writeArgs> = {
     name: "write",
     label: "Write file",
@@ -160,5 +165,7 @@ export function projectTools(root: string, access: Access) {
         );
       }),
   };
-  return [list, readFile, writeFileTool, edit];
+  tools.push(writeFileTool, edit);
+  if (native && access === "fullAccess") tools.push(browserTool(native));
+  return tools;
 }

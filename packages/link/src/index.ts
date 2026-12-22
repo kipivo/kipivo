@@ -5,9 +5,9 @@ import { chmod, lstat, rename, unlink, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type Socket } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { requestSchema, responseSchema, type Action, type Response } from "@kipivo/protocol/tasks";
-import { location, readKey, reserveLaunch, socketName, startupMs } from "./endpoint.ts";
+import { location, readKey, reserveLaunch, socketName, startupMs } from "./endpoint.js";
 
-export { prepareDirectory } from "./endpoint.ts";
+export { prepareDirectory } from "./endpoint.js";
 
 export async function hasEndpoint(profile: string) {
   return Boolean(await readKey(profile));

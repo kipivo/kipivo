@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { blankThread, completedExchanges, type Run, type Task } from "./library.ts";
-import { outstanding, proposals } from "./proposals.ts";
-import { canResume, nextTask } from "./task-queue.ts";
-import { initialDesk, threadsOf, workbench } from "./workbench.ts";
+import { blankThread, completedExchanges, type Run, type Task } from "./library.js";
+import { outstanding, proposals } from "./proposals.js";
+import { canResume, nextTask } from "./task-queue.js";
+import { initialDesk, threadsOf, workbench } from "./workbench.js";
 
 test("late guest history keeps chats and projects opened while local credentials were pending", () => {
   const current = blankThread("local");

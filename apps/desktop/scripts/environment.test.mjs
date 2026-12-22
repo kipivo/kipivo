@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
-import { desktopCommand, desktopWebEnv, packagedNodePath } from "./environment.mjs";
+import { desktopCommand, desktopWebEnv, packagedExecutables } from "./environment.mjs";
 
 test("desktop web development isolates the site, database and account integrations", () => {
   const env = {
@@ -64,18 +64,34 @@ test("the dev server and dev installer share a distinct identity and window geom
   assert.deepEqual(installer.args, ["build", "--config", json, "--ci", "--bundles", "deb"]);
 });
 
-test("native release verification selects the signed app or the matching staged executable", () => {
+test("native release verification selects matching desktop and runtime executables", () => {
   const root = resolve("target");
-  assert.equal(
-    packagedNodePath("dev", root, "darwin"),
-    join(root, "dev/release/bundle/macos/Kipivo Dev.app/Contents/MacOS/kipivo-dev-node"),
-  );
-  assert.equal(
-    packagedNodePath("prod", root, "darwin"),
-    join(root, "release/bundle/macos/Kipivo.app/Contents/MacOS/kipivo-node"),
-  );
-  assert.equal(packagedNodePath("prod", root, "win32"), join(root, "release/kipivo-node.exe"));
-  assert.equal(packagedNodePath("dev", root, "linux"), join(root, "dev/release/kipivo-dev-node"));
+  const dev = join(root, "dev/release/bundle/macos/Kipivo Dev.app/Contents/MacOS");
+  const prod = join(root, "release/bundle/macos/Kipivo.app/Contents/MacOS");
+  assert.deepEqual(packagedExecutables("dev", root, "darwin"), {
+    desktop: join(dev, "kipivo-desktop-dev"),
+    node: join(dev, "kipivo-dev-node"),
+    rg: join(dev, "kipivo-dev-rg"),
+    browser: join(dev, "kipivo-dev-agent-browser"),
+  });
+  assert.deepEqual(packagedExecutables("prod", root, "darwin"), {
+    desktop: join(prod, "kipivo-desktop"),
+    node: join(prod, "kipivo-node"),
+    rg: join(prod, "kipivo-rg"),
+    browser: join(prod, "kipivo-agent-browser"),
+  });
+  assert.deepEqual(packagedExecutables("prod", root, "win32"), {
+    desktop: join(root, "release/kipivo-desktop.exe"),
+    node: join(root, "release/kipivo-node.exe"),
+    rg: join(root, "release/kipivo-rg.exe"),
+    browser: join(root, "release/kipivo-agent-browser.exe"),
+  });
+  assert.deepEqual(packagedExecutables("dev", root, "linux"), {
+    desktop: join(root, "dev/release/kipivo-desktop-dev"),
+    node: join(root, "dev/release/kipivo-dev-node"),
+    rg: join(root, "dev/release/kipivo-dev-rg"),
+    browser: join(root, "dev/release/kipivo-dev-agent-browser"),
+  });
 });
 
 test("an unknown environment cannot silently create a production installer", () => {

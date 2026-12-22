@@ -60,7 +60,7 @@ async function verify(file, hash) {
   const digest = createHash("sha256");
   for await (const chunk of createReadStream(file)) digest.update(chunk);
   if (digest.digest("hex") !== hash)
-    throw new Error("Node.js checksum mismatch. Remove " + file + " and rebuild.");
+    throw new Error("Runtime checksum mismatch. Remove " + file + " and rebuild.");
 }
 
 export async function verifiedArchive(release, directory, temp) {
@@ -71,11 +71,12 @@ export async function verifiedArchive(release, directory, temp) {
     if (error.code !== "ENOENT") throw error;
     console.log("Downloading " + release.archive);
     const response = await fetch(release.url, {
-      redirect: "error",
+      // GitHub releases redirect to signed asset URLs. Only publish verified bytes.
+      redirect: release.url.startsWith("https://github.com/") ? "follow" : "error",
       signal: AbortSignal.timeout(180_000),
     });
     if (!response.ok || !response.body)
-      throw new Error("Node.js download failed with HTTP " + response.status);
+      throw new Error(release.archive + " download failed with HTTP " + response.status);
     const pending = join(temp, release.archive);
     await pipeline(response.body, createWriteStream(pending, { flags: "wx" }));
     await verify(pending, release.hash);

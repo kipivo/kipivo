@@ -1,5 +1,5 @@
-import type { ChatAccess } from "../../lib/agent.ts";
-import type { Task, Thread } from "./library.ts";
+import type { ChatAccess } from "../../lib/agent.js";
+import type { Task, Thread } from "./library.js";
 
 export function nextTask(thread: Thread, now: number) {
   const completed = new Set(

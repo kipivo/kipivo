@@ -1,7 +1,7 @@
 import type { Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { normalizeContext, type TranscriptContext } from "@earendil-works/pi-ai/utils/transcript";
-import { validateModel, type ModelConfig } from "./config.ts";
+import { validateModel, type ModelConfig } from "./config.js";
 
 export function configure(config: ModelConfig) {
   const { model: id, contextWindow, apiKey: key } = config;

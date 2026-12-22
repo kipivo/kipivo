@@ -1,6 +1,6 @@
 import { createEnv } from "@voidmix/env";
-import { databaseEnv, openDatabase } from "./index.ts";
-import { migrationsFolder } from "./migrations.ts";
+import { databaseEnv, openDatabase } from "./index.js";
+import { migrationsFolder } from "./migrations.js";
 
 const { DATABASE_URL } = createEnv(databaseEnv);
 const client = openDatabase(DATABASE_URL);

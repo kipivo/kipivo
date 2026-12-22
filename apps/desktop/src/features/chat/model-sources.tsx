@@ -1,8 +1,8 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { ArrowLeft, Check, ChevronRight, KeyRound, RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { sourceKey, type ChatModel } from "../../lib/agent.ts";
-import { ModelIcon } from "./model-icon.tsx";
+import { sourceKey, type ChatModel } from "../../lib/agent.js";
+import { ModelIcon } from "./model-icon.js";
 
 export function groupSources(models: ChatModel[], source: (model: ChatModel) => string) {
   const groups = new Map<string, { model: ChatModel; label: string; count: number }>();

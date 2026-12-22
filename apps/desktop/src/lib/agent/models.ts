@@ -1,5 +1,5 @@
-import type { AgentKind, ExternalKind } from "./session.ts";
-import { modelCatalog, type ProviderInfo, type Transport } from "./transport.ts";
+import type { AgentKind, ExternalKind } from "./session.js";
+import { modelCatalog, type ProviderInfo, type Transport } from "./transport.js";
 
 type Launch = Extract<Parameters<Transport["start"]>[0], { kind: "codex" }>;
 export type Effort = NonNullable<NonNullable<Launch["model"]>["effort"]>;

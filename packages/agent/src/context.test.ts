@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { test } from "vitest";
-import { planCompaction } from "./context.ts";
+import { planCompaction } from "./context.js";
 
 const system: AgentMessage = { role: "system", content: "system", timestamp: 0 };
 function user(content: string): AgentMessage {

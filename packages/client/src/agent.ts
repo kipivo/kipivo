@@ -7,7 +7,15 @@ export type ContextUsage = {
   canCompact: boolean;
 };
 
-export type StepKind = "list" | "read" | "search" | "edit" | "command" | "check" | "tool";
+export type StepKind =
+  | "list"
+  | "read"
+  | "search"
+  | "browser"
+  | "edit"
+  | "command"
+  | "check"
+  | "tool";
 export type StepStatus = "running" | "succeeded" | "failed" | "denied" | "interrupted" | "unknown";
 
 // IDs are local to one turn. No provider handles, arguments or command output cross this boundary.

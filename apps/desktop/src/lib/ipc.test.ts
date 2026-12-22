@@ -10,10 +10,10 @@ import type {
   Inspect,
   Launch,
   TaskAction_Serialize,
-} from "./chat.bindings.gen.ts";
+} from "./chat.bindings.gen.js";
 
 test("a retired provider cannot dispatch a late reset, launch or permission change", async () => {
-  const { createTransport } = await import("./agent/transport.ts");
+  const { createTransport } = await import("./agent/transport.js");
   let active = true;
   const previous = createTransport(() => active);
   active = false;
@@ -25,10 +25,12 @@ test("a retired provider cannot dispatch a late reset, launch or permission chan
   assert.throws(() => previous.start({ kind: "kipivo", access: "readOnly" }, () => {}), stopped);
 });
 
-test("generated chat, terminal and credential commands are separate", async () => {
-  const account = await import("./account.bindings.gen.ts");
-  const chat = await import("./chat.bindings.gen.ts");
-  const terminal = await import("./terminal.bindings.gen.ts");
+test("generated chat, settings window, terminal and credential commands are separate", async () => {
+  const account = await import("./account.bindings.gen.js");
+  const chat = await import("./chat.bindings.gen.js");
+  const terminal = await import("./terminal.bindings.gen.js");
+  const webview = await import("./webview.bindings.gen.js");
+  assert.deepEqual(Object.keys(webview.commands).sort(), ["controlSettings", "openSettings"]);
   assert.deepEqual(Object.keys(terminal.commands).sort(), [
     "closeTerminal",
     "openTerminal",
@@ -46,9 +48,11 @@ test("generated chat, terminal and credential commands are separate", async () =
     "approvePatch",
     "backgroundTasks",
     "chooseFolder",
+    "devicePreferences",
     "inspectProject",
     "loadLibrary",
     "modelCatalog",
+    "modelPreference",
     "newChat",
     "providerSettings",
     "reopenProject",
@@ -110,7 +114,7 @@ test("the bridge covers every launch and process frame", () => {
 });
 
 test("every public IPC error has a distinct code and a message in each desktop locale", async () => {
-  const { processError } = await import("./agent/transport.ts");
+  const { processError } = await import("./agent/transport.js");
   const codes = Object.values(ipc.errors).flat();
   assert.equal(new Set(codes).size, codes.length);
   for (const locale of locales) {
@@ -146,17 +150,30 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   };
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
-  const { credentials } = await import("./account/storage.ts");
-  const { backgroundClient, createTransport, modelCatalog, providerSettings, workspace } =
-    await import("./agent/transport.ts");
+  const { credentials } = await import("./account/storage.js");
+  const { controlSettings, openSettings } = await import("./agent/settings.js");
+  const {
+    backgroundClient,
+    createTransport,
+    devicePreferences,
+    modelPreference,
+    modelCatalog,
+    providerSettings,
+    workspace,
+  } = await import("./agent/transport.js");
   const transport = createTransport(() => true);
-  const { terminal } = await import("./terminal.ts");
+  const { terminal } = await import("./terminal.js");
   let child: ReturnType<typeof transport.start>;
   const commands = {
     load_token: credentials.load,
     save_token: () => credentials.save("example"),
     confirm_token_save: () => credentials.confirm(1),
     delete_token: () => credentials.delete("example"),
+    open_settings: () => openSettings("en", "0123456789abcdef0123456789abcdef"),
+    control_settings: () => controlSettings(),
+    device_preferences: () =>
+      devicePreferences(true, { locale: "en", theme: null, favorites: null }),
+    model_preference: () => modelPreference("guest", null),
     provider_settings: () => providerSettings({ type: "list" }),
     model_catalog: () => modelCatalog("codex"),
     new_chat: () => transport.reset(false),

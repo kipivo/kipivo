@@ -7,7 +7,7 @@ import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { and, desc, eq, gt, isNotNull, lt, ne } from "drizzle-orm";
-import { clientIpHeader } from "./proxy.ts";
+import { clientIpHeader } from "./proxy.js";
 
 export const socialProviderIds = ["github", "google"] as const;
 export type SocialProviderId = (typeof socialProviderIds)[number];

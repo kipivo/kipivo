@@ -1,7 +1,7 @@
 import { cn, useTheme } from "@voidmix/ui";
 import { useId } from "react";
 
-export { MotionRoot, ThemeProvider, VoidmixProvider } from "@voidmix/ui";
+export { MotionRoot, ThemeProvider, VoidmixProvider, useTheme } from "@voidmix/ui";
 export { Button } from "@voidmix/ui/components/button";
 export { Dialog } from "@voidmix/ui/components/dialog";
 export { SecretField } from "@voidmix/ui/settings-fields";
@@ -61,6 +61,8 @@ interface PickerProps {
 }
 
 interface PreferencesProps {
+  layout?: "inline" | "rows";
+  onThemeChange?: (value: string) => void;
   language: PickerProps;
   theme: Record<(typeof themes)[number]["value"] | "appearance", string>;
   disabled?: boolean;
@@ -118,18 +120,45 @@ function Picker({ label, value, options, onChange, disabled }: PickerProps) {
   );
 }
 
-export function Preferences({ language, theme, disabled = false }: PreferencesProps) {
+export function Preferences({
+  language,
+  theme,
+  disabled = false,
+  layout = "inline",
+  onThemeChange,
+}: PreferencesProps) {
   const { theme: selected = "system", setTheme } = useTheme();
+  const languages = <Picker {...language} disabled={disabled} />;
+  const appearance = (
+    <Picker
+      disabled={disabled}
+      label={theme.appearance}
+      value={selected}
+      onChange={(value) => {
+        setTheme(value);
+        onThemeChange?.(value);
+      }}
+      options={themes.map(({ value, path }) => ({ value, label: theme[value], iconPath: path }))}
+    />
+  );
+  if (layout === "rows") {
+    return (
+      <div className="divide-y divide-line">
+        <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <span>{language.label}</span>
+          {languages}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <span>{theme.appearance}</span>
+          {appearance}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="inline-flex items-center gap-2">
-      <Picker {...language} disabled={disabled} />
-      <Picker
-        disabled={disabled}
-        label={theme.appearance}
-        value={selected}
-        onChange={setTheme}
-        options={themes.map(({ value, path }) => ({ value, label: theme[value], iconPath: path }))}
-      />
+      {languages}
+      {appearance}
     </div>
   );
 }

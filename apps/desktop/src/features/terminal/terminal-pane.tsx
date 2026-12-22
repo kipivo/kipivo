@@ -3,7 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { connectTerminal } from "../../lib/terminal.ts";
+import { connectTerminal } from "../../lib/terminal.js";
 import "@xterm/xterm/css/xterm.css";
 
 function colors() {

@@ -1,12 +1,12 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Check, FileDiff, GitBranch, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { workspace, type Inspection } from "../../lib/agent.ts";
-import { Dialog } from "./dialog.tsx";
-import type { Proposal } from "./proposals.ts";
-import { Diff } from "./review.tsx";
-import { Step } from "./timeline.tsx";
-import type { ChatController } from "./use-chat.ts";
+import { workspace, type Inspection } from "../../lib/agent.js";
+import { Dialog } from "./dialog.js";
+import type { Proposal } from "./proposals.js";
+import { Diff } from "./review.js";
+import { Step } from "./timeline.js";
+import type { ChatController } from "./use-chat.js";
 
 function FileView({ project, path, close }: { project: string; path: string; close: () => void }) {
   const t = useTranslations("app");

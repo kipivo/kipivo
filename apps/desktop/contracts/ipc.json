@@ -5,6 +5,19 @@
     "confirm_token_save": { "args": { "writeId": 1 }, "ok": null },
     "delete_token": { "args": { "token": "example" }, "ok": true },
     "new_chat": { "args": { "clearFolder": false, "workspace": null }, "ok": "example" },
+    "open_settings": {
+      "args": { "locale": "en", "channel": "0123456789abcdef0123456789abcdef" },
+      "ok": true
+    },
+    "control_settings": { "args": { "action": { "type": "close" } }, "ok": false },
+    "device_preferences": {
+      "args": { "migrate": true, "values": { "locale": "en", "theme": null, "favorites": null } },
+      "ok": { "locale": "en", "theme": null, "favorites": null }
+    },
+    "model_preference": {
+      "args": { "owner": "guest", "selection": null },
+      "ok": { "selection": null }
+    },
     "provider_settings": { "args": { "action": { "type": "list" } }, "ok": [] },
     "model_catalog": { "args": { "source": "codex" }, "ok": { "models": [] } },
     "choose_folder": { "args": {}, "error": "CHAT_BUSY" },

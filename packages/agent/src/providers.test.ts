@@ -3,7 +3,7 @@ import { chmod, lstat, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { connectionFor, settings } from "./providers.ts";
+import { connectionFor, settings } from "./providers.js";
 
 async function workspace() {
   const base = await mkdtemp(join(tmpdir(), "kipivo-profile-"));

@@ -4,8 +4,8 @@ import type { AuthEmailMessage } from "@kipivo/auth/server";
 import type { ApiClient } from "@kipivo/contract/api";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
-import { createApi } from "./app.ts";
-import { blockSessionDeletion, databaseTest } from "./test-support/database.ts";
+import { createApi } from "./app.js";
+import { blockSessionDeletion, databaseTest } from "./test-support/database.js";
 
 const origin = "http://127.0.0.1:3100";
 

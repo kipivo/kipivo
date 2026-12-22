@@ -1,7 +1,7 @@
 import { desktopErrorKey } from "@kipivo/i18n/desktop";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { desktopAccount, type AccountStatus } from "../../lib/account.ts";
+import { desktopAccount, type AccountStatus } from "../../lib/account.js";
 
 type Command = keyof typeof desktopAccount;
 const focusIntervalMs = 30_000;

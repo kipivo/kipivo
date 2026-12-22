@@ -1,10 +1,10 @@
 import { createI18n, createReactI18n, defineLocale, detectClientLocale } from "@voidmix/intl";
 import { createElement, type ReactNode } from "react";
-import { catalogOptions, shared } from "./catalog.ts";
-import { storageKey, type Locale } from "./index.ts";
+import { catalogOptions, shared } from "./catalog.js";
+import { storageKey, type Locale } from "./index.js";
 import en from "./messages/en/app.json" with { type: "json" };
 import zh from "./messages/zh-CN/app.json" with { type: "json" };
-import { preferences } from "./preferences.ts";
+import { preferences } from "./preferences.js";
 
 const app = { en, "zh-CN": defineLocale<typeof en>()(zh) };
 export const i18n = createI18n({ ...catalogOptions, namespaces: { shared, app } });
@@ -16,11 +16,19 @@ export function usePreferences() {
   return preferences(useI18n("shared"));
 }
 
-export function LocaleProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+export function LocaleProvider({
+  locale,
+  children,
+  persist = true,
+}: {
+  locale: Locale;
+  children: ReactNode;
+  persist?: boolean;
+}) {
   return createElement(I18nProvider, {
     i18n,
     initialLocale: locale,
-    storage: "localStorage",
+    storage: persist ? "localStorage" : "none",
     storageKey,
     syncTabs: false,
     children,

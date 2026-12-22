@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import { defineEnv, env } from "@voidmix/env";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
+import router from "./tsr.config.json" with { type: "json" };
 
 const publicDir = resolve(import.meta.dirname, "../../assets/brand/web");
 
@@ -26,7 +27,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       voidmix(),
       tailwindcss(),
-      tanstackStart(),
+      tanstackStart({ router }),
       command === "build" && nitro({ preset: "node-server", publicAssets: [{ dir: publicDir }] }),
       react(),
     ],

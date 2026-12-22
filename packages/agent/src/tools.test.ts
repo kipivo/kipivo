@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { onTestFinished, test } from "vitest";
-import { projectTools } from "./tools.ts";
+import { projectTools } from "./tools.js";
 
 async function project() {
   const base = await realpath(await mkdtemp(join(tmpdir(), "kipivo-fixture-")));

@@ -1,11 +1,11 @@
 import { realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ModelConfig } from "./config.ts";
-import type { Update } from "./kernel.ts";
-import { connectionFor, settings } from "./providers.ts";
+import type { ModelConfig } from "./config.js";
+import type { Update } from "./kernel.js";
+import { connectionFor, settings } from "./providers.js";
 
-export type { Failure, Update } from "./kernel.ts";
+export type { Failure, Update } from "./kernel.js";
 export type Profile = "dev" | "prod";
 
 type ModelAction =
@@ -30,7 +30,7 @@ export async function openReadOnlyChat(
   const root = await realpath(input.project);
   if (!(await stat(root)).isDirectory()) throw new Error("Invalid project");
   const [{ createKernel }, connection] = await Promise.all([
-    import("./kernel.ts"),
+    import("./kernel.js"),
     connectionFor(profileDirectory(input.profile), input.id),
   ]);
   return createKernel(connection, { root, access: "readOnly" }, emit);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { workspaceHost } from "./workspace-host.ts";
+import { workspaceHost } from "./workspace-host.js";
 
 test.use({ locale: "en-US" });
 
@@ -171,6 +171,7 @@ test("narrow scheduled task dialog rejects past dates and allows canceling the q
   await form.getByLabel("Start time").fill("2099-02-04T12:00");
   expect(await form.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await button("Schedule task").click();
+  await expect(form).toHaveCount(0);
   await expect(row).toContainText("2099");
   await row.press("Enter");
   await expect(detail).toContainText("Scheduled");

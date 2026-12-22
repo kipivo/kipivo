@@ -4,7 +4,7 @@ import { type AccountError, useLocale, useTranslations } from "@kipivo/i18n/web"
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { ORPCError } from "@orpc/client";
 import { useCallback, useEffect, useState, type SubmitEvent } from "react";
-import { api, callbackErrorKey, providerLabelKey } from "./api.ts";
+import { api, callbackErrorKey, providerLabelKey } from "./api.js";
 
 interface LinkedAccount {
   id: string;

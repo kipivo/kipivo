@@ -4,7 +4,7 @@ mod process;
 pub mod pty;
 
 pub use executable::external_configured;
-pub use process::{model_catalog, provider_settings, run, start_service, stop_orphan};
+pub use process::{model_catalog, profile_settings, run, start_service, stop_orphan};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadEnv } from "vite";
 import { test, vi } from "vitest";
-import { apiEnvKeys, loadApiEnv, loadDevAuth } from "./env.ts";
+import { apiEnvKeys, loadApiEnv, loadDevAuth } from "./env.js";
 
 const required = {
   DATABASE_URL: "postgresql://localhost/kipivo",

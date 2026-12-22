@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { BlockList } from "node:net";
 import { beforeEach, expect, test, vi } from "vitest";
-import { proxyToApi } from "./api-proxy.server.ts";
+import { proxyToApi } from "./api-proxy.server.js";
 
 const publicOrigin = "https://app.example.com";
 const upstream = "https://api.example.com";

@@ -1,5 +1,5 @@
 import { greet } from "@kipivo/client";
-import { defaultProfile, label, UsageError } from "./io.ts";
+import { defaultProfile, label, UsageError } from "./io.js";
 
 const help = `Kipivo · local agent
 
@@ -36,7 +36,7 @@ async function main(args: string[]) {
   for (const name of Object.keys(process.env)) {
     if (/^OPENAI_/i.test(name)) delete process.env[name];
   }
-  const { run } = await import("./commands.ts");
+  const { run } = await import("./commands.js");
   return run(args);
 }
 

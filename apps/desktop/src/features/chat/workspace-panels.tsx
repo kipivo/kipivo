@@ -7,18 +7,19 @@ import {
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { isDesktop, isDesktopWeb } from "../../lib/runtime.ts";
-import { Changes, ProjectMemory } from "./changes.tsx";
-import { Palette, type Tab } from "./command-palette.tsx";
-import { Drawer } from "./dialog.tsx";
-import { ProjectList } from "./project-list.tsx";
-import type { Proposal } from "./proposals.ts";
-import { ReviewDialog } from "./review.tsx";
-import { Settings } from "./settings.tsx";
-import { attentionCount, TaskList } from "./task-list.tsx";
-import { UsageReadout } from "./usage-readout.tsx";
-import type { ChatController } from "./use-chat.ts";
+import { useEffect, useEffectEvent, useState } from "react";
+import { isDesktop, isDesktopWeb } from "../../lib/runtime.js";
+import { Changes, ProjectMemory } from "./changes.js";
+import { Palette, type Tab } from "./command-palette.js";
+import { Drawer } from "./dialog.js";
+import { ProjectList } from "./project-list.js";
+import type { Proposal } from "./proposals.js";
+import { ReviewDialog } from "./review.js";
+import { Settings } from "./settings.js";
+import { attentionCount, TaskList } from "./task-list.js";
+import { UsageReadout } from "./usage-readout.js";
+import type { ChatController } from "./use-chat.js";
+import { useSettingsHost } from "./use-settings.js";
 
 function useWidth(min: number) {
   const [query] = useState(() => window.matchMedia("(min-width: " + min + "px)"));
@@ -52,6 +53,7 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
   const [overlay, setOverlay] = useState<"palette" | "settings" | Proposal | null>(null);
   const showLeft = (left ?? wide) && (!right || both);
   const { storage, desk } = chat.work;
+  const preferences = useSettingsHost(storage);
   const count = attentionCount(chat) + (chat.background?.attention ?? 0);
   const pending = desk.current.tasks.filter((task) => task.status === "queued").length;
   function show(tab: Tab) {
@@ -68,7 +70,11 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
     });
   }
   function settings() {
-    setOverlay("settings");
+    if (!wide) setLeft(false);
+    setOverlay(null);
+    void preferences.open().then((opened) => {
+      if (!opened) setOverlay("settings");
+    });
   }
   function close() {
     setOverlay(null);
@@ -77,6 +83,7 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
     setOverlay(p);
   }
 
+  const openSettings = useEffectEvent(settings);
   useEffect(() => {
     if (!isDesktop) return;
     function keydown(e: KeyboardEvent) {
@@ -84,13 +91,14 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
         e.defaultPrevented ||
         e.isComposing ||
         !(e.ctrlKey || e.metaKey) ||
-        e.key.toLowerCase() !== "k" ||
+        (e.key.toLowerCase() !== "k" && e.key !== ",") ||
         (e.target instanceof Element && e.target.closest(".xterm"))
       )
         return;
       if (document.querySelector("dialog[open]") && overlay !== "palette") return;
       e.preventDefault();
-      setOverlay(overlay === "palette" ? null : "palette");
+      if (e.key === ",") openSettings();
+      else setOverlay(overlay === "palette" ? null : "palette");
     }
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
@@ -155,7 +163,7 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
     overlay === "palette" ? (
       <Palette chat={chat} show={show} jump={jump} settings={settings} close={close} />
     ) : overlay === "settings" ? (
-      <Settings storage={storage} close={close} />
+      <Settings storage={storage} failed={preferences.failed} close={close} />
     ) : overlay && chat.work.project ? (
       <ReviewDialog
         project={chat.work.project.key}
@@ -222,7 +230,9 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
       <button
         className="tool"
         aria-label={t("studio.settings")}
-        title={t("studio.settings")}
+        title={
+          t("studio.settings") + " (" + (/Mac/.test(navigator.platform) ? "⌘," : "Ctrl+,") + ")"
+        }
         onClick={settings}
       >
         <SettingsIcon />

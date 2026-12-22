@@ -5,7 +5,7 @@ import {
   RequestError,
   type AnyMessage,
 } from "@agentclientprotocol/sdk";
-import { decodeMessage } from "./acp-messages.ts";
+import { decodeMessage } from "./acp-messages.js";
 import {
   cancelGrace,
   interactiveProvider,
@@ -13,10 +13,10 @@ import {
   openInteractive,
   promptTimeout,
   startTimeout,
-} from "./interactive.ts";
-import type { Provider, Receive } from "./session.ts";
-import { activity } from "./steps.ts";
-import type { Transport } from "./transport.ts";
+} from "./interactive.js";
+import type { Provider, Receive } from "./session.js";
+import { activity } from "./steps.js";
+import type { Transport } from "./transport.js";
 
 function connect(transport: Transport) {
   let incoming!: ReadableStreamDefaultController<AnyMessage>;

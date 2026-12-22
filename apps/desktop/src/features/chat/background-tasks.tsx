@@ -14,9 +14,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { Dialog } from "./dialog.tsx";
-import { pending, type Background } from "./use-background.ts";
-import type { ChatController } from "./use-chat.ts";
+import { Dialog } from "./dialog.js";
+import { pending, type Background } from "./use-background.js";
+import type { ChatController } from "./use-chat.js";
 
 type Props = { service: Background; chat: ChatController };
 type Panel = { service: Background; close: () => void };

@@ -1,7 +1,7 @@
-import { isRecord, parseRecord } from "./records.ts";
-import type { Provider } from "./session.ts";
-import { activity } from "./steps.ts";
-import type { Transport } from "./transport.ts";
+import { isRecord, parseRecord } from "./records.js";
+import type { Provider } from "./session.js";
+import { activity } from "./steps.js";
+import type { Transport } from "./transport.js";
 
 // Only commit the thread ID after a complete, answered turn and a clean exit.
 export function createCodex(transport: Transport): Provider {

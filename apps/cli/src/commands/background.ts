@@ -8,9 +8,9 @@ import { profileDirectory, type Profile } from "@kipivo/agent/local";
 import { taskClient, TaskError, type Reason, type Task } from "@kipivo/client/tasks";
 import { localRequest } from "@kipivo/link";
 import { z } from "zod";
-import { label, printable, readInput, UsageError } from "../io.ts";
-import { parse, profile, required, select, string } from "../options.ts";
-import { stopOrphan } from "./serve.ts";
+import { label, printable, readInput, UsageError } from "../io.js";
+import { parse, profile, required, select, string } from "../options.js";
+import { stopOrphan } from "./serve.js";
 
 const errors: Record<Reason | "offline", string> = {
   invalid: "Invalid task request.",

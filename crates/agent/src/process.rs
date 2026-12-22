@@ -1,11 +1,13 @@
 //! Own the whole process tree, even after the launcher exits or the task is dropped.
-use crate::{AgentError, CatalogSource, Frame, Job, executable};
+mod tools;
+
+use crate::{AgentError, CatalogSource, Frame, Interactive, Job, executable};
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use std::{path::PathBuf, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::Command,
-    sync::watch,
+    sync::{mpsc, watch},
     time::sleep,
 };
 
@@ -72,7 +74,7 @@ pub async fn model_catalog(
     read_once(cmd, request).await
 }
 
-pub async fn provider_settings(
+pub async fn profile_settings(
     directory: PathBuf,
     profile: PathBuf,
     request: Vec<u8>,
@@ -157,8 +159,24 @@ async fn execute(
     } else {
         None
     };
+    let mut tools = match &job {
+        Job::Interactive(Interactive::Kipivo(access), _) => Some(tools::Session::new(
+            cmd.as_std().get_current_dir().ok_or(ProcessFailed)?.into(),
+            *access,
+        )),
+        _ => None,
+    };
     let mut process = ProcessTree::spawn(cmd)?;
     let exchange = async {
+        let native = tools.is_some();
+        let (requests, receiver) = mpsc::channel(2);
+        let (replies, mut results) = mpsc::channel(1);
+        let sidecars = async {
+            if let Some(session) = &mut tools {
+                session.serve(receiver, replies).await?;
+            }
+            Ok(())
+        };
         let launcher = process.child.inner_mut();
         let mut stdin = launcher.stdin().take().ok_or(ProcessFailed)?;
         let stdout = launcher.stdout().take().ok_or(ProcessFailed)?;
@@ -177,14 +195,24 @@ async fn execute(
                     .await
                     .map_err(|_| ProcessFailed),
                 Job::Interactive(_, mut input) => {
-                    while let Some(mut line) = input.recv().await {
+                    loop {
+                        let mut line = tokio::select! {
+                            incoming = input.recv() => {
+                                let value = incoming.ok_or(Stopped)?;
+                                // A WebView write can never impersonate a private tool reply.
+                                if native && value.starts_with(tools::PREFIX) {
+                                    return Err(ProcessFailed);
+                                }
+                                value
+                            }
+                            Some(reply) = results.recv(), if native => reply,
+                        };
                         line.push('\n');
                         stdin
                             .write_all(line.as_bytes())
                             .await
                             .map_err(|_| ProcessFailed)?;
                     }
-                    Err(Stopped)
                 }
             }
         };
@@ -213,7 +241,9 @@ async fn execute(
                         line.pop();
                     }
                 }
-                if !emit(Frame::Stdout { line }) {
+                if native && line.starts_with(tools::PREFIX) {
+                    requests.try_send(line).map_err(|_| ProcessFailed)?;
+                } else if !emit(Frame::Stdout { line }) {
                     return Err(Stopped);
                 }
             }
@@ -225,7 +255,7 @@ async fn execute(
             }
             Ok(())
         };
-        tokio::try_join!(write, read, exit).map(|_| ())
+        tokio::try_join!(write, read, exit, sidecars).map(|_| ())
     };
     let result = tokio::select! {
         biased;
@@ -238,6 +268,9 @@ async fn execute(
     } else {
         process.terminate();
         let _ = process.child.inner_mut().wait().await;
+    }
+    if let Some(mut session) = tools {
+        session.close().await;
     }
     result
 }

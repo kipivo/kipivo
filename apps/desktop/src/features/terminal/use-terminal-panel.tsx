@@ -2,7 +2,7 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { ChevronDown, Maximize2, Minimize2, Plus, SquareTerminal, Trash2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 
-const TerminalPane = lazy(() => import("./terminal-pane.tsx"));
+const TerminalPane = lazy(() => import("./terminal-pane.js"));
 const toolbarButton =
   "tool min-h-7.25 rounded-md px-2 py-1 focus-visible:-outline-offset-2 disabled:opacity-40 narrow:px-1.25";
 

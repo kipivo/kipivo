@@ -1,6 +1,6 @@
 import { desktopErrorCode } from "@kipivo/i18n/desktop";
-import type { ChatAccess, Provider } from "./session.ts";
-import type { Transport } from "./transport.ts";
+import type { ChatAccess, Provider } from "./session.js";
+import type { Transport } from "./transport.js";
 
 export const startTimeout = 30_000;
 export const promptTimeout = 600_000;

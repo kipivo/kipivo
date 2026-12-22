@@ -1,5 +1,5 @@
-import { displayFile, type PromptImage } from "../../lib/agent.ts";
-import type { ContextPart } from "./tasks.ts";
+import { displayFile, type PromptImage } from "../../lib/agent.js";
+import type { ContextPart } from "./tasks.js";
 
 export type Attachment = ContextPart | { kind: "image"; name: string; image: PromptImage };
 

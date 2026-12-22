@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { setPreference } from "./desktop-preferences.ts";
-import { workspaceHost } from "./workspace-host.ts";
+import { setPreference } from "./desktop-preferences.js";
+import { workspaceHost } from "./workspace-host.js";
 
 test.use({ locale: "en-US" });
 
@@ -92,7 +92,7 @@ test("chat history shows the last reply, time and activity order, with a keyboar
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(480);
 });
 
-async function accountWorkspace(page: Page) {
+async function accountWorkspace(page: Page, separateSettings = false) {
   await page.addInitScript(() => {
     Object.assign(window, { __KIPIVO_WEB_ORIGIN__: window.location.origin });
     if (!sessionStorage.initialized) {
@@ -109,7 +109,7 @@ async function accountWorkspace(page: Page) {
     });
   });
   await page.route("**/api/auth/sign-out", (route) => route.fulfill({ json: { success: true } }));
-  await workspaceHost(page);
+  await workspaceHost(page, separateSettings);
   const profile = page.getByRole("button", { name: /Kipivo account for/ });
   const dialog = page.getByRole("dialog");
   const history = page.getByRole("navigation", { name: "Chat history" });
@@ -798,4 +798,161 @@ test("a task editor keeps its draft and keyboard focus when resizing between a s
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("complementary", { name: "Project details" })).toBeVisible();
+});
+
+test("a separate settings window follows the active account and never mounts a second workspace", async ({
+  page,
+  context,
+}) => {
+  const { change } = await accountWorkspace(page, true);
+  const { editor, button } = controls(page);
+  await editor.fill("Unsaved draft");
+  await page.keyboard.press("Control+,");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-settings", /^[a-f0-9]{32}$/);
+  const id = await html.getAttribute("data-settings");
+  await button("Settings").click();
+  await expect(html).toHaveAttribute("data-settings", id!);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const settings = await context.newPage();
+  await settings.setViewportSize({ width: 540, height: 424 });
+  await settings.addInitScript((channel) => {
+    Object.assign(window, {
+      isTauri: true,
+      __KIPIVO_SETTINGS__: channel,
+      __TAURI_INTERNALS__: {
+        async invoke(
+          command: string,
+          { action }: { action?: { type: string; locale: string } } = {},
+        ) {
+          if (command !== "control_settings") {
+            document.documentElement.dataset.unexpected = command;
+            throw "ACCESS_REQUIRED";
+          }
+          if (action?.type === "title") document.title = action.locale;
+          else document.documentElement.dataset.closed = "true";
+          return true;
+        },
+      },
+    });
+  }, id);
+  await settings.goto("/");
+  const history = settings.getByRole("checkbox", { name: "Save history on this device" });
+  await expect(history).toBeEnabled();
+  await expect(settings.getByRole("textbox")).toHaveCount(0);
+  await expect(settings.getByRole("main")).toBeInViewport({ ratio: 1 });
+  expect(
+    await settings.getByRole("main").evaluate((el) => el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
+  await history.check();
+  await expect(button("Saved on this device")).toBeVisible();
+  await history.click();
+  const remove = settings.getByRole("button", { name: "Turn off and delete" });
+  await expect(remove).toBeVisible();
+  await expect(editor).toHaveValue("Unsaved draft");
+  await change("two", "Grace");
+  await expect(remove).toHaveCount(0);
+  await expect(history).not.toBeChecked();
+  await change("one", "Ada");
+  await expect(history).toBeChecked();
+  await settings.setViewportSize({ width: 380, height: 290 });
+  await settings.getByRole("radio", { name: "English" }).press("ArrowRight");
+  await expect(button("设置")).toBeVisible();
+  await expect(settings).toHaveTitle("zh-CN");
+  await settings.getByRole("radio", { name: "深色" }).check();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(settings.locator("html")).not.toHaveAttribute("data-unexpected");
+  expect(await settings.getByRole("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await settings.keyboard.press("Escape");
+  await expect(settings.locator("html")).toHaveAttribute("data-closed", "true");
+  await settings.close();
+  await page.reload();
+  await expect(button("设置")).toBeVisible();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+});
+
+test("model and reasoning reload from preferences without restoring access or requiring history", async ({
+  page,
+}) => {
+  const { open, button, send, log } = controls(page);
+  await open();
+  const picker = page.getByRole("button", { name: /^Choose model,/ });
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  const search = panel.getByRole("textbox");
+  await picker.click();
+  await search.fill("Neon");
+  await search.press("Enter");
+  await picker.click();
+  await panel.getByRole("button", { name: "Extra High" }).click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveAccessibleName("Choose model, Gemini 4 Neon Extra High");
+  const permissions = page.getByRole("button", { name: /File permissions/ });
+  await permissions.click();
+  await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
+  await expect(permissions).toHaveText("Full access");
+  await expect(button("This window only Manage")).toBeVisible();
+  await page.reload();
+  await expect(picker).toHaveAccessibleName("Choose model, Gemini 4 Neon Extra High");
+  await expect(permissions).toHaveText("Read-only");
+  await button("Choose folder").click();
+  await expect(button("example")).toBeEnabled();
+  await send("First");
+  await expect(log).toContainText("gemini-4-neon xhigh");
+  await page.evaluate(() => {
+    sessionStorage.limitNeon = "true";
+  });
+  await page.reload();
+  await expect(picker).toHaveAccessibleName("Choose model, Gemini 4 Neon");
+});
+
+test("migration preserves favorites, and stale browser preferences cannot replace newer choices", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("kipivo.locale", "en");
+    localStorage.setItem("kipivo.theme", "light");
+    localStorage.setItem(
+      "kipivo.favoriteModels",
+      JSON.stringify([JSON.stringify(["codex", "openai", "alpha"]), "bad", 4]),
+    );
+  });
+  await workspaceHost(page);
+  const picker = page.getByRole("button", { name: /^Choose model, Alpha/ });
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  await picker.click();
+  await panel.getByRole("button", { name: "Favorites", exact: true }).click();
+  await panel.getByRole("button", { name: "Remove Alpha from favorites" }).click();
+  await page.keyboard.press("Escape");
+  await setPreference(page, "Dark");
+  await setPreference(page, "简体中文");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("button", { name: "设置", exact: true })).toBeVisible();
+  await setPreference(page, "English");
+  await picker.click();
+  await panel.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(panel).toContainText("Use the star next to a model");
+});
+
+test("switching accounts restores only that account's own model choice", async ({ page }) => {
+  const { change } = await accountWorkspace(page);
+  const picker = page.getByRole("button", { name: /^Choose model,/ });
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  const choose = async (name: string) => {
+    await picker.click();
+    await panel.getByRole("textbox").fill(name);
+    await panel.getByRole("textbox").press("Enter");
+  };
+  await choose("Neon");
+  await expect(picker).toHaveAccessibleName(/Gemini 4 Neon/);
+  await change("two", "Grace");
+  await expect(picker).toHaveAccessibleName(/Alpha/);
+  await choose("Beta");
+  await expect(picker).toHaveAccessibleName(/Beta/);
+  await change("one", "Ada");
+  await expect(picker).toHaveAccessibleName(/Gemini 4 Neon/);
+  await change("two", "Grace");
+  await expect(picker).toHaveAccessibleName(/Beta/);
 });

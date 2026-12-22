@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { decodeLibrary, encodeLibrary } from "./library-codec.ts";
-import { blankThread, completedExchanges, writer, type Library, type Task } from "./library.ts";
+import { decodeLibrary, encodeLibrary } from "./library-codec.js";
+import { blankThread, completedExchanges, writer, type Library, type Task } from "./library.js";
 
 function sample(title = "Example"): Library {
   return { version: 1, projects: [], threads: [{ ...blankThread(), title }] };

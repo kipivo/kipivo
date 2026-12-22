@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { workspace } from "../../lib/agent.ts";
-import { isDesktop } from "../../lib/runtime.ts";
-import { writer, type Memory, type Thread } from "./library.ts";
-import { changeThread, initialDesk, threadsOf, workbench, type Desk } from "./workbench.ts";
+import { workspace } from "../../lib/agent.js";
+import { isDesktop } from "../../lib/runtime.js";
+import { writer, type Memory, type Thread } from "./library.js";
+import { changeThread, initialDesk, threadsOf, workbench, type Desk } from "./workbench.js";
 
 type SaveStatus = "opening" | "unavailable" | "saved" | "saving" | "error";
 
@@ -30,7 +30,7 @@ export function useWorkbench(owner: string | null) {
         const { content, revision } = await storage.load();
         if (ignore) return;
         if (content !== null) {
-          const { decodeLibrary } = await import("./library-codec.ts");
+          const { decodeLibrary } = await import("./library-codec.js");
           if (ignore) return;
           dispatch({ type: "load", data: decodeLibrary(content) });
         }

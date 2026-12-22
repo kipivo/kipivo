@@ -1,4 +1,4 @@
-import type { Thread } from "./library.ts";
+import type { Thread } from "./library.js";
 
 export type Proposal = {
   key: string;

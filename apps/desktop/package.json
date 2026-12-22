@@ -12,6 +12,7 @@
     "check:desktop": "node scripts/desktop.mjs check",
     "test": "pnpm -w run test --project desktop",
     "test:agent": "node scripts/desktop.mjs agent",
+    "test:tools": "node scripts/desktop.mjs tools",
     "test:web": "pnpm -w run test:e2e --config tests/desktop-web.config.ts",
     "typecheck": "tsc --noEmit"
   },

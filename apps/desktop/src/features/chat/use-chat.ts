@@ -16,7 +16,10 @@ import {
   providerSettings,
   defaultModel,
   discoverModels,
+  loadModel,
   modelKey,
+  restoreModel,
+  saveModel,
   workspace,
   selectModel,
   sourceKey,
@@ -24,15 +27,15 @@ import {
   type ModelSelection,
   type ProviderInfo,
   type Turn,
-} from "../../lib/agent.ts";
-import { isDesktop } from "../../lib/runtime.ts";
-import { blankThread, completedExchanges, type Task, type Thread } from "./library.ts";
-import { proposals, outstanding } from "./proposals.ts";
-import { canResume, changeTask, nextTask } from "./task-queue.ts";
-import { newTask, buildContext } from "./tasks.ts";
-import { useBackground } from "./use-background.ts";
-import { useDraft, type Draft } from "./use-draft.ts";
-import { useWorkbench } from "./use-workbench.ts";
+} from "../../lib/agent.js";
+import { isDesktop } from "../../lib/runtime.js";
+import { blankThread, completedExchanges, type Task, type Thread } from "./library.js";
+import { proposals, outstanding } from "./proposals.js";
+import { canResume, changeTask, nextTask } from "./task-queue.js";
+import { newTask, buildContext } from "./tasks.js";
+import { useBackground } from "./use-background.js";
+import { useDraft, type Draft } from "./use-draft.js";
+import { useWorkbench } from "./use-workbench.js";
 
 type Ticket = { selection: ModelSelection; access: ChatAccess; draft?: Draft };
 type Notice =
@@ -231,21 +234,51 @@ export function useChat(owner: string | null, switched: boolean) {
     }, "ACCESS_REQUIRED");
   }
 
-  function changeModel(next: ModelSelection) {
+  function changeModel(next: ModelSelection, remember = true) {
+    function select() {
+      setChosen(next);
+      if (remember) saveModel(owner, next);
+    }
     if (busy || blocked || active.current || changePending.current) return;
     if (sourceKey(next.model) === sourceKey(selection.model)) {
-      setChosen(next);
+      select();
       return;
     }
     void change(async () => {
       if (!agent) return;
       await agent.switchSource(next.model);
       dispatch({ type: "forgetUsage" });
-      setChosen(next);
+      select();
       setNotice(null);
       input.current?.focus();
     }, "CHAT_UNAVAILABLE");
   }
+
+  // A slow catalog must never switch the model underneath an active draft or turn.
+  const [preferred, setPreferred] = useState<Awaited<ReturnType<typeof loadModel>>>(null);
+  useEffect(() => {
+    if (!isDesktop || !owner) return;
+    let current = true;
+    void loadModel(owner).then((saved) => {
+      if (current) setPreferred(saved);
+    });
+    return () => {
+      current = false;
+    };
+  }, [owner]);
+  const restore = useEffectEvent((next: ModelSelection) => {
+    if (changePending.current || active.current || draftRevision.current || access !== "readOnly")
+      return;
+    changeModel(next, false);
+  });
+  useEffect(() => {
+    if (!preferred || chosen || blocked || busy) return;
+    const next = restoreModel(preferred, catalog.models);
+    if (next) {
+      setPreferred(null);
+      restore(next);
+    }
+  }, [preferred, chosen, blocked, busy, catalog.models]);
 
   async function applyProfiles(items: ProviderInfo[], useFirst: boolean) {
     if (!agent || busy || blocked || changePending.current || active.current) throw "CHAT_BUSY";
@@ -257,7 +290,9 @@ export function useChat(owner: string | null, switched: boolean) {
         : (external.models[0] ?? defaultModel("codex"));
       await agent.switchSource(model);
       dispatch({ type: "forgetUsage" });
-      setChosen(selectModel(model));
+      const next = selectModel(model);
+      setChosen(next);
+      saveModel(owner, next);
     }
     setProfiles(items);
     setNotice(null);

@@ -1,6 +1,6 @@
 import type { LocaleControls, Translator } from "@voidmix/intl";
-import { shared } from "./catalog.ts";
-import { isLocale, locales, type Locale } from "./index.ts";
+import { shared } from "./catalog.js";
+import { isLocale, locales, type Locale } from "./index.js";
 
 const options = locales.map((value) => ({
   value,

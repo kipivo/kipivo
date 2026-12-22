@@ -176,10 +176,33 @@ pub(super) fn builtin(
     command
         .env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")
+        .env_remove("KIPIVO_NATIVE_TOOLS")
         .arg(&path)
         .arg(mode)
         .arg(profile);
+    if matches!(mode, "readOnly" | "workspaceWrite" | "fullAccess") {
+        command.env("KIPIVO_NATIVE_TOOLS", "1");
+    }
     Ok((command, Some(path)))
+}
+
+// Only the trusted launcher chooses sidecars. A packaged build never consults
+// the project, the environment or PATH for a missing tool.
+pub(super) fn tool_path(browser: bool) -> Option<PathBuf> {
+    let path = if let Some(name) = option_env!("KIPIVO_BUNDLED_NODE") {
+        let prefix = name.strip_suffix("-node")?;
+        let tool = if browser { "agent-browser" } else { "rg" };
+        env::current_exe()
+            .ok()?
+            .with_file_name(format!("{prefix}-{tool}{}", env::consts::EXE_SUFFIX))
+    } else {
+        PathBuf::from(env::var_os(if browser {
+            "KIPIVO_BROWSER_BIN"
+        } else {
+            "KIPIVO_RG_BIN"
+        })?)
+    };
+    (path.is_absolute() && path.symlink_metadata().is_ok_and(|m| m.is_file())).then_some(path)
 }
 
 fn external(directory: &Path, binary: Option<OsString>) -> Result<Command, AgentError> {

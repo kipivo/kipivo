@@ -1,7 +1,8 @@
 import { Agent } from "@earendil-works/pi-agent-core";
-import { planCompaction, usedTokens } from "./context.ts";
-import type { ModelConnection } from "./model.ts";
-import { projectTools, type Access } from "./tools.ts";
+import { planCompaction, usedTokens } from "./context.js";
+import type { ModelConnection } from "./model.js";
+import type { NativeTools } from "./native-tools.js";
+import { projectTools, type Access } from "./tools.js";
 
 export type Update =
   | {
@@ -16,7 +17,7 @@ export type Update =
   | {
       type: "step";
       sequence: number;
-      kind: "list" | "read" | "edit" | "tool";
+      kind: "list" | "read" | "edit" | "tool" | "search" | "browser";
       status: "running" | "succeeded" | "failed";
     }
   | { type: "message" | "delta" | "replace"; text: string };
@@ -36,7 +37,7 @@ const instructions = [
 
 export function createKernel(
   connection: ModelConnection,
-  project: { root: string; access: Access },
+  project: { root: string; access: Access; native?: NativeTools },
   emit: (event: Update) => void,
 ) {
   const { model } = connection;
@@ -51,7 +52,7 @@ export function createKernel(
     initialState: {
       model,
       systemPrompt: instructions,
-      tools: projectTools(project.root, project.access),
+      tools: projectTools(project.root, project.access, project.native),
     },
     toolExecution: "sequential",
     streamFn: (_model, context, options) => connection.stream(context, options),
@@ -89,7 +90,7 @@ export function createKernel(
       else calls.delete(event.toolCallId);
       const name = event.toolName;
       const kind =
-        name === "read" || name === "list"
+        name === "read" || name === "list" || name === "search" || name === "browser"
           ? name
           : name === "write" || name === "edit"
             ? "edit"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "vitest";
-import { taskClient, TaskError, type Task } from "./tasks.ts";
+import { taskClient, TaskError, type Task } from "./tasks.js";
 
 const cursor = randomUUID() + ":1";
 const task: Task = {

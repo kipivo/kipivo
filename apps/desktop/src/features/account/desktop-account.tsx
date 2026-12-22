@@ -2,8 +2,8 @@ import { useTranslations } from "@kipivo/i18n/desktop";
 import { Button } from "@kipivo/ui";
 import { CircleUserRound, LogIn, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { isDesktopWeb } from "../../lib/runtime.ts";
-import { useDesktopAccount } from "./use-desktop-account.ts";
+import { isDesktopWeb } from "../../lib/runtime.js";
+import { useDesktopAccount } from "./use-desktop-account.js";
 
 export function DesktopAccount({
   children,

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDesktopAuthClient } from "@kipivo/auth/client/desktop";
-import { createApi } from "./app.ts";
-import { blockSessionDeletion, databaseTest } from "./test-support/database.ts";
+import { createApi } from "./app.js";
+import { blockSessionDeletion, databaseTest } from "./test-support/database.js";
 
 const origin = "http://127.0.0.1:3100";
 const desktopOrigin = "tauri://localhost";

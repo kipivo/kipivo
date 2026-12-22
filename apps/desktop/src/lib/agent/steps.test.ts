@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { test } from "vitest";
-import { activity, displayFile } from "./steps.ts";
+import { activity, displayFile } from "./steps.js";
 
 function capture() {
   const events: AgentEvent[] = [];

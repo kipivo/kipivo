@@ -1,6 +1,6 @@
 import { KipivoIcon } from "@kipivo/ui";
 import { Plug } from "lucide-react";
-import type { ChatModel } from "../../lib/agent.ts";
+import type { ChatModel } from "../../lib/agent.js";
 
 export function ModelIcon({ model, size = 16 }: { model: ChatModel; size?: number }) {
   if (model.kind === "kipivo") return <KipivoIcon size={size} className="shrink-0" />;

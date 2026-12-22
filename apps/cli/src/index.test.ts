@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { onTestFinished, test } from "vitest";
 
-const entry = fileURLToPath(new URL("./index.ts", import.meta.url));
+const entry = fileURLToPath(new URL("../scripts/dev.mjs", import.meta.url));
 const local = ["models", "add", "--name", "Example", "--model", "sample", "--base-url"];
 const ask = ["chat", "--project", "project"];
 

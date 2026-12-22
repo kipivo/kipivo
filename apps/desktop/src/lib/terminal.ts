@@ -1,4 +1,4 @@
-import { commands, type Size } from "./terminal.bindings.gen.ts";
+import { commands, type Size } from "./terminal.bindings.gen.js";
 
 export const terminal = {
   open: (size: Size) => commands.openTerminal(size),

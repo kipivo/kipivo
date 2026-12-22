@@ -1,9 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { createAccount } from "./account/session.ts";
-import { credentials } from "./account/storage.ts";
-import { isDesktop, isDesktopWeb } from "./runtime.ts";
+import { createAccount } from "./account/session.js";
+import { credentials } from "./account/storage.js";
+import { isDesktop, isDesktopWeb } from "./runtime.js";
 
-export type { AccountStatus } from "./account/session.ts";
+export type { AccountStatus } from "./account/session.js";
 
 declare global {
   interface Window {

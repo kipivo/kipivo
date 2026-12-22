@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { test, vi } from "vitest";
-import { defaultModel, selectModel } from "./models.ts";
-import { createSession } from "./session.ts";
-import type { Transport } from "./transport.ts";
+import { defaultModel, selectModel } from "./models.js";
+import { createSession } from "./session.js";
+import type { Transport } from "./transport.js";
 
 function host() {
   const launches: Parameters<Transport["start"]>[0][] = [];

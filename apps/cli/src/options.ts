@@ -1,6 +1,6 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { localModels, type Profile } from "@kipivo/agent/local";
-import { defaultProfile, UsageError } from "./io.ts";
+import { defaultProfile, UsageError } from "./io.js";
 
 export const string = { type: "string" } as const;
 

@@ -1,7 +1,7 @@
 import { localModels } from "@kipivo/agent/local";
-import { chat } from "./chat.ts";
-import { label, readInput, UsageError } from "./io.ts";
-import { parse, profile, required, select, string } from "./options.ts";
+import { chat } from "./chat.js";
+import { label, readInput, UsageError } from "./io.js";
+import { parse, profile, required, select, string } from "./options.js";
 
 async function add(args: string[]) {
   const flags = parse(args, {
@@ -34,7 +34,7 @@ async function add(args: string[]) {
 
 export async function run([group, ...args]: string[]) {
   if (group === "serve") {
-    const { serve } = await import("./commands/serve.ts");
+    const { serve } = await import("./commands/serve.js");
     const flags = parse(args, { recover: { type: "boolean" } });
     return serve(profile(flags.profile), flags.recover === true);
   }
@@ -43,7 +43,7 @@ export async function run([group, ...args]: string[]) {
     group === "tasks" ||
     (group === "chat" && args.includes("--background"))
   ) {
-    const { background } = await import("./commands/background.ts");
+    const { background } = await import("./commands/background.js");
     return background(group, args);
   }
   if (group === "chat") {

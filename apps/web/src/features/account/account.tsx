@@ -3,9 +3,9 @@ import type { AuthCapabilities, SocialProvider, Viewer } from "@kipivo/contract/
 import { type AccountError, type ValidationError, useTranslations } from "@kipivo/i18n/web";
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { useEffect, useState, type SubmitEvent } from "react";
-import { AccountSettings } from "./account-settings.tsx";
-import { api, callbackErrorKey, defaultCapabilities, providerLabelKey } from "./api.ts";
-import { DeviceApproval } from "./device-approval.tsx";
+import { AccountSettings } from "./account-settings.js";
+import { api, callbackErrorKey, defaultCapabilities, providerLabelKey } from "./api.js";
+import { DeviceApproval } from "./device-approval.js";
 
 type Field = "name" | "email" | "password";
 type FieldError = { field: Field; message: ValidationError };

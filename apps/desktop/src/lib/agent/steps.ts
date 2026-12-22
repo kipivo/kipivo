@@ -1,6 +1,6 @@
 import type { AgentStep, StepKind, StepStatus } from "@kipivo/client/agent";
-import { isRecord } from "./records.ts";
-import type { Receive } from "./session.ts";
+import { isRecord } from "./records.js";
+import type { Receive } from "./session.js";
 
 const privateName =
   /^(?:\.|node_modules$|id_(?:rsa|ed25519)|(?:credentials?|secrets?|tokens?|auth)(?:\.|$))|\.(?:pem|p12|pfx|key|kdbx)$/i;

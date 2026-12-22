@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { setPreference } from "./desktop-preferences.ts";
+import { setPreference } from "./desktop-preferences.js";
 
 test.use({ locale: "en-US" });
 
@@ -9,6 +9,7 @@ async function host(page: Page) {
     let channel: Channel | undefined;
     let close: (reason: string) => void;
     let provider: object | undefined;
+    let access = "readOnly";
     let count = 0;
     let replies = 0;
     Object.assign(window, {
@@ -28,10 +29,16 @@ async function host(page: Page) {
             };
             events: Channel;
             launch: { kind: string; access: string; prompt: string };
+            access: string;
             line: string;
           },
         ) {
           if (command === "new_chat") return null;
+          if (command === "choose_folder") return "project";
+          if (command === "request_chat_access") {
+            access = args.access;
+            return true;
+          }
           if (command === "background_tasks") return JSON.stringify({ type: "offline" });
           if (command === "provider_settings") {
             const { type, name, model, baseUrl, contextWindow, apiKey } = args.action;
@@ -42,7 +49,7 @@ async function host(page: Page) {
             return provider ? [provider] : [];
           }
           if (command === "start_agent") {
-            if (channel || args.launch.access !== "readOnly") throw "PROCESS_FAILED";
+            if (channel || args.launch.access !== access) throw "PROCESS_FAILED";
             if (args.launch.kind === "codex") {
               const emit = (record: object) =>
                 args.events.onmessage({ type: "stdout", line: JSON.stringify(record) });
@@ -78,6 +85,19 @@ async function host(page: Page) {
             const emit = (record: object) =>
               channel?.onmessage({ type: "stdout", line: JSON.stringify({ id, ...record }) });
             if (type === "prompt" && provider === "test") {
+              if (access === "fullAccess") {
+                for (const [sequence, kind] of [
+                  [1, "search"],
+                  [2, "browser"],
+                ])
+                  emit({
+                    type: "step",
+                    sequence,
+                    kind,
+                    status: "succeeded",
+                    text: "excluded-output",
+                  });
+              }
               emit({ type: "message", text: ++replies === 1 ? "First " : "Second " });
               emit({ type: "delta", text: "answer" });
             } else if (type === "compact") emit({ type: "compacting" });
@@ -153,6 +173,39 @@ test("configure a provider, compact in place, and switch sources with the origin
   expect(await page.evaluate(() => JSON.stringify(localStorage).includes("example-only"))).toBe(
     false,
   );
+});
+
+test("full access describes the isolated browser and the timeline shows only tool progress", async ({
+  page,
+}) => {
+  await host(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Model providers", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /DeepSeek/ }).click();
+  const key = dialog.getByLabel("API key", { exact: true });
+  await key.fill("example-only");
+  await key.press("Enter");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  const permissions = page.getByRole("button", { name: /File permissions/ });
+  await permissions.click();
+  await page.getByRole("menuitemradio", { name: /^Full access/ }).click();
+  await expect(page.getByText(/use an isolated browser/)).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await editor.fill("Check the project and page");
+  await editor.press("Enter");
+  const log = page.getByRole("log");
+  await expect(log).toContainText("First answer");
+  await page.setViewportSize({ width: 390, height: 620 });
+  await log.locator("summary").first().press("Enter");
+  await expect(log.getByText("Search", { exact: true })).toBeVisible();
+  await expect(log.getByText("Use browser", { exact: true })).toBeVisible();
+  await expect(log).not.toContainText("excluded-output");
+  await permissions.click();
+  await page.getByRole("menuitemradio", { name: /^Read-only/ }).click();
+  await expect(permissions).toHaveText("Read-only");
+  await expect(page.getByText(/use an isolated browser/)).toHaveCount(0);
 });
 
 test("provider settings fit a narrow window, localize, and handle setup failures", async ({

@@ -8,6 +8,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	newChat: (clearFolder: boolean, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("new_chat", { clearFolder, workspace }, options),
+	devicePreferences: (migrate: boolean, values: DevicePreferences_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DevicePreferences_Serialize>("device_preferences", { migrate, values }, options),
+	modelPreference: (owner: string, selection: ModelPreference_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<SavedModel_Serialize>("model_preference", { owner, selection }, options),
 	providerSettings: (action: ProviderAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo[]>("provider_settings", { action }, options),
 	modelCatalog: (source: CatalogSource, options?: InvokeOptions) => __TAURI_INVOKE<Catalog_Serialize>("model_catalog", { source }, options),
 	chooseFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("choose_folder", undefined, options),
@@ -92,6 +94,20 @@ export type ChatAccess = "readOnly" | "workspaceWrite" | "fullAccess";
 
 export type ChatError = "CHAT_BUSY" | "CHAT_UNAVAILABLE" | "ACCESS_REQUIRED" | "FOLDER_OPEN_FAILED" | "SCRATCH_CREATE_FAILED";
 
+export type DevicePreferences = DevicePreferences_Serialize | DevicePreferences_Deserialize;
+
+export type DevicePreferences_Deserialize = {
+	locale?: DialogLocale | null,
+	theme?: string | null,
+	favorites?: string[] | null,
+};
+
+export type DevicePreferences_Serialize = {
+	locale: DialogLocale | null,
+	theme: string | null,
+	favorites: string[] | null,
+};
+
 export type DialogLocale = "en" | "zh-CN";
 
 /**  Private to the desktop process transport. Never log or render these frames. */
@@ -116,6 +132,20 @@ export type Level = {
 };
 
 export type Model = Model_Serialize | Model_Deserialize;
+
+export type ModelPreference = ModelPreference_Serialize | ModelPreference_Deserialize;
+
+export type ModelPreference_Deserialize = {
+	model: string,
+	effort?: string | null,
+	fast: boolean,
+};
+
+export type ModelPreference_Serialize = {
+	model: string,
+	effort: string | null,
+	fast: boolean,
+};
 
 export type ModelSettings = ModelSettings_Serialize | ModelSettings_Deserialize;
 
@@ -187,6 +217,16 @@ export type ProviderInfo = {
 };
 
 export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
+
+export type SavedModel = SavedModel_Serialize | SavedModel_Deserialize;
+
+export type SavedModel_Deserialize = {
+	selection?: ModelPreference_Deserialize | null,
+};
+
+export type SavedModel_Serialize = {
+	selection: ModelPreference_Serialize | null,
+};
 
 export type Stored = Stored_Serialize | Stored_Deserialize;
 
