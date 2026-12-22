@@ -197,6 +197,29 @@ fn saves_content_addressed_shards_and_only_rewrites_changed_threads() {
 }
 
 #[test]
+fn account_history_round_trips_beyond_the_windows_path_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = Library(Some(temp.path().join("profile-".repeat(24))));
+    let owner = &"a".repeat(64);
+    let one = thread("t1", "One");
+    let path = shard_path(&library, owner, "t1", &one);
+    assert!(path.as_os_str().len() > 260);
+
+    let first = library
+        .save(owner, "", Some(&patch(&[("t1", Some(&one))], None)))
+        .unwrap();
+    assert_eq!(titles(&parsed(&library.load(owner).unwrap())), ["One"]);
+    let changed = thread("t1", "Changed");
+    let second = library
+        .save(owner, &first, Some(&patch(&[("t1", Some(&changed))], None)))
+        .unwrap();
+    assert!(!path.try_exists().unwrap());
+    assert_eq!(titles(&parsed(&library.load(owner).unwrap())), ["Changed"]);
+    library.save(owner, &second, None).unwrap();
+    assert!(library.load(owner).unwrap().content.is_none());
+}
+
+#[test]
 fn rejects_stale_revisions_and_invalid_thread_patches() {
     let (_temp, library) = setup();
     let owner = &"a".repeat(64);

@@ -297,6 +297,10 @@ impl Library {
         let root = self.location()?;
         let unavailable = |_: io::Error| ChatError::ChatUnavailable;
         ensure_dir(&root, PROFILE_MODE_MASK, true).map_err(unavailable)?;
+        // tempfile passes paths directly to MoveFileExW. Use an extended-length
+        // path before appending the owner and shard hashes, which can exceed MAX_PATH.
+        #[cfg(windows)]
+        let root = root.canonicalize().map_err(unavailable)?;
         let lock_path = root.join(format!(".{owner}.lock"));
         let _lock = lock_owner(&lock_path)?;
         let dir = root.join(owner);
