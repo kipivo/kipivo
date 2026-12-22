@@ -1,0 +1,55 @@
+ARCHITECTURE.md
+  s_c421b72e6520b9::t_25815a20442abf 39
+apps/web/.impeccable/config.json
+  s_c421b72e6520b9::t_8b7701e0a45b89 1-3
+apps/web/.impeccable/design.json
+  s_860ea99cb1d9e9::t_2315eee8bac13f 1-30
+apps/web/src/assets/images/alpine-dusk.webp.json
+  s_860ea99cb1d9e9::t_97a6275d8980f7 1-4
+apps/web/src/assets/images/alpine-peaks.webp.json
+  s_860ea99cb1d9e9::t_3a415f9e9a23c3 1-4
+apps/web/src/features/account/password-section.tsx
+  s_860ea99cb1d9e9::t_fb8681ae049972 83-84,132
+apps/web/src/features/account/profile-section.tsx
+  s_860ea99cb1d9e9::t_2f0fad0f22a973 50-51,68
+apps/web/src/features/account/sessions-section.tsx
+  s_860ea99cb1d9e9::t_38dced6b241c0e 80,82,136
+apps/web/src/features/landing/boundary-band.tsx
+  s_860ea99cb1d9e9::t_8ad70f8fbb34ae 1-464
+apps/web/src/features/landing/code-playground.tsx
+  s_860ea99cb1d9e9::t_41ff03918d71b5 1-280
+apps/web/src/features/landing/surfaces-showcase.tsx
+  s_860ea99cb1d9e9::t_d79e2650dd63f1 1-316
+apps/web/src/features/landing/workbench-demo.tsx
+  s_860ea99cb1d9e9::t_c70ed28fe6e6b6 1-445
+apps/web/src/routes/(auth)/device.tsx
+  s_860ea99cb1d9e9::t_c014117a773224 4,6-11,23,30-40
+apps/web/src/routes/(landing)/index.tsx
+  s_860ea99cb1d9e9::t_ec1115f417f3be 1-6
+apps/web/src/styles.css
+  s_860ea99cb1d9e9::t_4f7ce62b602016 3-356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "db755f95466390bb852e0b015ce1561e7263f7d6",
+  "prompts": {},
+  "sessions": {
+    "s_860ea99cb1d9e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29db3-aa91-7c23-999c-c12be3537ea3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_c421b72e6520b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272ac-3e17-78c1-b87c-7577d9c81389",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
