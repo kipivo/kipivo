@@ -1,0 +1,274 @@
+turbo.json
+  s_e9eb3855f7fa85::t_61c7723d347a1d 34-36
+apps/desktop/src-tauri/src/main.rs
+  s_e9eb3855f7fa85::t_c7c0ec1a5a6110 40
+packages/i18n/src/messages/en/app.json
+  s_e9eb3855f7fa85::t_b5f8ec1ea25dd7 436-437
+  s_e9eb3855f7fa85::t_235ff67f89e562 372-433
+packages/daemon/src/execution.ts
+  s_e9eb3855f7fa85::t_c069868bdb6193 2,9-11
+  s_e9eb3855f7fa85::t_39aef41c8db924 25-29,43-60
+  s_e9eb3855f7fa85::t_8d7a28539800a9 1,3-8,12-24,30-42,61-72
+scripts/architecture-checks/run.mjs
+  s_e9eb3855f7fa85::t_b3650e78fe10b1 21,24,32,58
+  s_e9eb3855f7fa85::t_62121ef26c28f9 18
+apps/desktop/src/features/chat/model-picker.tsx
+  s_e9eb3855f7fa85::t_67fcf25b25a56d 209-211
+apps/desktop/src/lib/agent/transport.ts
+  s_e9eb3855f7fa85::t_d4569d41ddab25 1,83,87
+  s_e9eb3855f7fa85::t_39aef41c8db924 84-86
+  s_e9eb3855f7fa85::t_1f0292bb5fb434 88
+packages/client/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 7-8
+  s_e9eb3855f7fa85::t_39aef41c8db924 14-16
+apps/desktop/src/lib/agent.ts
+  s_e9eb3855f7fa85::t_d4569d41ddab25 8
+packages/core/tsconfig.json
+  s_e9eb3855f7fa85::t_39aef41c8db924 3
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-2,4
+packages/link/src/index.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 132-134,144
+  s_e9eb3855f7fa85::t_7e52ab6b61670c 1-2,4-7,9-10,16-42,54,62-68,70-93,101-109,122-131,135-141,165-166
+  s_e9eb3855f7fa85::t_c7f63b5d2e0aba 3,94-100,110-121
+  s_e9eb3855f7fa85::t_ccd63962efb3bc 8,145-160,162-164
+  s_e9eb3855f7fa85::t_37884b0849b29e 11-15,143,161
+  s_e9eb3855f7fa85::t_76f53d6d37ec08 43-53,55-61,69,142
+packages/core/src/index.test.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 2,8-15,19-20,22-36,39-45,48-50,52-55,58-77,79,83-87,90,92,98,101-105,121-125,127-128,130-133,135-136,139,141-144,147-154,156-163,165-172,175-179,181,183-186,188-195,198-204,207-210,212,214-217
+  s_e9eb3855f7fa85::t_d3b33bd71e0f24 108-115,117-120
+  s_e9eb3855f7fa85::t_0c796c9b93ab8f 1,3-7,16-18,21,37-38,46-47,51,56-57,78,80-82,88-89,91,93-97,99-100,106-107,126,129,134,137-138,140,145-146,155,164,173-174,180,182,187,196-197,205-206,211,213,218
+  s_e9eb3855f7fa85::t_078042bcab8632 116
+packages/daemon/src/index.test.ts
+  s_e9eb3855f7fa85::t_0c9d8ecc38411d 1-6,8-9,11-13,21,30,43-44,49,54,59,75-76,83,101,113-114,117-118
+  s_e9eb3855f7fa85::t_39aef41c8db924 14-20,22-29,31-42,45-48,50-53,55-58,77-82,84-100,102-112,115-116,119-157
+  s_e9eb3855f7fa85::t_5d48cbca15022f 74
+  s_e9eb3855f7fa85::t_153e42f8de1a46 7,10,60-73
+packages/agent/src/local.ts
+  s_e9eb3855f7fa85::t_b3650e78fe10b1 16,22
+  s_e9eb3855f7fa85::t_a05b83874a29b8 4-5,32-35
+packages/protocol/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-18
+packages/client/src/tasks.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 1-8,31-34,48-51,58
+  s_e9eb3855f7fa85::t_4de948a1362286 9-30,35-47,52-57,59-63
+crates/agent/src/lib.rs
+  s_e9eb3855f7fa85::t_e767beccc9096e 7
+apps/cli/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 14-15
+  s_e9eb3855f7fa85::t_d3b33bd71e0f24 16-17
+packages/core/src/ports/tasks.ts
+  s_e9eb3855f7fa85::t_7d93825a0fdc15 1-29,37-41
+  s_e9eb3855f7fa85::t_39aef41c8db924 30-36
+packages/client/src/tasks.test.ts
+  s_e9eb3855f7fa85::t_0c9d8ecc38411d 1-5,19-20,37,41-43,55-56,64,77-78
+  s_e9eb3855f7fa85::t_39aef41c8db924 6-18,21-36,38-40,44-54,57-63,65-76
+apps/desktop/src/lib/chat.bindings.gen.ts
+  s_e9eb3855f7fa85::t_b585e164d98bc9 24,183-187
+  s_e9eb3855f7fa85::t_85d75c8c6af3cc 188
+apps/cli/src/commands/serve.ts
+  s_e9eb3855f7fa85::t_76f53d6d37ec08 3-7
+  s_e9eb3855f7fa85::t_02a6c4191dfc7f 1-2,9-10,12-17
+  s_e9eb3855f7fa85::t_37884b0849b29e 8,11
+crates/agent/build.rs
+  s_e9eb3855f7fa85::t_61c7723d347a1d 6-11,13
+  s_e9eb3855f7fa85::t_b585e164d98bc9 4-5
+tests/desktop-background.spec.ts
+  s_e9eb3855f7fa85::t_b5f8ec1ea25dd7 118-119,139
+  s_e9eb3855f7fa85::t_39aef41c8db924 4,7-17,20-27,29-42,44-50,52-54,56-80,82,85-88,95,99-109,112-116,120,122-133,143,154,156-157,163-167,172,179-180
+  s_e9eb3855f7fa85::t_ffa47f1be59dad 1-3,5-6,18-19,28,43,51,55,81,83-84,89-94,96-98,110-111,117,121,134-138,140-142,144-153,155,158-162,168-171,173-178,181
+packages/daemon/src/index.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 48-50,72-75,80-84
+  s_e9eb3855f7fa85::t_37884b0849b29e 4,22,51,53-58,90,98,102
+  s_e9eb3855f7fa85::t_7e68002d2b30a3 1-2,5-7,21,23-47,52,59-71,76-79,85-89,91-97,99-101,103-112
+  s_e9eb3855f7fa85::t_76f53d6d37ec08 3,8-20
+ARCHITECTURE.md
+  s_e9eb3855f7fa85::t_3e3044e1e32173 7,11,26-31,91,94
+  s_e9eb3855f7fa85::t_f7a6b6b64322ca 64-83,93
+apps/cli/src/background.test.ts
+  s_e9eb3855f7fa85::t_150f07510940a4 1-15,19-39,42-49,58-68,79,95-96,98-100,102-104,106-112,152,156-158,161-163,165-166,169-177,179-181
+  s_e9eb3855f7fa85::t_39aef41c8db924 16-18,40-41,50-57,69-78,80-82,105,113,164,168,178
+  s_e9eb3855f7fa85::t_153e42f8de1a46 83-94,136-147,150-151,153-155,159-160,167
+  s_e9eb3855f7fa85::t_d3b33bd71e0f24 97,101,114-135
+  s_e9eb3855f7fa85::t_37884b0849b29e 148-149
+tests/workspace-host.ts
+  s_e9eb3855f7fa85::t_3351a2e50eab7f 92
+  s_e9eb3855f7fa85::t_39aef41c8db924 90-91,93-106
+packages/daemon/tsconfig.json
+  s_e9eb3855f7fa85::t_39aef41c8db924 3
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-2,4
+packages/core/src/index.ts
+  s_e9eb3855f7fa85::t_7d93825a0fdc15 9,11-16,21-44,51-78,83-97,107-108,111-118,138-152,155,157-158,163-166,168-171,176-192
+  s_e9eb3855f7fa85::t_39aef41c8db924 1-8,45-50,79-82,98-106,119-137,153-154,159-162,167,172-175
+  s_e9eb3855f7fa85::t_d3b33bd71e0f24 109-110
+  s_e9eb3855f7fa85::t_76f53d6d37ec08 10,17-20,156
+packages/link/src/index.test.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 12-13,16,18-22,24-26,29-32,34,36-43,64-65,67-68,70,72-78,80-84,88-93,96-118
+  s_e9eb3855f7fa85::t_d2b33a787f9f1a 1-11,14-15,17,23,27-28,33,35,44-45,66,69,71,79,85-87,94-95
+  s_e9eb3855f7fa85::t_ccd63962efb3bc 46-63
+apps/desktop/src/features/chat/chat.tsx
+  s_e9eb3855f7fa85::t_235ff67f89e562 56
+packages/core/src/feed.ts
+  s_e9eb3855f7fa85::t_7d93825a0fdc15 1-38
+apps/desktop/src-tauri/Cargo.toml
+  s_e9eb3855f7fa85::t_61c7723d347a1d 25
+crates/agent/src/process/tests.rs
+  s_e9eb3855f7fa85::t_c94dcf61d0737b 307,311,315
+apps/cli/src/commands/background.ts
+  s_e9eb3855f7fa85::t_02a6c4191dfc7f 1-9,11-12,14-26,28-30,39-44,52-55,57-59,70-71,84-112,119-121,123-124,128-129,139-193,195-201
+  s_e9eb3855f7fa85::t_d3b33bd71e0f24 10,56,60-69,122
+  s_e9eb3855f7fa85::t_37884b0849b29e 27,31-33,47
+  s_e9eb3855f7fa85::t_39aef41c8db924 34-38,72-83,113-118,125-127,130-138
+  s_e9eb3855f7fa85::t_f7a6b6b64322ca 46,48
+  s_e9eb3855f7fa85::t_76f53d6d37ec08 13,45,49-51,194
+docs/cli.md
+  s_e9eb3855f7fa85::t_4b51b07e822011 69
+  s_e9eb3855f7fa85::t_f7a6b6b64322ca 85
+  s_e9eb3855f7fa85::t_aa56cecba56472 3,58-68,70-84,86,89
+  s_e9eb3855f7fa85::t_68fa50f4b13fbc 87-88
+  s_e9eb3855f7fa85::t_ab7dc03fbb70fe 90
+packages/agent/src/providers.ts
+  s_e9eb3855f7fa85::t_a05b83874a29b8 5,31,69
+packages/daemon/vite.config.ts
+  s_e9eb3855f7fa85::t_7e68002d2b30a3 1-12
+apps/desktop/src-tauri/src/chat/service.rs
+  s_e9eb3855f7fa85::t_9928b4d21365fe 187-188,347-350,354,381
+  s_e9eb3855f7fa85::t_e767beccc9096e 233-243
+  s_e9eb3855f7fa85::t_c7f63b5d2e0aba 173,180-186,189-192,210,244,255-256,258,261-263,265,294
+  s_e9eb3855f7fa85::t_c069868bdb6193 117-118,120-122,306-332,336,341-342,379-380,390,392-410,418-421,426-428,430,432-433,435,449-453,473
+  s_e9eb3855f7fa85::t_9b4888289ffc03 333-335,337-340,343,345,355-378,382,384-389,411-417,422-425,431,434,436-444,446-448,454-456
+  s_e9eb3855f7fa85::t_e5a91705dc1f63 1-14,21,27-33,41,50-52,58-65,76,88-89,98-99,105-110,116,123-127,132-138,144-153,156-163,170-172,174-179,193-196,200-203,206,211-213,222-228,231-232,251-254,260,264,269-270,279-285,291-292,305,474
+  s_e9eb3855f7fa85::t_153e42f8de1a46 257,276
+  s_e9eb3855f7fa85::t_b585e164d98bc9 15-20,22-24,34-40,42-49,53-57,66-74,77-87,90-97,100-104,111-115,119,128-131,139-143,154-155,164-169,197-199,204-205,207-209,214-221,229-230,259,267-268,277-278,286-290,293,295-304
+  s_e9eb3855f7fa85::t_55cd4369f2441a 344,346,351-353
+  s_e9eb3855f7fa85::t_73556a766a7842 429,457-472
+  s_e9eb3855f7fa85::t_37884b0849b29e 266,271-275
+  s_e9eb3855f7fa85::t_2b68ad9e9e6f10 25-26,75,245-250,383,391,445
+packages/daemon/src/desktop.ts
+  s_e9eb3855f7fa85::t_37884b0849b29e 8,23
+  s_e9eb3855f7fa85::t_7e68002d2b30a3 1,4-7,9-11,24-25
+  s_e9eb3855f7fa85::t_e767beccc9096e 2-3,12-22
+  s_e9eb3855f7fa85::t_39aef41c8db924 26-28
+scripts/architecture-checks/run.test.mjs
+  s_e9eb3855f7fa85::t_b3650e78fe10b1 424,450,452
+  s_e9eb3855f7fa85::t_39aef41c8db924 432-435,451,453-466
+  s_e9eb3855f7fa85::t_daf0e836ea5982 467-468
+packages/protocol/tsconfig.json
+  s_e9eb3855f7fa85::t_39aef41c8db924 3
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-2,4
+apps/desktop/src/features/chat/workspace-panels.tsx
+  s_e9eb3855f7fa85::t_235ff67f89e562 45,139
+  s_e9eb3855f7fa85::t_838e4a023bacbb 55,257-259
+  s_e9eb3855f7fa85::t_39aef41c8db924 209-213
+  s_e9eb3855f7fa85::t_dc504c0a300662 260-261
+tests/desktop-agent.spec.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 35
+tests/desktop.spec.ts
+  s_e9eb3855f7fa85::t_67fcf25b25a56d 512
+packages/daemon/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-26
+packages/agent/src/config.ts
+  s_e9eb3855f7fa85::t_a05b83874a29b8 1-30
+apps/cli/src/commands.ts
+  s_e9eb3855f7fa85::t_37884b0849b29e 38-39
+  s_e9eb3855f7fa85::t_39aef41c8db924 41-45
+  s_e9eb3855f7fa85::t_b39d3561b14836 1,3-4,36-37,40,46-48
+crates/agent/src/executable.rs
+  s_e9eb3855f7fa85::t_61c7723d347a1d 156-159
+docs/local-runtime.md
+  s_e9eb3855f7fa85::t_fbe5775a8f122f 5,31-39,77,164-169,171-175,183,227
+  s_e9eb3855f7fa85::t_dd7ba91a7760a5 96,229-233
+  s_e9eb3855f7fa85::t_f7a6b6b64322ca 176,182
+  s_e9eb3855f7fa85::t_d085947cc09dca 170,177-181
+crates/agent/src/process.rs
+  s_e9eb3855f7fa85::t_e767beccc9096e 15-16,23-28,30-35,37-39
+  s_e9eb3855f7fa85::t_c94dcf61d0737b 29,69,81,84
+  s_e9eb3855f7fa85::t_61c7723d347a1d 17-22,47-50,57-60
+  s_e9eb3855f7fa85::t_b585e164d98bc9 43-46,51-56
+  s_e9eb3855f7fa85::t_37884b0849b29e 40-42
+  s_e9eb3855f7fa85::t_536c3dd5ebd9e2 36
+apps/desktop/src/features/chat/use-chat.ts
+  s_e9eb3855f7fa85::t_838e4a023bacbb 33,138,640-641
+apps/desktop/src-tauri/src/chat/tests.rs
+  s_e9eb3855f7fa85::t_c7c0ec1a5a6110 18-23,186
+  s_e9eb3855f7fa85::t_b585e164d98bc9 24
+packages/agent/src/model.ts
+  s_e9eb3855f7fa85::t_a05b83874a29b8 4,8
+apps/cli/src/index.ts
+  s_e9eb3855f7fa85::t_c4f8ae11a552bc 10-11,13-15,20-22,29
+  s_e9eb3855f7fa85::t_37884b0849b29e 12
+apps/desktop/src-tauri/src/chat.rs
+  s_e9eb3855f7fa85::t_c7c0ec1a5a6110 5,9,61-67
+  s_e9eb3855f7fa85::t_0c8b1d8d89b9a9 68-69
+packages/link/src/endpoint.ts
+  s_e9eb3855f7fa85::t_ccd63962efb3bc 1,30-49
+  s_e9eb3855f7fa85::t_7e52ab6b61670c 2-16,22-29,50-57,64-79
+  s_e9eb3855f7fa85::t_39aef41c8db924 17-21,58-63
+apps/desktop/scripts/desktop.mjs
+  s_e9eb3855f7fa85::t_39aef41c8db924 30-33,36-38
+  s_e9eb3855f7fa85::t_61c7723d347a1d 34-35,39
+apps/desktop/src/features/chat/use-background.ts
+  s_e9eb3855f7fa85::t_b8451f09641cbe 1-11,13-20,22-32,34,37-42,46-51,53-58,60,62-63,65-69,71,75-78,82-85,87-89,95-97,99-101,108-117
+  s_e9eb3855f7fa85::t_39aef41c8db924 12,21,33,35-36,43-45,52,59,61,64,70,72-74,79-81,86,90-94,98,102-107
+apps/desktop/src/features/chat/task-list.tsx
+  s_e9eb3855f7fa85::t_838e4a023bacbb 4,22,27
+  s_e9eb3855f7fa85::t_b5f8ec1ea25dd7 39,122-127,129,148
+  s_e9eb3855f7fa85::t_de3ae86123108c 130-147,175-204,206-209,211-214,216-224
+  s_e9eb3855f7fa85::t_39aef41c8db924 119-121
+packages/i18n/src/messages/zh-CN/app.json
+  s_e9eb3855f7fa85::t_b5f8ec1ea25dd7 436-437
+  s_e9eb3855f7fa85::t_235ff67f89e562 372-433
+README.md
+  s_e9eb3855f7fa85::t_aa56cecba56472 45-46
+docs/desktop.md
+  s_e9eb3855f7fa85::t_3e3044e1e32173 37,61-74
+playwright.config.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 31-36
+apps/cli/src/options.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 7-10
+  s_e9eb3855f7fa85::t_b39d3561b14836 1-6,11-48
+packages/link/tsconfig.json
+  s_e9eb3855f7fa85::t_39aef41c8db924 3
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-2,4
+apps/desktop/src/lib/ipc.test.ts
+  s_e9eb3855f7fa85::t_39aef41c8db924 6-13,81-89
+  s_e9eb3855f7fa85::t_d4569d41ddab25 47,76-80,90-95,150,168
+packages/core/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-21
+packages/daemon/src/store.ts
+  s_e9eb3855f7fa85::t_37b61f34a028ff 45
+  s_e9eb3855f7fa85::t_8d7a28539800a9 1-8,28-33,39-41,44,47,50-63,66-69,72-73,76-81,95,102-107
+  s_e9eb3855f7fa85::t_b64283346c587e 42-43,46,48-49
+  s_e9eb3855f7fa85::t_39aef41c8db924 9-27,34-38,64-65,70-71,74-75,82-94,96-101
+packages/protocol/src/tasks.ts
+  s_e9eb3855f7fa85::t_4de948a1362286 1-7,14-18,22-23,27-36,46-63,82-83,97-100
+  s_e9eb3855f7fa85::t_39aef41c8db924 8-13,19-21,24-26,37-45,64-81,84-96
+apps/desktop/contracts/ipc.json
+  s_e9eb3855f7fa85::t_c7c0ec1a5a6110 22-25,55-59,67
+  s_e9eb3855f7fa85::t_39aef41c8db924 60-66,68-71
+  s_e9eb3855f7fa85::t_f53a985d273b1d 72
+apps/desktop/src/features/chat/background-tasks.tsx
+  s_e9eb3855f7fa85::t_91cf5338039613 1-2,16-23,25,31-32,34-39,43,52,54-60,73-74,161-162,164,166-172,179,184,187,227,273-274,276,283,289-291,299-301,337,398,447
+  s_e9eb3855f7fa85::t_39aef41c8db924 3-15,24,26-30,33,40-42,44-51,53,61-72,75-104,108,125,128-160,163,165,173-178,180-183,185-186,188-226,228-272,275,277,279-282,284-288,292-298,302-336,338-397,399-446
+  s_e9eb3855f7fa85::t_62121ef26c28f9 105-107,124,126-127,278
+  s_e9eb3855f7fa85::t_dd7ba91a7760a5 109-123
+packages/link/package.json
+  s_e9eb3855f7fa85::t_0dc74687c2cec7 1-21
+pnpm-lock.yaml
+  s_e9eb3855f7fa85::t_862457dba8edc7 467-475,708-711,742-791,860-891
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fc6d8756266bc5221ac3c29b949d9510c340f73a",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
