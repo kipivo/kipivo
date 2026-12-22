@@ -21,9 +21,17 @@
 - Keep native permissions in the Tauri host. Validate arguments in Rust and expose narrow IPC commands. Keep subprocess handling in `crates/agent`. Use synthetic events or disposable workspaces for tests. A browser preview has no native agent.
 - The web app uses `@kipivo/auth/client` and `@kipivo/contract/api`. Authentication policy and Drizzle access stay on the server. Preserve session verification, origin checks, and CSRF protection. Review migration SQL and snapshots together. Apply migrations only to an explicitly selected database.
 
+## Development workflow
+
+- During development, run only the checks and tests that cover the changed code and its affected consumers. Use `pnpm test --project <package-name>` to focus on one package.
+- For Linux verification, reuse a persistent pnpm store or Docker cache volume when available. Install dependencies from the lockfile on the target platform to avoid archiving and transferring the host's `node_modules`.
+- If a check slows down unexpectedly or times out, inspect system load, memory pressure, disk activity, and competing processes before retrying. Rerun the affected command first.
+- Once the change is ready, run the [required checks](#verification) together. Keep Git hooks enabled and count checks they complete on the same revision toward final verification.
+- Build installers and distribution archives at the end of verification. Build earlier only when testing packaging itself, and reuse verified artifacts while their inputs remain unchanged.
+
 ## Verification
 
-Run focused checks as you work. Before handing off changes, run `pnpm check` from the repository root. It covers lint, formatting, architecture, skills, migration history, TypeScript, tests, and JavaScript builds. `pnpm check:all` adds Rust formatting, Clippy, and tests.
+Before handing off changes, run `pnpm check` from the repository root. It covers lint, formatting, architecture, skills, migration history, TypeScript, tests, and JavaScript builds. A single `pnpm check:all` covers both `pnpm check` and `pnpm check:desktop`, including Rust formatting, Clippy, and tests.
 
 | Change                  | Additional verification                                                                                                                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
