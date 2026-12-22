@@ -1,0 +1,60 @@
+apps/desktop/src/features/account/desktop-account.tsx
+  h_f0766e80fd3864 52,57-69
+apps/desktop/src/features/account/use-desktop-account.ts
+  h_f0766e80fd3864 21,34-48,50-61,63-110,112-114,150,155
+apps/desktop/src/features/chat/background-tasks.tsx
+  h_f0766e80fd3864 1,16,22-23,92,222-226
+apps/desktop/src/features/chat/changes.tsx
+  h_f0766e80fd3864 3,6,215-217,219-247,256,258-260,267-273
+apps/desktop/src/features/chat/chat-header.tsx
+  h_f0766e80fd3864 4,95
+apps/desktop/src/features/chat/dialog.tsx
+  h_f0766e80fd3864 21,25-33
+apps/desktop/src/features/chat/library-codec.ts
+  h_f0766e80fd3864 8-11,234-263,273-290,292-295,297,299-300
+apps/desktop/src/features/chat/library.test.ts
+  h_f0766e80fd3864 2,138-165
+apps/desktop/src/features/chat/library.ts
+  h_f0766e80fd3864 2-14,36-37
+apps/desktop/src/features/chat/message-list.tsx
+  h_f0766e80fd3864 4-5,54-61,83,85-92,94-109,111-114,116,118-177,179-196
+apps/desktop/src/features/chat/model-picker.tsx
+  h_f0766e80fd3864 173,248,255
+apps/desktop/src/features/chat/project-list.tsx
+  h_f0766e80fd3864 22,180,419,423-430
+apps/desktop/src/features/chat/response.tsx
+  h_f0766e80fd3864 3-11,17,44-125,135,139-140,146-147,155-161,165,175
+apps/desktop/src/features/chat/task-form.tsx
+  h_f0766e80fd3864 6,104,115
+apps/desktop/src/features/chat/use-workbench.ts
+  h_f0766e80fd3864 17,34,36-40,96-97
+apps/desktop/src/features/chat/workspace-panels.tsx
+  h_f0766e80fd3864 258-262
+apps/desktop/src/features/terminal/terminal-pane.tsx
+  h_f0766e80fd3864 73,75-76,78-79,83
+apps/desktop/src/features/terminal/use-terminal-panel.tsx
+  h_f0766e80fd3864 115,128-133,138,144-149
+apps/desktop/src/styles.css
+  h_f0766e80fd3864 41,54
+apps/web/src/features/account/account.tsx
+  h_f0766e80fd3864 268,293,309
+packages/i18n/src/messages/en/app.json
+  h_f0766e80fd3864 111,113,250
+packages/i18n/src/messages/zh-CN/app.json
+  h_f0766e80fd3864 111,113,250
+tests/desktop-background.spec.ts
+  h_f0766e80fd3864 77,149,151
+tests/desktop.spec.ts
+  h_f0766e80fd3864 345,348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0428b59c1642ad1c655d7ab31813daefcaa5505c",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}

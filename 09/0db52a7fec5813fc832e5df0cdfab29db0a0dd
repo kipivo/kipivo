@@ -1,0 +1,57 @@
+apps/desktop/src/features/chat/access-button.tsx
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 29-33,45,47,51,57-59,63-68
+  s_e9eb3855f7fa85::t_018c47c35aee23 1-2,4-28,34-44,46,48,50,52,54,56,69-71,90-93,98-100,102-106
+  s_e9eb3855f7fa85::t_a3736f51c020f0 60
+  s_e9eb3855f7fa85::t_05da7b36b5baa9 3,53,72-84,86-88,94-97,101
+  s_e9eb3855f7fa85::t_7ec905cff49280 49,55,61-62,85,89
+tests/desktop.spec.ts
+  s_e9eb3855f7fa85::t_d7d6b86fc6ed22 393,395-396
+  s_e9eb3855f7fa85::t_3461abbc8a8d59 384-387,397,418-419,423,425,431-433,437,441-443
+  s_e9eb3855f7fa85::t_7ec905cff49280 391-392,428
+  s_e9eb3855f7fa85::t_1cc4690d9c6c17 381-383
+  s_e9eb3855f7fa85::t_1159a192c496a9 388-390
+  s_e9eb3855f7fa85::t_046a9f3c6ceebf 394
+  s_e9eb3855f7fa85::t_5d31c80af6cf10 398-400,415-417
+  s_e9eb3855f7fa85::t_28baf94c56ef8a 420-422
+  s_e9eb3855f7fa85::t_00fac478385136 424
+  s_e9eb3855f7fa85::t_19f9196291dd6e 426-427
+  s_e9eb3855f7fa85::t_c03d035b43bc7a 429-430
+  s_e9eb3855f7fa85::t_a2bab8924722e3 434-436
+  s_e9eb3855f7fa85::t_f8bd722feb9584 438-440
+apps/desktop/src/features/chat/use-deferred-popup.ts
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 26-28,31,33,38
+  s_e9eb3855f7fa85::t_018c47c35aee23 1-16,18-21,23-25,30,32,39-42
+  s_e9eb3855f7fa85::t_60caef219e93b9 29
+  s_e9eb3855f7fa85::t_7ec905cff49280 35
+  s_e9eb3855f7fa85::t_a3736f51c020f0 17,22,34,36-37
+apps/desktop/src/features/chat/chat.tsx
+  s_e9eb3855f7fa85::t_018c47c35aee23 23
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 414-428
+apps/desktop/src/features/chat/model-picker.tsx
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 23-26,39-51,53-54
+  s_e9eb3855f7fa85::t_018c47c35aee23 3-4,14-15,22,27-31,34-35,68-69
+apps/desktop/src/features/chat/access-menu.tsx
+  s_e9eb3855f7fa85::t_7ec905cff49280 8,16,57
+  s_e9eb3855f7fa85::t_018c47c35aee23 2-5,19,46-47,59
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 48-56,58
+apps/desktop/src/features/chat/model-controls.tsx
+  s_e9eb3855f7fa85::t_6711ff450fb6b8 4-10
+  s_e9eb3855f7fa85::t_a3736f51c020f0 72
+  s_e9eb3855f7fa85::t_018c47c35aee23 1-3,11-71,73-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "090db52a7fec5813fc832e5df0cdfab29db0a0dd",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
