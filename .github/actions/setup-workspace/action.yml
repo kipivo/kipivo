@@ -5,7 +5,7 @@ inputs:
     description: Restore and save pnpm and Turbo caches through GitHub Actions.
     default: "true"
   native-only:
-    description: Install Turbo and the built-in agent build dependencies for desktop checks.
+    description: Install Turbo, Vite and the dependencies for both embedded desktop scripts.
     default: "false"
 runs:
   using: composite
@@ -36,10 +36,10 @@ runs:
         New-Item -ItemType Directory -Force -Path $bin | Out-Null
         corepack enable --install-directory $bin pnpm
         $bin >> $env:GITHUB_PATH
-    - name: Install Turbo and the built-in agent for native checks
+    - name: Install build dependencies for the agent and background service
       if: inputs.native-only == 'true'
       shell: pwsh
-      run: pnpm install --frozen-lockfile --filter 'kipivo>turbo' --filter 'desktop>vite' --filter '@kipivo/agent...' --fail-if-no-match
+      run: pnpm install --frozen-lockfile --filter 'kipivo>turbo' --filter 'desktop>vite' --filter '@kipivo/agent...' --filter '@kipivo/daemon...' --fail-if-no-match
     - if: inputs.native-only != 'true'
       shell: bash
       run: pnpm install --frozen-lockfile
