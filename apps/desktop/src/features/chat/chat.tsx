@@ -20,13 +20,13 @@ import {
 import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
 import { isDesktop, isDesktopWeb } from "../../lib/runtime.js";
 import { ContextButton, ContextChips, useMentions } from "./composer-context.js";
+import { ModelControls } from "./model-controls.js";
 import { Timeline } from "./timeline.js";
 import { useChat } from "./use-chat.js";
 import { useWorkspacePanels } from "./workspace-panels.js";
 
 const ContextPanel = lazy(() => import("./context-panel.js"));
 const ProviderSettings = lazy(() => import("./provider-settings.js"));
-const ModelPicker = lazy(() => import("./model-picker.js"));
 const Response = lazy(() => import("./response.js"));
 
 const chatWidth = "w-[calc(100%-3rem)] max-w-2xl max-sm:w-[calc(100%-2rem)]";
@@ -411,27 +411,21 @@ export function Chat({ account, terminal, owner, switched }: ChatProps) {
               )}
               <div className="ml-auto flex min-w-0 items-center gap-0.5">
                 {isDesktop && (
-                  <Suspense
-                    fallback={
-                      <span className="text-[13px] text-secondary">{t("models.choose")}</span>
-                    }
-                  >
-                    <ModelPicker
-                      {...catalog}
-                      selection={selection}
-                      onChange={changeModel}
-                      onManageProviders={() => setSettingsOpen(true)}
-                      hasHistory={!empty}
-                      permissions={{
-                        access,
-                        builtin: kind === "kipivo",
-                        disabled: busy || blocked,
-                        hasFolder: folder !== null,
-                        onChange: changeAccess,
-                        onChooseFolder: () => void reset("choose"),
-                      }}
-                    />
-                  </Suspense>
+                  <ModelControls
+                    {...catalog}
+                    selection={selection}
+                    onChange={changeModel}
+                    onManageProviders={() => setSettingsOpen(true)}
+                    hasHistory={!empty}
+                    permissions={{
+                      access,
+                      builtin: kind === "kipivo",
+                      disabled: busy || blocked,
+                      hasFolder: folder !== null,
+                      onChange: changeAccess,
+                      onChooseFolder: () => void reset("choose"),
+                    }}
+                  />
                 )}
               </div>
               {busy && readyToSend && isDesktop && phase !== "stopping" && (

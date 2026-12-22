@@ -376,6 +376,71 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await expect(page.getByRole("button", { name: "Choose folder" })).toBeVisible();
 });
 
+for (const [first, second, cancel] of [
+  ["access-menu", "model-picker", "Escape"],
+  ["model-picker", "access-menu", "Tab"],
+] as const) {
+  test(`the composer loads ${first} independently and can cancel ${second} while loading`, async ({
+    page,
+  }) => {
+    const requested: string[] = [];
+    const release = Promise.withResolvers<void>();
+    // Match both Vite's development modules and its hashed production chunks.
+    const popup = /\/(model-picker|access-menu)(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/;
+    await page.route(popup, async (route) => {
+      const url = route.request().url();
+      const name = url.includes("/" + first) ? first : second;
+      requested.push(name);
+      if (name === second) await release.promise;
+      await route.continue();
+    });
+    await terminalHost(page);
+    const menu = page.getByRole("menu");
+    const panel = page.getByRole("dialog", { name: "Choose model" });
+    const controls = {
+      "model-picker": {
+        trigger: modelPicker(page),
+        key: "Enter",
+        focus: panel.getByRole("textbox"),
+        popup: panel,
+      },
+      "access-menu": {
+        trigger: page.getByRole("button", { name: /File permissions/ }).first(),
+        key: "ArrowDown",
+        focus: menu.getByRole("menuitemradio").first(),
+        popup: menu,
+      },
+    };
+    const ready = controls[first];
+    const delayed = controls[second];
+    await expect(ready.trigger).toBeEnabled();
+    await expect(delayed.trigger).toBeEnabled();
+    expect(requested).toEqual([]);
+
+    await ready.trigger.press(ready.key);
+    await expect(ready.focus).toBeFocused();
+    expect(requested).toEqual([first]);
+    await page.keyboard.press("Escape");
+    await expect(ready.trigger).toBeFocused();
+
+    await delayed.trigger.press(delayed.key);
+    await expect.poll(() => requested).toEqual([first, second]);
+    await expect(delayed.trigger).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press(cancel);
+    await expect(delayed.trigger).toHaveAttribute("aria-busy", "false");
+    const loaded = page.waitForResponse(popup);
+    release.resolve();
+    await loaded;
+    await ready.trigger.click();
+    await expect(ready.popup).toBeVisible();
+    await expect(delayed.popup).toBeHidden();
+    await page.keyboard.press("Escape");
+    await delayed.trigger.press(delayed.key);
+    await expect(delayed.focus).toBeFocused();
+    expect(requested).toEqual([first, second]);
+  });
+}
+
 test("the model picker searches, saves favorites, and applies settings without losing the thread", async ({
   page,
 }) => {

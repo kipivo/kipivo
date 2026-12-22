@@ -1,139 +1,57 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { MotionRoot, Popover } from "@kipivo/ui";
-import { Check, Plug, Plus, Search, Star, Zap } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Check, Plus, Search, Star, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import {
-  effortNames,
   loadFavorites,
   matchesModel,
   saveFavorites,
   modelKey,
-  providerName,
   selectModel,
   sourceKey,
   type ChatModel,
-  type ModelSelection,
 } from "../../lib/agent.js";
-import AccessMenu, { type AccessProps } from "./access-menu.js";
+import { Permissions } from "./access-button.js";
+import { shortName, useModelLabels, type ModelControlsProps } from "./model-controls.js";
 import { ModelIcon } from "./model-icon.js";
 import { groupSources, ModelSources } from "./model-sources.js";
-
-type Props = {
-  models: ChatModel[];
-  refreshing: boolean;
-  refreshModels: () => Promise<void>;
-  selection: ModelSelection;
-  onChange: (selection: ModelSelection) => void;
-  onManageProviders: () => void;
-  hasHistory: boolean;
-  permissions: AccessProps;
-};
 
 const initialModelCount = 6;
 const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
-function shortName(name: string) {
-  return name.replace(/^GPT-(\d[\d.]*)(?:-| |$)/, "$1 ").trim();
-}
-
-function useLabels() {
+export default function ModelPicker({
+  anchor,
+  id,
+  dismiss,
+  ...props
+}: ModelControlsProps & {
+  anchor: RefObject<HTMLButtonElement | null>;
+  id: string;
+  dismiss: () => void;
+}) {
   const t = useTranslations("app");
-  function name(model: ChatModel) {
-    if (model.name) return model.name;
-    if (model.kind === "pi") return t("models.local");
-    if (model.kind === "acp") return t("models.external");
-    return t("models.primary");
-  }
-  function source(model: ChatModel) {
-    if (model.kind === "pi" && model.provider === "openai-codex")
-      return "OpenAI · " + t("models.local");
-    return providerName(model) || name(model);
-  }
-  function levelName(model: ChatModel, level: ModelSelection["effort"]) {
-    if (level === null) return t("models.default");
-    return model.kind === "pi" && level === "none" ? t("models.off") : effortNames[level];
-  }
-  return { t, name, source, levelName };
-}
-
-function Permissions({
-  selection: { model },
-  permissions,
-  compact = false,
-}: Pick<Props, "selection" | "permissions"> & { compact?: boolean }) {
-  const t = useTranslations("app");
-  if (model.kind !== "acp") return <AccessMenu {...permissions} compact={compact} />;
-  const label = t("external");
-  return (
-    <span className="flex min-h-8 items-center gap-1.5 px-1.5 text-xs text-secondary" title={label}>
-      <Plug size={15} />
-      <span className={compact ? "sr-only" : undefined}>{label}</span>
-    </span>
-  );
-}
-
-export default function ModelPicker(props: Props) {
-  const { selection, permissions } = props;
-  const { t, name, source, levelName } = useLabels();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
-  const popupId = useId();
-  const ambiguous = props.models.some(
-    (item) =>
-      sourceKey(item) !== sourceKey(selection.model) && name(item) === name(selection.model),
-  );
-  const label =
-    shortName(name(selection.model)) + (ambiguous ? " · " + source(selection.model) : "");
-  const effort = selection.effort && levelName(selection.model, selection.effort);
-  const description = [label, effort, selection.fast && t("models.fast")].filter(Boolean).join(" ");
   function close() {
-    setOpen(false);
-    trigger.current?.focus();
+    dismiss();
+    anchor.current?.focus();
   }
   return (
-    // Sliding menu rows overflow horizontally and WebKit can pause them when the window blurs.
     <MotionRoot reducedMotion="always">
-      <button
-        type="button"
-        disabled={permissions.disabled}
-        className="tool min-w-0 gap-1.25 px-1.5 text-ink aria-expanded:bg-hover disabled:opacity-60 [&>svg]:size-4"
-        ref={trigger}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? popupId : undefined}
-        aria-label={t("models.current", { name: description })}
-        title={description}
-        // The anchored popover may dismiss on pointer down, before the click.
-        onPointerDown={() => {
-          wasOpen.current = open;
-        }}
-        onClick={(event) => setOpen(event.detail === 0 ? !open : !wasOpen.current)}
+      <Popover
+        open
+        anchor={anchor}
+        id={id}
+        aria-label={t("models.choose")}
+        onClose={dismiss}
+        side="top"
+        align="end"
+        offset={7}
+        width="min(34.5rem, 100vw - 1.5rem)"
+        unstyled
+        focusOnOpen={false}
+        className={`flex ${props.hasHistory ? "h-[min(24.5rem,var(--available-height))]" : "h-[min(24.5rem,50dvh+3rem,var(--available-height))]"} flex-col overflow-hidden rounded-[10px] border border-line bg-surface text-sm text-ink shadow-[0_12px_40px_-10px_#0004,0_3px_8px_#00000009] data-open:opacity-100! data-closed:invisible [&_button:focus-visible]:-outline-offset-2`}
       >
-        <ModelIcon model={selection.model} />
-        <span className="truncate">{label}</span>
-        {effort && <span className="font-normal text-secondary max-[540px]:hidden">{effort}</span>}
-        {selection.fast && <Zap className="fill-current text-amber-500" />}
-      </button>
-      <Permissions selection={selection} permissions={permissions} compact />
-      {open && (
-        <Popover
-          open
-          anchor={trigger}
-          id={popupId}
-          aria-label={t("models.choose")}
-          onClose={() => setOpen(false)}
-          side="top"
-          align="end"
-          offset={7}
-          width="min(34.5rem, 100vw - 1.5rem)"
-          unstyled
-          focusOnOpen={false}
-          className={`flex ${props.hasHistory ? "h-[min(24.5rem,var(--available-height))]" : "h-[min(24.5rem,50dvh+3rem,var(--available-height))]"} flex-col overflow-hidden rounded-[10px] border border-line bg-surface text-sm text-ink shadow-[0_12px_40px_-10px_#0004,0_3px_8px_#00000009] data-open:opacity-100! data-closed:invisible [&_button:focus-visible]:-outline-offset-2`}
-        >
-          <Panel {...props} close={close} />
-        </Popover>
-      )}
+        <Panel {...props} close={close} />
+      </Popover>
     </MotionRoot>
   );
 }
@@ -147,8 +65,8 @@ function Panel({
   onManageProviders,
   permissions,
   close,
-}: Props & { close: () => void }) {
-  const { t, name, source, levelName } = useLabels();
+}: ModelControlsProps & { close: () => void }) {
+  const { t, name, source, levelName } = useModelLabels();
   const { model, effort, fast } = selection;
   const levels =
     model.kind === "pi" && model.levels.length ? [null, ...model.levels] : model.levels;
