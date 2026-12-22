@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { decodeLibrary, encodeLibrary } from "./library-codec.js";
+import { decodeLibrary, decodeLibraryWithRecovery, encodeLibrary } from "./library-codec.js";
 import { blankThread, completedExchanges, writer, type Library, type Task } from "./library.js";
 
 function sample(title = "Example"): Library {
@@ -134,4 +134,32 @@ test("failed writes keep the original revision and never overwrite another windo
   await write(sample("x".repeat(513)));
   expect(save).toHaveBeenCalledTimes(2);
   expect(report).toHaveBeenLastCalledWith("error");
+});
+
+test("recovery skips a single corrupted thread while keeping intact siblings", () => {
+  const intact = { ...blankThread(), title: "Good chat" };
+  const broken = {
+    ...blankThread(),
+    title: "Broken chat",
+    messages: [{ role: "user" as const, text: "orphan" }],
+  };
+  const payload = JSON.stringify({
+    version: 1,
+    projects: [],
+    threads: [intact, broken, { id: "", bad: true }],
+  });
+  expect(() => decodeLibrary(payload)).toThrow();
+  const recovered = decodeLibraryWithRecovery(payload);
+  expect(recovered.skipped).toBe(2);
+  expect(recovered.data.threads.map((t) => t.id)).toEqual([intact.id]);
+
+  // Files where every thread is invalid or thread IDs collide still fail closed.
+  expect(() =>
+    decodeLibraryWithRecovery(JSON.stringify({ version: 1, projects: [], threads: [broken] })),
+  ).toThrow();
+  expect(() =>
+    decodeLibraryWithRecovery(
+      JSON.stringify({ version: 1, projects: [], threads: [intact, intact] }),
+    ),
+  ).toThrow();
 });

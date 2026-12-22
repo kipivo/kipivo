@@ -70,13 +70,17 @@ export default function TerminalPane({ active, expanded }: { active: boolean; ex
     term.onResize(session.resize);
     const resize = new ResizeObserver(fit);
     resize.observe(host);
-    const theme = new MutationObserver(() => {
+    const syncTheme = () => {
       term.options.theme = colors();
-    });
+    };
+    const theme = new MutationObserver(syncTheme);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", syncTheme);
     return () => {
       resize.disconnect();
       theme.disconnect();
+      scheme.removeEventListener("change", syncTheme);
       session.dispose();
       terminal.current = null;
       term.dispose();

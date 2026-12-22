@@ -74,7 +74,7 @@ async function tasks(page: Page) {
           type: "detail",
           task,
           goal: entry?.goal,
-          answer: status === "completed" ? "Synthetic result" : null,
+          answer: status === "completed" ? "**Synthetic** result" : null,
         });
       default:
         throw new Error("Unexpected task action");
@@ -146,7 +146,9 @@ test("background work survives a reload and interrupted work waits for a manual 
   await group.getByText(/Completed and canceled/).click();
   await row.press("Enter");
   await expect(detail).toContainText("Attempt 2");
+  await expect(detail.locator("strong")).toHaveText("Synthetic");
   await expect(detail).toContainText("Synthetic result");
+  await expect(detail.getByRole("button", { name: "Copy response" })).toBeVisible();
   await button("Delete task").press("Enter");
   await expect(detail).toContainText("Delete this task");
   await button("Delete task").press("Enter");

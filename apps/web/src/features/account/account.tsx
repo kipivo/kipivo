@@ -265,7 +265,7 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  className="cursor-pointer rounded-sm py-1 text-xs font-medium text-secondary underline-offset-4 hover:text-ink hover:underline"
+                  className="cursor-pointer rounded-sm py-1 text-xs font-medium text-secondary underline-offset-4 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   disabled={busy}
                   onClick={() => switchMode("forgot")}
                 >
@@ -290,7 +290,7 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
         <div className="mt-3 text-center">
           <button
             type="button"
-            className="cursor-pointer rounded-sm py-1.5 text-sm font-medium text-secondary underline-offset-4 hover:text-ink hover:underline"
+            className="cursor-pointer rounded-sm py-1.5 text-sm font-medium text-secondary underline-offset-4 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             disabled={busy}
             onClick={() => switchMode("magicLink")}
           >
@@ -306,7 +306,7 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
             <button
               key={provider}
               type="button"
-              className="cursor-pointer rounded-xl border border-line bg-surface py-2.5 text-sm font-medium hover:bg-hover disabled:opacity-50"
+              className="cursor-pointer rounded-xl border border-line bg-surface py-2.5 text-sm font-medium hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
               disabled={busy}
               onClick={() => void signInSocial(provider)}
             >

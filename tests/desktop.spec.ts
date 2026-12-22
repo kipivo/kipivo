@@ -342,8 +342,10 @@ test("local chat sends, renders inert markdown and stops while the account is un
   await text.press("Enter");
   const stream = page.getByRole("log");
   await expect(stream.locator("strong")).toHaveText("11");
+  await expect(stream).toContainText("Read more (https://example.test/)");
   await expect(page.getByRole("button", { name: "Kipivo account" })).toBeEnabled();
   await expect(stream.locator("img, a")).toHaveCount(0);
+  await expect(stream.getByRole("button", { name: "Copy code" })).toBeVisible();
   await expect(stream.getByRole("listitem")).toHaveCount(2);
   await expect(stream.getByRole("cell")).toHaveText("11");
   await page.setViewportSize({ width: 480, height: 480 });

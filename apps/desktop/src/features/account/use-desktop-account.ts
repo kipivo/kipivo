@@ -18,6 +18,7 @@ function selectWorkspace(current: Workspace, owner: string | null): Workspace {
 
 export function useDesktopAccount() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
   const revision = useRef(0);
   const statusRequest = useRef<Promise<AccountStatus> | undefined>(undefined);
   const refreshAfter = useRef(0);
@@ -30,70 +31,87 @@ export function useDesktopAccount() {
   const confirming = action === "confirming";
   const canCancel = opening || (account.state === "pending" && !confirming);
 
-  const run = useCallback(async (command: Command) => {
-    const request = ++revision.current;
-    if (command !== "status") {
-      statusRequest.current = undefined;
-      setAction(command);
-    }
-    // A system credential prompt can return focus before its IPC request settles.
-    refreshAfter.current = Infinity;
-    setError(undefined);
-    if (command === "cancelSignIn") dialog.current?.close();
-    try {
-      const result = await (command === "status"
-        ? (statusRequest.current ??= desktopAccount.status(() => {
-            // Remove cancel controls before the host can commit the provisional save.
-            if (request === revision.current) flushSync(() => setAction("confirming"));
-          }))
-        : desktopAccount[command]());
-      if (request !== revision.current) return;
-      refreshAfter.current = Date.now() + focusIntervalMs;
-      setAccount(result);
-      if (result.state !== "pending" && !(result.state === "offline" && result.keepWorkspace)) {
-        const owner =
-          result.state === "signedIn"
-            ? result.owner
-            : result.state === "signedOut"
-              ? "guest"
-              : null;
-        setWorkspace((current) => selectWorkspace(current, owner));
-      }
-      if (result.state === "pending" && !dialog.current?.open) dialog.current?.showModal();
-      if (command === "signOut") {
-        if (result.state === "signedOut") dialog.current?.close();
-        else setError("errors.ACCOUNT_CHANGED");
-      }
-    } catch (reason) {
-      if (request !== revision.current) return;
-      // Only explicit actions may retry after a credential prompt failed or was dismissed.
-      if (reason !== "ACCOUNT_STORAGE" && reason !== "ACCOUNT_CLEANUP")
-        refreshAfter.current = Date.now() + focusIntervalMs;
-      setError(
-        command === "signOut" && reason === "ACCOUNT_STORAGE"
-          ? "errors.ACCOUNT_SIGN_OUT_STORAGE"
-          : desktopErrorKey(reason, "ACCOUNT_UNAVAILABLE"),
-      );
-      if (reason === "ACCOUNT_CONFIG" || reason === "ACCOUNT_LOCAL_ONLY") {
-        setWorkspace((current) => selectWorkspace(current, "guest"));
-      } else if (reason === "ACCOUNT_CLEANUP" || reason === "ACCOUNT_CHANGED") {
-        setWorkspace((current) => selectWorkspace(current, null));
-      }
-      setAccount((current) =>
-        (current.state === "signedIn" || current.state === "offline") &&
-        reason !== "ACCOUNT_LOCAL_ONLY" &&
-        reason !== "ACCOUNT_CLEANUP" &&
-        reason !== "ACCOUNT_CHANGED"
-          ? current
-          : { state: "signedOut" },
-      );
-    } finally {
-      if (request === revision.current) {
-        statusRequest.current = undefined;
-        setAction(undefined);
-      }
-    }
+  const closeDialog = useCallback(() => {
+    const element = dialog.current;
+    if (!element?.open) return;
+    element.close();
+    const previous = trigger.current;
+    trigger.current = null;
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
   }, []);
+
+  const run = useCallback(
+    async (command: Command) => {
+      const request = ++revision.current;
+      if (command !== "status") {
+        statusRequest.current = undefined;
+        setAction(command);
+      }
+      // A system credential prompt can return focus before its IPC request settles.
+      refreshAfter.current = Infinity;
+      setError(undefined);
+      if (command === "cancelSignIn") closeDialog();
+      try {
+        const result = await (command === "status"
+          ? (statusRequest.current ??= desktopAccount.status(() => {
+              // Remove cancel controls before the host can commit the provisional save.
+              if (request === revision.current) flushSync(() => setAction("confirming"));
+            }))
+          : desktopAccount[command]());
+        if (request !== revision.current) return;
+        refreshAfter.current = Date.now() + focusIntervalMs;
+        setAccount(result);
+        if (result.state !== "pending" && !(result.state === "offline" && result.keepWorkspace)) {
+          const owner =
+            result.state === "signedIn"
+              ? result.owner
+              : result.state === "signedOut"
+                ? "guest"
+                : null;
+          setWorkspace((current) => selectWorkspace(current, owner));
+        }
+        if (result.state === "pending" && !dialog.current?.open) {
+          if (!trigger.current && document.activeElement instanceof HTMLElement) {
+            trigger.current = document.activeElement;
+          }
+          dialog.current?.showModal();
+        }
+        if (command === "signOut") {
+          if (result.state === "signedOut") closeDialog();
+          else setError("errors.ACCOUNT_CHANGED");
+        }
+      } catch (reason) {
+        if (request !== revision.current) return;
+        // Only explicit actions may retry after a credential prompt failed or was dismissed.
+        if (reason !== "ACCOUNT_STORAGE" && reason !== "ACCOUNT_CLEANUP")
+          refreshAfter.current = Date.now() + focusIntervalMs;
+        setError(
+          command === "signOut" && reason === "ACCOUNT_STORAGE"
+            ? "errors.ACCOUNT_SIGN_OUT_STORAGE"
+            : desktopErrorKey(reason, "ACCOUNT_UNAVAILABLE"),
+        );
+        if (reason === "ACCOUNT_CONFIG" || reason === "ACCOUNT_LOCAL_ONLY") {
+          setWorkspace((current) => selectWorkspace(current, "guest"));
+        } else if (reason === "ACCOUNT_CLEANUP" || reason === "ACCOUNT_CHANGED") {
+          setWorkspace((current) => selectWorkspace(current, null));
+        }
+        setAccount((current) =>
+          (current.state === "signedIn" || current.state === "offline") &&
+          reason !== "ACCOUNT_LOCAL_ONLY" &&
+          reason !== "ACCOUNT_CLEANUP" &&
+          reason !== "ACCOUNT_CHANGED"
+            ? current
+            : { state: "signedOut" },
+        );
+      } finally {
+        if (request === revision.current) {
+          statusRequest.current = undefined;
+          setAction(undefined);
+        }
+      }
+    },
+    [closeDialog],
+  );
 
   useEffect(() => {
     void run("status");
@@ -129,11 +147,12 @@ export function useDesktopAccount() {
         error !== "errors.ACCOUNT_CLEANUP"
       )
         setError(undefined);
-      dialog.current?.close();
+      closeDialog();
     }
   }
 
   function open() {
+    if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement;
     dialog.current?.showModal();
     if (user || offline) void run("status");
     else if (!error) void run("startSignIn");

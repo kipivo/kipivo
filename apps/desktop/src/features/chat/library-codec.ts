@@ -5,8 +5,10 @@ import { settleSteps } from "./library.js";
 
 const maxIdLength = 256;
 const maxLabelLength = 512;
-const maxCriteriaLength = 1500;
-const maxMemoryLength = 1500;
+export const maxThreadTitle = 90;
+export const maxTaskGoal = 8000;
+export const maxCriteriaLength = 1500;
+export const maxMemoryLength = 1500;
 const maxRunSteps = 512;
 const maxRunReferences = 12;
 
@@ -229,6 +231,36 @@ export function encodeLibrary(data: Library) {
   return JSON.stringify({ version: 1, threads, projects });
 }
 
+const envelope = z.object({
+  version: z.literal(1),
+  threads: z.array(z.unknown()),
+  projects: z.array(project),
+});
+
+function validateAndNormalizeThread(t: Thread, projects: Set<string>): boolean {
+  const users = t.messages.flatMap((m, i) => (m.role === "user" ? [i] : []));
+  if (
+    (t.project && !projects.has(t.project)) ||
+    users.length !== t.runs.length ||
+    t.runs.some((r, i) => r.at !== users[i]) ||
+    new Set(t.tasks.map((task) => task.id)).size !== t.tasks.length
+  ) {
+    return false;
+  }
+  for (const r of t.runs) {
+    if (r.status === "running") {
+      r.status = "interrupted";
+      t.unread = true;
+    }
+    r.steps = settleSteps(r.steps, r.status !== "done");
+  }
+  // On restart every pending operation needs a new explicit user action.
+  for (const task of t.tasks) {
+    if (task.status === "running" || task.status === "queued") task.status = "blocked";
+  }
+  return true;
+}
+
 export function decodeLibrary(content: string): Library {
   const data = library.parse(JSON.parse(content));
   const projects = new Set(data.projects.map((p) => p.key));
@@ -238,25 +270,32 @@ export function decodeLibrary(content: string): Library {
   )
     throw new Error("Invalid library");
   for (const t of data.threads) {
-    const users = t.messages.flatMap((m, i) => (m.role === "user" ? [i] : []));
-    if (
-      (t.project && !projects.has(t.project)) ||
-      users.length !== t.runs.length ||
-      t.runs.some((r, i) => r.at !== users[i]) ||
-      new Set(t.tasks.map((task) => task.id)).size !== t.tasks.length
-    )
-      throw new Error("Invalid conversation");
-    for (const r of t.runs) {
-      if (r.status === "running") {
-        r.status = "interrupted";
-        t.unread = true;
-      }
-      r.steps = settleSteps(r.steps, r.status !== "done");
-    }
-    // On restart every pending operation needs a new explicit user action.
-    for (const task of t.tasks) {
-      if (task.status === "running" || task.status === "queued") task.status = "blocked";
-    }
+    if (!validateAndNormalizeThread(t, projects)) throw new Error("Invalid conversation");
   }
   return data;
+}
+
+// Isolate single-thread corruption on load when sibling threads are intact.
+// Ambiguous IDs, corrupt envelopes, or files where every thread is invalid still fail closed.
+export function decodeLibraryWithRecovery(content: string): { data: Library; skipped: number } {
+  const parsed = envelope.parse(JSON.parse(content));
+  const projects = new Set(parsed.projects.map((p) => p.key));
+  if (projects.size !== parsed.projects.length) throw new Error("Invalid library");
+  const seenIds = new Set<string>();
+  const threads: Thread[] = [];
+  let skipped = 0;
+  for (const raw of parsed.threads) {
+    if (raw && typeof raw === "object" && "id" in raw && typeof raw.id === "string") {
+      if (seenIds.has(raw.id)) throw new Error("Invalid library");
+      seenIds.add(raw.id);
+    }
+    const result = thread.safeParse(raw);
+    if (!result.success || !validateAndNormalizeThread(result.data, projects)) {
+      skipped++;
+      continue;
+    }
+    threads.push(result.data);
+  }
+  if (parsed.threads.length > 0 && threads.length === 0) throw new Error("Invalid conversation");
+  return { data: { version: 1, projects: parsed.projects, threads }, skipped };
 }

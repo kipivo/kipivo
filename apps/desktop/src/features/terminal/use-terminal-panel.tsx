@@ -112,6 +112,7 @@ export function useTerminalPanel(enabled: boolean) {
           </div>
           <button
             className={toolbarButton}
+            aria-label={t("terminal.new")}
             title={t("terminal.new")}
             disabled={tabs.length >= 4}
             onClick={add}
@@ -124,17 +125,28 @@ export function useTerminalPanel(enabled: boolean) {
           >
             {t("terminal.local")}
           </span>
-          <button className={toolbarButton} title={t("terminal.close")} onClick={close}>
+          <button
+            className={toolbarButton}
+            aria-label={t("terminal.close")}
+            title={t("terminal.close")}
+            onClick={close}
+          >
             <Trash2 />
           </button>
           <button
             className={toolbarButton}
+            aria-label={t(maximized ? "terminal.restore" : "terminal.maximize")}
             title={t(maximized ? "terminal.restore" : "terminal.maximize")}
             onClick={() => setMaximized(!maximized)}
           >
             {maximized ? <Minimize2 /> : <Maximize2 />}
           </button>
-          <button className={toolbarButton} title={t("terminal.hide")} onClick={hide}>
+          <button
+            className={toolbarButton}
+            aria-label={t("terminal.hide")}
+            title={t("terminal.hide")}
+            onClick={hide}
+          >
             <ChevronDown />
           </button>
         </div>

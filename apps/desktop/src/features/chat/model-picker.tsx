@@ -170,7 +170,7 @@ function Panel({
   }
 
   const rail =
-    "relative grid size-9 shrink-0 place-items-center rounded-md text-secondary hover:bg-hover hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink aria-pressed:after:absolute aria-pressed:after:right-0 aria-pressed:after:h-5 aria-pressed:after:w-0.75 aria-pressed:after:rounded-full aria-pressed:after:bg-blue-600";
+    "relative grid size-9 shrink-0 place-items-center rounded-md text-secondary hover:bg-hover hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink aria-pressed:after:absolute aria-pressed:after:right-0 aria-pressed:after:h-5 aria-pressed:after:w-0.75 aria-pressed:after:rounded-full aria-pressed:after:bg-accent";
 
   if (managing)
     return (
@@ -245,14 +245,14 @@ function Panel({
           </button>
         </div>
         <div className="flex min-h-0 min-w-0 flex-col border-r border-line">
-          <label className="mx-3 flex h-10.5 shrink-0 items-center gap-1.5 border-b border-line text-secondary focus-within:border-blue-600 narrow:mx-1.5">
+          <label className="mx-3 flex h-10.5 shrink-0 items-center gap-1.5 border-b border-line text-secondary focus-within:border-accent narrow:mx-1.5">
             <Search size={16} className="shrink-0 opacity-65" />
             <input
               ref={search}
               type="text"
               aria-label={t("models.search")}
               placeholder={t("models.search")}
-              className="min-w-0 flex-1 bg-transparent text-ink caret-blue-600 outline-none placeholder:text-secondary"
+              className="min-w-0 flex-1 bg-transparent text-ink caret-accent outline-none placeholder:text-secondary"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);

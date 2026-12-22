@@ -1,7 +1,7 @@
 import type { Conversation } from "@kipivo/client/agent";
 import { usePreferences, useTranslations } from "@kipivo/i18n/desktop";
 import { Preferences } from "@kipivo/ui";
-import { PenSquare, Settings2 } from "lucide-react";
+import { KeyRound, PenSquare } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
 import type { AgentKind, ChatModel } from "../../lib/agent.js";
 import { isDesktop } from "../../lib/runtime.js";
@@ -92,7 +92,7 @@ export function ChatHeader({
             disabled={busy || blocked}
             onClick={onOpenSettings}
           >
-            <Settings2 />
+            <KeyRound />
           </button>
         )}
       </div>

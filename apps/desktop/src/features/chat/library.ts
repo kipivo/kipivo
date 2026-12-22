@@ -1,6 +1,17 @@
 import type { AgentStep } from "@kipivo/client/agent";
-import type { Library, Memory, Thread } from "./library-codec.js";
-export type { Library, Thread, Memory, Project, Run, Task } from "./library-codec.js";
+import { maxThreadTitle, type Library, type Memory, type Thread } from "./library-codec.js";
+export {
+  maxCriteriaLength,
+  maxMemoryLength,
+  maxTaskGoal,
+  maxThreadTitle,
+  type Library,
+  type Memory,
+  type Project,
+  type Run,
+  type Task,
+  type Thread,
+} from "./library-codec.js";
 
 export const blankMemory: Memory = { goal: "", constraints: "", decisions: "", references: "" };
 export function blankThread(project: string | null = null): Thread {
@@ -22,8 +33,8 @@ export function blankThread(project: string | null = null): Thread {
 export function titleOf(thread: Thread) {
   return (
     thread.title ||
-    thread.messages[0]?.text.split("\n")[0]?.slice(0, 90) ||
-    thread.tasks[0]?.goal.slice(0, 90) ||
+    thread.messages[0]?.text.split("\n")[0]?.slice(0, maxThreadTitle) ||
+    thread.tasks[0]?.goal.slice(0, maxThreadTitle) ||
     ""
   );
 }

@@ -1,8 +1,9 @@
 import { useTranslations } from "@kipivo/i18n/desktop";
 import { Check, FileDiff, GitBranch, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { workspace, type Inspection } from "../../lib/agent.js";
 import { Dialog } from "./dialog.js";
+import { maxMemoryLength, type Memory } from "./library.js";
 import type { Proposal } from "./proposals.js";
 import { Diff } from "./review.js";
 import { Step } from "./timeline.js";
@@ -211,10 +212,39 @@ export function Changes({
   );
 }
 
-export function ProjectMemory({ chat }: { chat: ChatController }) {
+const memorySaveDebounceMs = 250;
+
+function ProjectMemoryEditor({ initial, save }: { initial: Memory; save: (next: Memory) => void }) {
   const t = useTranslations("app");
-  const { project, memory } = chat.work;
-  if (!project) return <p className="studio-note p-4">{t("memory.empty")}</p>;
+  const [draft, setDraft] = useState(initial);
+  const dirty = useRef<Memory | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveRef = useRef(save);
+
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+
+  function flush() {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    if (dirty.current) {
+      const pending = dirty.current;
+      dirty.current = null;
+      saveRef.current(pending);
+    }
+  }
+
+  useEffect(() => () => flush(), []);
+
+  function edit(key: keyof Memory, value: string) {
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    dirty.current = next;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, memorySaveDebounceMs);
+  }
+
   return (
     <div className="space-y-4 p-4">
       <p className="studio-note">{t("memory.hint")}</p>
@@ -223,13 +253,21 @@ export function ProjectMemory({ chat }: { chat: ChatController }) {
           <span className="font-medium">{t(`memory.${key}`)}</span>
           <textarea
             rows={3}
-            maxLength={1500}
+            maxLength={maxMemoryLength}
             className="studio-input resize-y"
-            value={project.memory[key]}
-            onChange={(e) => memory({ ...project.memory, [key]: e.target.value })}
+            value={draft[key]}
+            onBlur={flush}
+            onChange={(e) => edit(key, e.target.value)}
           />
         </label>
       ))}
     </div>
   );
+}
+
+export function ProjectMemory({ chat }: { chat: ChatController }) {
+  const t = useTranslations("app");
+  const { project, memory } = chat.work;
+  if (!project) return <p className="studio-note p-4">{t("memory.empty")}</p>;
+  return <ProjectMemoryEditor key={project.key} initial={project.memory} save={memory} />;
 }

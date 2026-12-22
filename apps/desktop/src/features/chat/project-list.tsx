@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dialog } from "./dialog.js";
-import { matchesThread, titleOf, type Thread } from "./library.js";
+import { matchesThread, maxThreadTitle, titleOf, type Thread } from "./library.js";
 import type { ChatController } from "./use-chat.js";
 import { threadsOf } from "./workbench.js";
 
@@ -177,7 +177,7 @@ export function ProjectList({
             </button>
             <button
               className="studio-row"
-              onClick={() => setRename({ ...thread, title: title.slice(0, 90) })}
+              onClick={() => setRename({ ...thread, title: title.slice(0, maxThreadTitle) })}
             >
               <Pencil />
               {t("studio.rename")}
@@ -416,13 +416,18 @@ export function ProjectList({
               className="studio-input"
               data-initial
               aria-label={t("studio.rename")}
-              maxLength={90}
+              maxLength={maxThreadTitle}
               value={rename.title}
               onChange={(e) => setRename({ ...rename, title: e.target.value })}
             />
-            <button className="studio-primary ml-auto" disabled={!rename.title.trim()}>
-              {t("studio.save")}
-            </button>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="tool" onClick={() => setRename(null)}>
+                {t("studio.cancel")}
+              </button>
+              <button className="studio-primary" disabled={!rename.title.trim()}>
+                {t("studio.save")}
+              </button>
+            </div>
           </form>
         </Dialog>
       )}

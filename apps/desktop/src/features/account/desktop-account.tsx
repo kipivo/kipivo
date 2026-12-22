@@ -49,10 +49,23 @@ export function DesktopAccount({
       <dialog
         ref={dialog}
         aria-labelledby="account-title"
-        className="m-auto w-[min(23rem,90vw)] rounded-2xl border border-line bg-surface p-6 text-center text-ink shadow-lg backdrop:bg-black/25"
+        className="m-auto w-[min(23rem,90vw)] rounded-2xl border border-line bg-surface p-6 text-center text-ink shadow-xl backdrop:bg-[rgb(21_18_14/24%)]"
         onCancel={(event) => {
           event.preventDefault();
           dismiss();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !(busy && !opening)) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < rect.left ||
+              event.clientX > rect.right ||
+              event.clientY < rect.top ||
+              event.clientY > rect.bottom
+            ) {
+              dismiss();
+            }
+          }
         }}
       >
         <button

@@ -14,6 +14,7 @@ export function useWorkbench(owner: string | null) {
   const [desk, dispatch] = useReducer(workbench, undefined, initialDesk);
   const [status, setStatus] = useState<SaveStatus>(isDesktop && owner ? "opening" : "unavailable");
   const [enabled, setEnabled] = useState(false);
+  const [partial, setPartial] = useState(false);
   const [retry, setRetry] = useState(0);
   const save = useRef<ReturnType<typeof writer> | null>(null);
   const persisted = useRef(false);
@@ -30,9 +31,13 @@ export function useWorkbench(owner: string | null) {
         const { content, revision } = await storage.load();
         if (ignore) return;
         if (content !== null) {
-          const { decodeLibrary } = await import("./library-codec.js");
+          const { decodeLibraryWithRecovery } = await import("./library-codec.js");
           if (ignore) return;
-          dispatch({ type: "load", data: decodeLibrary(content) });
+          const restored = decodeLibraryWithRecovery(content);
+          setPartial(restored.skipped > 0);
+          dispatch({ type: "load", data: restored.data });
+        } else {
+          setPartial(false);
         }
         save.current = writer(storage, revision, setStatus);
         persisted.current = content !== null;
@@ -88,6 +93,8 @@ export function useWorkbench(owner: string | null) {
       guest: owner === "guest",
       status,
       enabled,
+      partial,
+      dismissPartial: () => setPartial(false),
       setEnabled,
       retry: () => {
         persisted.current = true;

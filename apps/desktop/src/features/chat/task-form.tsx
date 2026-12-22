@@ -3,6 +3,7 @@ import { CalendarClock, ListPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { modelKey, providerName, selectModel } from "../../lib/agent.js";
 import { Dialog } from "./dialog.js";
+import { maxCriteriaLength, maxTaskGoal } from "./library.js";
 import { newTask } from "./tasks.js";
 import type { ChatController } from "./use-chat.js";
 
@@ -100,7 +101,7 @@ export function TaskForm({ chat, close }: { chat: ChatController; close: () => v
               className="studio-input resize-y"
               data-initial
               required
-              maxLength={8000}
+              maxLength={maxTaskGoal}
               rows={3}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
@@ -111,7 +112,7 @@ export function TaskForm({ chat, close }: { chat: ChatController; close: () => v
             <textarea
               className="studio-input resize-y"
               placeholder={t("tasks.criteriaHint")}
-              maxLength={1500}
+              maxLength={maxCriteriaLength}
               rows={2}
               value={criteria}
               onChange={(e) => setCriteria(e.target.value)}

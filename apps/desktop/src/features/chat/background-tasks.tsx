@@ -1,4 +1,4 @@
-import type { Detail, Task } from "@kipivo/client/tasks";
+import { maxTitle, type Detail, type Task } from "@kipivo/client/tasks";
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import {
   AlertCircle,
@@ -13,11 +13,13 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { promptLimit } from "../../lib/agent.js";
 import { Dialog } from "./dialog.js";
 import { pending, type Background } from "./use-background.js";
 import type { ChatController } from "./use-chat.js";
+
+const Response = lazy(() => import("./response.js"));
 
 type Props = { service: Background; chat: ChatController };
 type Panel = { service: Background; close: () => void };
@@ -87,7 +89,7 @@ function NewTask({ service, chat, close }: Props & Panel) {
               data-initial
               className="studio-input"
               required
-              maxLength={100}
+              maxLength={maxTitle}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -217,7 +219,11 @@ function TaskDetail({ task, service, close }: Panel & { task: Task }) {
             {detail.answer && (
               <section>
                 <h4 className="studio-section mb-1">{t("background.result")}</h4>
-                <p className="select-text whitespace-pre-wrap">{detail.answer}</p>
+                <Suspense
+                  fallback={<p className="select-text whitespace-pre-wrap">{detail.answer}</p>}
+                >
+                  <Response text={detail.answer} />
+                </Suspense>
               </section>
             )}
           </>

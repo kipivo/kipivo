@@ -255,6 +255,11 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
           {t("studio.saveError")}
         </button>
       )}
+      {storage.partial && (
+        <button type="button" className="studio-chip text-accent" onClick={storage.dismissPartial}>
+          {t("studio.partialHistory")}
+        </button>
+      )}
       {chat.detached && (
         <button
           className="studio-chip text-accent"

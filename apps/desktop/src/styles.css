@@ -38,7 +38,7 @@
     & :is(h1, h2, h3, h4, h5, h6) {
       @apply mt-[1em] text-[1.05em] font-[650];
     }
-    & :is(p, ul, ol, table, pre, blockquote) + * {
+    & :is(p, ul, ol, table, pre, .code-block, blockquote) + * {
       @apply mt-3;
     }
     & ol {
@@ -51,7 +51,7 @@
       @apply block overflow-auto;
     }
     & pre {
-      @apply rounded-xl bg-hover p-3.5;
+      @apply rounded-xl bg-hover p-3.5 pr-11;
     }
     & code {
       @apply text-[0.9em];

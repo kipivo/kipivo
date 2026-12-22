@@ -18,10 +18,19 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const t = useTranslations("app");
   useLayoutEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const element = ref.current!;
     element.showModal();
     element.querySelector<HTMLElement>("[data-initial]")?.focus();
-    return () => element.close();
+    return () => {
+      element.close();
+      if (previous?.isConnected && !element.contains(previous)) {
+        const active = document.activeElement;
+        if (!active || active === document.body || element.contains(active)) {
+          previous.focus({ preventScroll: true });
+        }
+      }
+    };
   }, []);
   return (
     <dialog
