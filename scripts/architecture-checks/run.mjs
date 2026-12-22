@@ -12,6 +12,7 @@ const dependencies = {
   "apps/api": ["auth", "contract", "db"],
   "apps/cli": ["agent", "client", "contract", "link", "protocol", "daemon"],
   "apps/desktop": ["auth", "client", "i18n", "ui"],
+  "apps/relay": [],
   "apps/web": ["auth", "contract", "i18n", "ui"],
   "packages/agent": [],
   "packages/auth": ["db"],

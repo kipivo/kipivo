@@ -1,0 +1,28 @@
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+WORKDIR /app
+RUN npm install -g pnpm@12.30.1
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY apps/relay/package.json apps/relay/package.json
+COPY packages/tsconfig/package.json packages/tsconfig/package.json
+
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter relay...
+
+COPY apps/relay apps/relay
+COPY packages/tsconfig packages/tsconfig
+
+RUN pnpm --filter relay build
+
+FROM node:24-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=::
+ENV PORT=3102
+
+COPY --from=build /app/apps/relay/dist/index.mjs /app/apps/relay/dist/index.mjs
+
+EXPOSE 3102
+CMD ["node", "apps/relay/dist/index.mjs"]
