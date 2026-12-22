@@ -14,6 +14,8 @@ export async function workspaceHost(page: Page) {
     let approvals = 0;
     let active = false;
     let pi: Channel | undefined;
+    let piModel = { provider: "", id: "" };
+    let thinkingLevel = "medium";
     let closePi: (error: string) => void;
     const output = (channel: Channel, data: object) =>
       channel.onmessage({ type: "stdout", line: JSON.stringify(data) });
@@ -105,7 +107,26 @@ export async function workspaceHost(page: Page) {
                 ]
               : [];
           if (command === "model_catalog") {
-            if (args.source === "pi") return { table: "local  vision-one  128k  8k  no  yes" };
+            if (args.source === "pi") {
+              const base = {
+                provider: "google-ai-ultra",
+                rank: null,
+                images: true,
+                reasoning: true,
+              };
+              const thinking = { off: false, minimal: false };
+              return {
+                pi: [
+                  { ...base, provider: "local", id: "vision-one", reasoning: false, thinking: {} },
+                  { ...base, id: "gemini-4-carbon", thinking },
+                  {
+                    ...base,
+                    id: "gemini-4-neon",
+                    thinking: { ...thinking, xhigh: !sessionStorage.limitNeon },
+                  },
+                ],
+              };
+            }
             return {
               models: ["Alpha", "Beta", "Gamma"].map((name, i) => ({
                 slug: name.toLowerCase(),
@@ -196,17 +217,26 @@ export async function workspaceHost(page: Page) {
           if (command === "write_agent" && pi) {
             const request = JSON.parse(args.line);
             const { id, type } = request;
-            output(pi, { type: "response", command: type, id, success: true });
+            if (type === "set_model") piModel = { provider: request.provider, id: request.modelId };
+            if (type === "set_thinking_level") thinkingLevel = request.level;
+            const data = type === "get_state" ? { model: piModel, thinkingLevel } : undefined;
+            output(pi, { type: "response", command: type, id, success: true, data });
             if (type === "prompt") {
               const ok =
                 request.images?.[0]?.mimeType === "image/jpeg" &&
                 request.images[0].data.length > 10;
+              const text =
+                piModel.provider === "google-ai-ultra"
+                  ? [piModel.id, thinkingLevel].join(" ")
+                  : ok
+                    ? "Image received"
+                    : "No image";
               output(pi, {
                 type: "message_end",
                 message: {
                   role: "assistant",
                   stopReason: "stop",
-                  content: [{ type: "text", text: ok ? "Image received" : "No image" }],
+                  content: [{ type: "text", text }],
                 },
               });
               output(pi, { type: "agent_settled", aborted: false });

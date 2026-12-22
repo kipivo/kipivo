@@ -97,9 +97,13 @@ The built-in agent, Codex and Pi share the same setting across models, providers
 
 ## Use Pi in chat
 
-1. Install the [Pi CLI](https://pi.dev/) and check `pi --version`. This integration was tested with Pi 1.10.0. For an npm installation, use `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
+1. Install the [Pi CLI](https://pi.dev/) and check `pi --version`. This integration was tested with Pi 1.10.0 and 1.11.0. For an npm installation, use `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
 2. Run `pi` in a terminal. Configure a model provider with `/login` if needed. Open `/model` and press **Ctrl+S** on the model to make it the default for new sessions. You can also use a local model configured in Pi.
 3. In the desktop app, open the model picker and choose a model from your configured provider or **Configured model**. Select a trusted folder or start with pasted text. Send a question and a follow-up. Press **Escape** in the editor to stop generation. A confirmed stop keeps the session available for a follow-up.
+
+Choose a Pi model in the picker, then select a level under **Reasoning**. Each model offers its own levels. For example, Google AI Ultra’s Gemini 4 Neon supports **Extra High**, while Gemini 4 Carbon goes up to **High**. **Default** uses the original Pi setting. Your choice applies to follow-ups with that model in the current session. Selecting a different model resets the choice to **Default**.
+
+If Pi only reports whether a model supports reasoning, the picker offers **Low**, **Medium** and **High** for reasoning models. Kipivo checks the applied level with Pi before sending. If the change fails, refresh the model list or choose **Default**, then send again.
 
 Each provider in Pi’s offline model listing appears as a separate source. To use an additional provider, run `pi` in the terminal, use `/login` or configure a [compatible endpoint](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md) in Pi, and refresh the picker. Kipivo leaves credentials and endpoint configuration with Pi.
 

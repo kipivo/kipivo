@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { afterEach, test, vi } from "vitest";
-import { defaultModel, selectModel } from "./models.ts";
+import { defaultModel, selectModel, type ModelSelection } from "./models.ts";
 import { createSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
 async function open() {
   const events: AgentEvent[] = [];
-  const writes: { id: string; type: string; message?: string }[] = [];
+  const writes: { id: string; type: string; message?: string; level?: string }[] = [];
   let channel!: Parameters<Transport["start"]>[1];
   let exit = Promise.withResolvers<void>();
   const stop = vi.fn(async () => {
@@ -379,6 +379,108 @@ test("model changes wait for acknowledgement and never send a prompt to a reject
     ["set_model", "prompt", "prompt", "set_model", "set_model"],
   );
   assert.equal(h.start.mock.calls.length, 1);
+});
+
+async function reasoningChat() {
+  const h = await open();
+  const provider = "example";
+  const send = async (effort: ModelSelection["effort"], id = "one") => {
+    const selection = selectModel({
+      ...defaultModel("pi"),
+      provider,
+      id,
+      levels: ["none", "low", "medium", "high", "xhigh"],
+    });
+    const turn = h.chat.sendMessage("example", () => {}, { selection: { ...selection, effort } });
+    if (!h.writes.length) h.ready();
+    await Promise.resolve();
+    return turn;
+  };
+  function state(thinkingLevel: string, id = "one") {
+    assert.equal(h.writes.at(-1)?.type, "get_state");
+    h.response({ data: { model: { provider, id }, thinkingLevel } });
+  }
+  function apply(level: string) {
+    assert.equal(h.writes.at(-1)?.type, "set_thinking_level");
+    assert.equal(h.writes.at(-1)?.level, level);
+    h.response();
+    state(level);
+  }
+  async function finish(turn: Awaited<ReturnType<typeof send>>) {
+    assert.equal(h.writes.at(-1)?.type, "prompt");
+    h.response();
+    h.end("reply");
+    h.settled();
+    await turn.finished;
+  }
+  return { ...h, send, state, apply, finish };
+}
+
+test("Pi verifies overrides, reuses the conversation and restores the original level", async () => {
+  const h = await reasoningChat();
+  const first = await h.send("xhigh");
+  h.response();
+  h.state("medium");
+  h.response({ id: "stale" });
+  h.apply("xhigh");
+  await h.finish(first);
+  const before = h.writes.length;
+  await h.finish(await h.send("xhigh"));
+  assert.equal(h.writes.length, before + 1);
+  const off = await h.send("none");
+  h.apply("off");
+  await h.finish(off);
+  const reset = await h.send(null);
+  h.apply("medium");
+  await h.finish(reset);
+  const low = await h.send("low");
+  h.apply("low");
+  await h.finish(low);
+  const switched = await h.send(null, "two");
+  h.apply("medium");
+  assert.equal(h.writes.at(-1)?.type, "set_model");
+  h.response({ data: { provider: "example", id: "two" } });
+  await h.finish(switched);
+  assert.equal(h.start.mock.calls.length, 1);
+});
+
+test("Pi withholds prompts on unsupported, rejected or silently clamped levels", async () => {
+  const h = await reasoningChat();
+  const failed = (reason: unknown) => reason === "PI_EFFORT_FAILED";
+  const clamped = await h.send("xhigh");
+  h.response();
+  h.state("medium");
+  h.response();
+  h.state("high");
+  await assert.rejects(clamped.finished, failed);
+  const rejected = await h.send("low");
+  h.response({ success: false });
+  await assert.rejects(rejected.finished, failed);
+  for (const level of ["max", "ultra"] as const) {
+    await assert.rejects((await h.send(level)).finished, failed);
+  }
+  assert.ok(h.writes.every((w) => w.type !== "prompt"));
+  const reset = await h.send(null);
+  h.apply("medium");
+  await h.finish(reset);
+});
+
+test("stopping during Pi reasoning changes never releases a prompt or leaks the override", async () => {
+  for (const duringReadback of [false, true]) {
+    const h = await reasoningChat();
+    const turn = await h.send("high");
+    h.response();
+    h.state("medium");
+    if (duringReadback) h.response();
+    assert.ok(await turn.stop());
+    if (duringReadback) h.state("high");
+    else h.response();
+    await assert.rejects(turn.finished, (reason) => reason === "STOPPED");
+    assert.ok(h.writes.every((w) => w.type !== "prompt"));
+    const next = await h.send(null);
+    h.apply("medium");
+    await h.finish(next);
+  }
 });
 
 test("a changed Pi provider starts a new process only when sending", async () => {

@@ -270,6 +270,39 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
 }
 
 #[test]
+fn pi_catalog_projects_capabilities_from_the_requested_response_only() {
+    use kipivo_agent::CatalogSource;
+    let mut reply = json!({
+        "id": "catalog", "type": "response", "command": "get_available_models", "success": true,
+        "data": { "models": [{
+            "provider": "google-ai-ultra", "id": "gemini-4-neon",
+            "input": ["text", "image"], "reasoning": true,
+            "baseUrl": "private", "headers": {"internal": "private"},
+            "thinkingLevelMap": {"off": null, "minimal": null, "xhigh": "private", "other": "private"}
+        }] }
+    });
+    let bytes = format!("{{\"type\":\"event\"}}\r\n{reply}\r\n").into_bytes();
+    assert_eq!(
+        json!(catalog::project(CatalogSource::Pi, bytes).unwrap()),
+        ipc::contract()["piCatalog"]
+    );
+    for (key, value) in [
+        ("id", json!("unrelated")),
+        ("command", json!("get_state")),
+        ("success", json!(false)),
+        ("data", json!({})),
+    ] {
+        let previous = std::mem::replace(&mut reply[key], value);
+        assert!(catalog::project(CatalogSource::Pi, serde_json::to_vec(&reply).unwrap()).is_none());
+        reply[key] = previous;
+    }
+    assert_eq!(
+        json!(catalog::project(CatalogSource::PiList, b"table".to_vec()).unwrap()),
+        json!({"table":"table"})
+    );
+}
+
+#[test]
 fn model_discovery_limits_metadata_and_launch_options() {
     let sample = json!({"models":[{
         "slug":"gpt-example","display_name":"Example","priority":1,"visibility":"list",

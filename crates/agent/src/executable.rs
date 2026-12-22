@@ -259,6 +259,14 @@ pub(super) fn catalog(directory: &Path, source: CatalogSource) -> Result<Command
             cmd
         }
         CatalogSource::Pi => {
+            let (command, _) = pi(
+                directory,
+                ChatAccess::ReadOnly,
+                env::var_os("KIPIVO_PI_BIN"),
+            )?;
+            return Ok(command);
+        }
+        CatalogSource::PiList => {
             let mut cmd = installed(directory, "pi", env::var_os("KIPIVO_PI_BIN"))?;
             restrict_pi(&mut cmd, ChatAccess::ReadOnly);
             cmd.arg("--list-models");

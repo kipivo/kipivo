@@ -52,6 +52,18 @@
     },
     "close_terminal": { "args": { "id": 42 }, "ok": false }
   },
+  "piCatalog": {
+    "pi": [
+      {
+        "provider": "google-ai-ultra",
+        "id": "gemini-4-neon",
+        "rank": null,
+        "images": true,
+        "reasoning": true,
+        "thinking": { "off": false, "minimal": false, "xhigh": true }
+      }
+    ]
+  },
   "taskActions": {
     "sync": { "type": "sync", "cursor": null },
     "start": { "type": "start" },

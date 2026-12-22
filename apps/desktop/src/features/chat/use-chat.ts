@@ -93,6 +93,7 @@ function useChatStartup(agent: Agent | null, entry: string | null) {
 }
 
 function useModelCatalog(agent: Agent | null, ready: boolean) {
+  const [chosen, setChosen] = useState<ModelSelection | null>(null);
   const [groups, setGroups] = useState(
     () => agent?.choices.map((kind) => [defaultModel(kind)]) ?? [],
   );
@@ -107,6 +108,20 @@ function useModelCatalog(agent: Agent | null, ready: boolean) {
         agent.choices.map(async (kind, index) => {
           const found = await discoverModels(kind);
           setGroups((current) => current.with(index, found));
+          if (kind === "pi") {
+            setChosen((current) => {
+              if (current?.model.kind !== "pi") return current;
+              const key = modelKey(current.model);
+              const model = found.find((item) => modelKey(item) === key);
+              if (!model) return current;
+              const effort = current.effort;
+              return {
+                ...current,
+                model,
+                effort: effort && model.levels.includes(effort) ? effort : null,
+              };
+            });
+          }
         }),
       );
     } finally {
@@ -117,7 +132,7 @@ function useModelCatalog(agent: Agent | null, ready: boolean) {
   useEffect(() => {
     if (ready) void refreshModels();
   }, [ready, refreshModels]);
-  return { models: groups.flat(), refreshing, refreshModels };
+  return { chosen, setChosen, models: groups.flat(), refreshing, refreshModels };
 }
 
 export function useChat(owner: string | null, switched: boolean) {
@@ -134,7 +149,7 @@ export function useChat(owner: string | null, switched: boolean) {
     agent,
     switched ? (owner ?? "temporary") : null,
   );
-  const external = useModelCatalog(agent, startup === "ready");
+  const { chosen, setChosen, ...external } = useModelCatalog(agent, startup === "ready");
   const background = useBackground(owner, startup === "ready");
   const catalog = { ...external, models: [...profiles.map(builtinModel), ...external.models] };
   const work = useWorkbench(owner);
@@ -154,7 +169,6 @@ export function useChat(owner: string | null, switched: boolean) {
   const tickets = useRef(new Map<string, Ticket>());
   const drafts = useRef(new Map<string, Draft>());
   const intervene = useRef<Turn | null>(null);
-  const [chosen, setChosen] = useState<ModelSelection | null>(null);
   const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
   const [access, setAccess] = useState<ChatAccess>("readOnly");

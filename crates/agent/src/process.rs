@@ -58,7 +58,8 @@ pub async fn start_service(
     Ok(script)
 }
 
-// Metadata probes use a scratch directory and no input or chat process slot.
+// Metadata probes run outside the chat slot. Only the fixed Pi catalog request
+// is written to stdin, followed by EOF. The renderer cannot send a prompt here.
 pub async fn model_catalog(
     directory: PathBuf,
     source: CatalogSource,
@@ -66,7 +67,9 @@ pub async fn model_catalog(
     let cmd = tokio::task::spawn_blocking(move || executable::catalog(&directory, source))
         .await
         .map_err(|_| AgentError::ProcessStartFailed)??;
-    read_once(cmd, None).await
+    let request = matches!(source, CatalogSource::Pi)
+        .then(|| b"{\"id\":\"catalog\",\"type\":\"get_available_models\"}\n".to_vec());
+    read_once(cmd, request).await
 }
 
 pub async fn provider_settings(

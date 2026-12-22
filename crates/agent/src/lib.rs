@@ -24,6 +24,7 @@ pub enum ChatAccess {
 pub enum CatalogSource {
     Codex,
     Pi,
+    PiList,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

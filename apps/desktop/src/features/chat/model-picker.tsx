@@ -58,7 +58,11 @@ function useLabels() {
       return "OpenAI · " + t("models.local");
     return providerName(model) || name(model);
   }
-  return { t, name, source };
+  function levelName(model: ChatModel, level: ModelSelection["effort"]) {
+    if (level === null) return t("models.default");
+    return model.kind === "pi" && level === "none" ? t("models.off") : effortNames[level];
+  }
+  return { t, name, source, levelName };
 }
 
 function Permissions({
@@ -79,7 +83,7 @@ function Permissions({
 
 export default function ModelPicker(props: Props) {
   const { selection, permissions } = props;
-  const { t, name, source } = useLabels();
+  const { t, name, source, levelName } = useLabels();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
@@ -90,7 +94,7 @@ export default function ModelPicker(props: Props) {
   );
   const label =
     shortName(name(selection.model)) + (ambiguous ? " · " + source(selection.model) : "");
-  const effort = selection.effort && effortNames[selection.effort];
+  const effort = selection.effort && levelName(selection.model, selection.effort);
   const description = [label, effort, selection.fast && t("models.fast")].filter(Boolean).join(" ");
   function close() {
     setOpen(false);
@@ -153,8 +157,10 @@ function Panel({
   permissions,
   close,
 }: Props & { close: () => void }) {
-  const { t, name, source } = useLabels();
+  const { t, name, source, levelName } = useLabels();
   const { model, effort, fast } = selection;
+  const levels =
+    model.kind === "pi" && model.levels.length ? [null, ...model.levels] : model.levels;
   const [favorites, setFavorites] = useState(loadFavorites);
   const [filter, setFilter] = useState<string>(model.kind);
   const [query, setQuery] = useState("");
@@ -438,19 +444,19 @@ function Panel({
             <span className="truncate text-xs max-[540px]:hidden">{shortName(name(model))}</span>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain py-2 [scrollbar-width:thin]">
-            {model.levels.map((level) => (
+            {levels.map((level) => (
               <button
-                key={level}
+                key={level ?? "default"}
                 type="button"
                 disabled={permissions.disabled}
                 aria-pressed={effort === level}
-                className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left hover:bg-hover narrow:px-1 [@media(height<=620px)]:h-7.5"
+                className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left hover:bg-hover narrow:px-1 max-[400px]:text-xs [@media(height<=620px)]:h-7.5"
                 onClick={() => {
                   onChange({ ...selection, effort: level });
                 }}
               >
-                <span className="min-w-0 flex-1 truncate">{effortNames[level]}</span>
-                {level === model.defaultEffort && (
+                <span className="min-w-0 flex-1 truncate">{levelName(model, level)}</span>
+                {level && level === model.defaultEffort && (
                   <span className="text-xs text-secondary narrow:hidden">
                     {t("models.default")}
                   </span>

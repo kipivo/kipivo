@@ -66,11 +66,11 @@ export type AgentError = "INVALID_PROMPT" | "FOLDER_UNAVAILABLE" | "PROCESS_UNAV
 
 export type Catalog = Catalog_Serialize | Catalog_Deserialize;
 
-export type CatalogSource = "codex" | "pi";
+export type CatalogSource = "codex" | "pi" | "piList";
 
-export type Catalog_Deserialize = ({ models: Model_Deserialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
+export type Catalog_Deserialize = ({ models: Model_Deserialize[] }) & { pi?: never; table?: never } | ({ pi: PiModel_Deserialize[] }) & { models?: never; table?: never } | ({ table: string }) & { models?: never; pi?: never };
 
-export type Catalog_Serialize = ({ models: Model_Serialize[] }) & { table?: never } | ({ table: string }) & { models?: never };
+export type Catalog_Serialize = ({ models: Model_Serialize[] }) & { pi?: never; table?: never } | ({ pi: PiModel_Serialize[] }) & { models?: never; table?: never } | ({ table: string }) & { models?: never; pi?: never };
 
 export type Change = Change_Serialize | Change_Deserialize;
 
@@ -149,6 +149,26 @@ export type Model_Serialize = {
 	default_reasoning_level: string | null,
 	supported_reasoning_levels: Level[],
 	additional_speed_tiers: string[],
+};
+
+export type PiModel = PiModel_Serialize | PiModel_Deserialize;
+
+export type PiModel_Deserialize = {
+	provider: string,
+	id: string,
+	rank?: number | null,
+	images: boolean,
+	reasoning: boolean,
+	thinking: { [key in string]: boolean },
+};
+
+export type PiModel_Serialize = {
+	provider: string,
+	id: string,
+	rank: number | null,
+	images: boolean,
+	reasoning: boolean,
+	thinking: { [key in string]: boolean },
 };
 
 export type ProviderAction = ProviderAction_Serialize | ProviderAction_Deserialize;

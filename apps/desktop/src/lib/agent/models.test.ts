@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import ipc from "../../../contracts/ipc.json" with { type: "json" };
 import {
   catalogModels,
   defaultModel,
@@ -66,7 +67,39 @@ test("the offline model table drops diagnostics and distinguishes matching IDs o
     ["qwen2.5-coder:7b", "test/model-2", "test/model-2"],
   );
   assert.equal(new Set(models.map(modelKey)).size, 3);
+  assert.deepEqual(models[0]?.levels, []);
+  assert.deepEqual(models[1]?.levels, ["low", "medium", "high"]);
   assert.deepEqual(catalogModels({ table: "No models available." }), []);
+});
+
+test("Pi derives reasoning controls from each provider's model capabilities", () => {
+  const neon = ipc.piCatalog.pi[0]!;
+  const models = catalogModels({
+    pi: [
+      neon,
+      { ...neon, id: "gemini-3.5-flash-lite", thinking: { off: false, xhigh: false } },
+      { ...neon, id: "gemini-4-carbon", thinking: { ...neon.thinking, xhigh: false } },
+      { ...neon, id: "gemini-4-hydrogen" },
+      { ...neon, id: "gemini-helium", thinking: { off: false, minimal: true, xhigh: true } },
+      { ...neon, provider: "google-antigravity", thinking: { max: true, medium: false } },
+      { ...neon, id: "plain", reasoning: false },
+      { ...neon, id: "invalid name" },
+      neon,
+    ],
+  });
+  assert.deepEqual(
+    models.map((m) => [providerName(m), m.id, m.levels]),
+    [
+      ["Google AI Ultra", "gemini-3.5-flash-lite", ["minimal", "low", "medium", "high"]],
+      ["Google AI Ultra", "gemini-4-carbon", ["low", "medium", "high"]],
+      ["Google AI Ultra", "gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]],
+      ["Google AI Ultra", "gemini-4-neon", ["low", "medium", "high", "xhigh"]],
+      ["Google AI Ultra", "gemini-helium", ["minimal", "low", "medium", "high", "xhigh"]],
+      ["Google AI Ultra", "plain", []],
+      ["Google Antigravity", "gemini-4-neon", ["none", "minimal", "low", "high", "max"]],
+    ],
+  );
+  assert.ok(models.every((m) => selectModel(m).effort === null && m.supportsImages));
 });
 
 test("Pi models are searchable by runner, provider and display name without changing RPC identifiers", () => {

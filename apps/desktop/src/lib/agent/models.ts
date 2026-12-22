@@ -4,6 +4,7 @@ import { modelCatalog, type ProviderInfo, type Transport } from "./transport.ts"
 type Launch = Extract<Parameters<Transport["start"]>[0], { kind: "codex" }>;
 export type Effort = NonNullable<NonNullable<Launch["model"]>["effort"]>;
 type Catalog = Awaited<ReturnType<typeof modelCatalog>>;
+type PiModel = NonNullable<Catalog["pi"]>[number];
 
 export const effortNames = {
   none: "None",
@@ -74,6 +75,7 @@ const providerNames = new Map([
   ["anthropic", "Anthropic"],
   ["google", "Google"],
   ["google-ai-ultra", "Google AI Ultra"],
+  ["google-antigravity", "Google Antigravity"],
   ["google-gemini-cli", "Google Gemini"],
   ["google-vertex", "Google Vertex AI"],
   ["openai", "OpenAI API"],
@@ -109,6 +111,49 @@ function isEffort(value: string): value is Effort {
   return Object.hasOwn(effortNames, value);
 }
 
+export const piEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+export function piLevel(effort: (typeof piEfforts)[number]) {
+  return effort === "none" ? "off" : effort;
+}
+
+function piLevels({ reasoning, thinking }: PiModel): Effort[] {
+  if (!reasoning) return [];
+  // Pi enables the ordinary levels unless the provider explicitly disables
+  // them. Extra High and Max require an explicit mapping.
+  const levels = piEfforts.filter(
+    (level) => thinking[piLevel(level)] ?? (level !== "xhigh" && level !== "max"),
+  );
+  return levels.some((level) => level !== "none") ? levels : [];
+}
+
+function piRows(catalog: Exclude<Catalog, { models: unknown }>) {
+  if (catalog.pi) {
+    return catalog.pi
+      .toSorted(
+        (a, b) =>
+          a.provider.localeCompare(b.provider) ||
+          (a.rank ?? 0) - (b.rank ?? 0) ||
+          a.id.localeCompare(b.id),
+      )
+      .map((row) => ({ ...row, levels: piLevels(row) }));
+  }
+  // Older CLIs only report a yes/no flag. Offer the common levels and
+  // confirm the actual setting with Pi before sending a prompt.
+  const rows: { provider: string; id: string; levels: Effort[]; images: boolean }[] = [];
+  for (const line of catalog.table.split("\n")) {
+    const match = /^(\S+)\s+(\S+)\s+\S+\s+\S+\s+(yes|no)\s+(yes|no)$/i.exec(line.trim());
+    if (!match?.[1] || !match[2]) continue;
+    rows.push({
+      provider: match[1],
+      id: match[2],
+      levels: match[3]?.toLowerCase() === "yes" ? ["low", "medium", "high"] : [],
+      images: match[4]?.toLowerCase() === "yes",
+    });
+  }
+  return rows;
+}
+
 // Only public display metadata leaves the adapter. Never surface CLI diagnostics.
 export function catalogModels(catalog: Catalog): ChatModel[] {
   if (catalog.models) {
@@ -139,16 +184,9 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
     }
     return result;
   }
-  // The offline listing prints provider, model, context, max-out, thinking, images.
   const models = new Map<string, ChatModel>();
-  for (const line of catalog.table.split("\n")) {
-    const match =
-      /^([\w.-]{1,64})\s+([\w./:@+-]{1,188})\s+\S+\s+\S+\s+(?:yes|no)\s+(?:yes|no)\s*$/i.exec(
-        line.trim(),
-      );
-    if (!match) continue;
-    const [, provider, id] = match;
-    if (!id || !provider) continue;
+  for (const { provider, id, levels, images } of piRows(catalog)) {
+    if (!/^[\w.-]{1,64}$/.test(provider) || !/^[\w./:@+-]{1,188}$/.test(id)) continue;
     const name = modelName(id)
       .replace(/^gpt-/i, "GPT-")
       .replace(/^claude-/i, "Claude ")
@@ -167,7 +205,8 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
       provider,
       id,
       name,
-      supportsImages: /\s+yes$/i.test(line.trim()),
+      levels,
+      supportsImages: images,
     };
     models.set(modelKey(model), model);
   }
@@ -177,7 +216,12 @@ export function catalogModels(catalog: Catalog): ChatModel[] {
 export async function discoverModels(kind: ExternalKind) {
   if (kind !== "acp") {
     try {
-      const models = catalogModels(await modelCatalog(kind));
+      const catalog = await modelCatalog(kind).catch((error: unknown) => {
+        if (kind === "pi" && (error === "PROCESS_FAILED" || error === "PROCESS_TIMEOUT"))
+          return modelCatalog("piList");
+        throw error;
+      });
+      const models = catalogModels(catalog);
       if (models.length) return models;
     } catch {
       // Older tools may still be able to send using their own default model.

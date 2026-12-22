@@ -534,6 +534,9 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
         ) {
           if (command === "model_catalog" && args.source === "pi") {
             if (++scans === 1) throw "PROCESS_UNAVAILABLE";
+            throw "PROCESS_FAILED";
+          }
+          if (command === "model_catalog" && args.source === "piList") {
             return {
               table: [
                 "google-ai-ultra gemini-4-neon 1M 64K yes yes",
@@ -621,6 +624,12 @@ test("the picker refreshes Pi providers and disambiguates identical models witho
   await search.press("Enter");
   await expect(panel).toBeHidden();
   await expect(picker).toContainText("Gemini 4 Neon · Google AI Ultra");
+  await picker.press("Enter");
+  const levels = panel.getByRole("region", { name: "推理强度" });
+  await expect(levels.getByRole("button")).toHaveText(["默认", "Low", "Medium", "High"]);
+  await levels.getByRole("button", { name: "High" }).press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveAccessibleName(/Google AI Ultra High$/);
   await expect(page.getByRole("textbox", { name: "发送消息" })).toHaveValue("Keep my draft");
   await expect(log).toContainText("Earlier reply");
   await expect(page.getByRole("button", { name: /文件权限/ })).toHaveText("只读");

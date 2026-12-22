@@ -61,7 +61,11 @@ export function ModelSources({
           type="button"
           className="tool text-xs"
           disabled={refreshing}
-          onClick={() => void refreshModels()}
+          onClick={() => {
+            // The refresh button becomes disabled. Keep Escape inside this view in WebKit.
+            backButton.current?.focus({ preventScroll: true });
+            void refreshModels();
+          }}
         >
           <RefreshCw size={14} className={refreshing ? "motion-safe:animate-spin" : undefined} />
           {t(refreshing ? "models.refreshing" : "models.refresh")}

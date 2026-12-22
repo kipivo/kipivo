@@ -485,6 +485,70 @@ test("keyboard commands, project notes, quoted replies, file references and drop
   await expect(page.getByRole("button", { name: /Choose model, Beta/ })).toBeEnabled();
 });
 
+test("Pi reasoning follows the model and reaches the existing conversation", async ({ page }) => {
+  const { open, send, editor, log } = controls(page);
+  await open();
+  const picker = page.getByRole("button", { name: /^Choose model,/ });
+  const panel = page.getByRole("dialog", { name: "Choose model" });
+  const search = panel.getByRole("textbox");
+  const levels = panel.getByRole("region", { name: "Reasoning" });
+  await picker.click();
+  await search.fill("Neon");
+  await search.press("Enter");
+  await expect(picker).toHaveAccessibleName("Choose model, Gemini 4 Neon");
+  await picker.click();
+  await expect(levels.getByRole("button")).toHaveText([
+    "Default",
+    "Low",
+    "Medium",
+    "High",
+    "Extra High",
+  ]);
+  const extra = levels.getByRole("button", { name: "Extra High" });
+  await extra.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveAccessibleName("Choose model, Gemini 4 Neon Extra High");
+  await send("First");
+  await expect(log).toContainText("gemini-4-neon xhigh");
+  await editor.fill("Keep my draft");
+  await page.setViewportSize({ width: 320, height: 540 });
+  await picker.click();
+  const refresh = async () => {
+    await panel.getByRole("button", { name: "Manage model sources" }).click();
+    await panel.getByRole("button", { name: "Refresh models" }).click();
+    await panel.getByRole("button", { name: "Back to models" }).click();
+  };
+  await refresh();
+  await expect(extra).toHaveAttribute("aria-pressed", "true");
+  await expect(extra).toBeInViewport({ ratio: 1 });
+  expect(await extra.locator("span").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel
+    .getByRole("button", { name: "Gemini 4 Carbon · Google AI Ultra", exact: true })
+    .click();
+  await expect(levels.getByRole("button")).toHaveText(["Default", "Low", "Medium", "High"]);
+  await expect(levels.getByRole("button", { name: "Default" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveValue("Keep my draft");
+  await editor.press("Enter");
+  await expect(log).toContainText("gemini-4-carbon medium");
+  await expect(log).toContainText("gemini-4-neon xhigh");
+  await picker.click();
+  await panel.getByRole("button", { name: "Gemini 4 Neon · Google AI Ultra", exact: true }).click();
+  await extra.click();
+  await page.evaluate(() => {
+    sessionStorage.limitNeon = "true";
+  });
+  await refresh();
+  await expect(extra).toHaveCount(0);
+  await expect(levels.getByRole("button", { name: "Default" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("image paste blocks unsupported models and only forwards image bytes to a capable Pi session", async ({
   page,
 }) => {

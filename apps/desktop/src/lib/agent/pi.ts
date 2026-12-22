@@ -6,6 +6,7 @@ import {
   startTimeout,
 } from "./interactive.ts";
 import { piReply } from "./pi-messages.ts";
+import { piSettings, type PiSetting } from "./pi-settings.ts";
 import { isRecord, parseRecord } from "./records.ts";
 import type { ChatAccess, PromptImage, Provider } from "./session.ts";
 import type { Transport } from "./transport.ts";
@@ -21,7 +22,7 @@ function connect(transport: Transport, access: ChatAccess) {
   let sequence = 0;
   let hasHistory = false;
   let retryable = false;
-  let selected: { provider: string; id: string } | undefined;
+  const prepare = piSettings();
   let current: Run | undefined;
   const child = openInteractive(
     transport,
@@ -44,13 +45,10 @@ function connect(transport: Transport, access: ChatAccess) {
   ) => {
     if (requested !== access) throw "ACCESS_REQUIRED";
     if (child.failure) throw "PI_DISCONNECTED";
-    const model = selection?.model;
-    const switchId =
-      model?.id && (model.id !== selected?.id || model.provider !== selected.provider)
-        ? String(++sequence)
-        : undefined;
-    const promptId = String(++sequence);
-    const abortId = String(++sequence);
+    const settings = prepare(selection);
+    let pending: { id: string; type: PiSetting["type"] } | undefined;
+    let promptId: string | undefined;
+    let abortId: string | undefined;
     const reply = piReply(receive);
     let phase: "opening" | "selecting" | "sent" | "accepted" = "opening";
     let abort: "requested" | "acknowledged" | undefined;
@@ -84,16 +82,25 @@ function connect(transport: Transport, access: ChatAccess) {
       command:
         | { type: "prompt"; message: string; images?: PromptImage[] }
         | { type: "abort" }
-        | { type: "set_model"; provider: string; modelId: string },
+        | PiSetting,
     ) {
-      const id =
-        command.type === "prompt" ? promptId : command.type === "abort" ? abortId : switchId;
+      const id = String(++sequence);
+      if (command.type === "prompt") promptId = id;
+      else if (command.type === "abort") abortId = id;
+      else pending = { id, type: command.type };
       void child.write(JSON.stringify({ id, ...command })).catch(() => {
         if (current === run) child.disconnect(abort ? "STOPPED" : "PI_FAILED");
       });
     }
 
-    function sendPrompt() {
+    function advance(data?: unknown) {
+      const next = settings.next(data);
+      if (abort) return finish("STOPPED");
+      if (!next.done) {
+        phase = "selecting";
+        return write(next.value);
+      }
+      if (next.value) return finish(next.value);
       phase = "sent";
       write({ type: "prompt", message: prompt, ...(image && { images: [image] }) });
     }
@@ -103,22 +110,15 @@ function connect(transport: Transport, access: ChatAccess) {
       if (value.type === "response") {
         const { command, id, success } = value;
         if (command === "parse") throw "PI_FAILED";
-        if (phase === "selecting" && id === switchId) {
-          if (command !== "set_model" || typeof success !== "boolean") throw "PI_FAILED";
-          if (success) {
-            // Pi can return model metadata. Never deliver a prompt to a different
-            // provider that happens to expose the same model ID.
-            const { data } = value;
-            if (
-              data !== undefined &&
-              (!isRecord(data) || data.provider !== model?.provider || data.id !== model?.id)
-            )
-              throw "PI_FAILED";
-            selected = model;
+        if (phase === "selecting") {
+          if (!pending || id !== pending.id) return;
+          if (command !== pending.type || typeof success !== "boolean") throw "PI_FAILED";
+          pending = undefined;
+          if (!success) {
+            if (abort) return finish("STOPPED");
+            return finish(command === "set_model" ? "PI_PROMPT_FAILED" : "PI_EFFORT_FAILED");
           }
-          if (abort) return finish("STOPPED");
-          if (!success) return finish("PI_PROMPT_FAILED");
-          return sendPrompt();
+          return advance(value.data);
         }
         if (id === promptId && phase === "sent") {
           if (command !== "prompt" || typeof success !== "boolean") throw "PI_FAILED";
@@ -139,6 +139,8 @@ function connect(transport: Transport, access: ChatAccess) {
           if (command !== "abort" || success !== true) return child.disconnect("STOPPED");
           abort = "acknowledged";
         } else return;
+      } else if (phase === "selecting") {
+        return;
       } else if (value.type === "agent_settled") {
         if (typeof value.aborted !== "boolean") throw "PI_FAILED";
         aborted = value.aborted;
@@ -156,10 +158,7 @@ function connect(transport: Transport, access: ChatAccess) {
     current = run;
     void child.started.then(() => {
       if (current !== run) return;
-      if (switchId && model) {
-        phase = "selecting";
-        write({ type: "set_model", provider: model.provider, modelId: model.id });
-      } else sendPrompt();
+      advance();
     });
 
     async function stop() {
