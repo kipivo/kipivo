@@ -59,6 +59,6 @@ The web server uses the address of the incoming connection by default. It replac
 
 - Leave `WEB_TRUSTED_PROXY_IPS` unset when clients connect directly. Behind a reverse proxy, set it to the exact IP addresses of the proxies that connect to the web server. Configure each proxy to overwrite `X-Real-IP` with one verified client address on every request.
 - `API_TRUSTED_PROXY_IPS` defaults to `127.0.0.1,::1` for the local web server. For a separate web host, replace this list with its private source addresses. Restrict API access to those hosts.
-- Both lists take comma-separated IPv4 or IPv6 addresses. Set either variable to `none` to disable trust on that hop. Blank values use the defaults. Wildcards and subnets are rejected. A missing or malformed forwarded address falls back to the connection address.
+- Both lists take comma-separated IPv4 or IPv6 addresses or non-zero CIDR subnets (for example, `fd12::/16` for a private network). Set either variable to `none` to disable trust on that hop. Blank values use the defaults. Wildcards and `/0` subnets are rejected. A missing or malformed forwarded address falls back to the connection address.
 
 Verify that sessions from different clients have distinct addresses after deployment. When a proxy address appears for every client, check both lists and the header set by the edge proxy before changing any rate limits.

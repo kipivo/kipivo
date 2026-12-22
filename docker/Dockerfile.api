@@ -1,0 +1,38 @@
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+WORKDIR /app
+RUN npm install -g pnpm@12.30.1
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY packages/auth/package.json packages/auth/package.json
+COPY packages/contract/package.json packages/contract/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/tsconfig/package.json packages/tsconfig/package.json
+
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter api...
+
+COPY apps/api apps/api
+COPY packages/auth packages/auth
+COPY packages/contract packages/contract
+COPY packages/db packages/db
+COPY packages/tsconfig packages/tsconfig
+COPY scripts/workspace/typescript.mjs scripts/workspace/typescript.mjs
+
+RUN pnpm --filter api build
+RUN pnpm --filter @kipivo/db --prod deploy --legacy /tmp/db-runtime
+
+FROM node:24-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=::
+ENV PORT=3101
+
+COPY --from=build /app/apps/api/.output /app/apps/api/.output
+COPY --from=build /tmp/db-runtime /app/packages/db
+COPY --from=build /app/scripts/workspace/typescript.mjs /app/scripts/workspace/typescript.mjs
+
+EXPOSE 3101
+CMD ["node", "apps/api/.output/server/index.mjs"]
