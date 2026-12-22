@@ -1,0 +1,19 @@
+railway.api.json
+  s_a0ba8db02a7c48::t_cf84e75cbb493d 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "845d5f5930bba2a0329673c34189c2de9b635dea",
+  "prompts": {},
+  "sessions": {
+    "s_a0ba8db02a7c48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29e56-6cca-7220-8f73-7999abb39117",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
