@@ -67,10 +67,10 @@ The table shows allowed production dependencies in the current workspace. TypeSc
 
 | Unit                     | Responsibility                                                         | Allowed workspace dependencies                                                        |
 | ------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `apps/api`               | HTTP routes, RPC handlers, runtime settings, database lifecycle        | `auth/server`, `auth/proxy`, `contract/api`, `db`                                     |
+| `apps/api`               | HTTP routes, RPC handlers, runtime settings, database lifecycle        | `auth/server`, `auth/proxy`, `contract/api`, `db`, `protocol`                         |
 | `apps/cli`               | CLI, foreground agent and service commands                             | `agent/local`, `client`, `contract`, `link`, `protocol`, `daemon` (service host only) |
 | `apps/desktop`           | Local conversation UI, Tauri IPC, and Vite assets                      | `auth/client/desktop`, `client`, `i18n`, `i18n/desktop`, `ui`                         |
-| `apps/relay`             | Placeholder relay service for future remote web-to-local operations    | None                                                                                  |
+| `apps/relay`             | Authenticated WebSocket relay for web-to-local daemon operations       | `protocol`                                                                            |
 | `apps/web`               | Public web pages, account flow, and API forwarding                     | `auth/client`, `auth/proxy`, `contract/api`, `i18n`, `i18n/web`, `i18n/server`, `ui`  |
 | `packages/agent`         | Local Node.js agent loop, model connections, context and project tools | None                                                                                  |
 | `packages/auth`          | Separate Better Auth web, desktop and server exports                   | `db` on the server                                                                    |

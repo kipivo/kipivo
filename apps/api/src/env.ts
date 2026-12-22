@@ -61,6 +61,31 @@ const optionalFromAddress = z.preprocess(
     .optional(),
 );
 
+const optionalRelayUrl = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? undefined : trimmed;
+  },
+  z
+    .string()
+    .refine((value) => {
+      const url = URL.parse(value);
+      if (!url || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+        return false;
+      }
+      return url.protocol === "wss:" || (url.protocol === "ws:" && loopbackHosts.has(url.hostname));
+    })
+    .transform((value) => new URL(value).origin)
+    .optional(),
+);
+
+const optionalRelaySecret = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed;
+}, z.string().min(32).optional());
+
 const authEnv = definePreset({
   server: {
     API_TRUSTED_PROXY_IPS: trustedProxyIps.prefault("127.0.0.1,::1"),
@@ -74,6 +99,8 @@ const authEnv = definePreset({
     AUTH_EMAIL_FROM: optionalFromAddress,
     AUTH_EMAIL_WEBHOOK_URL: optionalWebhookUrl,
     AUTH_EMAIL_WEBHOOK_SECRET: optionalText,
+    RELAY_URL: optionalRelayUrl,
+    RELAY_TICKET_SECRET: optionalRelaySecret,
   },
 });
 
@@ -84,6 +111,11 @@ export const apiEnvKeys = [
   ...Object.keys(authEnv.server),
 ];
 
+export type RelayConfig = {
+  url: string;
+  ticketSecret: string;
+};
+
 type OptionalAuthVars = {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
@@ -93,11 +125,14 @@ type OptionalAuthVars = {
   AUTH_EMAIL_FROM?: string;
   AUTH_EMAIL_WEBHOOK_URL?: string;
   AUTH_EMAIL_WEBHOOK_SECRET?: string;
+  RELAY_URL?: string;
+  RELAY_TICKET_SECRET?: string;
 };
 
 function parseOptionalAuth(env: OptionalAuthVars): {
   socialProviders: SocialProvidersConfig;
   mailer?: MailerConfig;
+  relay?: RelayConfig;
 } {
   const socialProviders: SocialProvidersConfig = {};
   if (Boolean(env.GITHUB_CLIENT_ID) !== Boolean(env.GITHUB_CLIENT_SECRET)) {
@@ -144,7 +179,15 @@ function parseOptionalAuth(env: OptionalAuthVars): {
     };
   }
 
-  return { socialProviders, mailer };
+  if (Boolean(env.RELAY_URL) !== Boolean(env.RELAY_TICKET_SECRET)) {
+    throw new Error("RELAY_URL and RELAY_TICKET_SECRET must both be set.");
+  }
+  const relay =
+    env.RELAY_URL && env.RELAY_TICKET_SECRET
+      ? { url: env.RELAY_URL, ticketSecret: env.RELAY_TICKET_SECRET }
+      : undefined;
+
+  return { socialProviders, mailer, relay };
 }
 
 export function loadApiEnv(runtimeEnv: NodeJS.ProcessEnv) {

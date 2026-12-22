@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AuthEmailMessage } from "@kipivo/auth/server";
 import type { ApiClient } from "@kipivo/contract/api";
+import { verifyRelayTicket } from "@kipivo/protocol/relay";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createApi } from "./app.js";
@@ -467,3 +468,58 @@ test("account management, session revocation, OAuth linking and email flows work
   });
   assert.equal(await rpc(magicCookie).me(), null);
 });
+
+databaseTest(
+  "relay ticket issuance requires a session and configured relay",
+  async ({ database }) => {
+    const authSecret = randomBytes(32).toString("base64url");
+    const unconfigured = createApi(database.db, {
+      baseURL: origin,
+      secret: authSecret,
+    });
+    const relaySecret = randomBytes(32).toString("base64url");
+    const configured = createApi(database.db, {
+      baseURL: origin,
+      secret: authSecret,
+      relay: { url: "wss://relay.example.test", ticketSecret: relaySecret },
+    });
+
+    function makeRpc(api: typeof configured, cookie = ""): ApiClient {
+      return createORPCClient<ApiClient>(
+        new RPCLink({
+          origin,
+          url: "/api/rpc",
+          headers: { origin, cookie },
+          fetch: async (url, init) => await api(new Request(url, init)),
+        }),
+      );
+    }
+
+    await assert.rejects(() => makeRpc(configured).relay.createTicket(), { code: "UNAUTHORIZED" });
+
+    const signUp = await configured(
+      new Request(origin + "/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin },
+        body: JSON.stringify({
+          name: "Relay User",
+          email: "relay@example.test",
+          password: randomBytes(24).toString("base64url"),
+        }),
+      }),
+    );
+    assert.equal(signUp.status, 200);
+    const cookie = sessionCookie(signUp);
+    const viewer = (await makeRpc(configured, cookie).me())!;
+
+    await assert.rejects(() => makeRpc(unconfigured, cookie).relay.createTicket(), {
+      code: "SERVICE_UNAVAILABLE",
+    });
+
+    const issued = await makeRpc(configured, cookie).relay.createTicket();
+    assert.equal(issued.url, "wss://relay.example.test/ws");
+    const claims = await verifyRelayTicket(issued.ticket, relaySecret);
+    assert.equal(claims?.sub, viewer.id);
+    assert.equal(claims?.role, "web");
+  },
+);

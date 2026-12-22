@@ -170,4 +170,31 @@ test("optional OAuth providers and email transports validate pairs and reject co
     url: "http://127.0.0.1:4399/mail",
     secret: "hook-secret",
   });
+
+  const relaySecret = randomBytes(32).toString("base64url");
+  assert.throws(
+    () => loadApiEnv({ ...required, RELAY_URL: "wss://relay.example.com" }),
+    /RELAY_URL and RELAY_TICKET_SECRET/,
+  );
+  assert.throws(
+    () => loadApiEnv({ ...required, RELAY_TICKET_SECRET: relaySecret }),
+    /RELAY_URL and RELAY_TICKET_SECRET/,
+  );
+  assert.throws(
+    () =>
+      loadApiEnv({
+        ...required,
+        RELAY_URL: "ws://relay.example.com",
+        RELAY_TICKET_SECRET: relaySecret,
+      }),
+    /RELAY_URL/,
+  );
+  assert.deepEqual(
+    loadApiEnv({
+      ...required,
+      RELAY_URL: "wss://relay.example.com/",
+      RELAY_TICKET_SECRET: relaySecret,
+    }).relay,
+    { url: "wss://relay.example.com", ticketSecret: relaySecret },
+  );
 });

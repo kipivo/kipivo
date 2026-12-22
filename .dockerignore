@@ -33,7 +33,6 @@ packages/client
 packages/core
 packages/daemon
 packages/link
-packages/protocol
 docs
 tests
 *.log

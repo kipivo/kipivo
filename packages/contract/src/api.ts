@@ -25,6 +25,12 @@ const activeSession = z.object({
   current: z.boolean(),
 });
 
+const relayTicket = z.object({
+  url: z.string(),
+  ticket: z.string(),
+  expiresAt: z.string(),
+});
+
 export const contract = {
   authCapabilities: oc.input(z.void()).output(authCapabilities),
   me: oc.input(z.void()).output(viewer.nullable()),
@@ -45,10 +51,17 @@ export const contract = {
       .input(z.object({ newPassword: z.string().min(8).max(128) }))
       .output(z.object({ status: z.literal(true) })),
   },
+  relay: {
+    createTicket: oc
+      .errors({ UNAUTHORIZED: {}, SERVICE_UNAVAILABLE: {} })
+      .input(z.void())
+      .output(relayTicket),
+  },
 };
 
 export type SocialProvider = z.infer<typeof socialProvider>;
 export type AuthCapabilities = z.infer<typeof authCapabilities>;
 export type Viewer = z.infer<typeof viewer>;
 export type ActiveSession = z.infer<typeof activeSession>;
+export type RelayTicket = z.infer<typeof relayTicket>;
 export type ApiClient = RouterContractClient<typeof contract>;

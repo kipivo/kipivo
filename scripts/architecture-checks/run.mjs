@@ -9,10 +9,10 @@ import { isRouteHandlerImport } from "./web.mjs";
 
 // Allowed production dependencies, without the @kipivo/ prefix.
 const dependencies = {
-  "apps/api": ["auth", "contract", "db"],
+  "apps/api": ["auth", "contract", "db", "protocol"],
   "apps/cli": ["agent", "client", "contract", "link", "protocol", "daemon"],
   "apps/desktop": ["auth", "client", "i18n", "ui"],
-  "apps/relay": [],
+  "apps/relay": ["protocol"],
   "apps/web": ["auth", "contract", "i18n", "ui"],
   "packages/agent": [],
   "packages/auth": ["db"],

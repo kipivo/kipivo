@@ -1,4 +1,4 @@
 {
-  "extends": "@kipivo/tsconfig/base.json",
+  "extends": "@kipivo/tsconfig/node.json",
   "include": ["src"]
 }

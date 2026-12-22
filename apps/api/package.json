@@ -13,6 +13,7 @@
     "@kipivo/auth": "workspace:*",
     "@kipivo/contract": "workspace:*",
     "@kipivo/db": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
     "@orpc/server": "catalog:",
     "@voidmix/env": "catalog:",
     "hono": "catalog:",

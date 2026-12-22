@@ -9,9 +9,14 @@
     "test": "pnpm -w run test --project relay",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@kipivo/protocol": "workspace:*",
+    "ws": "catalog:"
+  },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",
     "@types/node": "catalog:dev",
+    "@types/ws": "catalog:dev",
     "typescript": "catalog:dev",
     "vite": "catalog:dev",
     "vitest": "catalog:dev"

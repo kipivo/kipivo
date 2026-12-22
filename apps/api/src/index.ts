@@ -13,5 +13,6 @@ export default defineServerEntry({
     trustedPeers: env.API_TRUSTED_PROXY_IPS,
     socialProviders: env.socialProviders,
     sendEmail: env.mailer ? createMailer(env.mailer) : undefined,
+    relay: env.relay,
   }),
 });

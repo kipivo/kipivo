@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./tasks": "./src/tasks.ts"
+    "./tasks": "./src/tasks.ts",
+    "./relay": "./src/relay.ts"
   },
   "scripts": {
+    "test": "pnpm -w run test --project @kipivo/protocol",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -13,6 +15,8 @@
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",
-    "typescript": "catalog:dev"
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
   }
 }

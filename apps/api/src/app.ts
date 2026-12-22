@@ -6,11 +6,15 @@ import { COMMON_ERROR_STATUSES } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
 import { checkOrigin } from "./desktop.js";
+import type { RelayConfig } from "./env.js";
 import { router } from "./rpc.js";
 
 const rpcPrefix = "/api/rpc";
 
-export function createApi(db: Database, settings: AuthSettings & { trustedPeers?: BlockList }) {
+export function createApi(
+  db: Database,
+  settings: AuthSettings & { trustedPeers?: BlockList; relay?: RelayConfig },
+) {
   const auth = createAuth(db, settings);
   const capabilities = {
     providers: configuredSocialProviders(settings.socialProviders),
@@ -38,7 +42,14 @@ export function createApi(db: Database, settings: AuthSettings & { trustedPeers?
     const setCookies: string[] = [];
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: rpcPrefix,
-      context: { auth, db, capabilities, headers: c.req.raw.headers, setCookies },
+      context: {
+        auth,
+        db,
+        capabilities,
+        relay: settings.relay,
+        headers: c.req.raw.headers,
+        setCookies,
+      },
     });
     if (!matched) return c.notFound();
     for (const cookie of setCookies) response.headers.append("set-cookie", cookie);
