@@ -1,0 +1,21 @@
+apps/relay/src/server.test.ts
+  s_a0ba8db02a7c48::t_db109c688a6660 1-35
+pnpm-lock.yaml
+  s_a0ba8db02a7c48::t_30162c9b615572 575-592
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7b3597db676f8fab3e8e26a444ff6f0b48ef37cd",
+  "prompts": {},
+  "sessions": {
+    "s_a0ba8db02a7c48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29e56-6cca-7220-8f73-7999abb39117",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
