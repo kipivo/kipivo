@@ -1,0 +1,20 @@
+packages/daemon/src/store.test.ts
+  s_7a73ac95b8ad2f::t_9a6a64bd13a43c 31,57-58
+  s_7a73ac95b8ad2f::t_7a8a8d420fd411 6,10-22,26-28,33,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e1c94f558ed433863f742f5f173184f12d6ecef0",
+  "prompts": {},
+  "sessions": {
+    "s_7a73ac95b8ad2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29dc9-8375-7f51-b055-809fa241f54e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
