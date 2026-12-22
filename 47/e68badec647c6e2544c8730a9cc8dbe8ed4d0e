@@ -1,0 +1,23 @@
+.github/actions/setup-workspace/action.yml
+  s_e9eb3855f7fa85::t_74d7358f967bf2 8,39,42
+.github/workflows/desktop.yml
+  s_e9eb3855f7fa85::t_74d7358f967bf2 13-14,16-17
+docs/builds.md
+  s_e9eb3855f7fa85::t_74d7358f967bf2 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "47e68badec647c6e2544c8730a9cc8dbe8ed4d0e",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
