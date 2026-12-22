@@ -87,7 +87,23 @@ export async function workspaceHost(page: Page) {
             versions.set(key, version + 1);
             return String(version + 1);
           }
-          if (command === "provider_settings") return [];
+          const background = (window as Window & { taskHost?: (args: object) => Promise<string> })
+            .taskHost;
+          if (command === "background_tasks")
+            return background ? background(args) : JSON.stringify({ type: "offline" });
+          if (command === "provider_settings")
+            return background
+              ? [
+                  {
+                    id: "4a8d9559-71be-4c68-9141-53e0150ed7e6",
+                    name: "Local",
+                    model: "sample",
+                    baseUrl: "http://127.0.0.1:1/v1",
+                    contextWindow: 32768,
+                    hasKey: false,
+                  },
+                ]
+              : [];
           if (command === "model_catalog") {
             if (args.source === "pi") return { table: "local  vision-one  128k  8k  no  yes" };
             return {

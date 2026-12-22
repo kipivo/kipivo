@@ -12,6 +12,52 @@ use tokio::{
 const MAX_LINE: u64 = 8 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(600);
 
+async fn service_command(profile: PathBuf) -> Result<(Command, tempfile::TempPath), AgentError> {
+    tokio::task::spawn_blocking(move || {
+        let home = profile.parent().ok_or(AgentError::ProcessUnavailable)?;
+        let (mut command, script) = executable::builtin(home, &profile, "service")?;
+        command.env("HOME", home).env("USERPROFILE", home);
+        Ok((command, script.ok_or(AgentError::ProcessUnavailable)?))
+    })
+    .await
+    .map_err(|_| AgentError::ProcessStartFailed)?
+}
+
+pub async fn stop_orphan(profile: PathBuf, owner: &str) -> Result<Vec<u8>, AgentError> {
+    let (mut command, _script) = service_command(profile).await?;
+    command.arg("--stop-orphan");
+    read_once(command, Some(owner.as_bytes().to_vec())).await
+}
+
+// The explicitly started service owns its own lifetime. It must not belong to
+// a turn's process group or a Windows job that closes with the desktop.
+pub async fn start_service(
+    profile: PathBuf,
+    recover: bool,
+) -> Result<tempfile::TempPath, AgentError> {
+    use std::process::Stdio;
+    let (mut command, script) = service_command(profile).await?;
+    if recover {
+        command.arg("--recover");
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(0x08000200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    let mut child = command
+        .spawn()
+        .map_err(|_| AgentError::ProcessStartFailed)?;
+    tokio::spawn(async move {
+        let _ = child.wait().await;
+    });
+    // The caller retains the temporary entry until the service accepts requests.
+    Ok(script)
+}
+
 // Metadata probes use a scratch directory and no input or chat process slot.
 pub async fn model_catalog(
     directory: PathBuf,
@@ -20,7 +66,7 @@ pub async fn model_catalog(
     let cmd = tokio::task::spawn_blocking(move || executable::catalog(&directory, source))
         .await
         .map_err(|_| AgentError::ProcessStartFailed)??;
-    read_catalog(cmd, None).await
+    read_once(cmd, None).await
 }
 
 pub async fn provider_settings(
@@ -32,10 +78,10 @@ pub async fn provider_settings(
         tokio::task::spawn_blocking(move || executable::builtin(&directory, &profile, "settings"))
             .await
             .map_err(|_| AgentError::ProcessStartFailed)??;
-    read_catalog(cmd, Some(request)).await
+    read_once(cmd, Some(request)).await
 }
 
-async fn read_catalog(cmd: Command, request: Option<Vec<u8>>) -> Result<Vec<u8>, AgentError> {
+async fn read_once(cmd: Command, request: Option<Vec<u8>>) -> Result<Vec<u8>, AgentError> {
     use AgentError::ProcessFailed;
     let mut tree = ProcessTree::spawn(cmd)?;
     let child = tree.child.inner_mut();

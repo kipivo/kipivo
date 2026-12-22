@@ -464,6 +464,15 @@ importers:
       '@kipivo/client':
         specifier: workspace:*
         version: link:../../packages/client
+      '@kipivo/daemon':
+        specifier: workspace:*
+        version: link:../../packages/daemon
+      '@kipivo/link':
+        specifier: workspace:*
+        version: link:../../packages/link
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@kipivo/tsconfig':
         specifier: workspace:*
@@ -696,6 +705,10 @@ importers:
         version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
 
   packages/client:
+    dependencies:
+      '@kipivo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
     devDependencies:
       '@kipivo/tsconfig':
         specifier: workspace:*
@@ -725,6 +738,56 @@ importers:
       typescript:
         specifier: catalog:dev
         version: 7.1.2
+
+  packages/core:
+    dependencies:
+      '@kipivo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@kipivo/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.19.5
+      typescript:
+        specifier: catalog:dev
+        version: 7.1.2
+      vitest:
+        specifier: catalog:dev
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
+
+  packages/daemon:
+    dependencies:
+      '@kipivo/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@kipivo/core':
+        specifier: workspace:*
+        version: link:../core
+      '@kipivo/link':
+        specifier: workspace:*
+        version: link:../link
+      '@kipivo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@kipivo/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.19.5
+      typescript:
+        specifier: catalog:dev
+        version: 7.1.2
+      vite:
+        specifier: catalog:dev
+        version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
+      vitest:
+        specifier: catalog:dev
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
 
   packages/db:
     dependencies:
@@ -793,6 +856,38 @@ importers:
       vitest:
         specifier: catalog:dev
         version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
+
+  packages/link:
+    dependencies:
+      '@kipivo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@kipivo/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: catalog:dev
+        version: 24.19.5
+      typescript:
+        specifier: catalog:dev
+        version: 7.1.2
+      vitest:
+        specifier: catalog:dev
+        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
+
+  packages/protocol:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@kipivo/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      typescript:
+        specifier: catalog:dev
+        version: 7.1.2
 
   packages/tsconfig: {}
 

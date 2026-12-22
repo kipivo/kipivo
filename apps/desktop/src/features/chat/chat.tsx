@@ -53,7 +53,7 @@ export function Chat({ account, terminal, owner, switched }: ChatProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const chat = useChat(owner, switched);
-  const panels = useWorkspacePanels(chat);
+  const panels = useWorkspacePanels(chat, () => setSettingsOpen(true));
   const mentions = useMentions(chat);
   const { current, live } = chat.work.desk;
   const runs = new Map(current.runs.map((r) => [r.at, r]));

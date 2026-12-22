@@ -1,6 +1,7 @@
 import { useLocale, useTranslations } from "@kipivo/i18n/desktop";
 import { AlertCircle, ArrowUpRight, Check, FileDiff, Pause, Play, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { BackgroundTasks } from "./background-tasks.tsx";
 import { titleOf, type Task } from "./library.ts";
 import { lastIncident, needsAcceptance, outstanding, type Proposal } from "./proposals.ts";
 import { TaskForm } from "./task-form.tsx";
@@ -18,10 +19,12 @@ export function TaskList({
   chat,
   jump,
   review,
+  settings,
 }: {
   chat: ChatController;
   jump: (at: number) => void;
   review: (p: Proposal) => void;
+  settings: () => void;
 }) {
   const t = useTranslations("app");
   const { locale } = useLocale();
@@ -33,6 +36,7 @@ export function TaskList({
   const completed = tasks.filter((t) => t.status === "done" || t.status === "canceled");
   const proposals = chat.reviews.filter((p) => !p.decision);
   const failed = lastIncident(current);
+  const showEmpty = !attentionCount(chat) && !chat.background?.tasks.length;
   const run = tasks.find((t) => t.id === live?.task);
   function render(item: Task) {
     const result = current.runs.find((r) => r.at === item.at);
@@ -112,21 +116,36 @@ export function TaskList({
   }
   return (
     <div className="space-y-5 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          className="studio-primary"
-          disabled={chat.blocked || chat.detached}
-          onClick={() => setCreating(true)}
-        >
-          <Plus />
-          {t("tasks.start")}
-        </button>
-        {queued.length > 0 && (
-          <button className="tool" disabled={chat.blocked} onClick={() => chat.work.pause(!paused)}>
-            {paused ? <Play /> : <Pause />}
-            {t(paused ? "tasks.resume" : "tasks.pause")}
-          </button>
+      {chat.background && (
+        <BackgroundTasks service={chat.background} chat={chat} settings={settings} />
+      )}
+      <div className="space-y-2">
+        {chat.background && (
+          <>
+            <h3 className="font-medium">{t("tasks.inChat")}</h3>
+            <p className="studio-note">{t("tasks.inChatHint")}</p>
+          </>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            className="studio-primary"
+            disabled={chat.blocked || chat.detached}
+            onClick={() => setCreating(true)}
+          >
+            <Plus />
+            {t("tasks.start")}
+          </button>
+          {queued.length > 0 && (
+            <button
+              className="tool"
+              disabled={chat.blocked}
+              onClick={() => chat.work.pause(!paused)}
+            >
+              {paused ? <Play /> : <Pause />}
+              {t(paused ? "tasks.resume" : "tasks.pause")}
+            </button>
+          )}
+        </div>
       </div>
       {live && (
         <section>
@@ -153,54 +172,56 @@ export function TaskList({
           )}
         </section>
       )}
-      <section>
-        <h3 className="studio-section">{t("tasks.attention")}</h3>
-        {failed && (
-          <div className="flex items-center gap-2">
+      {(failed || proposals.length > 0 || waiting.length > 0 || showEmpty) && (
+        <section>
+          <h3 className="studio-section">{t("tasks.attention")}</h3>
+          {failed && (
+            <div className="flex items-center gap-2">
+              <button
+                className="studio-row -ml-2 min-w-0 flex-1 text-accent"
+                onClick={() => jump(failed.at)}
+              >
+                <AlertCircle />
+                <span className="truncate">{current.messages[failed.at]?.text}</span>
+              </button>
+              <button
+                className="tool"
+                aria-label={t("tasks.acknowledge")}
+                title={t("tasks.acknowledge")}
+                onClick={() =>
+                  chat.work.editCurrent((thread) => ({
+                    ...thread,
+                    runs: thread.runs.map((r) =>
+                      r.at === failed.at ? { ...r, acknowledged: true } : r,
+                    ),
+                  }))
+                }
+              >
+                <Check />
+              </button>
+            </div>
+          )}
+          {proposals.map((p) => (
             <button
-              className="studio-row -ml-2 min-w-0 flex-1 text-accent"
-              onClick={() => jump(failed.at)}
+              key={p.key}
+              className="studio-row -mx-2"
+              onClick={() => review(p)}
+              disabled={chat.busy || chat.blocked || chat.detached}
             >
-              <AlertCircle />
-              <span className="truncate">{current.messages[failed.at]?.text}</span>
+              <FileDiff />
+              <span className="truncate">
+                {t("changes.pending")} · {p.patch.split("\n")[0]?.slice(6)}
+              </span>
             </button>
-            <button
-              className="tool"
-              aria-label={t("tasks.acknowledge")}
-              title={t("tasks.acknowledge")}
-              onClick={() =>
-                chat.work.editCurrent((thread) => ({
-                  ...thread,
-                  runs: thread.runs.map((r) =>
-                    r.at === failed.at ? { ...r, acknowledged: true } : r,
-                  ),
-                }))
-              }
-            >
-              <Check />
-            </button>
-          </div>
-        )}
-        {proposals.map((p) => (
-          <button
-            key={p.key}
-            className="studio-row -mx-2"
-            onClick={() => review(p)}
-            disabled={chat.busy || chat.blocked || chat.detached}
-          >
-            <FileDiff />
-            <span className="truncate">
-              {t("changes.pending")} · {p.patch.split("\n")[0]?.slice(6)}
-            </span>
-          </button>
-        ))}
-        <ul>{waiting.map(render)}</ul>
-        {!attentionCount(chat) && (
-          <p className="studio-note mt-2">
-            {t(tasks.length || current.runs.length ? "tasks.nothing" : "tasks.empty")}
-          </p>
-        )}
-      </section>
+          ))}
+          <ul>{waiting.map(render)}</ul>
+          {showEmpty && (
+            <p className="studio-note mt-2">
+              {t(tasks.length || current.runs.length ? "tasks.nothing" : "tasks.empty")}
+            </p>
+          )}
+        </section>
+      )}
       {chat.otherAttention.length > 0 && (
         <section>
           <h3 className="studio-section mb-2">{t("tasks.otherChats")}</h3>

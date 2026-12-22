@@ -42,7 +42,7 @@ function useWidth(min: number) {
 const labels = { changes: "changes.title", tasks: "tasks.title", memory: "memory.title" } as const;
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
-export function useWorkspacePanels(chat: ChatController) {
+export function useWorkspacePanels(chat: ChatController, manageProviders: () => void) {
   const t = useTranslations("app");
   const wide = useWidth(840);
   const inspectorWide = useWidth(960);
@@ -52,7 +52,7 @@ export function useWorkspacePanels(chat: ChatController) {
   const [overlay, setOverlay] = useState<"palette" | "settings" | Proposal | null>(null);
   const showLeft = (left ?? wide) && (!right || both);
   const { storage, desk } = chat.work;
-  const count = attentionCount(chat);
+  const count = attentionCount(chat) + (chat.background?.attention ?? 0);
   const pending = desk.current.tasks.filter((task) => task.status === "queued").length;
   function show(tab: Tab) {
     setRight(tab);
@@ -136,7 +136,7 @@ export function useWorkspacePanels(chat: ChatController) {
       </div>
       <div className="studio-body text-[13px]" key={right + desk.current.id}>
         {right === "tasks" ? (
-          <TaskList chat={chat} jump={jump} review={review} />
+          <TaskList chat={chat} jump={jump} review={review} settings={manageProviders} />
         ) : right === "changes" ? (
           <Changes chat={chat} review={review} />
         ) : (
@@ -206,7 +206,11 @@ export function useWorkspacePanels(chat: ChatController) {
         aria-pressed={right === "tasks"}
         onClick={() => (right === "tasks" ? setRight(null) : show("tasks"))}
       >
-        <Activity className={chat.busy ? "text-accent motion-safe:animate-pulse" : ""} />
+        <Activity
+          className={
+            chat.busy || chat.background?.active ? "text-accent motion-safe:animate-pulse" : ""
+          }
+        />
         {count > 0 && (
           <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-accent" />
         )}
@@ -248,6 +252,11 @@ export function useWorkspacePanels(chat: ChatController) {
           onClick={() => void chat.reset("choose")}
         >
           {t("studio.reconnect")}
+        </button>
+      )}
+      {!!chat.background?.active && (
+        <button className="studio-chip" onClick={() => show("tasks")}>
+          {t("background.title")} · {chat.background.active}
         </button>
       )}
       {!!pending && (

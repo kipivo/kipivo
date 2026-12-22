@@ -2,9 +2,11 @@
 mod catalog;
 mod library;
 mod project;
+mod service;
 mod session;
 
 pub use library::Library;
+pub use service::TaskAction;
 
 use std::path::PathBuf;
 
@@ -54,6 +56,15 @@ async fn background<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(op)
         .await
         .map_err(|_| ChatError::ChatUnavailable)?
+}
+
+#[tauri::command]
+pub async fn background_tasks(
+    chat: State<'_, Chat>,
+    owner: String,
+    action: TaskAction,
+) -> Result<String, TurnError> {
+    service::request(&chat, owner, action).await
 }
 
 #[tauri::command]

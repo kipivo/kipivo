@@ -509,6 +509,7 @@ test("the model picker searches, saves favorites, and applies settings without l
   await panel.getByRole("button", { name: "Favorites", exact: true }).click();
   await panel.getByRole("button", { name: "Remove GPT-6-Astra from favorites" }).click();
   await expect(panel).toContainText("Use the star");
+  await expect(search).toBeFocused();
   await search.press("Escape");
   await expect(picker).toBeFocused();
 });

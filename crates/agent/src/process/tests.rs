@@ -304,15 +304,15 @@ async fn catalog_output_is_bounded_and_requires_a_clean_exit() {
         cmd
     };
     assert_eq!(
-        read_catalog(command("printf example"), None).await.unwrap(),
+        read_once(command("printf example"), None).await.unwrap(),
         b"example"
     );
     assert_eq!(
-        read_catalog(command("printf partial; exit 2"), None).await,
+        read_once(command("printf partial; exit 2"), None).await,
         Err(AgentError::ProcessFailed)
     );
     assert_eq!(
-        read_catalog(command("yes model"), None).await,
+        read_once(command("yes model"), None).await,
         Err(AgentError::EventTooLarge)
     );
 }

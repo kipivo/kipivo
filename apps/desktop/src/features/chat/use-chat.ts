@@ -30,6 +30,7 @@ import { blankThread, completedExchanges, type Task, type Thread } from "./libra
 import { proposals, outstanding } from "./proposals.ts";
 import { canResume, changeTask, nextTask } from "./task-queue.ts";
 import { newTask, buildContext } from "./tasks.ts";
+import { useBackground } from "./use-background.ts";
 import { useDraft, type Draft } from "./use-draft.ts";
 import { useWorkbench } from "./use-workbench.ts";
 
@@ -134,6 +135,7 @@ export function useChat(owner: string | null, switched: boolean) {
     switched ? (owner ?? "temporary") : null,
   );
   const external = useModelCatalog(agent, startup === "ready");
+  const background = useBackground(owner, startup === "ready");
   const catalog = { ...external, models: [...profiles.map(builtinModel), ...external.models] };
   const work = useWorkbench(owner);
   const { current, transcript, paused } = work.desk;
@@ -635,6 +637,8 @@ export function useChat(owner: string | null, switched: boolean) {
 
   return {
     applyProfiles,
+    profiles,
+    background,
     compact,
     canChat: !!agent,
     work,

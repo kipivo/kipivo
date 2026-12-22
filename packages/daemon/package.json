@@ -1,0 +1,26 @@
+{
+  "name": "@kipivo/daemon",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "vite build",
+    "test": "pnpm -w run test --project @kipivo/daemon",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/agent": "workspace:*",
+    "@kipivo/core": "workspace:*",
+    "@kipivo/link": "workspace:*",
+    "@kipivo/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

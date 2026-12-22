@@ -3,7 +3,14 @@ import { locales } from "@kipivo/i18n";
 import { desktopErrorCode, desktopErrorKey, i18n } from "@kipivo/i18n/desktop";
 import { test, vi } from "vitest";
 import ipc from "../../contracts/ipc.json" with { type: "json" };
-import type { ChatAccess, DialogLocale, Frame, Inspect, Launch } from "./chat.bindings.gen.ts";
+import type {
+  ChatAccess,
+  DialogLocale,
+  Frame,
+  Inspect,
+  Launch,
+  TaskAction_Serialize,
+} from "./chat.bindings.gen.ts";
 
 test("a retired provider cannot dispatch a late reset, launch or permission change", async () => {
   const { createTransport } = await import("./agent/transport.ts");
@@ -37,6 +44,7 @@ test("generated chat, terminal and credential commands are separate", async () =
   ]);
   assert.deepEqual(Object.keys(chat.commands).sort(), [
     "approvePatch",
+    "backgroundTasks",
     "chooseFolder",
     "inspectProject",
     "loadLibrary",
@@ -65,6 +73,26 @@ test("the bridge covers every launch and process frame", () => {
     preview: { type: "preview", patch: "" },
   } satisfies { [E in Inspect as E["type"]]: E };
   assert.deepEqual(ipc.inspections, inspections);
+  const id = "4a8d9559-71be-4c68-9141-53e0150ed7e6";
+  const actions = {
+    sync: { type: "sync", cursor: null },
+    start: { type: "start" },
+    stop: { type: "stop" },
+    submit: {
+      type: "submit",
+      id,
+      title: "Sample",
+      project: "selected",
+      provider: id,
+      goal: "Example",
+      dueAt: null,
+    },
+    get: { type: "get", id },
+    cancel: { type: "cancel", id, attempt: 1 },
+    retry: { type: "retry", id, attempt: 1 },
+    remove: { type: "remove", id, attempt: 1 },
+  } satisfies { [E in TaskAction_Serialize as E["type"]]: E };
+  assert.deepEqual(ipc.taskActions, actions);
   const launches = {
     codex: { kind: "codex", prompt: "", resume: null, access: "readOnly", model: null },
     kipivo: { kind: "kipivo", access: "readOnly" },
@@ -119,7 +147,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
   vi.stubGlobal("isTauri", true);
   vi.stubGlobal("window", { __TAURI_INTERNALS__: host });
   const { credentials } = await import("./account/storage.ts");
-  const { createTransport, modelCatalog, providerSettings, workspace } =
+  const { backgroundClient, createTransport, modelCatalog, providerSettings, workspace } =
     await import("./agent/transport.ts");
   const transport = createTransport(() => true);
   const { terminal } = await import("./terminal.ts");
@@ -137,6 +165,7 @@ test("desktop adapters invoke the registered commands with the shared wire argum
     reopen_project: () => workspace.reopen("missing"),
     inspect_project: () => workspace.inspect("missing", { type: "files" }),
     approve_patch: () => workspace.approve("missing", { patch: "", revision: "" }, "en"),
+    background_tasks: () => backgroundClient("guest").sync(),
     load_library: workspace.library("guest").load,
     save_library: () => workspace.library("guest").save("", null),
     request_chat_access: () => transport.requestAccess("readOnly", "en"),

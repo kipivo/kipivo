@@ -42,6 +42,8 @@ Use the [model picker](./docs/desktop.md#choose-a-model) next to Send to select 
 
 Press **Command+K** on macOS or **Ctrl+K** elsewhere to search projects, chats, messages, models and actions. The [desktop workspace](./docs/desktop.md#organize-projects-and-chats) groups chats by folder. Use **Project details** for Git changes and project notes, and **Activity** to queue work or assign implementation, review and verification to different models. History stays in the current window unless you enable local saving in **Settings**.
 
+Choose **Activity → New background task** for [read-only work that continues after quitting](./docs/desktop.md#run-a-background-task). The [CLI](./docs/cli.md#run-a-background-task) shares the guest queue. The local service saves each submitted task and its result on the device independently of chat history.
+
 ## Chat from the command line
 
 The [Kipivo CLI](./docs/cli.md) runs the built-in agent in a terminal and can read files in a selected project. It shares the desktop's local model settings. The development commands use the development profile.

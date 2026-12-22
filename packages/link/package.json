@@ -1,0 +1,21 @@
+{
+  "name": "@kipivo/link",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "pnpm -w run test --project @kipivo/link",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

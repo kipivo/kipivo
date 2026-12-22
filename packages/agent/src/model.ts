@@ -1,34 +1,11 @@
 import type { Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { normalizeContext, type TranscriptContext } from "@earendil-works/pi-ai/utils/transcript";
-
-export interface ModelConfig {
-  model: string;
-  baseUrl: string;
-  apiKey: string;
-  contextWindow: number;
-}
+import { validateModel, type ModelConfig } from "./config.ts";
 
 export function configure(config: ModelConfig) {
   const { model: id, contextWindow, apiKey: key } = config;
-  const url = new URL(config.baseUrl);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (
-    !id ||
-    !/^[\w./:@+-]{1,188}$/.test(id) ||
-    (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    (!key && !local) ||
-    key.length > 4096 ||
-    /[^\x21-\x7E]/.test(key) ||
-    !Number.isSafeInteger(contextWindow) ||
-    contextWindow < 8192 ||
-    contextWindow > 2_000_000
-  )
-    throw new Error("Invalid model configuration");
+  const url = validateModel(config);
 
   const model: Model<"openai-completions"> = {
     id,

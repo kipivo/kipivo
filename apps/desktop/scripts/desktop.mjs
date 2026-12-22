@@ -25,13 +25,20 @@ if (wrapper && /(?:^|[\\/])sccache(?:\.exe)?$/i.test(wrapper)) {
 
 if (task === "dev" || task === "build" || task === "check") {
   const { build } = await import("vite");
-  const root = new URL("../../../packages/agent/", import.meta.url);
   // Vite's production build sets NODE_ENV globally. Restore it before the UI dev server starts.
   const previous = env.NODE_ENV;
-  await build({ root: fileURLToPath(root) });
+  for (const [pkg, name] of [
+    ["agent", "agent"],
+    ["daemon", "service"],
+  ]) {
+    const root = new URL("../../../packages/" + pkg + "/", import.meta.url);
+    await build({ root: fileURLToPath(root) });
+    env["KIPIVO_" + name.toUpperCase() + "_BUNDLE"] = fileURLToPath(
+      new URL("dist/" + name + ".mjs", root),
+    );
+  }
   if (previous === undefined) delete env.NODE_ENV;
   else env.NODE_ENV = previous;
-  env.KIPIVO_AGENT_BUNDLE = fileURLToPath(new URL("dist/agent.mjs", root));
 }
 
 function cargo(...options) {

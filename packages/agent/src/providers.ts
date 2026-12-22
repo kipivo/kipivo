@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { configure, type ModelConfig } from "./model.ts";
+import { validateModel, type ModelConfig } from "./config.ts";
 
 type Profile = ModelConfig & { id: string; name: string };
 
@@ -28,7 +28,7 @@ function parse(input: unknown, previous?: Profile) {
   // A changed destination must never inherit a saved credential.
   const key = apiKey?.trim() || (previous?.baseUrl === endpoint ? previous.apiKey : "");
   const config = { model: model.trim(), baseUrl: endpoint, contextWindow, apiKey: key };
-  configure(config);
+  validateModel(config);
   return { name: name.trim(), ...config };
 }
 
@@ -66,6 +66,7 @@ async function load(root: string): Promise<Profile[]> {
 export async function connectionFor(root: string, id: string) {
   const selected = (await load(root)).find((entry) => entry.id === id);
   if (!selected) throw new Error("Unknown provider");
+  const { configure } = await import("./model.ts");
   return configure(selected);
 }
 

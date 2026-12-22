@@ -21,6 +21,7 @@ export const commands = {
 	approvePatch: (key: string, patch: string, revision: string, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("approve_patch", { key, patch, revision, locale }, options),
 	loadLibrary: (owner: string, options?: InvokeOptions) => __TAURI_INVOKE<Stored_Serialize>("load_library", { owner }, options),
 	saveLibrary: (owner: string, revision: string, content: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { owner, revision, content }, options),
+	backgroundTasks: (owner: string, action: TaskAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("background_tasks", { owner, action }, options),
 };
 
 /** Built-in Tauri events */
@@ -178,6 +179,12 @@ export type Stored_Serialize = {
 	revision: string,
 	content: string | null,
 };
+
+export type TaskAction = TaskAction_Serialize | TaskAction_Deserialize;
+
+export type TaskAction_Deserialize = { type: "sync"; cursor?: string | null } | { type: "start" } | { type: "stop" } | { type: "submit"; id: string; project: string; provider: string; title: string; goal: string; dueAt?: number | null } | { type: "get"; id: string } | { type: "cancel"; id: string; attempt: number } | { type: "retry"; id: string; attempt: number } | { type: "remove"; id: string; attempt: number };
+
+export type TaskAction_Serialize = { type: "sync"; cursor: string | null } | { type: "start" } | { type: "stop" } | { type: "submit"; id: string; project: string; provider: string; title: string; goal: string; dueAt: number | null } | { type: "get"; id: string } | { type: "cancel"; id: string; attempt: number } | { type: "retry"; id: string; attempt: number } | { type: "remove"; id: string; attempt: number };
 
 export type TurnError = ChatError | AgentError;
 

@@ -19,6 +19,10 @@
       "error": "FOLDER_OPEN_FAILED"
     },
     "load_library": { "args": { "owner": "guest" }, "ok": { "revision": "", "content": null } },
+    "background_tasks": {
+      "args": { "owner": "guest", "action": { "type": "sync", "cursor": null } },
+      "error": "CHAT_UNAVAILABLE"
+    },
     "save_library": { "args": { "owner": "guest", "revision": "", "content": null }, "ok": "" },
     "request_chat_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
     "start_agent": {
@@ -47,6 +51,24 @@
       "error": "TERMINAL_CLOSED"
     },
     "close_terminal": { "args": { "id": 42 }, "ok": false }
+  },
+  "taskActions": {
+    "sync": { "type": "sync", "cursor": null },
+    "start": { "type": "start" },
+    "stop": { "type": "stop" },
+    "submit": {
+      "type": "submit",
+      "id": "4a8d9559-71be-4c68-9141-53e0150ed7e6",
+      "title": "Sample",
+      "project": "selected",
+      "provider": "4a8d9559-71be-4c68-9141-53e0150ed7e6",
+      "goal": "Example",
+      "dueAt": null
+    },
+    "get": { "type": "get", "id": "4a8d9559-71be-4c68-9141-53e0150ed7e6" },
+    "cancel": { "type": "cancel", "id": "4a8d9559-71be-4c68-9141-53e0150ed7e6", "attempt": 1 },
+    "retry": { "type": "retry", "id": "4a8d9559-71be-4c68-9141-53e0150ed7e6", "attempt": 1 },
+    "remove": { "type": "remove", "id": "4a8d9559-71be-4c68-9141-53e0150ed7e6", "attempt": 1 }
   },
   "inspections": {
     "files": { "type": "files" },

@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "@kipivo/agent": "workspace:*",
-    "@kipivo/client": "workspace:*"
+    "@kipivo/client": "workspace:*",
+    "@kipivo/daemon": "workspace:*",
+    "@kipivo/link": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",

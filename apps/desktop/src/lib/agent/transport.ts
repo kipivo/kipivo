@@ -1,3 +1,4 @@
+import { taskClient } from "@kipivo/client/tasks";
 import { desktopErrorCode } from "@kipivo/i18n/desktop";
 import { Channel } from "@tauri-apps/api/core";
 import {
@@ -78,6 +79,12 @@ export type ProviderInfo = Awaited<ReturnType<typeof providerSettings>>[number];
 export type SaveProvider = Extract<ProviderAction, { type: "save" }>;
 
 export const modelCatalog = (source: CatalogSource) => commands.modelCatalog(source);
+
+export function backgroundClient(owner: string) {
+  return taskClient(
+    async (action) => JSON.parse(await commands.backgroundTasks(owner, action)) as unknown,
+  );
+}
 
 export const workspace = {
   selected: () => commands.selectedProject(),

@@ -15,11 +15,13 @@ const dependencies = {
   "apps/web": ["auth", "contract", "i18n", "ui"],
   "packages/agent": [],
   "packages/auth": ["db"],
-  "packages/client": ["contract", "link", "protocol"],
+  "packages/client": ["contract", "protocol"],
   "packages/contract": [],
   "packages/core": ["protocol"],
+  "packages/daemon": ["agent", "core", "link", "protocol"],
   "packages/db": [],
   "packages/i18n": [],
+  "packages/link": ["protocol"],
   "packages/protocol": [],
   "packages/tsconfig": [],
   "packages/ui": [],
@@ -27,6 +29,7 @@ const dependencies = {
 
 const expectedEntries = {
   "apps/cli": { "@kipivo/agent": "@kipivo/agent/local" },
+  "packages/daemon": { "@kipivo/agent": "@kipivo/agent/local" },
   "apps/api": { "@kipivo/auth": "@kipivo/auth/server", "@kipivo/contract": "@kipivo/contract/api" },
   "apps/desktop": { "@kipivo/auth": "@kipivo/auth/client/desktop" },
   "apps/web": { "@kipivo/auth": "@kipivo/auth/client", "@kipivo/contract": "@kipivo/contract/api" },
@@ -52,6 +55,7 @@ function isServerImport(spec) {
   if (isBuiltin(spec) || spec.startsWith("node:") || spec.startsWith("bun:")) return true;
   return [
     "bun",
+    "@kipivo/link",
     "@earendil-works/pi-agent-core",
     "@earendil-works/pi-ai",
     "@earendil-works/pi-schema",

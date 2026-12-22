@@ -15,6 +15,13 @@ fn process_frames_and_launch_profiles_match_the_contract() {
     let inspections = ipc::samples!(Inspect {
         Files {}, Changes {}, Diff {path: "sample.txt".into()}, Preview {patch: String::new()},
     });
+    let id = "4a8d9559-71be-4c68-9141-53e0150ed7e6";
+    let actions = ipc::samples!(TaskAction {
+        Sync {cursor: None}, Start {}, Stop {},
+        Submit {id:id.into(), title:"Sample".into(), project:"selected".into(), provider:id.into(), goal:"Example".into(),due_at:None},
+        Get {id:id.into()}, Cancel {id:id.into(),attempt:1}, Retry {id:id.into(),attempt:1}, Remove{id:id.into(),attempt:1},
+    });
+    assert_eq!(ipc::tagged("type", actions), ipc::contract()["taskActions"]);
     assert_eq!(
         ipc::tagged("type", inspections),
         ipc::contract()["inspections"]
@@ -176,6 +183,7 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
     exercise("approve_patch");
     exercise("load_library");
     exercise("save_library");
+    exercise("background_tasks");
     for access in ["workspaceWrite", "fullAccess"] {
         assert_eq!(
             invoke(

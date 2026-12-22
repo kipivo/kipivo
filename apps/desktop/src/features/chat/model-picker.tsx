@@ -206,6 +206,9 @@ function Panel({
   function toggle(key: string) {
     const next = new Set(favorites);
     if (!next.delete(key)) next.add(key);
+    // Move focus before the favorite row unmounts. Otherwise the popover may
+    // restore focus to its outer shell, outside this panel's Escape handler.
+    else if (active === "favorites" && !looking) search.current?.focus();
     setFavorites(next);
     try {
       localStorage.setItem(favoriteKey, JSON.stringify([...next]));

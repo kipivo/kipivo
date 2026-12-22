@@ -153,7 +153,10 @@ pub(super) fn builtin(
     mode: &str,
 ) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
     use std::io::Write;
-    let bundle = include_bytes!(concat!(env!("OUT_DIR"), "/agent.mjs"));
+    let bundle: &[u8] = match mode {
+        "service" => include_bytes!(concat!(env!("OUT_DIR"), "/service.mjs")),
+        _ => include_bytes!(concat!(env!("OUT_DIR"), "/agent.mjs")),
+    };
     if bundle.is_empty() || !profile.is_absolute() {
         return Err(AgentError::ProcessUnavailable);
     }

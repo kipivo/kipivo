@@ -4,11 +4,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./agent": "./src/agent.ts"
+    "./agent": "./src/agent.ts",
+    "./tasks": "./src/tasks.ts"
   },
   "scripts": {
     "test": "pnpm -w run test --project @kipivo/client",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/protocol": "workspace:*"
   },
   "devDependencies": {
     "@kipivo/tsconfig": "workspace:*",

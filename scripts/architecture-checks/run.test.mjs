@@ -421,7 +421,7 @@ test("shared tsconfig is a development dependency only", (t) => {
   );
 });
 
-test("only the CLI can consume the agent's local entry, without exposing the runner or kernel", (t) => {
+test("only the CLI and daemon can consume the agent's local entry, without exposing the runner or kernel", (t) => {
   const dependencies = { "@kipivo/agent": "workspace:*" };
   const cli = { name: "cli", dependencies };
   const packages = {
@@ -429,6 +429,10 @@ test("only the CLI can consume the agent's local entry, without exposing the run
   };
   const local = { "src/index.ts": 'await import("@kipivo/agent/local");' };
   assert.deepEqual(check(t, "apps/cli", cli, local, packages), []);
+  assert.deepEqual(
+    check(t, "packages/daemon", { name: "@kipivo/daemon", dependencies }, local, packages),
+    [],
+  );
   const privateEntry = check(
     t,
     "apps/cli",
@@ -441,6 +445,25 @@ test("only the CLI can consume the agent's local entry, without exposing the run
     const errors = check(t, "apps/" + name, { name, dependencies }, local, packages);
     assert.match(errors.join("\n"), /forbidden dependency "@kipivo\/agent"/);
   }
+});
+
+test("background task clients cannot import Node sockets or the service's scheduler", (t) => {
+  const commands = { "src/tasks.ts": 'import "@kipivo/link";' };
+  const client = { name: "@kipivo/client", dependencies: { "@kipivo/link": "workspace:*" } };
+  assert.ok(check(t, "packages/client", client, commands).length > 0);
+  const desktop = {
+    name: "desktop",
+    dependencies: { "@kipivo/daemon": "workspace:*", "@kipivo/core": "workspace:*" },
+  };
+  const errors = check(t, "apps/desktop", desktop);
+  assert.equal(errors.filter((e) => e.includes("forbidden dependency")).length, 2);
+  const link = { name: "@kipivo/link", dependencies: { "@kipivo/protocol": "workspace:*" } };
+  assert.deepEqual(
+    check(t, "packages/link", link, {
+      "src/index.ts": 'import "node:net"; import "@kipivo/protocol/tasks";',
+    }),
+    [],
+  );
 });
 
 test("only serve may load the daemon, and only via dynamic import", (t) => {

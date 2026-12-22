@@ -32,6 +32,7 @@ async function host(page: Page) {
           },
         ) {
           if (command === "new_chat") return null;
+          if (command === "background_tasks") return JSON.stringify({ type: "offline" });
           if (command === "provider_settings") {
             const { type, name, model, baseUrl, contextWindow, apiKey } = args.action;
             if (type === "save") {

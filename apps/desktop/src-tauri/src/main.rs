@@ -37,7 +37,7 @@ desktop_commands! {
     account { load_token, save_token, confirm_token_save, delete_token }
     chat {
         new_chat, provider_settings::<R>, model_catalog::<R>, choose_folder::<R>, request_chat_access::<R>, start_agent::<R>, write_agent, stop_reply,
-        selected_project, reopen_project, inspect_project, approve_patch::<R>, load_library, save_library
+        selected_project, reopen_project, inspect_project, approve_patch::<R>, load_library, save_library, background_tasks
     }
     terminal { open_terminal::<R>, read_terminal::<R>, write_terminal::<R>, resize_terminal::<R>, close_terminal::<R> }
 }
