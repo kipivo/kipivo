@@ -1,0 +1,23 @@
+apps/desktop/src/styles.css
+  s_e9eb3855f7fa85::t_e980f69601a04d 178-179
+tests/desktop-workspace.spec.ts
+  s_e9eb3855f7fa85::t_e980f69601a04d 2,24-45,52-56
+  s_e9eb3855f7fa85::t_3053d76e854553 46-51
+  s_e9eb3855f7fa85::t_9c73cb28c5e533 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f3b90ccaecaa0e8f31b5309b28def945ab0dd2d7",
+  "prompts": {},
+  "sessions": {
+    "s_e9eb3855f7fa85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296c7-33cb-7471-a855-057bdbaf0b9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
