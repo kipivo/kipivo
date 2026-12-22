@@ -11,7 +11,7 @@ Kipivo is a work in progress. Its Tauri desktop app can work on projects with th
 
 ## Get started
 
-Use Node.js 24 or later and pnpm 12.30.1 as specified in the root [package manifest](./package.json). If you use [mise](https://mise.jdx.dev/), run `mise install` to install the Node.js, Rust, and sccache versions in [mise.toml](./mise.toml). Install pnpm separately if your shell does not already provide it.
+Use Node.js 24.x and pnpm 12.30.1 as specified in the root [package manifest](./package.json). If you use [mise](https://mise.jdx.dev/), run `mise install` to install the Node.js, Rust, and sccache versions in [mise.toml](./mise.toml). Install pnpm separately if your shell does not already provide it.
 
 ```sh
 pnpm install --frozen-lockfile

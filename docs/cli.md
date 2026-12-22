@@ -90,6 +90,6 @@ On a headless Linux machine, run `kipivo serve --profile prod` in the foreground
 
 ## Build from the repository
 
-Run `pnpm dev models` and `pnpm dev chat --project .` to use the development profile. `pnpm build:cli` creates `apps/cli/dist/kipivo.mjs` for Node.js 24 or later. The built script and Linux archives default to production.
+Run `pnpm dev models` and `pnpm dev chat --project .` to use the development profile. `pnpm build:cli` creates `apps/cli/dist/kipivo.mjs` for Node.js 24.x. The built script and Linux archives default to production.
 
 Run `pnpm bundle:cli x64 arm64` on a build machine with tar to produce both Linux archives under `target/cli/`. Pass one architecture to build only that archive. The first build downloads the pinned Node.js distributions. Subsequent builds verify cached archives before reuse.

@@ -6,7 +6,7 @@ export default defineConfig({
   ssr: { noExternal: true },
   build: {
     ssr: "src/runner.ts",
-    target: "node22",
+    target: "node24",
     minify: true,
     rolldownOptions: {
       output: {

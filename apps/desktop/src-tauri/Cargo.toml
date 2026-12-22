@@ -23,10 +23,10 @@ kipivo-agent = { path = "../../../crates/agent", features = ["specta"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tempfile = "3.27.0"
-tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", features = ["fs", "process"] }
+rustix = { version = "1.1.7", features = ["fs", "process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
@@ -42,4 +42,4 @@ specta-typescript = "=0.0.16"
 syn = { version = "3.0.10", features = ["full", "visit"] }
 tauri = { version = "2.13.1", features = ["test"] }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
-tokio = { version = "1.54.2", features = ["macros", "rt", "time"] }
+tokio = { version = "1.55.0", features = ["macros", "rt", "time"] }

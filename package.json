@@ -63,7 +63,7 @@
     "vitest": "catalog:dev"
   },
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "packageManager": "pnpm@12.30.1"
 }

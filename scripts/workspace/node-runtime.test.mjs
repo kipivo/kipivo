@@ -3,12 +3,22 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import nodeTypes from "@types/node/package.json" with { type: "json" };
 import { test, vi } from "vitest";
+import workspace from "../../package.json" with { type: "json" };
 import { distribution, verifiedArchive } from "./node-runtime.mjs";
 
-test("installer runtimes follow the workspace version and target architecture", async () => {
-  const tools = await readFile(new URL("../../mise.toml", import.meta.url), "utf8");
-  const version = tools.match(/^node = "([^"]+)"/m)[1];
+const tools = await readFile(new URL("../../mise.toml", import.meta.url), "utf8");
+const version = tools.match(/^node = "([^"]+)"/m)[1];
+
+test("the workspace, runtime and Node types follow the pinned Node.js major", () => {
+  const major = version.split(".")[0];
+  assert.equal(workspace.engines.node, `${major}.x`);
+  assert.equal(process.versions.node.split(".")[0], major);
+  assert.equal(nodeTypes.version.split(".")[0], major);
+});
+
+test("installer runtimes follow the workspace version and target architecture", () => {
   const targets = [
     ["aarch64-apple-darwin", "darwin-arm64.tar.gz"],
     ["x86_64-apple-darwin", "darwin-x64.tar.gz"],
