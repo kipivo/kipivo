@@ -1,7 +1,9 @@
 import { conversation, emptyChat, type AgentEvent } from "@kipivo/client/agent";
+import { maxPrompt } from "@kipivo/client/tasks";
+import { fail } from "./errors.js";
 
 // The native one-shot launcher accepts 16,000 Unicode characters including context.
-export const promptLimit = 16_000;
+export const promptLimit = maxPrompt;
 
 export type Exchange = { user: string; assistant: string };
 const introduction =
@@ -51,7 +53,7 @@ export function withHistory(turns: readonly Exchange[], seen: number, prompt: st
     const available = i === seen || !reserve ? budget : budget - reserve.line.length - 1;
     const part = quote(turns[i]!, available);
     if (!part) {
-      if (!lines.length) throw "CONTEXT_TOO_LONG";
+      if (!lines.length) fail("CONTEXT_TOO_LONG");
       if (reserve) lines.push(reserve.line);
       break;
     }
@@ -74,7 +76,7 @@ export function createHistory(restored: readonly Exchange[] = []) {
     // successful turn is retained, never a provider prompt with embedded history.
     let turn = conversation(emptyChat, { type: "send", prompt: user });
     const prompt = context ? context + request + user : user;
-    if ([...prompt].length > promptLimit) throw "CONTEXT_TOO_LONG";
+    if ([...prompt].length > promptLimit) fail("CONTEXT_TOO_LONG");
     return {
       prompt: withHistory(turns, seen, prompt),
       receive(event: AgentEvent) {

@@ -1,10 +1,5 @@
-import {
-  cancelGrace,
-  interactiveProvider,
-  openInteractive,
-  promptTimeout,
-  startTimeout,
-} from "./interactive.js";
+import { fail } from "./errors.js";
+import { createTurnLifecycle, interactiveProvider, openInteractive } from "./interactive.js";
 import { piReply } from "./pi-messages.js";
 import { piSettings, type PiSetting } from "./pi-settings.js";
 import { isRecord, parseRecord } from "./records.js";
@@ -31,7 +26,7 @@ function connect(transport: Transport, access: ChatAccess) {
       line(line) {
         const value = parseRecord(line);
         if (!value || typeof value.type !== "string" || value.type === "extension_ui_request")
-          throw "PI_FAILED";
+          fail("PI_FAILED");
         current?.record(value);
       },
       closed: (code) => current?.finish(code),
@@ -43,8 +38,8 @@ function connect(transport: Transport, access: ChatAccess) {
     receive,
     { selection, access: requested = "readOnly", image } = {},
   ) => {
-    if (requested !== access) throw "ACCESS_REQUIRED";
-    if (child.failure) throw "PI_DISCONNECTED";
+    if (requested !== access) fail("ACCESS_REQUIRED");
+    if (child.failure) fail("PI_DISCONNECTED");
     const settings = prepare(selection);
     let pending: { id: string; type: PiSetting["type"] } | undefined;
     let promptId: string | undefined;
@@ -53,7 +48,10 @@ function connect(transport: Transport, access: ChatAccess) {
     let phase: "opening" | "selecting" | "sent" | "accepted" = "opening";
     let abort: "requested" | "acknowledged" | undefined;
     let aborted: boolean | undefined;
-    let timer = setTimeout(() => child.disconnect("PI_TIMEOUT"), startTimeout);
+    const lifecycle = createTurnLifecycle(
+      () => child.disconnect("PI_TIMEOUT"),
+      () => child.disconnect("STOPPED"),
+    );
     let complete!: (error?: string) => void;
     const finished = new Promise<string | undefined>((resolve) => {
       complete = resolve;
@@ -74,7 +72,7 @@ function connect(transport: Transport, access: ChatAccess) {
     function finish(error?: string) {
       if (current !== run) return;
       current = undefined;
-      clearTimeout(timer);
+      lifecycle.clear();
       complete(error);
     }
 
@@ -109,10 +107,10 @@ function connect(transport: Transport, access: ChatAccess) {
       if (phase === "opening") return;
       if (value.type === "response") {
         const { command, id, success } = value;
-        if (command === "parse") throw "PI_FAILED";
+        if (command === "parse") fail("PI_FAILED");
         if (phase === "selecting") {
           if (!pending || id !== pending.id) return;
-          if (command !== pending.type || typeof success !== "boolean") throw "PI_FAILED";
+          if (command !== pending.type || typeof success !== "boolean") fail("PI_FAILED");
           pending = undefined;
           if (!success) {
             if (abort) return finish("STOPPED");
@@ -121,7 +119,7 @@ function connect(transport: Transport, access: ChatAccess) {
           return advance(value.data);
         }
         if (id === promptId && phase === "sent") {
-          if (command !== "prompt" || typeof success !== "boolean") throw "PI_FAILED";
+          if (command !== "prompt" || typeof success !== "boolean") fail("PI_FAILED");
           if (!success) {
             const reason = abort ? "STOPPED" : "PI_PROMPT_FAILED";
             return hasHistory ? finish(reason) : child.disconnect(reason);
@@ -131,10 +129,7 @@ function connect(transport: Transport, access: ChatAccess) {
           phase = "accepted";
           hasHistory = true;
           if (abort) write({ type: "abort" });
-          else {
-            clearTimeout(timer);
-            timer = setTimeout(() => child.disconnect("PI_TIMEOUT"), promptTimeout);
-          }
+          else lifecycle.armPrompt();
         } else if (id === abortId && abort === "requested" && phase === "accepted") {
           if (command !== "abort" || success !== true) return child.disconnect("STOPPED");
           abort = "acknowledged";
@@ -142,7 +137,7 @@ function connect(transport: Transport, access: ChatAccess) {
       } else if (phase === "selecting") {
         return;
       } else if (value.type === "agent_settled") {
-        if (typeof value.aborted !== "boolean") throw "PI_FAILED";
+        if (typeof value.aborted !== "boolean") fail("PI_FAILED");
         aborted = value.aborted;
       } else {
         if (aborted === undefined) reply.update(value);
@@ -166,8 +161,7 @@ function connect(transport: Transport, access: ChatAccess) {
       abort = "requested";
       if (phase === "opening") child.disconnect("STOPPED");
       else {
-        clearTimeout(timer);
-        timer = setTimeout(() => child.disconnect("STOPPED"), cancelGrace);
+        lifecycle.armCancel();
         if (phase === "accepted") write({ type: "abort" });
       }
       return true;

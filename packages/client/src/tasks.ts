@@ -1,4 +1,6 @@
 import {
+  maxPrompt,
+  maxTitle,
   responseSchema,
   type Action,
   type Detail,
@@ -7,6 +9,7 @@ import {
   type Task,
 } from "@kipivo/protocol/tasks";
 
+export { maxPrompt, maxTitle };
 export type { Action, Detail, Reason, Response, Task };
 export type TaskList = { cursor: string; tasks: Task[] };
 

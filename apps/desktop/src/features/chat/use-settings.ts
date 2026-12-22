@@ -100,14 +100,12 @@ export function useSettingsHost(storage: Storage) {
 
 export function useSettingsClient(name: string) {
   const { locale, setLocale } = useLocale();
-  const { setTheme } = useTheme();
+  const { theme = "system", setTheme } = useTheme();
   const [state, setState] = useState<Snapshot | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const receive = useEffectEvent((next: Snapshot) => {
-    if (!state) {
-      void setLocale(next.locale);
-      setTheme(next.theme);
-    }
+    if (next.locale !== locale) void setLocale(next.locale);
+    if (next.theme !== theme) setTheme(next.theme);
     setState(next);
   });
   useEffect(() => {

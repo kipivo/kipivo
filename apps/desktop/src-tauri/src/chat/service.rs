@@ -1,5 +1,8 @@
 //! The WebView can name a project it picked, never a path, IPC endpoint or access grant.
 use super::{Chat, ChatError, TurnError, background, library};
+use crate::private_fs::{
+    PRIVATE_MODE_MASK, PROFILE_MODE_MASK, check_dir, check_private_file, ensure_dir,
+};
 use kipivo_agent::AgentError;
 use std::{
     io::{self, ErrorKind},
@@ -49,6 +52,11 @@ pub enum TaskAction {
     },
 }
 
+const MAX_TITLE_UTF16: usize = 100;
+const MAX_TIMESTAMP_MS: f64 = 8_640_000_000_000_000.0;
+const MAX_REQUEST_BYTES: usize = 256 * 1024;
+const MAX_RESPONSE_BYTES: u64 = 2 * 1024 * 1024;
+
 fn uuid(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(i, b)| match i {
@@ -89,12 +97,10 @@ fn authorize(chat: &Chat, owner: &str, action: &mut TaskAction) -> Result<(), Ch
             *project = root.to_str().ok_or(ChatError::FolderOpenFailed)?.to_owned();
             uuid(id)
                 && uuid(provider)
-                && title.encode_utf16().count() <= 100
+                && title.encode_utf16().count() <= MAX_TITLE_UTF16
                 && !goal.trim().is_empty()
-                && goal.chars().count() <= 16000
-                && due_at.is_none_or(|t| {
-                    t.fract() == 0.0 && (0.0..=8_640_000_000_000_000.0).contains(&t)
-                })
+                && goal.chars().count() <= kipivo_agent::MAX_PROMPT_CHARS
+                && due_at.is_none_or(|t| t.fract() == 0.0 && (0.0..=MAX_TIMESTAMP_MS).contains(&t))
         }
     };
     if valid {
@@ -108,32 +114,12 @@ fn authorize(chat: &Chat, owner: &str, action: &mut TaskAction) -> Result<(), Ch
 fn key(profile: &Path) -> io::Result<String> {
     let directory = profile.join("tasks-v1");
     let marker = directory.join("endpoint");
-    for (path, mask) in [
-        (profile, 0o022),
-        (directory.as_path(), 0o077),
-        (marker.as_path(), 0o077),
-    ] {
-        let info = path.symlink_metadata()?;
-        let valid = if path == marker {
-            info.is_file() && info.len() == 64
-        } else {
-            info.is_dir()
-        };
-        if !valid {
-            return Err(ErrorKind::InvalidData.into());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if info.uid() != rustix::process::geteuid().as_raw()
-                || info.mode() & mask != 0
-                || (info.is_file() && info.nlink() != 1)
-            {
-                return Err(ErrorKind::PermissionDenied.into());
-            }
-        }
-        #[cfg(not(unix))]
-        let _ = mask;
+    check_dir(profile, PROFILE_MODE_MASK)?;
+    check_dir(&directory, PRIVATE_MODE_MASK)?;
+    let info = marker.symlink_metadata()?;
+    check_private_file(&info, Some(64))?;
+    if info.len() != 64 {
+        return Err(ErrorKind::InvalidData.into());
     }
     let value = std::fs::read_to_string(marker)?;
     if value.len() != 64
@@ -176,6 +162,52 @@ struct Request<'a> {
     action: &'a TaskAction,
 }
 
+const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(6);
+// Matches packages/link/src/endpoint.ts `startupMs` so either host can wait for the other's launch.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const LAUNCH_RESERVATION_TTL: Duration = Duration::from_secs(30);
+
+struct LaunchReservation(PathBuf);
+
+impl Drop for LaunchReservation {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+// Coordinate daemon launch with the TypeScript link client's `tasks-v1/starting`
+// reservation file so CLI and Desktop do not race to spawn duplicate daemons.
+fn reserve_launch(profile: &Path) -> io::Result<Option<LaunchReservation>> {
+    let dir = profile.join("tasks-v1");
+    ensure_dir(profile, PROFILE_MODE_MASK, false)?;
+    ensure_dir(&dir, PRIVATE_MODE_MASK, false)?;
+    let marker = dir.join("starting");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(&marker) {
+        Ok(_) => Ok(Some(LaunchReservation(marker))),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+            if let Ok(info) = marker.symlink_metadata()
+                && info.is_file()
+                && info
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age > LAUNCH_RESERVATION_TTL)
+            {
+                let _ = std::fs::remove_file(&marker);
+            }
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 impl Request<'_> {
     // Startup and connecting both yield. A picker reset or account switch during
     // either wait must invalidate any request the host has not sent yet.
@@ -191,6 +223,12 @@ impl Request<'_> {
     }
 
     async fn exchange(&self, key: &str) -> Result<Option<String>, AgentError> {
+        timeout(EXCHANGE_TIMEOUT, self.exchange_inner(key))
+            .await
+            .map_err(|_| AgentError::ProcessTimeout)?
+    }
+
+    async fn exchange_inner(&self, key: &str) -> Result<Option<String>, AgentError> {
         use AgentError::ProcessFailed;
         let mut stream = match connect(self.profile, key).await {
             Ok(stream) => stream,
@@ -204,7 +242,7 @@ impl Request<'_> {
         }))
         .map_err(|_| ProcessFailed)?;
         packet.push(b'\n');
-        if packet.len() > 256 * 1024 {
+        if packet.len() > MAX_REQUEST_BYTES {
             return Err(AgentError::EventTooLarge);
         }
         self.check_workspace().map_err(|_| ProcessFailed)?;
@@ -212,7 +250,7 @@ impl Request<'_> {
         stream.write_all(&packet).await.map_err(|_| ProcessFailed)?;
         let mut reply = String::new();
         BufReader::new(stream)
-            .take(2 * 1024 * 1024)
+            .take(MAX_RESPONSE_BYTES)
             .read_line(&mut reply)
             .await
             .map_err(|_| ProcessFailed)?;
@@ -262,12 +300,10 @@ impl Request<'_> {
         if recover && previous != current {
             return Ok(r#"{"type":"offline"}"#.into());
         }
-        self.check_workspace()?;
-        let _script = kipivo_agent::start_service(self.profile.to_owned(), recover)
-            .await
-            .map_err(TurnError::Agent)?;
-        for _ in 0..60 {
-            sleep(Duration::from_millis(75)).await;
+        let mut reservation: Option<LaunchReservation> = None;
+        let mut _script = None;
+        let deadline = tokio::time::Instant::now() + STARTUP_TIMEOUT;
+        while tokio::time::Instant::now() < deadline {
             let ready = read().await?;
             if recover && ready.is_none() {
                 return Ok(r#"{"type":"offline"}"#.into());
@@ -278,6 +314,20 @@ impl Request<'_> {
             {
                 return Ok(response);
             }
+            if reservation.is_none() {
+                let profile = self.profile.to_owned();
+                reservation = background(move || {
+                    reserve_launch(&profile).map_err(|_| ChatError::ChatUnavailable)
+                })
+                .await?;
+                if reservation.is_some() && read().await? == current {
+                    self.check_workspace()?;
+                    _script = kipivo_agent::start_service(self.profile.to_owned(), recover)
+                        .await
+                        .map_err(TurnError::Agent)?;
+                }
+            }
+            sleep(Duration::from_millis(75)).await;
         }
         Err(TurnError::Agent(AgentError::ProcessStartFailed))
     }
@@ -296,7 +346,7 @@ pub(super) async fn request(
         owner: &owner,
         action: &action,
     };
-    let response = timeout(Duration::from_secs(8), request.send())
+    let response = timeout(STARTUP_TIMEOUT + EXCHANGE_TIMEOUT, request.send())
         .await
         .map_err(|_| TurnError::Agent(AgentError::ProcessTimeout))??;
     if chat.workspace()? != owner {
@@ -470,5 +520,31 @@ mod tests {
             decode(request(&next, guest(), TaskAction::Sync { cursor: None }).await),
             json!({"type":"offline"})
         );
+    }
+
+    #[test]
+    fn launch_reservations_are_exclusive_and_recover_after_expiry() {
+        use std::time::{Duration, SystemTime};
+        let profile = tempfile::tempdir().unwrap();
+        let marker = profile.path().join("tasks-v1/starting");
+        let first = reserve_launch(profile.path()).unwrap();
+        assert!(first.is_some());
+        assert!(reserve_launch(profile.path()).unwrap().is_none());
+        drop(first);
+        assert!(!marker.exists());
+
+        let stale = reserve_launch(profile.path()).unwrap().unwrap();
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&marker)
+            .unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(31))
+            .unwrap();
+        std::mem::forget(stale);
+        assert!(reserve_launch(profile.path()).unwrap().is_none());
+        assert!(!marker.exists());
+        let fresh = reserve_launch(profile.path()).unwrap();
+        assert!(fresh.is_some());
+        assert!(marker.is_file());
     }
 }

@@ -4,6 +4,8 @@ import { createTransport } from "./agent/transport.js";
 import { isDesktop, isDesktopWeb } from "./runtime.js";
 
 export type { AgentKind, ChatAccess, PromptImage, Turn } from "./agent/session.js";
+export { fail } from "./agent/errors.js";
+export { promptLimit } from "./agent/history.js";
 export { displayFile } from "./agent/steps.js";
 export { backgroundClient, workspace, type Inspection } from "./agent/transport.js";
 

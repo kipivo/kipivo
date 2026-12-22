@@ -3,22 +3,12 @@ mod file;
 #[cfg(all(dev, debug_assertions))]
 mod temporary;
 
-use std::{
-    fs::{File, TryLockError},
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{fs::File, path::PathBuf, sync::Arc};
 
-#[cfg(target_os = "macos")]
-use apple_native_keyring_store::keychain::Store;
-use keyring_core::{Entry, Error, api::CredentialStoreApi};
+use keyring_core::{Entry, Error};
 use serde::Serialize;
 use tauri::State;
 use tokio::sync::Mutex;
-#[cfg(windows)]
-use windows_native_keyring_store::Store;
-#[cfg(all(unix, not(target_os = "macos")))]
-use zbus_secret_service_keyring_store::Store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 pub enum AccountError {
@@ -65,7 +55,8 @@ impl Backend {
                 Some("file") => Self::File,
                 #[cfg(all(dev, debug_assertions))]
                 Some("temporary") => Self::Temporary(temporary::Temporary::default()),
-                _ => Self::Keyring,
+                Some("keyring") if cfg!(feature = "keyring") => Self::Keyring,
+                _ => Self::File,
             };
         }
         Self::File
@@ -89,29 +80,28 @@ struct Storage {
     lock: Option<File>,
 }
 
-// All processes using this application identifier share the persistent store.
-// The lock file stays empty. A competing host must not wait on another host's OS prompt.
-fn lock_store(directory: &Path) -> Result<File> {
-    let file = file::open_lock(directory)?;
-    // Allow short overlapping reads, but never wait indefinitely on another OS prompt.
-    for delay in [5, 10, 20, 40] {
-        match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(TryLockError::WouldBlock) => {
-                std::thread::sleep(std::time::Duration::from_millis(delay))
-            }
-            Err(TryLockError::Error(_)) => return Err(AccountError::Storage),
-        }
-    }
-    file.try_lock().map_err(|_| AccountError::Storage)?;
-    Ok(file)
+#[cfg(feature = "keyring")]
+fn keyring_entry() -> Option<fn(&str, &str) -> keyring_core::Result<Entry>> {
+    #[cfg(target_os = "macos")]
+    use apple_native_keyring_store::keychain::Store;
+    use keyring_core::api::CredentialStoreApi;
+    #[cfg(windows)]
+    use windows_native_keyring_store::Store;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    use zbus_secret_service_keyring_store::Store;
+    Some(|service, origin| Store::new()?.build(service, origin, None))
+}
+
+#[cfg(not(feature = "keyring"))]
+fn keyring_entry() -> Option<fn(&str, &str) -> keyring_core::Result<Entry>> {
+    None
 }
 
 pub struct Credentials {
     identifier: String,
     origin: Option<String>,
     directory: Option<PathBuf>,
-    entry: fn(&str, &str) -> keyring_core::Result<Entry>,
+    entry: Option<fn(&str, &str) -> keyring_core::Result<Entry>>,
     gate: Arc<Mutex<Storage>>,
 }
 
@@ -136,7 +126,7 @@ impl Credentials {
             origin,
             directory: crate::profile_directory(identifier, home),
             // Secret Service may start after the desktop app. Reconnect on each attempt.
-            entry: |service, origin| Store::new()?.build(service, origin, None),
+            entry: keyring_entry(),
             gate: Arc::new(Mutex::new(Storage {
                 backend,
                 writes: Writes::default(),
@@ -172,14 +162,17 @@ impl Credentials {
             let mut acquire = || {
                 let sessions = file::sessions(directory.as_deref().ok_or(AccountError::Storage)?)?;
                 if lock.is_none() {
-                    *lock = Some(lock_store(&sessions)?);
+                    *lock = Some(file::lock_store(&sessions)?);
                 }
                 Ok(sessions)
             };
             let result = match backend {
                 Backend::Keyring => {
-                    let mut value = acquire()
-                        .and_then(|_| entry(&service, &origin).map_err(|_| AccountError::Storage));
+                    let mut value = acquire().and_then(|_| {
+                        entry.ok_or(AccountError::Storage).and_then(|entry| {
+                            entry(&service, &origin).map_err(|_| AccountError::Storage)
+                        })
+                    });
                     action(slot(&mut value), writes)
                 }
                 Backend::File => {

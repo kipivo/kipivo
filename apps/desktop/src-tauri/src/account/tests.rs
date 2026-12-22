@@ -1,5 +1,6 @@
 use super::*;
 use crate::ipc;
+use keyring_core::api::CredentialStoreApi;
 use serde_json::json;
 use std::{fs, sync::LazyLock};
 
@@ -13,7 +14,7 @@ impl Credentials {
         static STORE: LazyLock<Arc<keyring_core::mock::Store>> =
             LazyLock::new(|| keyring_core::mock::Store::new().unwrap());
         Self {
-            entry: |service, origin| STORE.build(service, origin, None),
+            entry: Some(|service, origin| STORE.build(service, origin, None)),
             ..Self::with_backend(
                 identifier,
                 Some(origin.into()),
@@ -116,7 +117,7 @@ async fn a_failed_rollback_allows_another_host_to_clean_up_and_replace_the_value
     let second = host();
     let id = first.save("pending".into()).await.unwrap();
     let connect = first.entry;
-    first.entry = |_, _| Err(Error::NoDefaultStore);
+    first.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert!(matches!(first.load().await, Err(AccountError::Storage)));
     assert!(second.load().await.unwrap().is_none());
     second.save_confirmed("replacement").await;
@@ -151,7 +152,7 @@ async fn a_failed_cancellation_releases_the_lock_and_cannot_restore_a_session() 
     let host = || Credentials::mock("restart-cancel", "https://app.example.test", &directory);
     let mut first = host();
     let id = first.save("cancelled".into()).await.unwrap();
-    first.entry = |_, _| Err(Error::NoDefaultStore);
+    first.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert_eq!(
         first.delete("cancelled".into()).await,
         Err(AccountError::Storage)
@@ -171,7 +172,7 @@ async fn a_failed_confirmation_cannot_be_replayed_or_restored() {
     let mut first = host();
     let id = first.save("pending".into()).await.unwrap();
     let connect = first.entry;
-    first.entry = |_, _| Err(Error::NoDefaultStore);
+    first.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert_eq!(first.confirm(id).await, Err(AccountError::Storage));
     assert!(host().load().await.unwrap().is_none());
     first.entry = connect;
@@ -184,7 +185,7 @@ async fn confirmation_never_overwrites_a_credential_replaced_outside_the_host() 
     let site = "https://app.example.test";
     let store = Credentials::mock("external", site, &directory);
     let id = store.save("pending".into()).await.unwrap();
-    let entry = (store.entry)("external", site).unwrap();
+    let entry = (store.entry.unwrap())("external", site).unwrap();
     entry.set_password("replacement").unwrap();
     assert_eq!(store.confirm(id).await, Err(AccountError::Storage));
     assert!(!store.delete("pending".into()).await.unwrap());
@@ -222,7 +223,7 @@ async fn only_a_matching_cancellation_invalidates_the_receipt_when_storage_is_lo
     let mut store = Credentials::mock("deny", "https://app.example.test", &directory);
     let connect = store.entry;
     let id = store.save("first".into()).await.unwrap();
-    store.entry = |_, _| Err(Error::NoDefaultStore);
+    store.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert_eq!(
         store.delete("other".into()).await,
         Err(AccountError::Storage)
@@ -232,7 +233,7 @@ async fn only_a_matching_cancellation_invalidates_the_receipt_when_storage_is_lo
     assert!(store.delete("first".into()).await.unwrap());
 
     let id = store.save("second".into()).await.unwrap();
-    store.entry = |_, _| Err(Error::NoDefaultStore);
+    store.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert_eq!(
         store.delete("second".into()).await,
         Err(AccountError::Storage)
@@ -246,7 +247,7 @@ async fn only_a_matching_cancellation_invalidates_the_receipt_when_storage_is_lo
 async fn an_unavailable_store_is_distinct_from_an_empty_store_and_invalid_config() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = Credentials::mock("three", "https://app.example.test", &directory);
-    store.entry = |_, _| Err(Error::NoDefaultStore);
+    store.entry = Some(|_, _| Err(Error::NoDefaultStore));
     assert!(matches!(store.load().await, Err(AccountError::Storage)));
     assert_eq!(
         store.save("example".into()).await,
@@ -272,7 +273,7 @@ async fn an_unavailable_store_is_distinct_from_an_empty_store_and_invalid_config
 async fn reject_invalid_bearer_values_before_touching_the_keyring() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = Credentials::mock("four", "https://app.example.test", &directory);
-    store.entry = |_, _| panic!("invalid input reached the keyring");
+    store.entry = Some(|_, _| panic!("invalid input reached the keyring"));
     for invalid in ["", "abc\ndef", "a b", "pending:example", &"x".repeat(4097)] {
         assert_eq!(store.save(invalid.into()).await, Err(AccountError::Storage));
         assert_eq!(
@@ -300,7 +301,7 @@ mod session_files {
             Some(root.path().to_owned()),
             backend,
         );
-        store.entry = |_, _| panic!("a file session must not touch the keyring");
+        store.entry = Some(|_, _| panic!("a file session must not touch the keyring"));
         store
     }
 
@@ -319,12 +320,12 @@ mod session_files {
                 ));
             }
         }
-        #[cfg(all(dev, debug_assertions))]
+        #[cfg(all(dev, debug_assertions, feature = "keyring"))]
         assert!(matches!(
             Backend::select(DEV, Some(LOCAL), Some("keyring")),
             Backend::Keyring
         ));
-        #[cfg(not(all(dev, debug_assertions)))]
+        #[cfg(not(all(dev, debug_assertions, feature = "keyring")))]
         assert!(matches!(
             Backend::select(DEV, Some(LOCAL), Some("keyring")),
             Backend::File
@@ -336,7 +337,7 @@ mod session_files {
         let root = tempfile::tempdir().unwrap();
         let open = |id| {
             let mut store = Credentials::new(id, Some(SITE.into()), Some(root.path().to_owned()));
-            store.entry = |_, _| panic!("a packaged app must not touch the keyring");
+            store.entry = Some(|_, _| panic!("a packaged app must not touch the keyring"));
             store
         };
         let prod_path = root
@@ -528,7 +529,7 @@ async fn temporary_files_require_explicit_local_development_and_end_with_the_hos
         assert!(matches!(backend, Backend::Temporary(_)));
         let mut store =
             Credentials::with_backend("test.dev", local.map(str::to_owned), None, backend);
-        store.entry = |_, _| panic!("a temporary store cannot touch the keyring");
+        store.entry = Some(|_, _| panic!("a temporary store cannot touch the keyring"));
         store
     };
     let store = launch();

@@ -8,12 +8,28 @@ fn relative_names_only() {
         "/etc/hosts",
         "ssh/id_ed25519",
         "foo.key",
+        "cert.pem",
+        "data.sqlite",
+        "secrets.json",
+        "config/credentials.yaml",
+        "auth.json",
+        "credentials",
         "test/.git/config",
         "C:/Windows",
     ] {
-        assert!(!valid_path(name));
+        assert!(!valid_path(name), "expected blocked: {name}");
     }
-    assert!(valid_path("src/demo.ts"));
+    for allowed in [
+        "src/demo.ts",
+        "packages/auth/src/server.ts",
+        "src/auth.ts",
+        "src/tokens.css",
+        "src/token.rs",
+        "src/credentials/index.ts",
+        "packages/secrets/index.ts",
+    ] {
+        assert!(valid_path(allowed), "expected allowed: {allowed}");
+    }
 }
 
 fn root() -> (tempfile::TempDir, PathBuf) {

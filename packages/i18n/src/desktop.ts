@@ -40,15 +40,18 @@ export function getClientLocale() {
 }
 
 const { errors } = en;
-type ErrorCode = keyof typeof errors;
+export type DesktopErrorCode = keyof typeof errors;
 
 // The host sends only public error codes. Never interpolate raw IPC errors into UI messages.
-export function desktopErrorCode(reason: unknown, fallback: ErrorCode = "INTERRUPTED") {
+export function desktopErrorCode(
+  reason: unknown,
+  fallback: DesktopErrorCode = "INTERRUPTED",
+): DesktopErrorCode {
   return typeof reason === "string" && Object.hasOwn(errors, reason)
-    ? (reason as ErrorCode)
+    ? (reason as DesktopErrorCode)
     : fallback;
 }
 
-export function desktopErrorKey(reason: unknown, fallback: ErrorCode = "INTERRUPTED") {
+export function desktopErrorKey(reason: unknown, fallback: DesktopErrorCode = "INTERRUPTED") {
   return `errors.${desktopErrorCode(reason, fallback)}` as const;
 }

@@ -298,6 +298,53 @@ fn the_registered_commands_accept_webview_arguments_without_a_live_account_or_ag
 }
 
 #[test]
+fn native_preferences_commands_round_trip_through_ipc() {
+    use serde_json::Value;
+    use tauri::{
+        WebviewWindowBuilder,
+        ipc::{CallbackFn, InvokeBody},
+        test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets},
+        webview::InvokeRequest,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let app = mock_builder()
+        .manage(Chat::new(Some(directory.path().join(".kipivo-dev"))))
+        .manage(Library(Some(directory.path().to_owned())))
+        .manage(crate::terminal::Terminals::default())
+        .manage(crate::account::Credentials::mock(
+            "ipc",
+            "https://app.example.test",
+            &directory,
+        ))
+        .invoke_handler(crate::handler())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let contract = ipc::contract();
+    let commands = contract["commands"].as_object().unwrap();
+    for name in ["device_preferences", "model_preference"] {
+        let example = &commands[name];
+        let actual = get_ipc_response(
+            &window,
+            InvokeRequest {
+                cmd: name.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: window.url().unwrap(),
+                body: InvokeBody::Json(example["args"].clone()),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.into(),
+            },
+        )
+        .map(|body| body.deserialize::<Value>().unwrap());
+        assert_eq!(actual, Ok(example["ok"].clone()), "command {name}");
+    }
+}
+
+#[test]
 fn pi_catalog_projects_capabilities_from_the_requested_response_only() {
     use kipivo_agent::CatalogSource;
     let mut reply = json!({

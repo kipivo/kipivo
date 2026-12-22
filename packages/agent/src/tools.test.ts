@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { onTestFinished, test } from "vitest";
+import rules from "../../../apps/desktop/contracts/rules.json" with { type: "json" };
 import { projectTools } from "./tools.js";
 
 async function project() {
@@ -33,8 +34,10 @@ test("project tools reject traversal, linked entries, private paths, and binary 
     "../outside",
     outside,
     "linked",
+    ...rules.sensitivePaths.blockedNames,
+    ...rules.sensitivePaths.blockedEnvExamples,
+    ...rules.sensitivePaths.blockedExtensions.map((ext) => `sample.${ext}`),
     ".git/config",
-    ".env",
     ".kipivo/providers.json",
     ".kipivo-dev/sessions/file",
     "..\\outside",

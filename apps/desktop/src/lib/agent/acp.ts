@@ -6,14 +6,8 @@ import {
   type AnyMessage,
 } from "@agentclientprotocol/sdk";
 import { decodeMessage } from "./acp-messages.js";
-import {
-  cancelGrace,
-  interactiveProvider,
-  maxReplyLength,
-  openInteractive,
-  promptTimeout,
-  startTimeout,
-} from "./interactive.js";
+import { fail } from "./errors.js";
+import { createTurnLifecycle, interactiveProvider, openInteractive } from "./interactive.js";
 import type { Provider, Receive } from "./session.js";
 import { activity } from "./steps.js";
 import type { Transport } from "./transport.js";
@@ -27,7 +21,12 @@ function connect(transport: Transport) {
   });
   let sessionId: string | undefined;
   let current:
-    | { steps: ReturnType<typeof activity>; receive: Receive; answered: boolean; length: number }
+    | {
+        steps: ReturnType<typeof activity>;
+        receive: Receive;
+        answered: boolean;
+        lifecycle: ReturnType<typeof createTurnLifecycle>;
+      }
     | undefined;
 
   const connection = client({ name: "Kipivo" })
@@ -41,8 +40,7 @@ function connect(transport: Transport) {
       const { update } = params;
       if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") return;
       const { text } = update.content;
-      current.length += text.length;
-      if (current.length > maxReplyLength) return disconnect("EVENT_TOO_LARGE");
+      if (!current.lifecycle.addSize(text.length)) return disconnect("EVENT_TOO_LARGE");
       if (text.trim()) current.answered = true;
       if (text) current.receive({ type: "delta", text });
     })
@@ -68,10 +66,13 @@ function connect(transport: Transport) {
   void connection.closed.then(() => disconnect("ACP_FAILED"));
 
   const send: Provider["send"] = (prompt, onEvent) => {
-    if (child.failure) throw "ACP_DISCONNECTED";
-    let timer = setTimeout(() => disconnect("ACP_TIMEOUT"), startTimeout);
+    if (child.failure) fail("ACP_DISCONNECTED");
+    const lifecycle = createTurnLifecycle(
+      () => disconnect("ACP_TIMEOUT"),
+      () => disconnect("STOPPED"),
+    );
     let cancelling = false;
-    const turn = { steps: activity(onEvent), receive: onEvent, answered: false, length: 0 };
+    const turn = { steps: activity(onEvent), receive: onEvent, answered: false, lifecycle };
 
     async function run() {
       if (!sessionId) {
@@ -81,24 +82,23 @@ function connect(transport: Transport) {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {},
         });
-        if (init.protocolVersion !== PROTOCOL_VERSION) throw "ACP_FAILED";
+        if (init.protocolVersion !== PROTOCOL_VERSION) fail("ACP_FAILED");
         const session = await agent.request(methods.agent.session.new, {
           cwd,
           mcpServers: [],
         });
-        if (!session.sessionId) throw "ACP_FAILED";
+        if (!session.sessionId) fail("ACP_FAILED");
         sessionId = session.sessionId;
       }
-      clearTimeout(timer);
-      timer = setTimeout(() => disconnect("ACP_TIMEOUT"), promptTimeout);
+      lifecycle.armPrompt();
       current = turn;
       const result = await agent.request(methods.agent.session.prompt, {
         sessionId,
         prompt: [{ type: "text", text: prompt }],
       });
       if (child.failure) throw child.failure;
-      if (result.stopReason === "cancelled") throw "STOPPED";
-      if (result.stopReason !== "end_turn" || !turn.answered) throw "REPLY_INCOMPLETE";
+      if (result.stopReason === "cancelled") fail("STOPPED");
+      if (result.stopReason !== "end_turn" || !turn.answered) fail("REPLY_INCOMPLETE");
     }
 
     const finished = run()
@@ -110,7 +110,7 @@ function connect(transport: Transport) {
         throw child.failure;
       })
       .finally(() => {
-        clearTimeout(timer);
+        lifecycle.clear();
         current = undefined;
       });
 
@@ -120,8 +120,7 @@ function connect(transport: Transport) {
       if (!sessionId || current !== turn) {
         disconnect("STOPPED");
       } else {
-        clearTimeout(timer);
-        timer = setTimeout(() => disconnect("STOPPED"), cancelGrace);
+        lifecycle.armCancel();
         try {
           await agent.notify(methods.agent.session.cancel, { sessionId });
         } catch {

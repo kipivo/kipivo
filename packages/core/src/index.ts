@@ -112,8 +112,9 @@ export function createQueue(ports: TaskPorts) {
     const prepared = await ports.prepare(input);
     if ("error" in prepared) return { type: "error", reason: prepared.error };
     if (closed) return { type: "error", reason: "unavailable" };
-    // The host serializes requests. Recheck the id after asynchronous validation too.
+    // The host serializes requests. Recheck the id and task cap after asynchronous validation too.
     if (store.find(owner, input.id)) return { type: "error", reason: "conflict" };
+    if (store.list(owner).length >= maxTasks) return { type: "error", reason: "full" };
     const now = clock.now();
     save({
       owner,

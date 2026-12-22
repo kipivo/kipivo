@@ -71,16 +71,27 @@ struct State {
     picked: std::collections::BTreeMap<String, PathBuf>,
     access: ChatAccess,
     active: Option<Active>,
-    revision: u64,
+    /// Incremented whenever the active conversation, workspace, folder or review state resets.
+    /// Used by read-only project inspection and patch preview validation so active turns
+    /// and interactive writes do not spuriously invalidate concurrent inspections.
+    chat_epoch: u64,
+    /// Incremented on every conversation or turn activity that invalidates pending dialogs
+    /// or interactive selections.
+    selection_epoch: u64,
     closing: bool,
 }
 
 impl State {
+    fn advance_chat(&mut self) {
+        self.chat_epoch += 1;
+        self.selection_epoch += 1;
+    }
+
     fn reset(&mut self, folder: Option<PathBuf>) -> Result<Option<String>, ChatError> {
         if self.active.is_some() || self.closing {
             return Err(ChatError::ChatBusy);
         }
-        self.revision += 1;
+        self.advance_chat();
         self.folder = folder;
         self.access = ChatAccess::ReadOnly;
         Ok(self.folder.as_ref().map(|path| {
@@ -93,7 +104,7 @@ impl State {
 
 // The native callback holds this permit even after its WebView disappears.
 pub(super) struct Selection {
-    revision: u64,
+    selection_epoch: u64,
     _permit: tokio::sync::OwnedMutexGuard<()>,
 }
 
@@ -170,12 +181,12 @@ impl Session {
         if owner != "temporary" {
             super::library::check_owner(&owner)?;
         }
-        let (revision, stopped) = {
+        let (epoch, stopped) = {
             let mut state = self.lock()?;
             if state.closing {
                 return Err(ChatError::ChatBusy);
             }
-            state.revision += 1;
+            state.advance_chat();
             state.workspace = Some(owner);
             state.picked.clear();
             state.folder = None;
@@ -184,7 +195,7 @@ impl Session {
                 active.input = None;
                 active.stop()
             });
-            (state.revision, stopped)
+            (state.selection_epoch, stopped)
         };
         if let Some(mut stopped) = stopped {
             stopped
@@ -193,7 +204,7 @@ impl Session {
                 .map_err(|_| ChatError::ChatUnavailable)?;
         }
         let state = self.lock()?;
-        if state.revision != revision || state.closing || state.active.is_some() {
+        if state.selection_epoch != epoch || state.closing || state.active.is_some() {
             return Err(ChatError::ChatBusy);
         }
         Ok(())
@@ -201,7 +212,7 @@ impl Session {
 
     pub(crate) fn page_started(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        state.revision += 1;
+        state.advance_chat();
         state.workspace = None;
         state.picked.clear();
         state.access = ChatAccess::ReadOnly;
@@ -225,7 +236,7 @@ impl Session {
             }
             if access == ChatAccess::ReadOnly {
                 state.access = access;
-                state.revision += 1;
+                state.selection_epoch += 1;
                 return Ok(true);
             }
             state.folder.clone().ok_or(ChatError::AccessRequired)?
@@ -234,11 +245,14 @@ impl Session {
             return Ok(false);
         }
         let mut state = self.lock()?;
-        if state.revision != selection.revision || state.active.is_some() || state.closing {
+        if state.selection_epoch != selection.selection_epoch
+            || state.active.is_some()
+            || state.closing
+        {
             return Err(ChatError::AccessRequired);
         }
         state.access = access;
-        state.revision += 1;
+        state.selection_epoch += 1;
         Ok(true)
     }
 
@@ -260,7 +274,7 @@ impl Session {
             .try_lock_owned()
             .map_err(|_| ChatError::ChatBusy)?;
         Ok(Selection {
-            revision: state.revision,
+            selection_epoch: state.selection_epoch,
             _permit: permit,
         })
     }
@@ -272,7 +286,7 @@ impl Session {
     ) -> Result<Option<String>, ChatError> {
         let checked = || {
             let state = self.lock()?;
-            if state.revision != selection.revision {
+            if state.selection_epoch != selection.selection_epoch {
                 return Err(ChatError::ChatUnavailable);
             }
             Ok(state)
@@ -307,7 +321,7 @@ impl Session {
             .as_ref()
             .filter(|p| state.picked.get(key) == Some(*p))
             .ok_or(ChatError::FolderOpenFailed)?;
-        Ok((folder.clone(), state.revision))
+        Ok((folder.clone(), state.chat_epoch))
     }
 
     // The review is valid only in the same conversation and between turns.
@@ -318,10 +332,10 @@ impl Session {
         apply: impl FnOnce() -> Result<(), ChatError>,
     ) -> Result<(), ChatError> {
         let mut state = self.lock()?;
-        if state.closing || state.revision != selection.revision {
+        if state.closing || state.selection_epoch != selection.selection_epoch {
             return Err(ChatError::AccessRequired);
         }
-        state.revision += 1;
+        state.advance_chat();
         apply()
     }
 
@@ -347,7 +361,7 @@ impl Session {
         let may_write = profile.is_some_and(|access| access != ChatAccess::ReadOnly);
         let (cancel, receiver) = watch::channel(false);
         let (stopped, _) = watch::channel(false);
-        state.revision += 1;
+        state.selection_epoch += 1;
         state.active = Some(Active {
             id,
             may_write,
@@ -405,7 +419,7 @@ impl Session {
         input
             .try_send(line)
             .map_err(|_| ChatError::ChatUnavailable)?;
-        state.revision += 1;
+        state.selection_epoch += 1;
         Ok(())
     }
 

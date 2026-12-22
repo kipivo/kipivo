@@ -13,6 +13,7 @@ import {
   type Launch,
   type ProviderAction,
 } from "../chat.bindings.gen.js";
+import { fail } from "./errors.js";
 
 // Map generic process failures to provider-specific messages in the client.
 export function processError(kind: Launch["kind"], reason: unknown) {
@@ -116,7 +117,7 @@ export type Inspection = Awaited<ReturnType<typeof workspace.inspect>>;
 // it. Check ownership at dispatch so its continuation cannot reset the new chat.
 export function createTransport(current: () => boolean) {
   function host() {
-    if (!current()) throw "STOPPED";
+    if (!current()) fail("STOPPED");
     return commands;
   }
   return {

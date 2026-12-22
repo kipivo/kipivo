@@ -348,27 +348,35 @@ async fn bundled_provider_settings_round_trip_only_public_metadata() {
     assert_eq!(result, b"[]");
 }
 
-#[tokio::test]
-async fn bundled_preferences_survive_a_new_process_without_a_provider() {
-    if option_env!("KIPIVO_AGENT_BUNDLE").is_none() {
-        return;
-    }
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("profile");
-    let invoke = |request| profile_settings(temp.path().into(), root.clone(), request);
-    for request in [
-        br#"{"type":"devicePreferences","migrate":false,"theme":"dark"}"#.to_vec(),
-        br#"{"type":"devicePreferences","migrate":true,"theme":"light"}"#.to_vec(),
-    ] {
-        let reply = invoke(request).await.unwrap();
-        let snapshot: serde_json::Value = serde_json::from_slice(&reply).unwrap();
-        assert_eq!(
-            snapshot,
-            serde_json::json!({"locale":null,"theme":"dark","favorites":null})
+#[test]
+fn search_excludes_match_shared_sensitive_path_contract() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../apps/desktop/contracts/rules.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        rules["promptLimit"].as_u64().unwrap() as usize,
+        crate::MAX_PROMPT_CHARS
+    );
+    let names = rules["sensitivePaths"]["blockedNames"].as_array().unwrap();
+    let exts = rules["sensitivePaths"]["blockedExtensions"]
+        .as_array()
+        .unwrap();
+    for name in names {
+        let glob = format!("!{}", name.as_str().unwrap());
+        assert!(
+            tools::SEARCH_EXCLUDES.contains(&glob.as_str()),
+            "missing search exclude {glob}"
         );
     }
-    assert!(root.join("settings.sqlite").is_file());
-    assert!(!root.join("providers.json").exists());
+    for ext in exts {
+        let glob = format!("!*.{}", ext.as_str().unwrap());
+        assert!(
+            tools::SEARCH_EXCLUDES.contains(&glob.as_str()),
+            "missing search exclude {glob}"
+        );
+    }
+    assert!(tools::SEARCH_EXCLUDES.contains(&"!.env.*"));
 }
 
 #[tokio::test]

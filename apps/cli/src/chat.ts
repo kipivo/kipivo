@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { openReadOnlyChat, type Failure, type Profile, type Update } from "@kipivo/agent/local";
+import { maxPrompt } from "@kipivo/client/tasks";
 import { label, printable, readInput } from "./io.js";
 
 type Selection = { profile: Profile; id: string; name: string; project: string };
@@ -13,7 +14,7 @@ const failures: Record<Failure, string> = {
 };
 
 async function once(selection: Selection) {
-  const question = await readInput(16000);
+  const question = await readInput(maxPrompt);
   let answer = "";
   const session = await openReadOnlyChat(selection, (event) => {
     if (event.type === "message" || event.type === "replace") answer = event.text;
@@ -95,8 +96,8 @@ export async function chat(selection: Selection) {
         }
       } else if (text === "/compact" && !usage?.canCompact) {
         console.error("Complete a turn before compacting.");
-      } else if ([...text].length > 16000) {
-        console.error("Use at most 16000 characters.");
+      } else if ([...text].length > maxPrompt) {
+        console.error(`Use at most ${maxPrompt} characters.`);
       } else if (text) {
         busy = true;
         const failure = await (text === "/compact" ? session.compact() : session.prompt(text));

@@ -1,4 +1,5 @@
 import { desktopErrorCode } from "@kipivo/i18n/desktop";
+import { fail } from "./errors.js";
 import type { ChatAccess, Provider } from "./session.js";
 import type { Transport } from "./transport.js";
 
@@ -6,6 +7,36 @@ export const startTimeout = 30_000;
 export const promptTimeout = 600_000;
 export const cancelGrace = 2_000;
 export const maxReplyLength = 8 * 1024 * 1024;
+
+// Manages the three turn deadline phases (start -> prompt -> cancel grace) and
+// cumulative reply size guard shared by interactive providers.
+export function createTurnLifecycle(onTimeout: () => void, onCancel: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cleared = false;
+  let size = 0;
+
+  function arm(ms: number, handler: () => void) {
+    if (cleared) return;
+    clearTimeout(timer);
+    timer = setTimeout(handler, ms);
+  }
+
+  arm(startTimeout, onTimeout);
+
+  return {
+    armPrompt: () => arm(promptTimeout, onTimeout),
+    armCancel: () => arm(cancelGrace, onCancel),
+    clear() {
+      cleared = true;
+      clearTimeout(timer);
+      timer = undefined;
+    },
+    addSize(length: number) {
+      size += length;
+      return size <= maxReplyLength;
+    },
+  };
+}
 
 type Peer = Provider & Required<Pick<Provider, "close">> & { readonly retryable?: boolean };
 
@@ -67,7 +98,7 @@ export function openInteractive(
       .then(() => child.stop())
       .catch(() => {
         stopping = undefined;
-        throw "STOP_FAILED";
+        fail("STOP_FAILED");
       });
     return stopping;
   }

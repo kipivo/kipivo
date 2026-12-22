@@ -7,7 +7,7 @@ import {
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { isDesktop, isDesktopWeb } from "../../lib/runtime.js";
 import { Changes, ProjectMemory } from "./changes.js";
 import { Palette, type Tab } from "./command-palette.js";
@@ -79,9 +79,9 @@ export function useWorkspacePanels(chat: ChatController, manageProviders: () => 
   function close() {
     setOverlay(null);
   }
-  function review(p: Proposal) {
+  const review = useCallback((p: Proposal) => {
     setOverlay(p);
-  }
+  }, []);
 
   const openSettings = useEffectEvent(settings);
   useEffect(() => {

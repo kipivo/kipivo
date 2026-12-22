@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { validateModel, type ModelConfig } from "./config.js";
 
 type Profile = ModelConfig & { id: string; name: string };
@@ -70,10 +71,57 @@ export async function connectionFor(root: string, id: string) {
   return configure(selected);
 }
 
+const staleLockMs = 10_000;
+const lockDeadlineMs = 5_000;
+
+async function ensureRoot(root: string) {
+  if (await checked(root, false)) return;
+  await mkdir(root, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  if (!(await checked(root, false))) throw new Error();
+}
+
+async function lockProviders(root: string) {
+  await ensureRoot(root);
+  const path = join(root, ".providers.lock");
+  const create = async () => {
+    try {
+      await writeFile(path, "", { flag: "wx", mode: 0o600 });
+      return () => unlink(path).catch(() => {});
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      return undefined;
+    }
+  };
+  const deadline = Date.now() + lockDeadlineMs;
+  let wait = 10;
+  for (;;) {
+    const lock = await create();
+    if (lock) return lock;
+    const info = await lstat(path).catch(() => undefined);
+    if (info && !info.isFile()) throw new Error();
+    if (info && Date.now() - info.mtimeMs > staleLockMs) {
+      await unlink(path).catch(() => {});
+      continue;
+    }
+    if (Date.now() > deadline) break;
+    await delay(wait + Math.floor(Math.random() * wait));
+    wait = Math.min(wait * 2, 80);
+  }
+  throw new Error("Providers store busy");
+}
+
 export async function settings(root: string, action: unknown) {
   if (!record(action)) throw new Error();
-  let profiles = await load(root);
-  if (action.type !== "list") {
+  if (action.type === "list") {
+    const profiles = await load(root);
+    return profiles.map(({ apiKey, ...profile }) => ({ ...profile, hasKey: !!apiKey }));
+  }
+  if (!isAbsolute(root)) throw new Error();
+  const unlock = await lockProviders(root);
+  try {
+    let profiles = await load(root);
     const previous = profiles.find((entry) => entry.id === action.id);
     if (action.id != null && !previous) throw new Error();
     profiles = profiles.filter((entry) => entry !== previous);
@@ -82,7 +130,6 @@ export async function settings(root: string, action: unknown) {
       // Rotating the id also invalidates any cached selection after an edit.
       profiles.unshift({ id: randomUUID(), ...parse(action, previous) });
     } else if (action.type !== "remove" || !previous) throw new Error();
-    if (!(await checked(root, false))) await mkdir(root, { mode: 0o700 });
     const temporary = join(root, ".providers-" + randomUUID());
     await writeFile(temporary, JSON.stringify(profiles), { mode: 0o600, flag: "wx" });
     try {
@@ -90,6 +137,8 @@ export async function settings(root: string, action: unknown) {
     } finally {
       await unlink(temporary).catch(() => {});
     }
+    return profiles.map(({ apiKey, ...profile }) => ({ ...profile, hasKey: !!apiKey }));
+  } finally {
+    await unlock();
   }
-  return profiles.map(({ apiKey, ...profile }) => ({ ...profile, hasKey: !!apiKey }));
 }

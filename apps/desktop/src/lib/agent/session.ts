@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { createCodex } from "./codex.js";
+import { fail } from "./errors.js";
 import { createHistory, promptLimit, type Exchange } from "./history.js";
 import { createKipivo } from "./kipivo.js";
 import { defaultModel, sourceKey, type ChatModel, type ModelSelection } from "./models.js";
@@ -40,13 +41,13 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       const { createPi } = await import("./pi.js");
       return createPi(transport);
     }
-    if (!acpAvailable) throw "ACP_UNAVAILABLE";
+    if (!acpAvailable) fail("ACP_UNAVAILABLE");
     const { createAcp } = await import("./acp.js");
     return createAcp(transport);
   }
 
   async function change<T>(update: () => Promise<T>) {
-    if (active || changing) throw "CHAT_BUSY";
+    if (active || changing) fail("CHAT_BUSY");
     changing = true;
     try {
       return await update();
@@ -101,7 +102,14 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
         model.kind === "codex" && savedCodex
           ? savedCodex
           : { kind: model.kind, provider: await make(model.kind), seen: 0, source };
-      await current.provider.close?.();
+      try {
+        await current.provider.close?.();
+      } catch (reason) {
+        if (current.provider.close) {
+          current = { ...current, provider: await make(current.kind), seen: 0 };
+        }
+        throw reason;
+      }
       if (current.kind === "codex") savedCodex = current;
       current = next;
     });
@@ -112,7 +120,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   // up the native slot and will rebuild from completed exchanges on return.
   function assign(model: ChatModel) {
     return change(async () => {
-      if (model.kind === "acp") throw "ACCESS_REQUIRED";
+      if (model.kind === "acp") fail("ACCESS_REQUIRED");
       const participant: Binding = {
         kind: model.kind,
         source: sourceKey(model),
@@ -122,13 +130,18 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
       let owner = current;
       if (current.provider.close) {
         const replacement = await make(current.kind);
-        await current.provider.close();
+        try {
+          await current.provider.close();
+        } catch (reason) {
+          current = { ...current, provider: replacement, seen: 0 };
+          throw reason;
+        }
         owner = { ...current, provider: replacement, seen: 0 };
       }
       current = participant;
       return () =>
         change(async () => {
-          if (current !== participant) throw "CHAT_UNAVAILABLE";
+          if (current !== participant) fail("CHAT_UNAVAILABLE");
           try {
             await participant.provider.close?.();
           } finally {
@@ -140,29 +153,32 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
 
   const requestAccess: Transport["requestAccess"] = (access, locale) => {
     return change(async () => {
-      if (current.kind === "acp") throw "ACCESS_REQUIRED";
+      if (current.kind === "acp") fail("ACCESS_REQUIRED");
       // The interactive coding agents fix their tools at launch. Release the native slot before the dialog,
       // then rebuild from completed turns on the next send, even after cancellation.
       if (current.kind === "pi" || current.kind === "kipivo") {
         const provider = await make(current.kind);
-        await current.provider.close?.();
-        current = { ...current, provider, seen: 0 };
+        try {
+          await current.provider.close?.();
+        } finally {
+          current = { ...current, provider, seen: 0 };
+        }
       }
       return transport.requestAccess(access, locale);
     });
   };
 
   const sendMessage: Provider["send"] = (prompt, receive, options = {}) => {
-    if (active || changing) throw "CHAT_BUSY";
+    if (active || changing) fail("CHAT_BUSY");
     const { access = "readOnly", selection } = options;
     const { kind, provider, seen } = current;
-    if (kind === "acp" && access !== "readOnly") throw "ACCESS_REQUIRED";
+    if (kind === "acp" && access !== "readOnly") fail("ACCESS_REQUIRED");
     const model = selection?.model ?? defaultModel(kind);
     const source = sourceKey(model);
     if (model.kind !== kind || (current.source && current.source !== source))
-      throw "CHAT_UNAVAILABLE";
+      fail("CHAT_UNAVAILABLE");
     const text = prompt.trim();
-    if (!text || [...text].length > promptLimit) throw "INVALID_PROMPT";
+    if (!text || [...text].length > promptLimit) fail("INVALID_PROMPT");
     const context = history.begin(seen, text, options.context);
     if (
       options.image &&
@@ -174,7 +190,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
         ).length >
           128 * 1024 - 128)
     )
-      throw "INVALID_PROMPT";
+      fail("INVALID_PROMPT");
     current.source = source;
     const turn = provider.send(
       context.prompt,
@@ -198,8 +214,8 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   };
 
   function compact(receive: Receive): Turn {
-    if (active || changing) throw "CHAT_BUSY";
-    if (!current.provider.compact) throw "CHAT_UNAVAILABLE";
+    if (active || changing) fail("CHAT_BUSY");
+    if (!current.provider.compact) fail("CHAT_UNAVAILABLE");
     const turn = current.provider.compact(receive);
     active = turn;
     return {

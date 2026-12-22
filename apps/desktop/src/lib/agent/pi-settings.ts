@@ -1,3 +1,4 @@
+import { fail } from "./errors.js";
 import { piEfforts, piLevel, type ModelSelection } from "./models.js";
 import { isRecord } from "./records.js";
 
@@ -13,7 +14,7 @@ function matches(data: unknown, model: Model) {
 }
 
 function readLevel(data: unknown, model: Model) {
-  if (!isRecord(data) || !matches(data.model, model)) throw "PI_FAILED";
+  if (!isRecord(data) || !matches(data.model, model)) fail("PI_FAILED");
   return piEfforts.map(piLevel).find((level) => level === data.thinkingLevel);
 }
 
@@ -49,7 +50,7 @@ export function piSettings() {
     }
     if (switching) {
       const data = yield { type: "set_model", provider: model.provider, modelId: model.id };
-      if (data !== undefined && !matches(data, model)) throw "PI_FAILED";
+      if (data !== undefined && !matches(data, model)) fail("PI_FAILED");
       selected = model;
       original = applied = undefined;
     }

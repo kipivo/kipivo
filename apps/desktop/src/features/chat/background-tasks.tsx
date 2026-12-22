@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { promptLimit } from "../../lib/agent.js";
 import { Dialog } from "./dialog.js";
 import { pending, type Background } from "./use-background.js";
 import type { ChatController } from "./use-chat.js";
@@ -97,7 +98,7 @@ function NewTask({ service, chat, close }: Props & Panel) {
               className="studio-input resize-y"
               required
               rows={4}
-              maxLength={16000}
+              maxLength={promptLimit}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
             />

@@ -482,3 +482,23 @@ async fn a_review_changes_one_file_once_without_enabling_writable_launches() {
     assert_ne!(session.project(&key).unwrap().1, snapshot);
     assert_eq!(std::fs::read_to_string(path).unwrap(), "external edit\n");
 }
+
+#[tokio::test]
+async fn project_inspection_epoch_survives_turn_activity_but_invalidates_on_reset() {
+    let session = Session::default();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap();
+    let key = project_key(&path);
+    session
+        .select_folder(session.begin_selection().unwrap(), path.clone())
+        .await
+        .unwrap();
+    let (_, before_turn) = session.project(&key).unwrap();
+    let (lease, _, _job, _) = session.reserve(1, Launch::External {}).unwrap();
+    assert_eq!(session.project(&key).unwrap().1, before_turn);
+    session.write(1, "{}".into()).unwrap();
+    assert_eq!(session.project(&key).unwrap().1, before_turn);
+    drop(lease);
+    session.reset(false).unwrap();
+    assert_ne!(session.project(&key).unwrap().1, before_turn);
+}

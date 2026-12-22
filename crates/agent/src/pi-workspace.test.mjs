@@ -3,6 +3,7 @@ import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, vi } from "vitest";
+import rules from "../../../apps/desktop/contracts/rules.json" with { type: "json" };
 import { workspaceOperations } from "./pi-workspace.mjs";
 
 // Pi supplies these factories at extension load time.
@@ -39,7 +40,16 @@ test("Pi refuses paths outside the project, metadata, and linked files or direct
   await link(file, hard);
   await assert.rejects(operations.mkdir(join(linked, "sub")));
   await assert.rejects(operations.mkdir(join(root, "..", "other")));
-  for (const path of [root, file, join(root, ".git"), hard, join(linked, "file")]) {
+  for (const path of [
+    root,
+    file,
+    ...rules.sensitivePaths.blockedNames.map((name) => join(root, name)),
+    ...rules.sensitivePaths.blockedEnvExamples.map((name) => join(root, name)),
+    ...rules.sensitivePaths.blockedExtensions.map((ext) => join(root, `sample.${ext}`)),
+    join(root, ".kipivo-dev", "providers.json"),
+    hard,
+    join(linked, "file"),
+  ]) {
     await assert.rejects(operations.writeFile(path, "changed"));
   }
   if (process.platform !== "win32") {

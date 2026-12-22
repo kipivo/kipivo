@@ -20,7 +20,7 @@ const readArgs = obj({ path, startLine: opt(int({ minimum: 1 })) });
 const writeArgs = obj({ path, content: str({ maxLength: 65536 }) });
 const editArgs = obj({ path, before: str({ minLength: 1 }), after: str() });
 const blocked =
-  /^(?:\.{1,2}|\.git|\.pi|\.codex|\.agents|\.kipivo(?:-dev)?|\.env(?:\..*)?|\.ssh|\.aws|\.npmrc)$/i;
+  /^(?:\.{1,2}|\.git|\.pi|\.codex|\.agents|\.kipivo(?:-dev)?|\.env(?:\..*)?|\.ssh|\.aws|\.npmrc|\.netrc|\.pgpass|id_(?:rsa|ed25519|ecdsa|dsa)|.+\.(?:pem|key|p12|pfx|kdbx))$/i;
 const maxFileBytes = 1024 * 1024;
 
 // Keep filesystem errors and absolute paths out of the model's transcript.

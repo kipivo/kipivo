@@ -5,7 +5,14 @@ import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { profileDirectory, type Profile } from "@kipivo/agent/local";
-import { taskClient, TaskError, type Reason, type Task } from "@kipivo/client/tasks";
+import {
+  maxPrompt,
+  maxTitle,
+  taskClient,
+  TaskError,
+  type Reason,
+  type Task,
+} from "@kipivo/client/tasks";
 import { localRequest } from "@kipivo/link";
 import { z } from "zod";
 import { label, printable, readInput, UsageError } from "../io.js";
@@ -97,11 +104,12 @@ async function service([command, ...args]: string[]) {
 }
 
 async function instruction() {
-  if (!process.stdin.isTTY) return readInput(16000);
+  if (!process.stdin.isTTY) return readInput(maxPrompt);
   const input = createInterface({ input: process.stdin, output: process.stderr, historySize: 0 });
   try {
     const text = (await input.question("Read-only task (saved locally)> ")).trim();
-    if (!text || [...text].length > 16000) throw new UsageError("Expected 1 to 16000 characters.");
+    if (!text || [...text].length > maxPrompt)
+      throw new UsageError(`Expected 1 to ${maxPrompt} characters.`);
     return text;
   } finally {
     input.close();
@@ -121,7 +129,8 @@ async function submit(args: string[]) {
   const id = flags.id === undefined ? randomUUID() : identifier(flags.id);
   const dueAt = scheduledTime(flags.at);
   const title = flags.title?.trim() ?? "";
-  if (title.length > 100) throw new UsageError("Use at most 100 characters for --title.");
+  if (title.length > maxTitle)
+    throw new UsageError(`Use at most ${maxTitle} characters for --title.`);
   const project = await realpath(required(flags.project, "project")).catch(() => {
     throw new TaskError("project");
   });

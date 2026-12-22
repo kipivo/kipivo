@@ -55,7 +55,7 @@ pub enum Inspection {
     },
 }
 
-fn valid_part(name: &str) -> bool {
+fn valid_segment(name: &str) -> bool {
     if name.is_empty()
         || name.len() > 200
         || name.starts_with('.')
@@ -80,18 +80,71 @@ fn valid_part(name: &str) -> bool {
             | "__pycache__"
             | "id_rsa"
             | "id_ed25519"
+            | "id_ecdsa"
+            | "id_dsa"
             | "keychain"
-    ) && !matches!(
-        lower.split('.').next(),
-        Some("credential" | "credentials" | "secret" | "secrets" | "token" | "tokens" | "auth")
-    ) && !matches!(
-        lower.rsplit('.').next(),
-        Some("key" | "pem" | "pfx" | "p12" | "kdbx" | "sqlite" | "db")
     )
 }
 
+fn valid_dir_part(name: &str) -> bool {
+    valid_segment(name)
+}
+
+fn valid_file_part(name: &str) -> bool {
+    if !valid_segment(name) {
+        return false;
+    }
+    let lower = name.to_ascii_lowercase();
+    if matches!(lower.as_str(), "credentials" | "secrets") {
+        return false;
+    }
+    let ext = lower.rsplit_once('.').map(|(_, ext)| ext);
+    if matches!(
+        ext,
+        Some("key" | "pem" | "pfx" | "p12" | "kdbx" | "sqlite" | "sqlite3" | "db" | "jks")
+    ) {
+        return false;
+    }
+    // Block common secret/credential data files without hiding source directories
+    // or code modules such as `packages/auth/`, `src/credentials/` or `tokens.css`.
+    let sensitive_stem = matches!(
+        lower.split('.').next(),
+        Some("credential" | "credentials" | "secret" | "secrets" | "token" | "tokens" | "auth")
+    );
+    let data_ext = matches!(
+        ext,
+        Some(
+            "json"
+                | "yaml"
+                | "yml"
+                | "toml"
+                | "ini"
+                | "cfg"
+                | "conf"
+                | "env"
+                | "txt"
+                | "properties"
+        )
+    );
+    !(sensitive_stem && data_ext)
+}
+
 fn valid_path(path: &str) -> bool {
-    path.len() <= 512 && path.split('/').all(valid_part)
+    if path.len() > 512 || path.is_empty() {
+        return false;
+    }
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        let valid = if parts.peek().is_some() {
+            valid_dir_part(part)
+        } else {
+            valid_file_part(part)
+        };
+        if !valid {
+            return false;
+        }
+    }
+    true
 }
 
 fn safe_root(root: &Path) -> Result<(), ChatError> {
@@ -125,15 +178,22 @@ fn directory_names(root: &Path) -> Result<Inspection, ChatError> {
                 });
             }
             budget -= 1;
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             let name = entry.file_name();
-            let Some(name) = name.to_str().filter(|n| valid_part(n)) else {
+            let valid = |n: &&str| {
+                if kind.is_dir() {
+                    valid_dir_part(n)
+                } else {
+                    valid_file_part(n)
+                }
+            };
+            let Some(name) = name.to_str().filter(valid) else {
                 continue;
             };
             let rel = dir.join(name);
             let Some(path) = rel.to_str().filter(|s| s.len() <= 512) else {
-                continue;
-            };
-            let Ok(kind) = entry.file_type() else {
                 continue;
             };
             if kind.is_dir() && rel.components().count() <= 24 {

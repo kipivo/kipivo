@@ -4,6 +4,8 @@ import { createKernel, type Failure, type Update } from "./kernel.js";
 import { nativeTools } from "./native-tools.js";
 import { connectionFor, settings } from "./providers.js";
 
+const maxPromptChars = 16_000;
+
 function send(id: number, event: Update | { type: "done"; error?: Failure | "KIPIVO_CONFIG" }) {
   process.stdout.write(JSON.stringify({ id, ...event }) + "\n");
 }
@@ -76,7 +78,7 @@ async function chat(profile: string, access: "readOnly" | "workspaceWrite" | "fu
         "text" in command &&
         typeof command.text === "string" &&
         command.text.trim() &&
-        [...command.text].length <= 16000 &&
+        [...command.text].length <= maxPromptChars &&
         "provider" in command &&
         typeof command.provider === "string"
       )
@@ -101,11 +103,7 @@ async function main() {
   if (mode === "settings") {
     let raw = "";
     for await (const chunk of process.stdin.setEncoding("utf8")) raw += chunk;
-    const request = JSON.parse(raw);
-    const result =
-      request?.type === "devicePreferences" || request?.type === "modelPreference"
-        ? (await import("./preferences.js")).preferences(profile, request)
-        : await settings(profile, request);
+    const result = await settings(profile, JSON.parse(raw));
     process.stdout.write(JSON.stringify(result));
     return;
   }

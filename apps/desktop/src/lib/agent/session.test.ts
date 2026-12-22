@@ -352,3 +352,46 @@ test("restoring quoted history cannot bypass the prompt or image limits", async 
   await turn.stop();
   await assert.rejects(turn.finished, (e) => e === "STOPPED");
 });
+
+test("failed provider close during source switch replaces the stale interactive provider", async () => {
+  let starts = 0;
+  let exits: ReturnType<typeof Promise.withResolvers<void>>[] = [];
+  const transport: Transport = {
+    start(_launch, callback) {
+      starts++;
+      const exit = Promise.withResolvers<void>();
+      exits.push(exit);
+      queueMicrotask(() => callback({ type: "ready", cwd: "/project" }));
+      return {
+        exited: exit.promise,
+        stop: async () => {
+          if (starts === 1) throw "STOP_FAILED";
+          exit.reject("STOPPED");
+          return true;
+        },
+        write: async (line) => {
+          const parsed = JSON.parse(line) as { id: number; type: string };
+          if (parsed.type === "prompt") {
+            callback({
+              type: "stdout",
+              line: JSON.stringify({ id: parsed.id, type: "message", text: "ok" }),
+            });
+            callback({ type: "stdout", line: JSON.stringify({ id: parsed.id, type: "done" }) });
+          }
+        },
+      };
+    },
+    reset: async () => null,
+    choose: async () => null,
+    requestAccess: async () => true,
+    stopPrevious: async () => false,
+  };
+  const chat = createSession(transport, false);
+  const kipivo = { ...defaultModel("kipivo"), connectionId: "conn-1", id: "m1", name: "m1" };
+  await chat.switchSource(kipivo);
+  await chat.sendMessage("hello", () => {}, { selection: selectModel(kipivo) }).finished;
+  await assert.rejects(chat.switchSource(defaultModel("codex")), (e) => e === "STOP_FAILED");
+  // Next send on the original kipivo source should launch a fresh provider, not reuse the failed one.
+  await chat.sendMessage("again", () => {}, { selection: selectModel(kipivo) }).finished;
+  assert.equal(starts, 2);
+});

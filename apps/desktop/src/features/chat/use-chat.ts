@@ -1,24 +1,15 @@
 import type { conversation } from "@kipivo/client/agent";
 import { desktopErrorCode, desktopErrorKey, useLocale } from "@kipivo/i18n/desktop";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createAgent,
+  fail,
   type Agent,
   builtinModel,
   providerSettings,
   defaultModel,
   discoverModels,
-  loadModel,
   modelKey,
-  restoreModel,
   saveModel,
   workspace,
   selectModel,
@@ -26,18 +17,18 @@ import {
   type ChatAccess,
   type ModelSelection,
   type ProviderInfo,
-  type Turn,
 } from "../../lib/agent.js";
 import { isDesktop } from "../../lib/runtime.js";
 import { blankThread, completedExchanges, type Task, type Thread } from "./library.js";
 import { proposals, outstanding } from "./proposals.js";
-import { canResume, changeTask, nextTask } from "./task-queue.js";
 import { newTask, buildContext } from "./tasks.js";
+import { createTurnGate } from "./turn-gate.js";
 import { useBackground } from "./use-background.js";
 import { useDraft, type Draft } from "./use-draft.js";
+import { useModelPreference } from "./use-model-preference.js";
+import { useTaskScheduler, type Ticket } from "./use-task-scheduler.js";
 import { useWorkbench } from "./use-workbench.js";
 
-type Ticket = { selection: ModelSelection; access: ChatAccess; draft?: Draft };
 type Notice =
   | "studio.wrongFolder"
   | "tasks.paused"
@@ -169,9 +160,7 @@ export function useChat(owner: string | null, switched: boolean) {
         .sort((a, b) => b.thread.updated - a.thread.updated),
     [work.desk.others],
   );
-  const tickets = useRef(new Map<string, Ticket>());
   const drafts = useRef(new Map<string, Draft>());
-  const intervene = useRef<Turn | null>(null);
   const selection = chosen ?? selectModel(catalog.models[0] ?? defaultModel("codex"));
   const kind = selection.model.kind;
   const [access, setAccess] = useState<ChatAccess>("readOnly");
@@ -181,13 +170,11 @@ export function useChat(owner: string | null, switched: boolean) {
   const { input, revision: draftRevision } = editor;
   const detached = !!current.project && !folder;
   const [changing, setChanging] = useState(false);
+  const [gate] = useState(() => createTurnGate(setChanging));
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const history = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
-  const active = useRef<Turn | null>(null);
-  const stopping = useRef<Turn | null>(null);
-  const changePending = useRef(false);
   const { messages, phase } = transcript;
   const busy = phase !== "idle";
   const blocked = startup !== "ready" || changing || work.storage.status === "opening";
@@ -197,28 +184,27 @@ export function useChat(owner: string | null, switched: boolean) {
     if (element && follow.current) element.scrollTop = element.scrollHeight;
   }, [messages, phase]);
 
-  function write(value: string) {
-    editor.edit((d) => ({ ...d, text: value }));
-    setCopied(false);
-    setNotice(null);
-    input.current?.focus();
-  }
+  const { edit: editDraft } = editor;
+  const write = useCallback(
+    (value: string) => {
+      editDraft((d) => ({ ...d, text: value }));
+      setCopied(false);
+      setNotice(null);
+      input.current?.focus();
+    },
+    [editDraft, input],
+  );
 
   async function change(
     update: () => Promise<void>,
     fallback: "CHAT_UNAVAILABLE" | "FOLDER_OPEN_FAILED" | "ACCESS_REQUIRED",
   ) {
-    if (busy || blocked || active.current || changePending.current) return;
-    changePending.current = true;
-    setChanging(true);
+    if (busy || blocked || gate.isBusy()) return;
     try {
-      await update();
+      await gate.runChange(update);
     } catch (reason) {
       if (reason === "ACCESS_REQUIRED" || fallback === "ACCESS_REQUIRED") setAccess("readOnly");
       setNotice(desktopErrorKey(reason, fallback));
-    } finally {
-      changePending.current = false;
-      setChanging(false);
     }
   }
 
@@ -239,7 +225,7 @@ export function useChat(owner: string | null, switched: boolean) {
       setChosen(next);
       if (remember) saveModel(owner, next);
     }
-    if (busy || blocked || active.current || changePending.current) return;
+    if (busy || blocked || gate.isBusy()) return;
     if (sourceKey(next.model) === sourceKey(selection.model)) {
       select();
       return;
@@ -254,34 +240,20 @@ export function useChat(owner: string | null, switched: boolean) {
     }, "CHAT_UNAVAILABLE");
   }
 
-  // A slow catalog must never switch the model underneath an active draft or turn.
-  const [preferred, setPreferred] = useState<Awaited<ReturnType<typeof loadModel>>>(null);
-  useEffect(() => {
-    if (!isDesktop || !owner) return;
-    let current = true;
-    void loadModel(owner).then((saved) => {
-      if (current) setPreferred(saved);
-    });
-    return () => {
-      current = false;
-    };
-  }, [owner]);
-  const restore = useEffectEvent((next: ModelSelection) => {
-    if (changePending.current || active.current || draftRevision.current || access !== "readOnly")
-      return;
-    changeModel(next, false);
+  useModelPreference({
+    owner,
+    chosen,
+    blocked,
+    busy,
+    access,
+    models: catalog.models,
+    draftRevision,
+    isGateBusy: () => gate.isBusy(),
+    apply: (next) => changeModel(next, false),
   });
-  useEffect(() => {
-    if (!preferred || chosen || blocked || busy) return;
-    const next = restoreModel(preferred, catalog.models);
-    if (next) {
-      setPreferred(null);
-      restore(next);
-    }
-  }, [preferred, chosen, blocked, busy, catalog.models]);
 
   async function applyProfiles(items: ProviderInfo[], useFirst: boolean) {
-    if (!agent || busy || blocked || changePending.current || active.current) throw "CHAT_BUSY";
+    if (!agent || busy || blocked || gate.isBusy()) fail("CHAT_BUSY");
     const removed =
       kind === "kipivo" && !items.some((item) => item.id === selection.model.connectionId);
     if (useFirst || removed) {
@@ -296,10 +268,6 @@ export function useChat(owner: string | null, switched: boolean) {
     }
     setProfiles(items);
     setNotice(null);
-  }
-
-  function releaseTickets() {
-    for (const t of current.tasks) tickets.current.delete(t.id);
   }
 
   function reset(mode: "new" | "choose" | "clear", discard = false) {
@@ -380,23 +348,8 @@ export function useChat(owner: string | null, switched: boolean) {
     work.update((state) => ({ ...state, others: state.others.filter((t) => t.id !== thread.id) }));
   }
 
-  function blockTask(task: Task) {
-    work.editCurrent((t) => changeTask(t, task.id, "blocked"));
-    work.pause(true);
-    setNotice("tasks.scopeChanged");
-  }
-
   async function run(ticket: Ticket, task?: Task) {
-    if (
-      !mounted.current ||
-      !agent ||
-      busy ||
-      blocked ||
-      active.current ||
-      changePending.current ||
-      detached
-    )
-      return;
+    if (!mounted.current || !agent || busy || blocked || gate.isBusy() || detached) return;
     const { selection: target, draft: payload, access: profile } = ticket;
     const prompt = task?.goal ?? payload?.text.trim() ?? "";
     if (!prompt) return;
@@ -460,17 +413,15 @@ export function useChat(owner: string | null, switched: boolean) {
     }
     try {
       if (task && (assigned || sourceKey(selection.model) !== sourceKey(target.model))) {
-        changePending.current = true;
-        setChanging(true);
-        if (downgrade) {
-          if (!(await agent.requestAccess("readOnly", locale))) throw "ACCESS_REQUIRED";
-          setAccess("readOnly");
-        }
-        if (assigned) release = await agent.assign(target.model);
-        else await agent.switchSource(target.model);
-        dispatch({ type: "forgetUsage" });
-        changePending.current = false;
-        setChanging(false);
+        await gate.withChange(async () => {
+          if (downgrade) {
+            if (!(await agent.requestAccess("readOnly", locale))) fail("ACCESS_REQUIRED");
+            setAccess("readOnly");
+          }
+          if (assigned) release = await agent.assign(target.model);
+          else await agent.switchSource(target.model);
+          dispatch({ type: "forgetUsage" });
+        });
       }
       // A queued assignment may have been awaiting a source change during sign-out.
       if (!mounted.current) return;
@@ -491,7 +442,7 @@ export function useChat(owner: string | null, switched: boolean) {
           },
         );
         start();
-        active.current = turn;
+        gate.beginTurn(turn);
         await turn.finished;
       } finally {
         await release?.();
@@ -505,97 +456,34 @@ export function useChat(owner: string | null, switched: boolean) {
           error: desktopErrorCode(reason),
           now: Date.now(),
           unread: !document.hasFocus(),
-          interrupt: intervene.current !== null && intervene.current === active.current,
+          interrupt: gate.isInterrupted(),
         });
       else {
         if (task) blockTask(task);
         setNotice(desktopErrorKey(reason));
       }
     } finally {
-      if (task && started) tickets.current.delete(task.id);
-      if (changePending.current) {
-        changePending.current = false;
-        setChanging(false);
-      }
-      active.current = null;
-      stopping.current = null;
-      intervene.current = null;
+      if (task && started) consumeTicket(task.id);
+      gate.finishTurn();
     }
   }
 
-  function enqueue(items: { task: Task; ticket: Ticket }[], priority = false) {
-    if (!items.length || blocked || detached) return;
-    for (const { task, ticket } of items) tickets.current.set(task.id, ticket);
-    const planned = items.map((item) => item.task);
-    const now = Date.now();
-    work.editCurrent((thread) => ({
-      ...thread,
-      updated: now,
-      tasks: priority ? [...planned, ...thread.tasks] : [...thread.tasks, ...planned],
-    }));
-    if (priority || !current.tasks.some((t) => t.status === "queued")) work.pause(false);
-    setNotice(null);
-  }
-
-  function updateTask(task: Task, status: Task["status"]) {
-    if (status === "queued") {
-      const model = catalog.models.find((m) => modelKey(m) === task.model);
-      if (!model || (task.temporary && !tickets.current.has(task.id))) {
-        setNotice("tasks.scopeChanged");
-        return;
-      }
-      const original = tickets.current.get(task.id);
-      if (
-        !canResume(task, access, original?.access) ||
-        (model.kind === "acp" && task.role !== "message")
-      ) {
-        setNotice("tasks.reviewOnly");
-        return;
-      }
-      tickets.current.set(task.id, {
-        selection: original?.selection ?? selectModel(model),
-        access,
-        draft: original?.draft,
-      });
-      work.pause(false);
-    } else if (status === "canceled") tickets.current.delete(task.id);
-    work.editCurrent((thread) => changeTask(thread, task.id, status));
-    setNotice(null);
-  }
-
-  useEffect(() => {
-    for (const task of current.tasks) {
-      if (task.status === "canceled") tickets.current.delete(task.id);
-    }
-  }, [current.tasks]);
-
-  const queueReady = !busy && !blocked && !paused && !detached && !reviews.some((p) => !p.decision);
-  const continueQueue = useEffectEvent(() => {
-    if (!queueReady || active.current || changePending.current) return;
-    const task = nextTask(current, Date.now());
-    if (!task || (task.due && task.due > Date.now())) return;
-    const ticket = tickets.current.get(task.id);
-    if (!ticket) return blockTask(task);
-    void run(ticket, task);
+  const { releaseTickets, consumeTicket, blockTask, enqueue, updateTask } = useTaskScheduler({
+    current,
+    reviews,
+    models: catalog.models,
+    access,
+    busy,
+    blocked,
+    paused,
+    detached,
+    isGateBusy: () => gate.isBusy(),
+    editCurrent: work.editCurrent,
+    pause: work.pause,
+    onNotice: setNotice,
+    onRun: run,
   });
-  useEffect(() => {
-    if (!queueReady) return;
-    const task = nextTask(current, Date.now());
-    if (!task) return;
-    const due = task.due ?? 0;
-    function schedule(): ReturnType<typeof setTimeout> {
-      const delay = due - Date.now();
-      return setTimeout(
-        () => {
-          if (due > Date.now()) timer = schedule();
-          else continueQueue();
-        },
-        Math.max(0, Math.min(delay, 2_147_483_647)),
-      );
-    }
-    let timer = schedule();
-    return () => clearTimeout(timer);
-  }, [current, queueReady]);
+
   useEffect(() => {
     if (!current.unread) return;
     const read = () => work.editCurrent((t) => ({ ...t, unread: false }));
@@ -606,8 +494,7 @@ export function useChat(owner: string | null, switched: boolean) {
 
   async function send(priority = false) {
     const prompt = draft.trim();
-    if (blocked || detached || changePending.current || !prompt || editor.reading || editor.error)
-      return;
+    if (blocked || detached || gate.changing || !prompt || editor.reading || editor.error) return;
     if (!agent) {
       try {
         await navigator.clipboard.writeText(prompt);
@@ -619,7 +506,7 @@ export function useChat(owner: string | null, switched: boolean) {
       return;
     }
     const ticket: Ticket = { selection, access, draft: editor.draft };
-    if (busy || active.current) {
+    if (busy || gate.active) {
       if (phase === "stopping") return;
       const task = newTask({
         goal: prompt,
@@ -636,50 +523,35 @@ export function useChat(owner: string | null, switched: boolean) {
   }
 
   async function compact() {
-    if (
-      !agent ||
-      !transcript.usage?.canCompact ||
-      busy ||
-      blocked ||
-      active.current ||
-      changePending.current
-    )
-      return;
+    if (!agent || !transcript.usage?.canCompact || busy || blocked || gate.isBusy()) return;
     setNotice(null);
     try {
       const turn = agent.compact(dispatch);
-      active.current = turn;
+      gate.beginTurn(turn);
       dispatch({ type: "compacting" });
       await turn.finished;
     } catch (reason) {
       setNotice(desktopErrorKey(reason, "KIPIVO_COMPACTION_FAILED"));
     } finally {
-      active.current = null;
-      stopping.current = null;
+      gate.finishTurn();
       dispatch({ type: "done" });
     }
   }
 
   async function stop(priority = false) {
-    const turn = active.current;
-    if (!agent || !turn || stopping.current === turn) return;
-    stopping.current = turn;
-    if (priority) intervene.current = turn;
-    else if (current.tasks.some((t) => t.status === "queued")) work.pause(true);
+    const turn = agent ? gate.beginStop(priority) : null;
+    if (!turn) return;
+    if (!priority && current.tasks.some((t) => t.status === "queued")) work.pause(true);
     setNotice(null);
     dispatch({ type: "stop" });
     try {
       if (await turn.stop()) return;
     } catch (reason) {
-      if (active.current === turn) setNotice(desktopErrorKey(reason, "STOP_FAILED"));
+      if (gate.isActive(turn)) setNotice(desktopErrorKey(reason, "STOP_FAILED"));
     }
     // A late stop response must never affect the next turn.
-    if (active.current === turn) {
-      if (priority) {
-        intervene.current = null;
-        work.pause(true);
-      }
-      stopping.current = null;
+    if (gate.cancelStop(turn, priority)) {
+      if (priority) work.pause(true);
       dispatch({ type: "resume" });
     }
   }

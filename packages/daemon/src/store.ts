@@ -54,6 +54,15 @@ export function openStore(directory: string): TaskStore & { close(): void } {
         owner TEXT NOT NULL, id TEXT NOT NULL, summary TEXT, root TEXT, identity TEXT,
         provider TEXT, goal TEXT, answer TEXT, PRIMARY KEY(owner, id)
       ) STRICT;
+      CREATE INDEX IF NOT EXISTS idx_jobs_owner_created
+        ON jobs (owner, json_extract(summary, '$.createdAt') DESC)
+        WHERE summary IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_jobs_pending
+        ON jobs (coalesce(json_extract(summary, '$.dueAt'), json_extract(summary, '$.createdAt')))
+        WHERE json_extract(summary, '$.status') IN ('queued', 'running');
+      CREATE INDEX IF NOT EXISTS idx_jobs_tombstones
+        ON jobs (owner)
+        WHERE summary IS NULL;
     `);
     const list = db.prepare(`SELECT summary FROM jobs WHERE owner = ? AND summary IS NOT NULL
       ORDER BY json_extract(summary, '$.createdAt') DESC, rowid DESC`);
@@ -66,10 +75,15 @@ export function openStore(directory: string): TaskStore & { close(): void } {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (owner, id) DO UPDATE SET summary = excluded.summary, answer = excluded.answer
       WHERE jobs.summary IS NOT NULL`);
-    // Keep a content-free tombstone so a redelivered submission cannot recreate a removed task.
+    // Keep a bounded set of content-free tombstones so redelivered submissions cannot
+    // recreate recently removed tasks while preventing unbounded table growth.
     const remove =
       db.prepare(`UPDATE jobs SET summary = NULL, root = NULL, identity = NULL, provider = NULL,
       goal = NULL, answer = NULL WHERE owner = ? AND id = ?`);
+    const pruneTombstones = db.prepare(`DELETE FROM jobs WHERE rowid IN (
+      SELECT rowid FROM jobs WHERE owner = ? AND summary IS NULL
+      ORDER BY rowid DESC LIMIT -1 OFFSET 1024
+    )`);
     return {
       list: (owner) =>
         list.all(owner).map(({ summary }) => taskSchema.parse(JSON.parse(String(summary)))),
@@ -95,6 +109,7 @@ export function openStore(directory: string): TaskStore & { close(): void } {
       },
       remove(owner, id) {
         remove.run(owner, id);
+        pruneTombstones.run(owner);
       },
       close() {
         db.close();

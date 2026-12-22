@@ -1,19 +1,22 @@
 import { z } from "zod";
 
 export const ownerSchema = z.union([z.literal("guest"), z.string().regex(/^[0-9a-f]{64}$/)]);
+export const maxPrompt = 16_000;
+export const maxTitle = 100;
+export const maxTimestamp = 8_640_000_000_000_000;
+export const maxTasks = 100;
+export const maxAnswer = 128 * 1024;
 const id = z.uuid();
 const attempt = z.int().positive();
-const time = z.int().nonnegative().max(8_640_000_000_000_000);
+const time = z.int().nonnegative().max(maxTimestamp);
 const cursor = z.string().regex(/^[a-f0-9-]{36}:\d{1,16}$/);
 const goal = z
   .string()
   .trim()
   .min(1)
-  .max(32000)
-  .refine((s) => [...s].length <= 16000);
-const title = z.string().trim().max(100);
-export const maxTasks = 100;
-export const maxAnswer = 128 * 1024;
+  .max(maxPrompt * 2)
+  .refine((s) => [...s].length <= maxPrompt);
+const title = z.string().trim().max(maxTitle);
 
 export const taskSchema = z.strictObject({
   id,

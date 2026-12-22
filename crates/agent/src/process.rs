@@ -14,12 +14,14 @@ use tokio::{
 const MAX_LINE: u64 = 8 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(600);
 
-async fn service_command(profile: PathBuf) -> Result<(Command, tempfile::TempPath), AgentError> {
+async fn service_command(
+    profile: PathBuf,
+) -> Result<(Command, Option<tempfile::TempPath>), AgentError> {
     tokio::task::spawn_blocking(move || {
         let home = profile.parent().ok_or(AgentError::ProcessUnavailable)?;
         let (mut command, script) = executable::builtin(home, &profile, "service")?;
         command.env("HOME", home).env("USERPROFILE", home);
-        Ok((command, script.ok_or(AgentError::ProcessUnavailable)?))
+        Ok((command, script))
     })
     .await
     .map_err(|_| AgentError::ProcessStartFailed)?
@@ -36,7 +38,7 @@ pub async fn stop_orphan(profile: PathBuf, owner: &str) -> Result<Vec<u8>, Agent
 pub async fn start_service(
     profile: PathBuf,
     recover: bool,
-) -> Result<tempfile::TempPath, AgentError> {
+) -> Result<Option<tempfile::TempPath>, AgentError> {
     use std::process::Stdio;
     let (mut command, script) = service_command(profile).await?;
     if recover {

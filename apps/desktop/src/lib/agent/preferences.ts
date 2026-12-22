@@ -8,6 +8,11 @@ export type Appearance = { locale?: Locale; theme?: string };
 type Device = Awaited<ReturnType<typeof devicePreferences>>;
 type StoredSelection = Awaited<ReturnType<typeof modelPreference>>["selection"];
 
+type PreferenceHost = {
+  devicePreferences: typeof devicePreferences;
+  modelPreference: typeof modelPreference;
+};
+
 function legacyValue(key: string) {
   try {
     return localStorage.getItem(key);
@@ -48,94 +53,108 @@ function legacyPreferences(): Device {
   };
 }
 
-// Only the main window owns a write queue. A failed read never triggers a
-// wholesale overwrite of the profile with browser defaults.
-let database = false;
-let favorites: string[] = [];
-let writes = Promise.resolve();
-const listeners = new Set<() => void>();
-const failures = new Set<string>();
+// Encapsulate mutable preference state in an instantiable store so tests stay
+// isolated while the desktop app reuses a single default instance.
+export function createPreferenceStore(
+  host: PreferenceHost = { devicePreferences, modelPreference },
+) {
+  let database = false;
+  let favorites: string[] = [];
+  let writes = Promise.resolve();
+  const listeners = new Set<() => void>();
+  const failures = new Set<string>();
 
-export const preferenceStatus = {
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
-  failed: () => failures.size > 0,
-};
+  const status = {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    failed: () => failures.size > 0,
+  };
 
-function report(key: string, failed: boolean) {
-  if (failed) failures.add(key);
-  else failures.delete(key);
-  for (const listener of listeners) listener();
-}
-
-export async function initializePreferences() {
-  const legacy = legacyPreferences();
-  const saved = await devicePreferences(true, legacy).catch(() => null);
-  const snapshot =
-    saved &&
-    typeof saved === "object" &&
-    "favorites" in saved &&
-    "locale" in saved &&
-    "theme" in saved
-      ? saved
-      : null;
-  database = snapshot !== null;
-  const values = snapshot ?? legacy;
-  report("database", !database);
-  favorites = values.favorites ?? [];
-  if (database) {
-    try {
-      if (legacy.locale !== null) localStorage.removeItem(storageKey);
-      if (legacy.theme !== null) localStorage.removeItem(themeKey);
-      if (legacy.favorites !== null) localStorage.removeItem(favoriteKey);
-    } catch {
-      // SQLite already owns these values. Later imports are insert-only.
-    }
+  function report(key: string, failed: boolean) {
+    if (failed) failures.add(key);
+    else failures.delete(key);
+    for (const listener of listeners) listener();
   }
-  return { ...values, database };
-}
 
-function persist(key: string, update: () => Promise<unknown>) {
-  writes = writes.then(update).then(
-    () => report(key, false),
-    () => report(key, true),
-  );
-}
-
-export function saveAppearance(change: Appearance) {
-  if (database) persist(change.locale ? "locale" : "theme", () => devicePreferences(false, change));
-}
-
-export function loadFavorites() {
-  return new Set(favorites);
-}
-
-export function saveFavorites(items: Set<string>) {
-  const next = [...items];
-  favorites = next;
-  if (database) persist("favorites", () => devicePreferences(false, { favorites: next }));
-  else {
-    try {
-      localStorage.setItem(favoriteKey, JSON.stringify(next));
-    } catch {
-      // Keep the current window usable without persistent storage.
-    }
+  function persist(key: string, update: () => Promise<unknown>) {
+    writes = writes.then(update).then(
+      () => report(key, false),
+      () => report(key, true),
+    );
   }
+
+  return {
+    status,
+    async initialize() {
+      const legacy = legacyPreferences();
+      const saved = await host.devicePreferences(true, legacy).catch(() => null);
+      const snapshot =
+        saved &&
+        typeof saved === "object" &&
+        "favorites" in saved &&
+        "locale" in saved &&
+        "theme" in saved
+          ? saved
+          : null;
+      database = snapshot !== null;
+      const values = snapshot ?? legacy;
+      report("database", !database);
+      favorites = values.favorites ?? [];
+      if (database) {
+        try {
+          if (legacy.locale !== null) localStorage.removeItem(storageKey);
+          if (legacy.theme !== null) localStorage.removeItem(themeKey);
+          if (legacy.favorites !== null) localStorage.removeItem(favoriteKey);
+        } catch {
+          // The native profile already owns these values. Later imports are insert-only.
+        }
+      }
+      return { ...values, database };
+    },
+    saveAppearance(change: Appearance) {
+      if (database)
+        persist(change.locale ? "locale" : "theme", () => host.devicePreferences(false, change));
+    },
+    loadFavorites() {
+      return new Set(favorites);
+    },
+    saveFavorites(items: Set<string>) {
+      const next = [...items];
+      favorites = next;
+      if (database) persist("favorites", () => host.devicePreferences(false, { favorites: next }));
+      else {
+        try {
+          localStorage.setItem(favoriteKey, JSON.stringify(next));
+        } catch {
+          // Keep the current window usable without persistent storage.
+        }
+      }
+    },
+    saveModel(owner: string | null, selection: ModelSelection) {
+      if (!database || !owner) return;
+      const { model, effort, fast } = selection;
+      persist(owner, () => host.modelPreference(owner, { model: modelKey(model), effort, fast }));
+    },
+    async loadModel(owner: string): Promise<StoredSelection> {
+      if (!database) return null;
+      await writes;
+      return (await host.modelPreference(owner, null).catch(() => null))?.selection ?? null;
+    },
+  };
 }
 
-export function saveModel(owner: string | null, selection: ModelSelection) {
-  if (!database || !owner) return;
-  const { model, effort, fast } = selection;
-  persist(owner, () => modelPreference(owner, { model: modelKey(model), effort, fast }));
-}
+const defaultStore = createPreferenceStore();
 
-export async function loadModel(owner: string): Promise<StoredSelection> {
-  if (!database) return null;
-  await writes;
-  return (await modelPreference(owner, null).catch(() => null))?.selection ?? null;
-}
+export const preferenceStatus = defaultStore.status;
+export const initializePreferences = () => defaultStore.initialize();
+export const saveAppearance = (change: Appearance) => defaultStore.saveAppearance(change);
+export const loadFavorites = () => defaultStore.loadFavorites();
+export const saveFavorites = (items: Set<string>) => defaultStore.saveFavorites(items);
+export const saveModel = (owner: string | null, selection: ModelSelection) =>
+  defaultStore.saveModel(owner, selection);
+export const loadModel = (owner: string) => defaultStore.loadModel(owner);
 
 export function restoreModel(stored: StoredSelection, models: ChatModel[]) {
   if (!stored) return null;

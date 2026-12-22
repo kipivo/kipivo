@@ -27,6 +27,8 @@ pub enum CatalogSource {
     PiList,
 }
 
+pub const MAX_PROMPT_CHARS: usize = 16_000;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
@@ -40,6 +42,37 @@ pub enum ReasoningEffort {
     Max,
     Ultra,
     Persistent,
+}
+
+impl ReasoningEffort {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+            Self::Ultra => "ultra",
+            Self::Persistent => "persistent",
+        }
+    }
+
+    pub fn is_valid_name(value: &str) -> bool {
+        matches!(
+            value,
+            "none"
+                | "minimal"
+                | "low"
+                | "medium"
+                | "high"
+                | "xhigh"
+                | "max"
+                | "ultra"
+                | "persistent"
+        )
+    }
 }
 
 #[derive(Deserialize, Serialize)]

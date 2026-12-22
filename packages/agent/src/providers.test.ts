@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
@@ -84,3 +84,29 @@ test.skipIf(process.platform === "win32")(
     await assert.rejects(settings(home, save));
   },
 );
+
+test("concurrent saves keep every provider under the cross-process lock", async () => {
+  const root = await workspace();
+  const inputs = Array.from({ length: 12 }, (_, index) => ({
+    ...save,
+    name: `Provider ${index}`,
+  }));
+  await Promise.all(inputs.map((input) => settings(root, input)));
+  const stored = await settings(root, list);
+  assert.equal(stored.length, inputs.length);
+  assert.deepEqual(
+    stored.map((item) => item.name).sort(),
+    inputs.map((input) => input.name).sort(),
+  );
+});
+
+test("a stale provider lock is cleared instead of blocking saves", async () => {
+  const root = await workspace();
+  const lock = join(root, ".providers.lock");
+  await writeFile(lock, "", { mode: 0o600 });
+  const past = new Date(Date.now() - 20_000);
+  await utimes(lock, past, past);
+  const [saved] = await settings(root, save);
+  assert.ok(saved?.hasKey);
+  assert.equal((await settings(root, list)).length, 1);
+});

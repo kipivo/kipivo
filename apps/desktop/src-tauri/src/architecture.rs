@@ -9,6 +9,7 @@ use syn::{
 enum Layer {
     Account,
     Chat,
+    PrivateFs,
     Session,
     Terminal,
 }
@@ -40,6 +41,10 @@ impl Boundary {
                 matches!(root, "account" | "terminal" | "*")
                     || (root == "kipivo_agent" && matches!(parts.next(), Some("pty" | "*")))
             }
+            Layer::PrivateFs => matches!(
+                root,
+                "account" | "chat" | "terminal" | "webview" | "tauri" | "kipivo_agent" | "*"
+            ),
             Layer::Terminal => {
                 matches!(root, "account" | "*" | "tauri_plugin_dialog")
                     || (root == "chat" && path != "crate::chat::workspace")
@@ -171,6 +176,7 @@ fn native_features_stay_separate_and_the_session_is_provider_independent() {
     for (name, layer) in [
         ("account", Layer::Account),
         ("chat", Layer::Chat),
+        ("private_fs", Layer::PrivateFs),
         ("terminal", Layer::Terminal),
     ] {
         check_sources(&root.join(name).with_extension("rs"), layer);

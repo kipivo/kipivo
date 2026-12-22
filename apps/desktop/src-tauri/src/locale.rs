@@ -1,7 +1,7 @@
 //! Native strings are selected per request. The main and settings windows can
 //! issue commands concurrently, so neither should change a process-wide locale.
 
-#[derive(Clone, Copy, serde::Deserialize, serde::Serialize, specta::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize, specta::Type)]
 pub enum DialogLocale {
     #[serde(rename = "en")]
     English,

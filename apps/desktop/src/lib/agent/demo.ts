@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@kipivo/client/agent";
 import { getClientLocale, i18n } from "@kipivo/i18n/desktop";
+import { fail } from "./errors.js";
 
 // Simulate only the public chat operations. No prompt, folder or event leaves this page.
 export function createDemoAgent() {
@@ -50,7 +51,7 @@ export function createDemoAgent() {
     choices: [],
     assign: async () => async () => {},
     compact() {
-      throw "CHAT_UNAVAILABLE";
+      fail("CHAT_UNAVAILABLE");
     },
     requestAccess: async () => false,
     switchSource: async () => {},

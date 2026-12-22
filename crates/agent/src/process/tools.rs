@@ -14,6 +14,32 @@ use tokio::{
 
 pub(super) const PREFIX: char = '\u{1e}';
 const LIMIT: u64 = 512 * 1024;
+pub(super) const SEARCH_EXCLUDES: &[&str] = &[
+    "!.git",
+    "!.pi",
+    "!.codex",
+    "!.agents",
+    "!.kipivo",
+    "!.kipivo-dev",
+    "!.env",
+    "!.env.*",
+    "!.ssh",
+    "!.aws",
+    "!.npmrc",
+    "!.netrc",
+    "!.pgpass",
+    "!id_rsa",
+    "!id_ed25519",
+    "!id_ecdsa",
+    "!id_dsa",
+    "!*.pem",
+    "!*.key",
+    "!*.p12",
+    "!*.pfx",
+    "!*.kdbx",
+    "!node_modules",
+    "!target",
+];
 
 pub(super) struct Session {
     root: PathBuf,
@@ -96,10 +122,11 @@ impl Session {
                     "--max-filesize=1M",
                     "--max-count=41",
                     "--regex-size-limit=1M",
-                    "--glob=!.*",
-                    "--glob=!node_modules",
-                    "--glob=!target",
+                    "--hidden",
                 ]);
+                for glob in SEARCH_EXCLUDES {
+                    cmd.arg("--glob").arg(glob);
+                }
                 match option {
                     "literal" => {
                         cmd.arg("--fixed-strings");

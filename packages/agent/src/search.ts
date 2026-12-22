@@ -16,7 +16,7 @@ export function searchTool(
     name: "search",
     label: "Search project",
     description:
-      "Search the project's non-hidden UTF-8 files with ripgrep. Respects ignore files. Returns up to 40 matches as path:line:text. Defaults to case-sensitive literal text.",
+      "Search the project's UTF-8 files with ripgrep. Respects ignore files and skips private paths. Returns up to 40 matches as path:line:text. Defaults to case-sensitive literal text.",
     parameters: args,
     async execute(_id, { pattern, regex, ignoreCase }, signal) {
       const mode = (regex ? "regex" : "literal") + (ignoreCase ? "-i" : "");

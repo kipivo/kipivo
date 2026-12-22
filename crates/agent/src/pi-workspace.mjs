@@ -6,6 +6,9 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 // and edit implementation. Keep the unrestricted edit, write and shell tools disabled.
 import { createEditTool, createWriteTool } from "@earendil-works/pi-coding-agent";
 
+const blocked =
+  /^(?:\.{1,2}|\.git|\.pi|\.codex|\.agents|\.kipivo(?:-dev)?|\.env(?:\..*)?|\.ssh|\.aws|\.npmrc|\.netrc|\.pgpass|id_(?:rsa|ed25519|ecdsa|dsa)|.+\.(?:pem|key|p12|pfx|kdbx))$/i;
+
 export function workspaceOperations(cwd) {
   const root = realpathSync(cwd);
   function check(path, directory = false) {
@@ -15,10 +18,7 @@ export function workspaceOperations(cwd) {
       throw new Error("Expected a project path");
     let current = root;
     for (const part of parts) {
-      if (
-        /^(?:\.\.|\.git|\.pi|\.codex|\.agents)$/i.test(part) ||
-        (process.platform === "win32" && /:|[. ]$/.test(part))
-      )
+      if (blocked.test(part) || (process.platform === "win32" && /:|[. ]$/.test(part)))
         throw new Error("Restricted project path");
       current = join(current, part);
       const entry = lstatSync(current, { throwIfNoEntry: false });

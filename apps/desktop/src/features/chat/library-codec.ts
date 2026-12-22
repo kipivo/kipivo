@@ -1,9 +1,17 @@
 import type { AgentStep } from "@kipivo/client/agent";
 import { z } from "zod";
+import { promptLimit } from "../../lib/agent.js";
 import { settleSteps } from "./library.js";
 
-const id = z.string().min(1).max(256);
-const label = z.string().max(512);
+const maxIdLength = 256;
+const maxLabelLength = 512;
+const maxCriteriaLength = 1500;
+const maxMemoryLength = 1500;
+const maxRunSteps = 512;
+const maxRunReferences = 12;
+
+const id = z.string().min(1).max(maxIdLength);
+const label = z.string().max(maxLabelLength);
 const stamp = z.number().int().nonnegative();
 const message = z.object({ role: z.enum(["user", "assistant"]), text: z.string() });
 const step = z.object({
@@ -18,9 +26,9 @@ const run = z.object({
   started: stamp,
   ended: stamp.optional(),
   status: z.enum(["running", "done", "failed", "stopped", "interrupted"]),
-  steps: z.array(step).max(512),
+  steps: z.array(step).max(maxRunSteps),
   model: label,
-  references: z.array(label).max(12),
+  references: z.array(label).max(maxRunReferences),
   review: z.boolean(),
   task: id.optional(),
   acknowledged: z.boolean().optional(),
@@ -28,8 +36,8 @@ const run = z.object({
 
 const task = z.object({
   id,
-  goal: z.string().min(1).max(16_000),
-  criteria: z.string().max(1500),
+  goal: z.string().min(1).max(promptLimit),
+  criteria: z.string().max(maxCriteriaLength),
   role: z.enum(["message", "implement", "review", "verify"]),
   model: label,
   owner: label,
@@ -42,10 +50,10 @@ const task = z.object({
   temporary: z.boolean(),
 });
 const memory = z.object({
-  goal: z.string().max(1500),
-  constraints: z.string().max(1500),
-  decisions: z.string().max(1500),
-  references: z.string().max(1500).default(""),
+  goal: z.string().max(maxMemoryLength),
+  constraints: z.string().max(maxMemoryLength),
+  decisions: z.string().max(maxMemoryLength),
+  references: z.string().max(maxMemoryLength).default(""),
 });
 const project = z.object({ key: id, label, memory });
 const thread = z.object({
@@ -74,15 +82,151 @@ export type Run = z.infer<typeof run>;
 export type Task = z.infer<typeof task>;
 export type Memory = z.infer<typeof memory>;
 
-// Parsing is also an allowlist. In particular we never serialize provider prompts,
-// pending file contents, permission state, draft attachments or resume handles.
+function assertBounds(condition: boolean): asserts condition {
+  if (!condition) throw new Error("Invalid library");
+}
+
+function checkString(value: unknown, max: number, min = 0): string {
+  assertBounds(typeof value === "string" && value.length >= min && value.length <= max);
+  return value;
+}
+
+function checkStamp(value: unknown): number {
+  assertBounds(typeof value === "number" && Number.isInteger(value) && value >= 0);
+  return value;
+}
+
+function checkBool(value: unknown): boolean {
+  assertBounds(typeof value === "boolean");
+  return value;
+}
+
+const stepKinds = new Set([
+  "list",
+  "read",
+  "search",
+  "browser",
+  "edit",
+  "command",
+  "check",
+  "tool",
+]);
+const stepStatuses = new Set([
+  "running",
+  "succeeded",
+  "failed",
+  "denied",
+  "interrupted",
+  "unknown",
+]);
+const runStatuses = new Set(["running", "done", "failed", "stopped", "interrupted"]);
+const taskRoles = new Set(["message", "implement", "review", "verify"]);
+const taskStatuses = new Set(["queued", "running", "blocked", "review", "done", "canceled"]);
+
+// Explicit allowlist + bounds validation on the hot save path, avoiding full Zod
+// schema traversal over every message on each write while guaranteeing that private
+// provider prompts, pending attachments, permission grants and resume handles never serialize.
 export function encodeLibrary(data: Library) {
-  const clean = library.parse(data);
-  for (const thread of clean.threads) {
-    thread.tasks = thread.tasks.filter((t) => !t.temporary || t.at !== undefined);
+  assertBounds(data.version === 1 && Array.isArray(data.threads) && Array.isArray(data.projects));
+  const threads: Thread[] = [];
+  for (const item of data.threads) {
+    assertBounds(
+      Array.isArray(item.tasks) && Array.isArray(item.messages) && Array.isArray(item.runs),
+    );
+    const cleanTasks: Task[] = [];
+    for (const t of item.tasks) {
+      if (t.temporary && t.at === undefined) continue;
+      assertBounds(taskRoles.has(t.role) && taskStatuses.has(t.status));
+      const entry: Task = {
+        id: checkString(t.id, maxIdLength, 1),
+        goal: checkString(t.goal, promptLimit, 1),
+        criteria: checkString(t.criteria, maxCriteriaLength),
+        role: t.role,
+        model: checkString(t.model, maxLabelLength),
+        owner: checkString(t.owner, maxLabelLength),
+        status: t.status,
+        review: checkBool(t.review),
+        temporary: checkBool(t.temporary),
+      };
+      if (t.at !== undefined) entry.at = checkStamp(t.at);
+      if (t.due !== undefined) entry.due = checkStamp(t.due);
+      if (t.after !== undefined) entry.after = checkString(t.after, maxIdLength, 1);
+      if (t.afterTurn !== undefined) entry.afterTurn = checkStamp(t.afterTurn);
+      cleanTasks.push(entry);
+    }
+    const title = checkString(item.title, maxLabelLength);
+    if (!title && !item.messages.length && !cleanTasks.length) continue;
+    const messages = item.messages.map((m) => {
+      assertBounds((m.role === "user" || m.role === "assistant") && typeof m.text === "string");
+      return { role: m.role, text: m.text };
+    });
+    const runs: Run[] = item.runs.map((r) => {
+      assertBounds(
+        runStatuses.has(r.status) &&
+          Array.isArray(r.steps) &&
+          r.steps.length <= maxRunSteps &&
+          Array.isArray(r.references) &&
+          r.references.length <= maxRunReferences,
+      );
+      const entry: Run = {
+        at: checkStamp(r.at),
+        started: checkStamp(r.started),
+        status: r.status,
+        steps: r.steps.map((s) => {
+          assertBounds(
+            Number.isInteger(s.id) &&
+              s.id > 0 &&
+              stepKinds.has(s.kind) &&
+              stepStatuses.has(s.status),
+          );
+          return s.file !== undefined
+            ? {
+                id: s.id,
+                kind: s.kind,
+                status: s.status,
+                file: checkString(s.file, maxLabelLength),
+              }
+            : { id: s.id, kind: s.kind, status: s.status };
+        }),
+        model: checkString(r.model, maxLabelLength),
+        references: r.references.map((ref) => checkString(ref, maxLabelLength)),
+        review: checkBool(r.review),
+      };
+      if (r.ended !== undefined) entry.ended = checkStamp(r.ended);
+      if (r.task !== undefined) entry.task = checkString(r.task, maxIdLength, 1);
+      if (r.acknowledged !== undefined) entry.acknowledged = checkBool(r.acknowledged);
+      return entry;
+    });
+    const decisions: Thread["decisions"] = {};
+    for (const [k, v] of Object.entries(item.decisions)) {
+      assertBounds(/^\d+\.\d+$/.test(k) && (v === "applied" || v === "dismissed"));
+      decisions[k] = v;
+    }
+    threads.push({
+      id: checkString(item.id, maxIdLength, 1),
+      project: item.project === null ? null : checkString(item.project, maxIdLength, 1),
+      title,
+      pinned: checkBool(item.pinned),
+      hidden: checkBool(item.hidden),
+      unread: checkBool(item.unread),
+      updated: checkStamp(item.updated),
+      messages,
+      runs,
+      tasks: cleanTasks,
+      decisions,
+    });
   }
-  clean.threads = clean.threads.filter((t) => t.title || t.messages.length || t.tasks.length);
-  return JSON.stringify(clean);
+  const projects: Project[] = data.projects.map((p) => ({
+    key: checkString(p.key, maxIdLength, 1),
+    label: checkString(p.label, maxLabelLength),
+    memory: {
+      goal: checkString(p.memory.goal, maxMemoryLength),
+      constraints: checkString(p.memory.constraints, maxMemoryLength),
+      decisions: checkString(p.memory.decisions, maxMemoryLength),
+      references: checkString(p.memory.references ?? "", maxMemoryLength),
+    },
+  }));
+  return JSON.stringify({ version: 1, threads, projects });
 }
 
 export function decodeLibrary(content: string): Library {

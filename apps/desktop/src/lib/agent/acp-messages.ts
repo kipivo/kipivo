@@ -1,4 +1,5 @@
 import { methods, type AnyMessage } from "@agentclientprotocol/sdk";
+import { fail } from "./errors.js";
 import { isRecord, parseRecord } from "./records.js";
 
 // Keep diagnostics, tool arguments and private reasoning out of the SDK's
@@ -9,7 +10,7 @@ export function decodeMessage(
   onTool?: (event: Record<string, unknown>) => void,
 ): AnyMessage | undefined {
   const record = parseRecord(line);
-  if (!record || record.jsonrpc !== "2.0") throw "ACP_FAILED";
+  if (!record || record.jsonrpc !== "2.0") fail("ACP_FAILED");
   const { method, id, params } = record;
   if (typeof method === "string") {
     if ("id" in record) {
@@ -18,7 +19,7 @@ export function decodeMessage(
         (typeof id === "number" && Number.isSafeInteger(id)) ||
         id === null
       ))
-        throw "ACP_FAILED";
+        fail("ACP_FAILED");
       // Reject all requests. Only the active session may update the public
       // status of a tool call. Its permission options never leave this decoder.
       if (
@@ -48,7 +49,7 @@ export function decodeMessage(
     }
     if (sessionUpdate !== "agent_message_chunk" || !isRecord(content) || content.type !== "text")
       return;
-    if (typeof content.text !== "string") throw "ACP_FAILED";
+    if (typeof content.text !== "string") fail("ACP_FAILED");
     return {
       jsonrpc: "2.0",
       method,
@@ -66,7 +67,7 @@ export function decodeMessage(
     !Number.isSafeInteger(id) ||
     Object.hasOwn(record, "error") === Object.hasOwn(record, "result")
   )
-    throw "ACP_FAILED";
+    fail("ACP_FAILED");
   if ("error" in record)
     return { jsonrpc: "2.0", id, error: { code: -32603, message: "ACP_FAILED" } };
   return { jsonrpc: "2.0", id, result: record.result };

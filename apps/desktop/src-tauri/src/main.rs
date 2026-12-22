@@ -9,6 +9,7 @@ mod chat;
 #[cfg(test)]
 mod ipc;
 mod locale;
+mod private_fs;
 mod terminal;
 mod webview;
 

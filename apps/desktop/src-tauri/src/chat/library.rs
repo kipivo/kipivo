@@ -1,9 +1,12 @@
 //! Opt-in local history. Every read and write is bound to its original owner.
 use super::ChatError;
+use crate::private_fs::{
+    PROFILE_MODE_MASK, check_dir, ensure_dir, lock_file, open_private_file, write_atomic,
+};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -18,25 +21,15 @@ pub struct Stored {
     pub content: Option<String>,
 }
 
-fn regular(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(info) if info.is_file() && info.len() <= MAX_BYTES => Ok(true),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        _ => Err(io::ErrorKind::InvalidData.into()),
-    }
-}
-
 fn read(path: &Path) -> io::Result<Stored> {
-    if !regular(path)? {
+    let Some(file) = open_private_file(path, false, Some(MAX_BYTES))? else {
         return Ok(Stored {
             revision: String::new(),
             content: None,
         });
-    }
+    };
     let mut content = String::new();
-    fs::File::open(path)?
-        .take(MAX_BYTES + 1)
-        .read_to_string(&mut content)?;
+    file.take(MAX_BYTES + 1).read_to_string(&mut content)?;
     if content.len() as u64 > MAX_BYTES {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -76,8 +69,15 @@ impl Library {
     pub fn load(&self, owner: &str) -> Result<Stored, ChatError> {
         check_owner(owner)?;
         let dir = self.location()?;
-        if dir.is_symlink() {
-            return Err(ChatError::ChatUnavailable);
+        match check_dir(&dir, PROFILE_MODE_MASK) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(Stored {
+                    revision: String::new(),
+                    content: None,
+                });
+            }
+            Err(_) => return Err(ChatError::ChatUnavailable),
         }
         read(&dir.join(format!("{owner}.json"))).map_err(|_| ChatError::ChatUnavailable)
     }
@@ -91,27 +91,18 @@ impl Library {
         check_owner(owner)?;
         let dir = self.location()?;
         let unavailable = |_: io::Error| ChatError::ChatUnavailable;
-        if dir.is_symlink() || content.is_some_and(|s| s.is_empty() || s.len() as u64 > MAX_BYTES) {
+        if content.is_some_and(|s| s.is_empty() || s.len() as u64 > MAX_BYTES) {
             return Err(ChatError::ChatUnavailable);
         }
-        let mut options = fs::DirBuilder::new();
-        options.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            options.mode(0o700);
-        }
-        options.create(&dir).map_err(unavailable)?;
+        ensure_dir(&dir, PROFILE_MODE_MASK, true).map_err(unavailable)?;
         let lock_path = dir.join(format!(".{owner}.lock"));
-        regular(&lock_path).map_err(unavailable)?;
-        let lock = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(lock_path)
-            .map_err(unavailable)?;
-        lock.try_lock().map_err(|_| ChatError::ChatBusy)?;
+        let _lock = lock_file(&lock_path).map_err(|error| {
+            if error.kind() == io::ErrorKind::WouldBlock {
+                ChatError::ChatBusy
+            } else {
+                ChatError::ChatUnavailable
+            }
+        })?;
         let file = dir.join(format!("{owner}.json"));
         let previous = read(&file).map_err(unavailable)?;
         if previous.revision != expected {
@@ -128,10 +119,7 @@ impl Library {
         if data["version"] != 1 || !data["threads"].is_array() || !data["projects"].is_array() {
             return Err(ChatError::ChatUnavailable);
         }
-        let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(unavailable)?;
-        tmp.write_all(value.as_bytes()).map_err(unavailable)?;
-        tmp.as_file().sync_all().map_err(unavailable)?;
-        tmp.persist(file).map_err(|_| ChatError::ChatUnavailable)?;
+        write_atomic(&dir, &file, value.as_bytes()).map_err(unavailable)?;
         Ok(revision(value))
     }
 }
@@ -201,5 +189,28 @@ mod tests {
             );
         }
         assert!(!library.location().unwrap().exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn history_rejects_symlinks_and_shared_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library(Some(dir.path().to_owned()));
+        let data = r#"{"version":1,"threads":[],"projects":[]}"#;
+        let id = library.save("guest", "", Some(data)).unwrap();
+        let file = library.location().unwrap().join("guest.json");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(library.load("guest"), Err(ChatError::ChatUnavailable));
+        assert_eq!(
+            library.save("guest", &id, Some(data)),
+            Err(ChatError::ChatUnavailable)
+        );
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        let copy = dir.path().join("copy.json");
+        fs::write(&copy, data).unwrap();
+        fs::remove_file(&file).unwrap();
+        symlink(&copy, &file).unwrap();
+        assert_eq!(library.load("guest"), Err(ChatError::ChatUnavailable));
     }
 }
