@@ -1,0 +1,30 @@
+apps/desktop/src-tauri/src/chat/library.rs
+  s_7a73ac95b8ad2f::t_951ff96007ca94 300-303
+apps/desktop/src-tauri/src/chat/library/tests.rs
+  s_7a73ac95b8ad2f::t_21dc20b6cfaa42 200-221
+  s_860ea99cb1d9e9::t_1bcb27ef69541b 199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "be2336d073128d4599464dd26c707b76b426188b",
+  "prompts": {},
+  "sessions": {
+    "s_7a73ac95b8ad2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29dc9-8375-7f51-b055-809fa241f54e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_860ea99cb1d9e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29db3-aa91-7c23-999c-c12be3537ea3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
