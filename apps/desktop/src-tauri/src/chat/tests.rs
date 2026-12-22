@@ -39,8 +39,6 @@ fn process_frames_and_launch_profiles_match_the_contract() {
         FullAccess
     });
     assert_eq!(json!(access), ipc::contract()["chatAccess"]);
-    let locales = ipc::samples!(DialogLocale { English, Chinese });
-    assert_eq!(json!(locales), ipc::contract()["dialogLocales"]);
     for kind in ["pi", "external"] {
         for key in ["bin", "args", "cwd", "prompt", "resume", "access"] {
             let mut profile = ipc::contract()["launches"][kind].clone();

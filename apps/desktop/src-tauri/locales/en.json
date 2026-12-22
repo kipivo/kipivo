@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "title": "Settings"
+  },
+  "cancel": "Cancel",
+  "patch": {
+    "warning": "Apply this reviewed edit once? Only the file below will change. Chat permissions stay the same.",
+    "approve": "Apply edit"
+  },
+  "workspaceWrite": {
+    "warning": "Allow agents to edit this project for this chat? Agents with command tools can also run commands in the project. Only allow projects you trust.",
+    "approve": "Allow workspace writes"
+  },
+  "fullAccess": {
+    "warning": "Allow full access for the rest of this chat? The built-in agent can browse sites, click and fill forms in an isolated browser. Agents with command tools can run outside the sandbox, access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
+    "approve": "Allow for this chat"
+  }
+}

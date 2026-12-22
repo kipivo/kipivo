@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+rust_i18n::i18n!("locales", fallback = "en");
+
 mod account;
 #[cfg(test)]
 mod architecture;
 mod chat;
 #[cfg(test)]
 mod ipc;
+mod locale;
 mod terminal;
 mod webview;
 

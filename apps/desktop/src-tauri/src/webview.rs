@@ -9,6 +9,8 @@ use tauri::{
     utils::config::{Config, CspDirectiveSources},
 };
 
+use crate::locale::DialogLocale;
+
 fn web_origin(value: Option<&str>, dev: bool) -> Option<String> {
     let value = value
         .filter(|value| !value.is_empty())
@@ -67,13 +69,6 @@ pub fn verification_capability(origin: &str) -> CapabilityBuilder {
         )
 }
 
-fn settings_title(locale: crate::chat::DialogLocale) -> &'static str {
-    match locale {
-        crate::chat::DialogLocale::English => "Settings",
-        crate::chat::DialogLocale::Chinese => "设置",
-    }
-}
-
 pub fn destroy_settings<R: Runtime>(app: &AppHandle<R>) {
     if let Some(settings) = app.get_webview_window("settings") {
         let _ = settings.destroy();
@@ -84,7 +79,7 @@ pub fn destroy_settings<R: Runtime>(app: &AppHandle<R>) {
 #[tauri::command]
 pub async fn open_settings<R: Runtime>(
     app: AppHandle<R>,
-    locale: crate::chat::DialogLocale,
+    locale: DialogLocale,
     channel: String,
 ) -> bool {
     static OPEN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -92,7 +87,9 @@ pub async fn open_settings<R: Runtime>(
         return false;
     }
     let _guard = OPEN.lock().await;
+    let title = locale.settings_title();
     if let Some(existing) = app.get_webview_window("settings") {
+        let _ = existing.set_title(&title);
         let _ = existing.unminimize();
         return existing.show().is_ok() && existing.set_focus().is_ok();
     }
@@ -104,7 +101,7 @@ pub async fn open_settings<R: Runtime>(
         tauri::WebviewUrl::App("index.html".into()),
     )
     .initialization_script(init)
-    .title(settings_title(locale))
+    .title(title)
     .inner_size(540., 455.)
     .min_inner_size(380., 320.)
     .center()
@@ -116,7 +113,7 @@ pub async fn open_settings<R: Runtime>(
 #[derive(serde::Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SettingsControl {
-    Title { locale: crate::chat::DialogLocale },
+    Title { locale: DialogLocale },
     Close,
 }
 
@@ -129,7 +126,7 @@ pub async fn control_settings<R: Runtime>(
         return false;
     }
     match action {
-        SettingsControl::Title { locale } => window.set_title(settings_title(locale)).is_ok(),
+        SettingsControl::Title { locale } => window.set_title(&locale.settings_title()).is_ok(),
         SettingsControl::Close => window.close().is_ok(),
     }
 }

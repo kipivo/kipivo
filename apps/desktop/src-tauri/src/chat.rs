@@ -8,13 +8,15 @@ mod session;
 pub use library::Library;
 pub use service::TaskAction;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kipivo_agent::{ChatAccess, Frame, Launch};
 pub use session::{ChatError, Session as Chat};
 use session::{Close, TurnError};
 use tauri::{CloseRequestApi, Manager, Runtime, State, Window, ipc::Channel};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+use crate::locale::{Confirmation, DialogLocale};
 
 #[tauri::command]
 pub async fn new_chat(
@@ -118,36 +120,8 @@ pub async fn approve_patch<R: Runtime>(
     if !proposal.matches(&revision) {
         return Err(ChatError::AccessRequired);
     }
-    let (question, approve, cancel) = match locale {
-        DialogLocale::English => (
-            "Apply this reviewed edit once? Only the file below will change. Chat permissions stay the same.",
-            "Apply edit",
-            "Cancel",
-        ),
-        DialogLocale::Chinese => (
-            "应用已审阅的修改？仅修改下方文件一次，当前对话权限保持不变。",
-            "应用修改",
-            "取消",
-        ),
-    };
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    window
-        .dialog()
-        .message(format!(
-            "{question}\n\n{:?}",
-            chat.project(&key)?.0.join(&proposal.path)
-        ))
-        .title("Kipivo")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            approve.into(),
-            cancel.into(),
-        ))
-        .parent(&window)
-        .show(move |result| {
-            let _ = tx.send(result);
-        });
-    if !rx.await.unwrap_or(false) {
+    let path = chat.project(&key)?.0.join(&proposal.path);
+    if !confirm(&window, locale.patch(), &path).await {
         return Ok(false);
     }
     background(move || {
@@ -159,12 +133,22 @@ pub async fn approve_patch<R: Runtime>(
     Ok(true)
 }
 
-#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
-pub enum DialogLocale {
-    #[serde(rename = "en")]
-    English,
-    #[serde(rename = "zh-CN")]
-    Chinese,
+async fn confirm<R: Runtime>(window: &Window<R>, prompt: Confirmation, path: &Path) -> bool {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .message(format!("{}\n\n{path:?}", prompt.warning))
+        .title("Kipivo")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            prompt.approve,
+            prompt.cancel,
+        ))
+        .parent(window)
+        .show(move |approved| {
+            let _ = tx.send(approved);
+        });
+    rx.await.unwrap_or(false)
 }
 
 // Only the locale and requested profile come from the WebView. The native
@@ -177,35 +161,14 @@ pub async fn request_chat_access<R: Runtime>(
     locale: DialogLocale,
 ) -> Result<bool, ChatError> {
     chat.request_access(access, async move |folder| {
-        let (warning, allow, cancel) = match (access, locale) {
-            (ChatAccess::WorkspaceWrite, DialogLocale::Chinese) => (
-                "允许本次对话中的智能体修改项目文件？支持命令的智能体还可在项目内运行命令。请只授权你信任的项目。",
-                "允许工作区读写", "取消",
-            ),
-            (ChatAccess::FullAccess, DialogLocale::Chinese) => (
-                "允许本次对话中的智能体使用完全访问？内置智能体可在独立浏览器中访问网页、点击和填表。支持命令的智能体可在沙箱外运行命令、读写项目之外的文件、访问网络或删除数据。你可以随时切回只读。下方是起始目录。",
-                "本次对话允许完全访问", "取消",
-            ),
-            (ChatAccess::WorkspaceWrite, DialogLocale::English) => (
-                "Allow agents to edit this project for this chat? Agents with command tools can also run commands in the project. Only allow projects you trust.",
-                "Allow workspace writes", "Cancel",
-            ),
-            (ChatAccess::FullAccess, DialogLocale::English) => (
-                "Allow full access for the rest of this chat? The built-in agent can browse sites, click and fill forms in an isolated browser. Agents with command tools can run outside the sandbox, access the network, change files outside the project or delete data. You can switch back to read-only. Starting directory shown below.",
-                "Allow for this chat", "Cancel",
-            ),
-            (ChatAccess::ReadOnly, _) => return false,
+        let prompt = match access {
+            ChatAccess::WorkspaceWrite => locale.workspace_write(),
+            ChatAccess::FullAccess => locale.full_access(),
+            ChatAccess::ReadOnly => return false,
         };
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        window.dialog()
-            .message(format!("{warning}\n\n{folder:?}"))
-            .title("Kipivo")
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(allow.into(), cancel.into()))
-            .parent(&window)
-            .show(move |approved| { let _ = tx.send(approved); });
-        rx.await.unwrap_or(false)
-    }).await
+        confirm(&window, prompt, &folder).await
+    })
+    .await
 }
 
 #[tauri::command]
