@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setPreference } from "./desktop-preferences.ts";
 import { workspaceHost } from "./workspace-host.ts";
 
 test.use({ locale: "en-US" });
@@ -19,6 +20,40 @@ function controls(page: Page) {
   const log = page.getByRole("log");
   return { editor, send, button, open, log };
 }
+
+test("settings fits its content and only scrolls the body on short screens", async ({ page }) => {
+  await page.setViewportSize({ width: 1472, height: 1040 });
+  await workspaceHost(page);
+  await setPreference(page, "简体中文");
+  const settings = page.getByRole("button", { name: "设置", exact: true });
+  await settings.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "设置" });
+  const body = dialog.locator(".studio-body");
+  // System WKWebView collapses a zero basis here even when Chromium sizes it correctly.
+  await expect(body).toHaveCSS("flex-basis", "auto");
+  await expect(dialog.getByRole("heading", { name: "外观与语言" })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("status")).toBeInViewport({ ratio: 1 });
+  expect(await body.evaluate((el) => el.clientHeight >= el.scrollHeight)).toBe(true);
+  const history = dialog.getByRole("checkbox", { name: "在本机保存历史" });
+  await history.check();
+  await history.click();
+  await expect(dialog.getByRole("button", { name: "关闭并删除" })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 340 });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+  await cancel.focus();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "关闭", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await body.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await cancel.press("Enter");
+  await expect(history).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+});
 
 test("chat history shows the last reply, time and activity order, with a keyboard drawer on small screens", async ({
   page,
