@@ -59,9 +59,11 @@ export function DeviceApproval({ code, email }: { code: string; email: string })
   const busy = status === "approve" || status === "deny";
   const done = status === "approved" || status === "denied";
   return (
-    <div className="w-full min-w-0 max-w-[22rem] text-center">
-      <KipivoIcon size={84} className="mx-auto" />
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-balance">
+    <div className="web-card w-full min-w-0 max-w-[25rem] p-6 text-center sm:p-8">
+      <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+        <KipivoIcon size={32} />
+      </div>
+      <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-balance">
         {t("device.heading")}
       </h1>
       {status === "checking" ? (
@@ -73,11 +75,13 @@ export function DeviceApproval({ code, email }: { code: string; email: string })
           <p className="mt-3 text-sm text-secondary wrap-anywhere">
             {t("device.account", { email })}
           </p>
-          <p className="my-5 rounded-xl border border-line bg-surface py-4 font-mono text-3xl font-semibold tracking-widest">
+          <p className="my-5 rounded-xl border border-line bg-canvas py-4 font-mono text-3xl font-semibold tracking-[0.2em] tabular-nums">
             {code.slice(0, 4)}-{code.slice(4)}
           </p>
-          <p className="text-sm text-pretty">{t("device.warning")}</p>
-          <div className="mt-6 grid gap-2">
+          <p className="text-sm leading-relaxed text-secondary text-pretty">
+            {t("device.warning")}
+          </p>
+          <div className="mt-6 grid gap-2.5">
             <Button
               disabled={busy}
               loading={status === "approve"}
@@ -86,11 +90,7 @@ export function DeviceApproval({ code, email }: { code: string; email: string })
             >
               {t("device.approve")}
             </Button>
-            <button
-              className="cursor-pointer rounded-lg py-3 text-sm font-medium hover:bg-hover"
-              disabled={busy}
-              onClick={() => decide("deny")}
-            >
+            <button className="btn-secondary w-full" disabled={busy} onClick={() => decide("deny")}>
               {t("device.deny")}
             </button>
           </div>
@@ -103,7 +103,7 @@ export function DeviceApproval({ code, email }: { code: string; email: string })
               : t(`error.${status}`)}
           </p>
           {done || status === "invalid" ? (
-            <Link to="/" className="mt-6 inline-block text-sm underline underline-offset-4">
+            <Link to="/login" className="mt-6 inline-block text-sm underline underline-offset-4">
               {t("returnHome")}
             </Link>
           ) : (

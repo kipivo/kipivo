@@ -1,0 +1,30 @@
+{
+  "scope": "apps/web",
+  "fonts": {
+    "sans": "Onest",
+    "mono": "JetBrains Mono"
+  },
+  "tokens": {
+    "light": {
+      "canvas": "#fafafa",
+      "surface": "#ffffff",
+      "ink": "#0f1115",
+      "secondary": "#5c6370",
+      "line": "rgb(15 17 21 / 10%)",
+      "accent": "#0284c7",
+      "brand": "#0ea5e9",
+      "destructive": "#dc2626"
+    },
+    "dark": {
+      "canvas": "#090a0d",
+      "surface": "#111318",
+      "ink": "#f4f5f7",
+      "secondary": "#8b919d",
+      "line": "rgb(255 255 255 / 10%)",
+      "accent": "#38bdf8",
+      "brand": "#38bdf8",
+      "destructive": "#f87171"
+    }
+  },
+  "assets": ["src/assets/images/alpine-dusk.webp", "src/assets/images/alpine-peaks.webp"]
+}

@@ -6,6 +6,9 @@ import { useEffect, useState, type SubmitEvent } from "react";
 import { AccountSettings } from "./account-settings.js";
 import { api, callbackErrorKey, defaultCapabilities, providerLabelKey } from "./api.js";
 import { DeviceApproval } from "./device-approval.js";
+import { SocialIcon } from "./social-icon.js";
+
+const socialProviders: readonly SocialProvider[] = ["google", "github"];
 
 type Field = "name" | "email" | "password";
 type FieldError = { field: Field; message: ValidationError };
@@ -24,11 +27,12 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
   const [mode, setMode] = useState<Mode>("signIn");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<AccountError | null>(() => callbackErrorKey(callbackError));
+  const [unconfiguredProvider, setUnconfiguredProvider] = useState<SocialProvider | null>(null);
   const [notice, setNotice] = useState<"magicLinkSent" | "forgotSent" | null>(null);
   const [invalid, setInvalid] = useState<FieldError | null>(null);
   const busy = pending || viewer === undefined;
   const creating = mode === "signUp";
-  const callbackURL = deviceCode ? `/device?user_code=${deviceCode}` : "/";
+  const callbackURL = deviceCode ? `/device?user_code=${deviceCode}` : "/login";
 
   useEffect(() => {
     setError(callbackErrorKey(callbackError));
@@ -54,6 +58,7 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
   function switchMode(next: Mode) {
     setMode(next);
     setError(null);
+    setUnconfiguredProvider(null);
     setNotice(null);
     setInvalid(null);
   }
@@ -121,7 +126,12 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
       }
 
       const result = creating
-        ? await authClient.signUp.email({ email, password, name, callbackURL: "/?verified=1" })
+        ? await authClient.signUp.email({
+            email,
+            password,
+            name,
+            callbackURL: "/login?verified=1",
+          })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
         if (result.error.status >= 500) setError("unavailable");
@@ -145,9 +155,14 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
 
   async function signInSocial(provider: SocialProvider) {
     if (busy) return;
-    setPending(true);
     setError(null);
+    setUnconfiguredProvider(null);
     setNotice(null);
+    if (!capabilities.providers.includes(provider)) {
+      setUnconfiguredProvider(provider);
+      return;
+    }
+    setPending(true);
     try {
       const result = await authClient.signIn.social({
         provider,
@@ -211,15 +226,17 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
           ? t("auth.forgotSend")
           : t("signIn");
   const alert = error && (
-    <p role="alert" className="text-center text-sm text-accent">
+    <p role="alert" className="text-center text-sm text-destructive">
       {t(`error.${error}`)}
     </p>
   );
 
   return (
-    <div className="w-full min-w-0 max-w-[22rem]">
-      <KipivoIcon size={84} className="mx-auto" />
-      <h1 className="mt-4 text-center text-[1.875rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
+    <div className="web-card w-full min-w-0 max-w-[25rem] p-6 sm:p-8">
+      <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+        <KipivoIcon size={32} />
+      </div>
+      <h1 className="mt-5 text-center text-[1.625rem] leading-tight font-semibold tracking-[-0.03em] text-balance wrap-anywhere">
         {heading}
       </h1>
       {deviceCode && (
@@ -235,7 +252,7 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
       <form
         method="post"
         noValidate
-        className="mt-8 grid gap-5"
+        className="mt-7 grid gap-5"
         aria-busy={busy}
         onSubmit={authenticate}
       >
@@ -299,20 +316,38 @@ export function Account({ deviceCode, callbackError, verified }: AccountProps) {
         </div>
       )}
 
-      {(mode === "signIn" || mode === "signUp") && capabilities.providers.length > 0 && (
+      {(mode === "signIn" || mode === "signUp") && (
         <div className="mt-6 grid gap-3">
-          <p className="text-center text-xs text-secondary">{t("auth.or")}</p>
-          {capabilities.providers.map((provider) => (
-            <button
-              key={provider}
-              type="button"
-              className="cursor-pointer rounded-xl border border-line bg-surface py-2.5 text-sm font-medium hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
-              disabled={busy}
-              onClick={() => void signInSocial(provider)}
-            >
-              {t("auth.continueWith", { provider: t(providerLabelKey(provider)) })}
-            </button>
-          ))}
+          <div className="flex items-center gap-3 text-xs text-secondary">
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+            <span>{t("auth.or")}</span>
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {socialProviders.map((provider) => {
+              const label = t(providerLabelKey(provider));
+              return (
+                <button
+                  key={provider}
+                  type="button"
+                  aria-label={t("auth.continueWith", { provider: label })}
+                  className="btn-secondary min-h-10.5 w-full rounded-xl px-3.5 text-[13px] disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void signInSocial(provider)}
+                >
+                  <SocialIcon provider={provider} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {unconfiguredProvider && (
+            <p role="status" className="text-center text-xs text-secondary">
+              {t("auth.providerUnconfigured", {
+                provider: t(providerLabelKey(unconfiguredProvider)),
+              })}
+            </p>
+          )}
         </div>
       )}
 

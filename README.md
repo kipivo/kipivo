@@ -18,7 +18,7 @@ pnpm install --frozen-lockfile
 pnpm dev:web
 ```
 
-Open [the local web app](http://127.0.0.1:3100) and choose **Create account**. The command starts TanStack Start on port 3100 and the Nitro, Vite and Hono API on port 3101. Better Auth manages sessions. The browser uses the shared oRPC contract to read the current account.
+Open [the local web app](http://127.0.0.1:3100), open **Sign in**, and choose **Create account**. The command starts TanStack Start on port 3100 and the Nitro, Vite and Hono API on port 3101. Better Auth manages sessions. The browser uses the shared oRPC contract to read the current account.
 
 With no database configuration, development uses in-memory PGlite. Restarting the API clears those accounts. To keep accounts, stop the development servers, run `pnpm db:setup` with Docker running, then start `pnpm dev:web` again. See [database setup](./docs/database.md) for external PostgreSQL, migrations and worktree-specific ports.
 

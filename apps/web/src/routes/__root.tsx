@@ -1,8 +1,16 @@
 import { LocaleProvider, useLocale, usePreferences, useTranslations } from "@kipivo/i18n/web";
-import { Preferences, ThemeProvider, VoidmixProvider } from "@kipivo/ui";
-import { createRootRoute, HeadContent, Link, Scripts, useHydrated } from "@tanstack/react-router";
+import { ThemeProvider, VoidmixProvider } from "@kipivo/ui";
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  Scripts,
+  useHydrated,
+  useRouterState,
+} from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
+import { WebPreferences } from "../components/web-preferences.js";
 import { readRequestLocale } from "../server/locale.server.js";
 import styles from "../styles.css?url";
 
@@ -26,13 +34,23 @@ export const Route = createRootRoute({
 });
 
 function NotFound() {
+  const hydrated = useHydrated();
   const t = useTranslations("common");
+  const preferences = usePreferences();
+
   return (
-    <div className="text-center">
-      <h1 className="text-2xl font-semibold">{t("notFound")}</h1>
-      <Link className="mt-4 inline-block underline underline-offset-4" to="/">
-        {t("returnHome")}
-      </Link>
+    <div className="web-backdrop-glow flex min-h-dvh flex-col bg-canvas text-ink">
+      <header className="flex justify-end px-5 pt-5 sm:px-8 sm:pt-7">
+        <WebPreferences {...preferences} disabled={!hydrated} />
+      </header>
+      <main className="grid flex-1 place-items-center px-6 pt-5 pb-10 sm:pb-24">
+        <div className="web-card w-full max-w-sm p-8 text-center">
+          <h1 className="text-2xl font-semibold tracking-[-0.03em]">{t("notFound")}</h1>
+          <Link className="btn-secondary mt-6" to="/">
+            {t("returnHome")}
+          </Link>
+        </div>
+      </main>
     </div>
   );
 }
@@ -46,28 +64,22 @@ function Root({ children }: { children: ReactNode }) {
 }
 
 function Document({ children }: { children: ReactNode }) {
-  const hydrated = useHydrated();
   const { locale, dir } = useLocale();
   const t = useTranslations("common");
-  const preferences = usePreferences();
+  const isAuthSurface = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/(auth)"),
+  });
 
   return (
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
-        <title>{t("title")}</title>
+        <title>{t(isAuthSurface ? "accountTitle" : "title")}</title>
         <HeadContent />
       </head>
       <body>
         <VoidmixProvider locale={locale} dir={dir}>
           <ThemeProvider attribute="data-theme" storageKey="kipivo.theme" defaultTheme="system">
-            <div className="flex min-h-dvh flex-col">
-              <header className="flex justify-end px-5 pt-5 sm:px-8 sm:pt-7">
-                <Preferences {...preferences} disabled={!hydrated} />
-              </header>
-              <main className="grid flex-1 place-items-center px-6 pt-5 pb-10 sm:pb-24">
-                {children}
-              </main>
-            </div>
+            {children}
           </ThemeProvider>
         </VoidmixProvider>
         <Scripts />

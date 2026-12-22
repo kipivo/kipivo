@@ -3,6 +3,7 @@ import type { SocialProvider } from "@kipivo/contract/api";
 import { type AccountError, useTranslations } from "@kipivo/i18n/web";
 import { useState } from "react";
 import { providerLabelKey } from "./api.js";
+import { SocialIcon } from "./social-icon.js";
 
 export interface LinkedAccount {
   id: string;
@@ -33,8 +34,8 @@ export function LinkedAccountsSection({
     try {
       const result = await authClient.linkSocial({
         provider,
-        callbackURL: "/",
-        errorCallbackURL: "/",
+        callbackURL: "/login",
+        errorCallbackURL: "/login",
       });
       if (result.error) setError("accountLink");
     } catch {
@@ -69,8 +70,8 @@ export function LinkedAccountsSection({
   const linkableProviders = providers.filter((provider) => !linkedProviders.has(provider));
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-base font-semibold">{t("account.linkedHeading")}</h2>
+    <section className="web-card p-5 sm:p-6">
+      <h2 className="text-base font-semibold tracking-tight">{t("account.linkedHeading")}</h2>
       <ul className="mt-4 grid gap-3">
         {accounts.length === 0 ? (
           <li className="text-sm text-secondary">{t("account.linkedEmpty")}</li>
@@ -104,17 +105,18 @@ export function LinkedAccountsSection({
             <button
               key={provider}
               type="button"
-              className="cursor-pointer rounded-xl border border-line py-2.5 text-sm font-medium hover:bg-hover disabled:opacity-50"
+              className="btn-secondary min-h-10 w-full rounded-xl text-sm disabled:opacity-50"
               disabled={busy}
               onClick={() => void linkProvider(provider)}
             >
-              {t("account.connect", { provider: t(providerLabelKey(provider)) })}
+              <SocialIcon provider={provider} />
+              <span>{t("account.connect", { provider: t(providerLabelKey(provider)) })}</span>
             </button>
           ))}
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-accent">
+        <p role="alert" className="mt-3 text-sm text-destructive">
           {t(`error.${error}`)}
         </p>
       )}

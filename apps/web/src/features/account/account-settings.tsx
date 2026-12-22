@@ -106,7 +106,7 @@ export function AccountSettings({
     try {
       const result = await authClient.sendVerificationEmail({
         email: viewer.email,
-        callbackURL: "/?verified=1",
+        callbackURL: "/login?verified=1",
       });
       if (result.error) {
         setTopError(result.error.status === 429 ? "tooManyAttempts" : "verifySend");
@@ -121,14 +121,20 @@ export function AccountSettings({
   }
 
   return (
-    <div className="grid w-full min-w-0 max-w-[30rem] gap-6">
-      <section className="text-center">
-        <KipivoIcon size={72} className="mx-auto" />
-        <h1 className="mt-4 text-[1.875rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
+    <div className="grid w-full min-w-0 max-w-[32rem] gap-5">
+      <section className="web-card p-6 text-center sm:p-8">
+        <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+          <KipivoIcon size={32} />
+        </div>
+        <h1 className="mt-4 text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-balance wrap-anywhere">
           {t("welcome", { name: viewer.name })}
         </h1>
-        <p className="mt-2 text-sm text-secondary wrap-anywhere">{viewer.email}</p>
-        <p className="mt-2 text-xs font-medium text-secondary">
+        <p className="mt-1.5 text-sm text-secondary wrap-anywhere">{viewer.email}</p>
+        <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-xs font-medium text-secondary">
+          <span
+            className={`size-1.5 rounded-full ${viewer.emailVerified ? "bg-emerald-500" : "bg-amber-500"}`}
+            aria-hidden="true"
+          />
           {viewer.emailVerified ? t("auth.emailVerified") : t("auth.emailUnverified")}
         </p>
         {verified && viewer.emailVerified && (
@@ -164,7 +170,7 @@ export function AccountSettings({
           </Button>
         </div>
         {topError && (
-          <p role="alert" className="mt-3 text-sm text-accent">
+          <p role="alert" className="mt-3 text-sm text-destructive">
             {t(`error.${topError}`)}
           </p>
         )}

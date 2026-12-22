@@ -4,7 +4,7 @@ import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type SubmitEvent } from "react";
 
-export const Route = createFileRoute("/reset-password")({
+export const Route = createFileRoute("/(auth)/reset-password")({
   validateSearch: ({ token, error }) => ({
     token: typeof token === "string" ? token : "",
     error: typeof error === "string" ? error : "",
@@ -27,13 +27,15 @@ function ResetPassword() {
 
   if (linkError || !token) {
     return (
-      <div className="w-full min-w-0 max-w-[22rem] text-center">
-        <KipivoIcon size={84} className="mx-auto" />
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.resetHeading")}</h1>
-        <p role="alert" className="mt-4 text-sm text-accent text-pretty">
+      <div className="web-card w-full min-w-0 max-w-[25rem] p-6 text-center sm:p-8">
+        <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+          <KipivoIcon size={32} />
+        </div>
+        <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em]">{t("auth.resetHeading")}</h1>
+        <p role="alert" className="mt-4 text-sm text-destructive text-pretty">
           {t("auth.resetInvalid")}
         </p>
-        <Link to="/" className="mt-6 inline-block text-sm underline underline-offset-4">
+        <Link to="/login" className="mt-6 inline-block text-sm underline underline-offset-4">
           {t("returnHome")}
         </Link>
       </div>
@@ -73,9 +75,11 @@ function ResetPassword() {
   }
 
   return (
-    <div className="w-full min-w-0 max-w-[22rem]">
-      <KipivoIcon size={84} className="mx-auto" />
-      <h1 className="mt-4 text-center text-2xl font-semibold tracking-tight">
+    <div className="web-card w-full min-w-0 max-w-[25rem] p-6 sm:p-8">
+      <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+        <KipivoIcon size={32} />
+      </div>
+      <h1 className="mt-5 text-center text-2xl font-semibold tracking-[-0.03em]">
         {t("auth.resetHeading")}
       </h1>
       {done ? (
@@ -84,7 +88,7 @@ function ResetPassword() {
             {t("auth.resetSuccess")}
           </p>
           <Link
-            to="/"
+            to="/login"
             className="mt-6 inline-block text-sm font-medium underline underline-offset-4"
           >
             {t("signIn")}
@@ -108,7 +112,7 @@ function ResetPassword() {
             }}
           />
           {error && (
-            <p role="alert" className="text-center text-sm text-accent">
+            <p role="alert" className="text-center text-sm text-destructive">
               {t(`error.${error}`)}
             </p>
           )}

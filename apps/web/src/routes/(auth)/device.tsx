@@ -1,13 +1,14 @@
 import { useTranslations } from "@kipivo/i18n/web";
 import { Button, KipivoIcon, TextField } from "@kipivo/ui";
 import { createFileRoute } from "@tanstack/react-router";
-import { Account } from "../features/account/account.js";
+import { Account } from "../../features/account/account.js";
 
-export const Route = createFileRoute("/device")({
-  validateSearch: ({ user_code, error }) => ({
-    user_code:
-      typeof user_code === "string" || typeof user_code === "number" ? String(user_code) : "",
-    error: typeof error === "string" ? error : "",
+export const Route = createFileRoute("/(auth)/device")({
+  validateSearch: ({ user_code, error }): { user_code?: string; error?: string } => ({
+    ...(typeof user_code === "string" || typeof user_code === "number"
+      ? { user_code: String(user_code) }
+      : {}),
+    ...(typeof error === "string" && error ? { error } : {}),
   }),
   headers: () => ({
     "Cache-Control": "no-store",
@@ -19,16 +20,24 @@ export const Route = createFileRoute("/device")({
 
 function Device() {
   const t = useTranslations("common");
-  const { user_code, error } = Route.useSearch();
+  const { user_code = "", error = "" } = Route.useSearch();
   const code = user_code.replace(/[\s-]/g, "").toUpperCase();
   if (/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
     return <Account key={code} deviceCode={code} callbackError={error || undefined} />;
   }
 
   return (
-    <form method="get" action="/device" className="grid w-full max-w-[22rem] gap-5">
-      <KipivoIcon size={84} className="mx-auto" />
-      <h1 className="text-center text-2xl font-semibold">{t("device.heading")}</h1>
+    <form
+      method="get"
+      action="/device"
+      className="web-card grid w-full max-w-[25rem] gap-5 p-6 sm:p-8"
+    >
+      <div className="mx-auto grid size-13 place-items-center rounded-2xl border border-line bg-canvas shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+        <KipivoIcon size={32} />
+      </div>
+      <h1 className="text-center text-2xl font-semibold tracking-[-0.03em]">
+        {t("device.heading")}
+      </h1>
       <TextField
         name="user_code"
         label={t("device.enter")}

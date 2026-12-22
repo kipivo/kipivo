@@ -47,8 +47,8 @@ export function ProfileSection({ initialName, onSaved }: ProfileSectionProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-base font-semibold">{t("account.profileHeading")}</h2>
+    <section className="web-card p-5 sm:p-6">
+      <h2 className="text-base font-semibold tracking-tight">{t("account.profileHeading")}</h2>
       <form method="post" noValidate className="mt-4 grid gap-4" onSubmit={saveProfile}>
         <TextField
           name="profileName"
@@ -65,7 +65,7 @@ export function ProfileSection({ initialName, onSaved }: ProfileSectionProps) {
           }}
         />
         {error && (
-          <p role="alert" className="text-sm text-accent">
+          <p role="alert" className="text-sm text-destructive">
             {t(`error.${error}`)}
           </p>
         )}

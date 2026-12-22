@@ -80,8 +80,8 @@ export function PasswordSection({
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-base font-semibold">{t("account.passwordHeading")}</h2>
+    <section className="web-card p-5 sm:p-6">
+      <h2 className="text-base font-semibold tracking-tight">{t("account.passwordHeading")}</h2>
       {!hasPassword && (
         <p className="mt-2 text-sm text-secondary">{t("account.setPasswordHint")}</p>
       )}
@@ -129,7 +129,7 @@ export function PasswordSection({
           </label>
         )}
         {error && (
-          <p role="alert" className="text-sm text-accent">
+          <p role="alert" className="text-sm text-destructive">
             {t(`error.${error}`)}
           </p>
         )}
