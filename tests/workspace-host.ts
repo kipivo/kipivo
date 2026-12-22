@@ -44,6 +44,10 @@ export async function workspaceHost(page: Page, separateSettings = false) {
             clearFolder: boolean;
             source: string;
             content: string | null;
+            change: null | {
+              projects?: string;
+              threads: Array<{ id: string; content: string | null }>;
+            };
             revision: string;
             patch: string;
             access: string;
@@ -99,7 +103,7 @@ export async function workspaceHost(page: Page, separateSettings = false) {
                 sessionStorage.removeItem("holdHistory");
                 delete document.documentElement.dataset.waitingHistory;
               }
-              return { revision: String(version), content };
+              return { revision: String(version), content, skipped: 0 };
             }
             if (sessionStorage.holdWrite === "next") {
               sessionStorage.removeItem("holdWrite");
@@ -108,8 +112,29 @@ export async function workspaceHost(page: Page, separateSettings = false) {
               );
             }
             if (args.revision !== String(versions.get(key) ?? 0)) throw "CHAT_BUSY";
-            if (args.content) sessionStorage.setItem(key, args.content);
-            else sessionStorage.removeItem(key);
+            if (args.change === null) sessionStorage.removeItem(key);
+            else {
+              const library = JSON.parse(
+                sessionStorage.getItem(key) ?? '{"version":1,"threads":[],"projects":[]}',
+              ) as {
+                version: number;
+                threads: Array<{ id: string }>;
+                projects: unknown[];
+              };
+              if (args.change.projects !== undefined)
+                library.projects = JSON.parse(args.change.projects) as unknown[];
+              for (const item of args.change.threads) {
+                const index = library.threads.findIndex((thread) => thread.id === item.id);
+                if (item.content === null) {
+                  if (index >= 0) library.threads.splice(index, 1);
+                } else {
+                  const thread = JSON.parse(item.content) as { id: string };
+                  if (index >= 0) library.threads[index] = thread;
+                  else library.threads.push(thread);
+                }
+              }
+              sessionStorage.setItem(key, JSON.stringify(library));
+            }
             versions.set(key, version + 1);
             return String(version + 1);
           }

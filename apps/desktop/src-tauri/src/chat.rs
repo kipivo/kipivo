@@ -86,10 +86,10 @@ pub async fn save_library(
     library: State<'_, Library>,
     owner: String,
     revision: String,
-    content: Option<String>,
+    change: Option<library::LibraryChange>,
 ) -> Result<String, ChatError> {
     let store = library.inner().clone();
-    background(move || store.save(&owner, &revision, content.as_deref())).await
+    background(move || store.save(&owner, &revision, change.as_ref())).await
 }
 
 #[tauri::command]

@@ -22,7 +22,7 @@ export const commands = {
 	inspectProject: (key: string, action: Inspect, options?: InvokeOptions) => __TAURI_INVOKE<Inspection_Serialize>("inspect_project", { key, action }, options),
 	approvePatch: (key: string, patch: string, revision: string, locale: DialogLocale, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("approve_patch", { key, patch, revision, locale }, options),
 	loadLibrary: (owner: string, options?: InvokeOptions) => __TAURI_INVOKE<Stored_Serialize>("load_library", { owner }, options),
-	saveLibrary: (owner: string, revision: string, content: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { owner, revision, content }, options),
+	saveLibrary: (owner: string, revision: string, change: LibraryChange_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_library", { owner, revision, change }, options),
 	backgroundTasks: (owner: string, action: TaskAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("background_tasks", { owner, action }, options),
 };
 
@@ -131,6 +131,18 @@ export type Level = {
 	effort: string,
 };
 
+export type LibraryChange = LibraryChange_Serialize | LibraryChange_Deserialize;
+
+export type LibraryChange_Deserialize = {
+	threads: ThreadChange_Deserialize[],
+	projects?: string | null,
+};
+
+export type LibraryChange_Serialize = {
+	threads: ThreadChange_Serialize[],
+	projects: string | null,
+};
+
 export type Model = Model_Serialize | Model_Deserialize;
 
 export type ModelPreference = ModelPreference_Serialize | ModelPreference_Deserialize;
@@ -233,11 +245,13 @@ export type Stored = Stored_Serialize | Stored_Deserialize;
 export type Stored_Deserialize = {
 	revision: string,
 	content?: string | null,
+	skipped: number,
 };
 
 export type Stored_Serialize = {
 	revision: string,
 	content: string | null,
+	skipped: number,
 };
 
 export type TaskAction = TaskAction_Serialize | TaskAction_Deserialize;
@@ -245,6 +259,18 @@ export type TaskAction = TaskAction_Serialize | TaskAction_Deserialize;
 export type TaskAction_Deserialize = { type: "sync"; cursor?: string | null } | { type: "start" } | { type: "stop" } | { type: "submit"; id: string; project: string; provider: string; title: string; goal: string; dueAt?: number | null } | { type: "get"; id: string } | { type: "cancel"; id: string; attempt: number } | { type: "retry"; id: string; attempt: number } | { type: "remove"; id: string; attempt: number };
 
 export type TaskAction_Serialize = { type: "sync"; cursor: string | null } | { type: "start" } | { type: "stop" } | { type: "submit"; id: string; project: string; provider: string; title: string; goal: string; dueAt: number | null } | { type: "get"; id: string } | { type: "cancel"; id: string; attempt: number } | { type: "retry"; id: string; attempt: number } | { type: "remove"; id: string; attempt: number };
+
+export type ThreadChange = ThreadChange_Serialize | ThreadChange_Deserialize;
+
+export type ThreadChange_Deserialize = {
+	id: string,
+	content?: string | null,
+};
+
+export type ThreadChange_Serialize = {
+	id: string,
+	content: string | null,
+};
 
 export type TurnError = ChatError | AgentError;
 

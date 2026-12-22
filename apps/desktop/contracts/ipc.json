@@ -31,12 +31,18 @@
       "args": { "key": "missing", "patch": "", "revision": "", "locale": "en" },
       "error": "FOLDER_OPEN_FAILED"
     },
-    "load_library": { "args": { "owner": "guest" }, "ok": { "revision": "", "content": null } },
+    "load_library": {
+      "args": { "owner": "guest" },
+      "ok": { "revision": "", "content": null, "skipped": 0 }
+    },
     "background_tasks": {
       "args": { "owner": "guest", "action": { "type": "sync", "cursor": null } },
       "error": "CHAT_UNAVAILABLE"
     },
-    "save_library": { "args": { "owner": "guest", "revision": "", "content": null }, "ok": "" },
+    "save_library": {
+      "args": { "owner": "guest", "revision": "", "change": null },
+      "ok": ""
+    },
     "request_chat_access": { "args": { "access": "readOnly", "locale": "en" }, "ok": true },
     "start_agent": {
       "args": {

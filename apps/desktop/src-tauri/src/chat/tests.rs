@@ -65,6 +65,18 @@ fn process_frames_and_launch_profiles_match_the_contract() {
             .is_err()
         );
     }
+    let change: library::LibraryChange = serde_json::from_value(json!({
+        "threads": [
+            { "id": "t1", "content": "{\"id\":\"t1\"}" },
+            { "id": "t2", "content": null }
+        ],
+        "projects": "[]"
+    }))
+    .unwrap();
+    assert_eq!(change.threads.len(), 2);
+    assert_eq!(change.threads[0].id, "t1");
+    assert_eq!(change.threads[1].content, None);
+    assert_eq!(change.projects.as_deref(), Some("[]"));
 }
 
 #[test]

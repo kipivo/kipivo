@@ -128,97 +128,93 @@ const taskStatuses = new Set(["queued", "running", "blocked", "review", "done", 
 // Explicit allowlist + bounds validation on the hot save path, avoiding full Zod
 // schema traversal over every message on each write while guaranteeing that private
 // provider prompts, pending attachments, permission grants and resume handles never serialize.
-export function encodeLibrary(data: Library) {
-  assertBounds(data.version === 1 && Array.isArray(data.threads) && Array.isArray(data.projects));
-  const threads: Thread[] = [];
-  for (const item of data.threads) {
-    assertBounds(
-      Array.isArray(item.tasks) && Array.isArray(item.messages) && Array.isArray(item.runs),
-    );
-    const cleanTasks: Task[] = [];
-    for (const t of item.tasks) {
-      if (t.temporary && t.at === undefined) continue;
-      assertBounds(taskRoles.has(t.role) && taskStatuses.has(t.status));
-      const entry: Task = {
-        id: checkString(t.id, maxIdLength, 1),
-        goal: checkString(t.goal, promptLimit, 1),
-        criteria: checkString(t.criteria, maxCriteriaLength),
-        role: t.role,
-        model: checkString(t.model, maxLabelLength),
-        owner: checkString(t.owner, maxLabelLength),
-        status: t.status,
-        review: checkBool(t.review),
-        temporary: checkBool(t.temporary),
-      };
-      if (t.at !== undefined) entry.at = checkStamp(t.at);
-      if (t.due !== undefined) entry.due = checkStamp(t.due);
-      if (t.after !== undefined) entry.after = checkString(t.after, maxIdLength, 1);
-      if (t.afterTurn !== undefined) entry.afterTurn = checkStamp(t.afterTurn);
-      cleanTasks.push(entry);
-    }
-    const title = checkString(item.title, maxLabelLength);
-    if (!title && !item.messages.length && !cleanTasks.length) continue;
-    const messages = item.messages.map((m) => {
-      assertBounds((m.role === "user" || m.role === "assistant") && typeof m.text === "string");
-      return { role: m.role, text: m.text };
-    });
-    const runs: Run[] = item.runs.map((r) => {
-      assertBounds(
-        runStatuses.has(r.status) &&
-          Array.isArray(r.steps) &&
-          r.steps.length <= maxRunSteps &&
-          Array.isArray(r.references) &&
-          r.references.length <= maxRunReferences,
-      );
-      const entry: Run = {
-        at: checkStamp(r.at),
-        started: checkStamp(r.started),
-        status: r.status,
-        steps: r.steps.map((s) => {
-          assertBounds(
-            Number.isInteger(s.id) &&
-              s.id > 0 &&
-              stepKinds.has(s.kind) &&
-              stepStatuses.has(s.status),
-          );
-          return s.file !== undefined
-            ? {
-                id: s.id,
-                kind: s.kind,
-                status: s.status,
-                file: checkString(s.file, maxLabelLength),
-              }
-            : { id: s.id, kind: s.kind, status: s.status };
-        }),
-        model: checkString(r.model, maxLabelLength),
-        references: r.references.map((ref) => checkString(ref, maxLabelLength)),
-        review: checkBool(r.review),
-      };
-      if (r.ended !== undefined) entry.ended = checkStamp(r.ended);
-      if (r.task !== undefined) entry.task = checkString(r.task, maxIdLength, 1);
-      if (r.acknowledged !== undefined) entry.acknowledged = checkBool(r.acknowledged);
-      return entry;
-    });
-    const decisions: Thread["decisions"] = {};
-    for (const [k, v] of Object.entries(item.decisions)) {
-      assertBounds(/^\d+\.\d+$/.test(k) && (v === "applied" || v === "dismissed"));
-      decisions[k] = v;
-    }
-    threads.push({
-      id: checkString(item.id, maxIdLength, 1),
-      project: item.project === null ? null : checkString(item.project, maxIdLength, 1),
-      title,
-      pinned: checkBool(item.pinned),
-      hidden: checkBool(item.hidden),
-      unread: checkBool(item.unread),
-      updated: checkStamp(item.updated),
-      messages,
-      runs,
-      tasks: cleanTasks,
-      decisions,
-    });
+export function encodeThread(item: Thread): Thread | null {
+  assertBounds(
+    Array.isArray(item.tasks) && Array.isArray(item.messages) && Array.isArray(item.runs),
+  );
+  const cleanTasks: Task[] = [];
+  for (const t of item.tasks) {
+    if (t.temporary && t.at === undefined) continue;
+    assertBounds(taskRoles.has(t.role) && taskStatuses.has(t.status));
+    const entry: Task = {
+      id: checkString(t.id, maxIdLength, 1),
+      goal: checkString(t.goal, promptLimit, 1),
+      criteria: checkString(t.criteria, maxCriteriaLength),
+      role: t.role,
+      model: checkString(t.model, maxLabelLength),
+      owner: checkString(t.owner, maxLabelLength),
+      status: t.status,
+      review: checkBool(t.review),
+      temporary: checkBool(t.temporary),
+    };
+    if (t.at !== undefined) entry.at = checkStamp(t.at);
+    if (t.due !== undefined) entry.due = checkStamp(t.due);
+    if (t.after !== undefined) entry.after = checkString(t.after, maxIdLength, 1);
+    if (t.afterTurn !== undefined) entry.afterTurn = checkStamp(t.afterTurn);
+    cleanTasks.push(entry);
   }
-  const projects: Project[] = data.projects.map((p) => ({
+  const title = checkString(item.title, maxLabelLength);
+  if (!title && !item.messages.length && !cleanTasks.length) return null;
+  const messages = item.messages.map((m) => {
+    assertBounds((m.role === "user" || m.role === "assistant") && typeof m.text === "string");
+    return { role: m.role, text: m.text };
+  });
+  const runs: Run[] = item.runs.map((r) => {
+    assertBounds(
+      runStatuses.has(r.status) &&
+        Array.isArray(r.steps) &&
+        r.steps.length <= maxRunSteps &&
+        Array.isArray(r.references) &&
+        r.references.length <= maxRunReferences,
+    );
+    const entry: Run = {
+      at: checkStamp(r.at),
+      started: checkStamp(r.started),
+      status: r.status,
+      steps: r.steps.map((s) => {
+        assertBounds(
+          Number.isInteger(s.id) && s.id > 0 && stepKinds.has(s.kind) && stepStatuses.has(s.status),
+        );
+        return s.file !== undefined
+          ? {
+              id: s.id,
+              kind: s.kind,
+              status: s.status,
+              file: checkString(s.file, maxLabelLength),
+            }
+          : { id: s.id, kind: s.kind, status: s.status };
+      }),
+      model: checkString(r.model, maxLabelLength),
+      references: r.references.map((ref) => checkString(ref, maxLabelLength)),
+      review: checkBool(r.review),
+    };
+    if (r.ended !== undefined) entry.ended = checkStamp(r.ended);
+    if (r.task !== undefined) entry.task = checkString(r.task, maxIdLength, 1);
+    if (r.acknowledged !== undefined) entry.acknowledged = checkBool(r.acknowledged);
+    return entry;
+  });
+  const decisions: Thread["decisions"] = {};
+  for (const [k, v] of Object.entries(item.decisions)) {
+    assertBounds(/^\d+\.\d+$/.test(k) && (v === "applied" || v === "dismissed"));
+    decisions[k] = v;
+  }
+  return {
+    id: checkString(item.id, maxIdLength, 1),
+    project: item.project === null ? null : checkString(item.project, maxIdLength, 1),
+    title,
+    pinned: checkBool(item.pinned),
+    hidden: checkBool(item.hidden),
+    unread: checkBool(item.unread),
+    updated: checkStamp(item.updated),
+    messages,
+    runs,
+    tasks: cleanTasks,
+    decisions,
+  };
+}
+
+export function encodeProjects(items: Project[]): Project[] {
+  return items.map((p) => ({
     key: checkString(p.key, maxIdLength, 1),
     label: checkString(p.label, maxLabelLength),
     memory: {
@@ -228,7 +224,16 @@ export function encodeLibrary(data: Library) {
       references: checkString(p.memory.references ?? "", maxMemoryLength),
     },
   }));
-  return JSON.stringify({ version: 1, threads, projects });
+}
+
+export function encodeLibrary(data: Library) {
+  assertBounds(data.version === 1 && Array.isArray(data.threads) && Array.isArray(data.projects));
+  const threads: Thread[] = [];
+  for (const item of data.threads) {
+    const clean = encodeThread(item);
+    if (clean) threads.push(clean);
+  }
+  return JSON.stringify({ version: 1, threads, projects: encodeProjects(data.projects) });
 }
 
 const envelope = z.object({

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { workspace } from "../../lib/agent.js";
 import { isDesktop } from "../../lib/runtime.js";
-import { writer, type Memory, type Thread } from "./library.js";
+import { decodeLibraryWithRecovery } from "./library-codec.js";
+import { writer, type Library, type Memory, type Thread } from "./library.js";
 import { changeThread, initialDesk, threadsOf, workbench, type Desk } from "./workbench.js";
 
 type SaveStatus = "opening" | "unavailable" | "saved" | "saving" | "error";
@@ -28,18 +29,18 @@ export function useWorkbench(owner: string | null) {
       try {
         if (previous) await previous;
         if (ignore) return;
-        const { content, revision } = await storage.load();
+        const { content, revision, skipped } = await storage.load();
         if (ignore) return;
+        let initial: Library | undefined;
         if (content !== null) {
-          const { decodeLibraryWithRecovery } = await import("./library-codec.js");
-          if (ignore) return;
           const restored = decodeLibraryWithRecovery(content);
-          setPartial(restored.skipped > 0);
+          initial = restored.data;
+          setPartial(skipped > 0 || restored.skipped > 0);
           dispatch({ type: "load", data: restored.data });
         } else {
           setPartial(false);
         }
-        save.current = writer(storage, revision, setStatus);
+        save.current = writer(storage, revision, setStatus, initial);
         persisted.current = content !== null;
         setEnabled(persisted.current);
         setStatus("saved");

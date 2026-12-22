@@ -107,8 +107,8 @@ export const workspace = {
   // Late writes from an unmounted window must always target their original owner.
   library: (owner: string) => ({
     load: () => commands.loadLibrary(owner),
-    save: (revision: string, content: string | null) =>
-      commands.saveLibrary(owner, revision, content),
+    save: (revision: string, change: Parameters<typeof commands.saveLibrary>[2]) =>
+      commands.saveLibrary(owner, revision, change),
   }),
 };
 export type Inspection = Awaited<ReturnType<typeof workspace.inspect>>;
