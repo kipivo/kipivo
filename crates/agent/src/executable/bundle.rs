@@ -93,6 +93,7 @@ pub(super) fn cached_bundle(profile: &Path, kind: &str, bundle: &[u8]) -> Option
     let cache = profile.join("runtime-cache");
     for (dir, mask) in [(profile, 0o022u32), (cache.as_path(), 0o077u32)] {
         let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
