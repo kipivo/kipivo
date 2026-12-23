@@ -412,7 +412,11 @@ export function useChat(owner: string | null, switched: boolean) {
       setNotice(null);
     }
     try {
-      if (task && (assigned || sourceKey(selection.model) !== sourceKey(target.model))) {
+      // An updated development worker can give up the native slot between turns.
+      if (
+        agent.needsRefresh ||
+        (task && (assigned || sourceKey(selection.model) !== sourceKey(target.model)))
+      ) {
         await gate.withChange(async () => {
           if (downgrade) {
             if (!(await agent.requestAccess("readOnly", locale))) fail("ACCESS_REQUIRED");

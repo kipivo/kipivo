@@ -19,6 +19,7 @@ type TurnOptions = {
   image?: PromptImage;
 };
 export interface Provider {
+  readonly stale?: boolean;
   send(prompt: string, receive: Receive, options?: TurnOptions): Turn;
   compact?(receive: Receive): Turn;
   close?(): Promise<void>;
@@ -95,7 +96,7 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
   function switchSource(model: ChatModel) {
     return change(async () => {
       const source = sourceKey(model);
-      if (current.source === source) return;
+      if (current.source === source && !current.provider.stale) return;
       // Only Codex has an independent resume handle. Other sources share one
       // interactive slot and must receive a fresh transcript after being closed.
       const next =
@@ -228,6 +229,9 @@ export function createSession(transport: Transport, acpAvailable: boolean) {
 
   return {
     choices,
+    get needsRefresh() {
+      return current.provider.stale === true;
+    },
     assign,
     compact,
     requestAccess,

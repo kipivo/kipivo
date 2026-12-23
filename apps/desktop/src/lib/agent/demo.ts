@@ -49,6 +49,7 @@ export function createDemoAgent() {
 
   return {
     choices: [],
+    needsRefresh: false,
     assign: async () => async () => {},
     compact() {
       fail("CHAT_UNAVAILABLE");

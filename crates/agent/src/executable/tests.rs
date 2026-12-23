@@ -1,4 +1,4 @@
-use super::bundle::cached_bundle;
+use super::bundle::{cached_bundle, dev_script};
 #[cfg(windows)]
 use super::discovery::working_directory;
 use super::discovery::{bundled_node, package_bin_dirs, resolve};
@@ -290,6 +290,40 @@ fn pi_only_offers_unrestricted_tools_for_full_access() {
         cmd.as_std().get_args().nth(4).unwrap(),
         "read,grep,find,ls,edit,write,bash"
     );
+}
+
+#[test]
+fn development_runtime_accepts_only_private_nonempty_modules_at_fixed_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    assert!(dev_script(Path::new("."), "agent").is_err());
+    assert!(dev_script(root, "../worker").is_err());
+    for kind in ["agent", "service"] {
+        let path = root.join(format!("{kind}.mjs"));
+        assert!(dev_script(root, kind).is_err());
+        let file = tempfile::NamedTempFile::new_in(root).unwrap();
+        file.persist(&path).unwrap();
+        assert!(dev_script(root, kind).is_err());
+        std::fs::write(&path, b"export {};").unwrap();
+        assert_eq!(dev_script(root, kind).unwrap(), path);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let path = root.join("agent.mjs");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(dev_script(root, "agent").is_err());
+        std::fs::remove_file(&path).unwrap();
+        symlink(root.join("service.mjs"), path).unwrap();
+        assert!(dev_script(root, "agent").is_err());
+        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(dev_script(root, "service").is_err());
+    }
 }
 
 #[test]

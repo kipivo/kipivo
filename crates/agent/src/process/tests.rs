@@ -319,8 +319,8 @@ async fn catalog_output_is_bounded_and_requires_a_clean_exit() {
 
 #[tokio::test]
 async fn bundled_provider_settings_round_trip_only_public_metadata() {
-    // Standalone cargo builds have no JavaScript artifact. Desktop checks embed it.
-    if option_env!("KIPIVO_AGENT_BUNDLE").is_none() {
+    // Standalone Cargo builds have no JavaScript artifact.
+    if option_env!("KIPIVO_AGENT_BUNDLE").is_none() && option_env!("KIPIVO_DEV_RUNTIME").is_none() {
         return;
     }
     let temp = tempfile::tempdir().unwrap();

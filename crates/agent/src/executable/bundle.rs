@@ -1,4 +1,4 @@
-//! Content-addressed caching and launch for the embedded Node.js runtime bundles.
+//! Launch the embedded Node.js bundles or the local development build.
 use super::discovery::{bundled_node, installed};
 use crate::AgentError;
 use std::{
@@ -42,12 +42,10 @@ fn check_private_dir(path: &Path, mask: u32) -> bool {
     true
 }
 
-fn check_cached_bundle(path: &Path, expected_len: u64) -> bool {
-    let Ok(info) = path.symlink_metadata() else {
-        return false;
-    };
-    if !info.is_file() || info.len() != expected_len {
-        return false;
+fn private_module_size(path: &Path) -> Option<u64> {
+    let info = path.symlink_metadata().ok()?;
+    if !info.is_file() || info.len() == 0 {
+        return None;
     }
     #[cfg(unix)]
     {
@@ -56,17 +54,30 @@ fn check_cached_bundle(path: &Path, expected_len: u64) -> bool {
             || info.mode() & 0o077 != 0
             || info.nlink() != 1
         {
-            return false;
+            return None;
         }
     }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if info.file_attributes() & 0x400 != 0 {
-            return false;
+            return None;
         }
     }
-    true
+    Some(info.len())
+}
+
+pub(super) fn dev_script(directory: &Path, kind: &str) -> Result<PathBuf, AgentError> {
+    if !directory.is_absolute() || !check_private_dir(directory, 0o077) {
+        return Err(AgentError::ProcessUnavailable);
+    }
+    let path = directory.join(match kind {
+        "agent" => "agent.mjs",
+        "service" => "service.mjs",
+        _ => return Err(AgentError::ProcessUnavailable),
+    });
+    private_module_size(&path).ok_or(AgentError::ProcessUnavailable)?;
+    Ok(path)
 }
 
 fn prune_cached_bundles(cache: &Path, kind: &str, keep: &Path) {
@@ -111,7 +122,7 @@ pub(super) fn cached_bundle(profile: &Path, kind: &str, bundle: &[u8]) -> Option
     let name = format!("{kind}-{:032x}.mjs", fnv1a_128(bundle));
     let target = cache.join(name);
     let expected = bundle.len() as u64;
-    if !check_cached_bundle(&target, expected) {
+    if private_module_size(&target) != Some(expected) {
         // Remove a damaged or permissive entry so the atomic publish can replace it.
         let _ = std::fs::remove_file(&target);
         let mut temp = tempfile::Builder::new()
@@ -126,7 +137,7 @@ pub(super) fn cached_bundle(profile: &Path, kind: &str, bundle: &[u8]) -> Option
             Err(err) if err.error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(_) => return None,
         }
-        if !check_cached_bundle(&target, expected) {
+        if private_module_size(&target) != Some(expected) {
             return None;
         }
     }
@@ -150,7 +161,7 @@ pub(crate) fn builtin(
             include_bytes!(concat!(env!("OUT_DIR"), "/agent.mjs")),
         ),
     };
-    if bundle.is_empty() || !profile.is_absolute() {
+    if !profile.is_absolute() {
         return Err(AgentError::ProcessUnavailable);
     }
     let mut command = if let Some(name) = option_env!("KIPIVO_BUNDLED_NODE") {
@@ -159,18 +170,27 @@ pub(crate) fn builtin(
     } else {
         installed(directory, "node", env::var_os("KIPIVO_NODE_BIN"))?
     };
-    let (script_path, temp_guard) = match cached_bundle(profile, kind, bundle) {
-        Some(cached) => (cached, None),
-        None => {
-            let mut file = tempfile::Builder::new()
-                .suffix(".mjs")
-                .tempfile()
-                .map_err(|_| AgentError::ProcessStartFailed)?;
-            file.write_all(bundle)
-                .map_err(|_| AgentError::ProcessStartFailed)?;
-            let path = file.into_temp_path();
-            (path.to_path_buf(), Some(path))
-        }
+    let (script_path, temp_guard) = if bundle.is_empty() {
+        // Only the source launcher sets this at compile time. Never consult the
+        // running app's environment or allow an installer to load local scripts.
+        let (Some(root), None) = (
+            option_env!("KIPIVO_DEV_RUNTIME"),
+            option_env!("KIPIVO_BUNDLED_NODE"),
+        ) else {
+            return Err(AgentError::ProcessUnavailable);
+        };
+        (dev_script(Path::new(root), kind)?, None)
+    } else if let Some(cached) = cached_bundle(profile, kind, bundle) {
+        (cached, None)
+    } else {
+        let mut file = tempfile::Builder::new()
+            .suffix(".mjs")
+            .tempfile()
+            .map_err(|_| AgentError::ProcessStartFailed)?;
+        file.write_all(bundle)
+            .map_err(|_| AgentError::ProcessStartFailed)?;
+        let path = file.into_temp_path();
+        (path.to_path_buf(), Some(path))
     };
     command
         .env_remove("NODE_OPTIONS")

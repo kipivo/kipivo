@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { AgentEvent } from "@kipivo/client/agent";
 import { test, vi } from "vitest";
+import { invalidateKipivo } from "./kipivo.js";
 import { builtinModel, selectModel } from "./models.js";
 import { createSession } from "./session.js";
 import type { Transport } from "./transport.js";
@@ -170,5 +171,43 @@ test("a permission change rebuilds from completed turns and a broken peer never 
     (reason) => reason === "KIPIVO_DISCONNECTED",
   );
   assert.equal(h.start.mock.calls.length, 2);
+  await h.chat.newChat();
+});
+
+test("development updates replace only the idle built-in worker and retain completed turns", async () => {
+  const h = await open();
+  invalidateKipivo();
+  assert.equal(h.chat.needsRefresh, false);
+  const first = h.send("initial");
+  h.ready();
+  await Promise.resolve();
+  h.emit({ id: 1, type: "delta", text: "one" });
+  invalidateKipivo();
+  invalidateKipivo();
+  assert.ok(h.chat.needsRefresh);
+  await assert.rejects(h.chat.switchSource(h.selection.model), (e) => e === "CHAT_BUSY");
+  h.emit({ id: 1, type: "done" });
+  await first.finished;
+  assert.equal(h.start.mock.calls.length, 1);
+  await h.chat.switchSource(h.selection.model);
+  assert.equal(h.chat.needsRefresh, false);
+  assert.equal(h.writes.length, 1);
+  const next = h.send("continue");
+  h.ready();
+  await Promise.resolve();
+  assert.equal(h.start.mock.calls.length, 2);
+  assert.equal(h.writes[1]!.id, 1);
+  assert.ok(h.writes[1]!.text!.includes(JSON.stringify({ user: "initial", assistant: "one" })));
+  h.emit({ id: 1, type: "message", text: "two" });
+  h.emit({ id: 1, type: "done" });
+  await next.finished;
+  await h.chat.switchSource(h.selection.model);
+  const third = h.send("again");
+  await Promise.resolve();
+  assert.equal(h.start.mock.calls.length, 2);
+  assert.equal(h.writes[2]!.text, "again");
+  h.emit({ id: 2, type: "message", text: "three" });
+  h.emit({ id: 2, type: "done" });
+  await third.finished;
   await h.chat.newChat();
 });

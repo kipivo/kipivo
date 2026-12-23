@@ -7,6 +7,12 @@ import type { Transport } from "./transport.js";
 
 type Request = { type: "prompt"; text: string; provider: string } | { type: "compact" };
 
+let revision = 0;
+export function invalidateKipivo() {
+  revision++;
+}
+if (import.meta.hot) import.meta.hot.on("kipivo:agent-updated", invalidateKipivo);
+
 function connect(transport: Transport, access: ChatAccess) {
   let id = 0;
   let active:
@@ -145,6 +151,7 @@ function connect(transport: Transport, access: ChatAccess) {
   return {
     run,
     access,
+    revision,
     close: child.close,
     get failed() {
       return !!child.failure;
@@ -156,6 +163,9 @@ export function createKipivo(transport: Transport): Provider {
   let peer: ReturnType<typeof connect> | undefined;
   let hasHistory = false;
   return {
+    get stale() {
+      return !!peer && peer.revision !== revision;
+    },
     send(text, receive, { access = "readOnly", selection } = {}) {
       const provider = selection?.model.connectionId;
       if (!provider) fail("KIPIVO_CONFIG");

@@ -441,10 +441,12 @@ mod tests {
         assert!(authorize(&chat, "temporary", &mut TaskAction::Start {}).is_err());
     }
 
-    // The desktop check embeds the real Node service. Standalone Cargo checks do not build JS.
+    // Exercise the real service with either the embedded or the development runtime.
     #[tokio::test]
     async fn embedded_service_survives_a_window_and_never_exposes_the_profile() {
-        if option_env!("KIPIVO_SERVICE_BUNDLE").is_none() {
+        if option_env!("KIPIVO_SERVICE_BUNDLE").is_none()
+            && option_env!("KIPIVO_DEV_RUNTIME").is_none()
+        {
             return;
         }
         use std::{fs, io::Write};

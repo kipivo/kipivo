@@ -13,6 +13,14 @@ The desktop searches the process PATH and common installation directories, inclu
 
 On Windows, the agent converts canonical paths to ordinary drive paths when the conversion preserves their meaning. For a network share or a path that requires the extended Windows prefix, use a native `codex.exe`. The app rejects these paths for batch launchers to avoid running in the wrong directory.
 
+## Edit the desktop runtime
+
+Keep `pnpm dev:desktop` running while editing the UI, built-in agent or background service. Vite handles React updates and builds the two Node.js entries separately from Cargo. A failed rebuild leaves the last successful module available. Pass `--no-watch` for a single runtime build without native file watching.
+
+- After an agent update, the current reply finishes normally. The next send starts a new worker with the selected connection, folder, permissions and a bounded transcript of completed exchanges. Private compaction summaries stay with the old worker.
+- An active background service keeps its current code until the next service start. Wait for running tasks to finish before using **Stop service** and **Start service** to load changes.
+- Rust changes still restart the native host. Local builds use [incremental compilation](./builds.md) for workspace crates by default.
+
 ## Use the built-in agent
 
 Both installers include Node.js, the built-in agent, its Pi libraries, ripgrep and agent-browser. Connect a model to start chatting without installing Node.js or Pi or signing in to a Kipivo account. The optional external CLI connections still require their own installations. When running from source with `pnpm dev:desktop`, the agent uses the workspace Node.js executable. Set `KIPIVO_NODE_BIN` to an absolute path to override it during development.

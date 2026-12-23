@@ -6,6 +6,20 @@ import config from "../src-tauri/tauri.conf.json" with { type: "json" };
 
 const defaultTarget = fileURLToPath(new URL("../../../target", import.meta.url));
 
+export const runtimeEntries = [
+  { root: fileURLToPath(new URL("../../../packages/agent", import.meta.url)), name: "agent" },
+  { root: fileURLToPath(new URL("../../../packages/daemon", import.meta.url)), name: "service" },
+];
+
+export function configureRust(env, task) {
+  const wrapper = env.RUSTC_WRAPPER ?? env.CARGO_BUILD_RUSTC_WRAPPER;
+  if (!wrapper || !/(?:^|[\\/])sccache(?:\.exe)?$/i.test(wrapper)) return;
+  // Let Cargo reuse the workspace crates locally. sccache still handles dependencies.
+  env.CARGO_INCREMENTAL ??= task === "dev" ? "1" : "0";
+  if (env.CARGO_INCREMENTAL === "1") env.SCCACHE_ALLOW_INCREMENTAL ??= "1";
+  env.SCCACHE_BASEDIRS ??= fileURLToPath(new URL("../../../", import.meta.url));
+}
+
 export function desktopWebEnv(env) {
   // Keep the disposable site independent of the developer's database, OAuth apps and mailer.
   return {

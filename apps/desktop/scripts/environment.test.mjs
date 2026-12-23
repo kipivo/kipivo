@@ -3,7 +3,48 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
-import { desktopCommand, desktopWebEnv, packagedExecutables } from "./environment.mjs";
+import {
+  configureRust,
+  desktopCommand,
+  desktopWebEnv,
+  packagedExecutables,
+} from "./environment.mjs";
+
+test("local Rust builds combine incremental workspace crates with cached dependencies", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  for (const wrapper of ["sccache", "/opt/bin/sccache", "C:\\bin\\sccache.exe"]) {
+    const dev = { CARGO_BUILD_RUSTC_WRAPPER: wrapper };
+    configureRust(dev, "dev");
+    assert.equal(dev.CARGO_INCREMENTAL, "1");
+    assert.equal(dev.SCCACHE_ALLOW_INCREMENTAL, "1");
+    assert.equal(dev.SCCACHE_BASEDIRS, root);
+  }
+  for (const task of ["check", "build", "tools"]) {
+    const env = { RUSTC_WRAPPER: "sccache" };
+    configureRust(env, task);
+    assert.equal(env.CARGO_INCREMENTAL, "0");
+    assert.equal(env.SCCACHE_ALLOW_INCREMENTAL, undefined);
+  }
+});
+
+test("the desktop wrapper respects explicit compiler and cache settings", () => {
+  for (const env of [
+    {},
+    { RUSTC_WRAPPER: "other" },
+    { RUSTC_WRAPPER: "", CARGO_BUILD_RUSTC_WRAPPER: "sccache" },
+    { RUSTC_WRAPPER: "sccache", CARGO_INCREMENTAL: "0", SCCACHE_BASEDIRS: "/custom" },
+    {
+      RUSTC_WRAPPER: "sccache",
+      CARGO_INCREMENTAL: "1",
+      SCCACHE_ALLOW_INCREMENTAL: "0",
+      SCCACHE_BASEDIRS: "/custom",
+    },
+  ]) {
+    const original = { ...env };
+    configureRust(env, "dev");
+    assert.deepEqual(env, original);
+  }
+});
 
 test("desktop web development isolates the site, database and account integrations", () => {
   const env = {

@@ -1,7 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkNativeArchitecture } from "../../../scripts/architecture-checks/native.mjs";
-import { desktopCommand, packagedExecutables } from "./environment.mjs";
+import {
+  configureRust,
+  desktopCommand,
+  packagedExecutables,
+  runtimeEntries,
+} from "./environment.mjs";
 import { buildTarget, verifyBundledNode, withBundledNode } from "./node-runtime.mjs";
 import { withDesktopTools } from "./tool-runtime.mjs";
 
@@ -13,6 +19,9 @@ delete env.KIPIVO_NODE_LICENSE;
 delete env.KIPIVO_TOOL_NOTICES;
 delete env.KIPIVO_RG_BIN;
 delete env.KIPIVO_BROWSER_BIN;
+delete env.KIPIVO_DEV_RUNTIME;
+delete env.KIPIVO_AGENT_BUNDLE;
+delete env.KIPIVO_SERVICE_BUNDLE;
 if (task === "dev" || task === "check" || task === "tools")
   env.KIPIVO_NODE_BIN ??= process.execPath;
 
@@ -23,25 +32,15 @@ if (
 ) {
   env.RUSTC_WRAPPER = "sccache";
 }
-const wrapper = env.RUSTC_WRAPPER ?? env.CARGO_BUILD_RUSTC_WRAPPER;
-if (wrapper && /(?:^|[\\/])sccache(?:\.exe)?$/i.test(wrapper)) {
-  env.CARGO_INCREMENTAL ??= "0";
-  env.SCCACHE_BASEDIRS ??= fileURLToPath(new URL("../../../", import.meta.url));
-}
+configureRust(env, task);
 
-if (task === "dev" || task === "build" || task === "check" || task === "tools") {
+if (task === "build" || task === "check" || task === "tools") {
   const { build } = await import("vite");
   // Vite's production build sets NODE_ENV globally. Restore it before the UI dev server starts.
   const previous = env.NODE_ENV;
-  for (const [pkg, name] of [
-    ["agent", "agent"],
-    ["daemon", "service"],
-  ]) {
-    const root = new URL("../../../packages/" + pkg + "/", import.meta.url);
-    await build({ root: fileURLToPath(root) });
-    env["KIPIVO_" + name.toUpperCase() + "_BUNDLE"] = fileURLToPath(
-      new URL("dist/" + name + ".mjs", root),
-    );
+  for (const { root, name } of runtimeEntries) {
+    await build({ root });
+    env["KIPIVO_" + name.toUpperCase() + "_BUNDLE"] = join(root, "dist", name + ".mjs");
   }
   if (previous === undefined) delete env.NODE_ENV;
   else env.NODE_ENV = previous;
@@ -133,7 +132,13 @@ if (task === "check") {
       });
     });
     // The live dev server only needs the staged binaries. Clean up staging first.
-    if (!command.node) await start();
+    if (!command.node) {
+      const { withDevRuntime } = await import("./dev-runtime.mjs");
+      await withDevRuntime({ watch: !args.includes("--no-watch") }, async (directory) => {
+        env.KIPIVO_DEV_RUNTIME = directory;
+        await start();
+      });
+    }
   }
 } else {
   throw new Error("Expected dev, build, verify, check, generate, agent, or tools");
