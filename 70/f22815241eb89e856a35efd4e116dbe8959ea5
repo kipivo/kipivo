@@ -1,0 +1,468 @@
+compose.yaml
+  s_4d5092d357e491::t_835fcc82f16518 7-8,10
+apps/cli/cli_test.go
+  s_4d5092d357e491::t_60881aca04255c 30-32,57-58
+  s_4d5092d357e491::t_3d1db532c058d8 59
+apps/web/src/server/api-proxy.server.ts
+  s_4d5092d357e491::t_7353ee62ff6fb1 19-25,27,34-41,43,50,63
+  s_4d5092d357e491::t_2ddf12fa190eaa 1-2,26
+internal/host/tools_test.go
+  s_4d5092d357e491::t_87fed680d5570d 68
+apps/api/package.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 14
+apps/desktop/pi_cli_contract_test.go
+  s_4d5092d357e491::t_87fed680d5570d 23,25
+scripts/workspace/doctor-env.test.mjs
+  s_4d5092d357e491::t_a08cbccd009e9d 1-6,8-28,30-31,36-37,40-43,45-46,48-49,51-52,54-56,61-64,72,82-84
+  s_4d5092d357e491::t_f386bc595ff529 44
+  s_4d5092d357e491::t_1206419fd78b8c 7,29,32-35,38-39,47,50,53,57-60,65-71,73-81
+  s_4d5092d357e491::t_127a307c81ce93 85-86,98,105,110-111
+  s_4d5092d357e491::t_7852c4bfca7653 87-97,99-104,106-109
+skills/kipivo-web/SKILL.md
+  s_4d5092d357e491::t_82ac00bf55b537 18
+apps/relay/src/index.ts
+  s_4d5092d357e491::t_626d854f83c7ba 7-8
+apps/docs/package.json
+  s_4d5092d357e491::t_cceb050dac2817 15-16
+  s_4d5092d357e491::t_0ee43f6d3c1e30 8
+scripts/database/compose.test.mjs
+  s_4d5092d357e491::t_74df66108de9b2 32,89-90,92,106,167
+  s_4d5092d357e491::t_6ee4fbdc134aac 30-31,94,108-119,149-155
+  s_4d5092d357e491::t_f7ae7f5e08de5c 146,172
+  s_4d5092d357e491::t_87fed680d5570d 38,131
+  s_4d5092d357e491::t_f9d02a9d168cb0 20-26,55-56,63-64,70-88
+  s_4d5092d357e491::t_d49f4ec1345db6 28-29,52-54,59-62,66-69,91,93,95-105,139-145,147-148,156-166,173
+  s_4d5092d357e491::t_aafa1e368450ec 35-36
+  s_4d5092d357e491::t_f942139b299145 107,168
+apps/relay/package.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 13
+  s_4d5092d357e491::t_2613a8ac45ebb1 6,8
+internal/host/packaged_test.go
+  s_4d5092d357e491::t_87fed680d5570d 21
+scripts/cli.mjs
+  s_4d5092d357e491::t_1f94e76c08701d 211-220
+  s_4d5092d357e491::t_2613a8ac45ebb1 129,131-133,135
+  s_4d5092d357e491::t_5ff17aff7df874 181-183
+  s_4d5092d357e491::t_1206419fd78b8c 166-170,186-188
+  s_4d5092d357e491::t_f3f1703ba38ce0 171-172,180,184-185,189-197
+  s_4d5092d357e491::t_36c1f4ed607b61 134
+.github/workflows/ci.yml
+  s_4d5092d357e491::t_a56bf1b2dde3cd 147,156
+  s_4d5092d357e491::t_d1486d828c93fd 168
+scripts/workspace/ci-detect.test.mjs
+  s_4d5092d357e491::t_61cdbee734d1df 22-28,39-44
+  s_4d5092d357e491::t_6ecac94e9d17d5 139
+  s_4d5092d357e491::t_11cf06c4192d0e 8-21,29-38,45-64
+packages/db/src/index.ts
+  s_4d5092d357e491::t_cceb050dac2817 2
+  s_4d5092d357e491::t_127a307c81ce93 12-21
+  s_4d5092d357e491::t_2db8fd32dfa1d2 9-11,22
+apps/desktop/tasks_test.go
+  s_4d5092d357e491::t_87fed680d5570d 29
+packages/contract/src/routes/viewer.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 3,16-25
+  s_4d5092d357e491::t_0edaac25ef3a0f 26
+packages/rpc/src/server/base.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 2,14
+apps/desktop/scripts/lib/desktop-tests.test.mjs
+  s_4d5092d357e491::t_87fed680d5570d 11,28,44
+scripts/database/compose.mjs
+  s_4d5092d357e491::t_7353ee62ff6fb1 7,75-79,86-87
+  s_4d5092d357e491::t_6918e7dc3215c1 17-29,32-46,52,83-85,88-93,129-130,143-144,148-149
+  s_4d5092d357e491::t_9b5c4f2ccb46ab 30-31,67-68,71-74,81-82
+packages/ui/src/update.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 31-70
+  s_4d5092d357e491::t_da346daeca1b9d 1-30,71-74
+docker/Dockerfile.docs
+  s_4d5092d357e491::t_c2ec88a5de2aac 6
+  s_4d5092d357e491::t_cceb050dac2817 8,14-15
+packages/config/package.json
+  s_4d5092d357e491::t_cceb050dac2817 6-10
+  s_4d5092d357e491::t_c2ec88a5de2aac 1-5,11-15,20-26
+  s_4d5092d357e491::t_1206419fd78b8c 16-19
+packages/config/tsconfig.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 1-4
+scripts/architecture-checks/run.test.mjs
+  s_4d5092d357e491::t_dc9197dfe0465a 78
+  s_4d5092d357e491::t_c2ec88a5de2aac 43-49
+  s_4d5092d357e491::t_1206419fd78b8c 50-77
+  s_4d5092d357e491::t_a08cbccd009e9d 40-42
+docker/Dockerfile.api
+  s_4d5092d357e491::t_c2ec88a5de2aac 6,17
+apps/docs/src/routes/docs/index.tsx
+  s_4d5092d357e491::t_3d138e82e185a1 8
+  s_4d5092d357e491::t_a3bb02cb799154 1-3,6-7,14
+apps/web/vite.config.ts
+  s_4d5092d357e491::t_f133084e2bc980 20,34
+  s_4d5092d357e491::t_2db8fd32dfa1d2 2,23
+  s_4d5092d357e491::t_2ddf12fa190eaa 3-4,17-18
+apps/cli/abi_test.go
+  s_4d5092d357e491::t_87fed680d5570d 19,21
+apps/api/src/env.test.ts
+  s_4d5092d357e491::t_1206419fd78b8c 6
+  s_4d5092d357e491::t_5ef6674f441f6f 213,220-221
+  s_4d5092d357e491::t_566a5a322fa2d1 214-219
+  s_4d5092d357e491::t_aafa1e368450ec 14,67,69-70,73-74,80-82
+  s_4d5092d357e491::t_5ff17aff7df874 9,93
+  s_4d5092d357e491::t_87fed680d5570d 15
+  s_4d5092d357e491::t_2bf9fec7a07e21 222-225
+  s_4d5092d357e491::t_8f04c8573b31cc 97,99
+  s_4d5092d357e491::t_f9d02a9d168cb0 27-37,39-42
+  s_4d5092d357e491::t_74df66108de9b2 44-56,85,98,100
+  s_4d5092d357e491::t_a1fefa4986301e 38,43
+apps/docs/src/routes/__root.tsx
+  s_4d5092d357e491::t_0ee43f6d3c1e30 4
+  s_4d5092d357e491::t_1206419fd78b8c 26-30
+  s_4d5092d357e491::t_7c54913d07ef7c 1
+docs/cli.md
+  s_4d5092d357e491::t_5f0bcc05976b21 132
+apps/desktop/package.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 30
+packages/config/src/services.test.ts
+  s_4d5092d357e491::t_853948665126a0 1-37,39-40,50-58,60-64,66-72,74-86,92-102,104-112
+  s_4d5092d357e491::t_dfcb25b07846cf 41-49,87-91
+  s_4d5092d357e491::t_940459c9c558c3 38
+  s_4d5092d357e491::t_1be0c3e6a6c9b1 59
+  s_4d5092d357e491::t_0f551f6339e569 65
+  s_4d5092d357e491::t_936bd2d053f7d3 73
+  s_4d5092d357e491::t_5bbfffa0f91f66 103
+packages/config/src/services.ts
+  s_4d5092d357e491::t_6ecac94e9d17d5 27-30,49-50,53-55,59,92
+  s_4d5092d357e491::t_5ef6674f441f6f 72-73
+  s_4d5092d357e491::t_2bf9fec7a07e21 98-99
+  s_4d5092d357e491::t_7852c4bfca7653 16-20,39-41,62-63,80-89
+  s_4d5092d357e491::t_6cd77a4d49cab5 77,96
+  s_4d5092d357e491::t_58f020246c8a2a 1-10,32,34-35,43-44,46-48,51-52,56-58,60,64-71,75-76,78,90-91,93-95,97,101-108,110-111
+  s_4d5092d357e491::t_918672492bddf7 11-15,21-26,31,33,36-38,42,45,61,74,79,100,109
+packages/auth/package.json
+  s_4d5092d357e491::t_cceb050dac2817 16
+packages/config/src/deployment.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-10,14-18,23
+  s_4d5092d357e491::t_1206419fd78b8c 11-13,19-22
+apps/web/PRODUCT.md
+  s_4d5092d357e491::t_1206419fd78b8c 17-18,32-33
+  s_4d5092d357e491::t_0ff5b33b6ca209 34
+apps/web/src/features/console/console-page.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 106-111
+  s_4d5092d357e491::t_8a3199b0b4340a 4,25,47-48,57-60,105,216,232-233,381-384,473
+packages/db/src/credentials.ts
+  s_4d5092d357e491::t_1206419fd78b8c 2
+apps/api/src/env.ts
+  s_4d5092d357e491::t_5ff17aff7df874 3
+  s_4d5092d357e491::t_34a4b944c0c97d 4,7,45-46,50-51
+  s_4d5092d357e491::t_1206419fd78b8c 35-38
+packages/contract/src/schemas.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 56-60,150
+packages/auth/src/proxy.ts
+  s_4d5092d357e491::t_cceb050dac2817 1-2
+packages/config/src/database.ts
+  s_4d5092d357e491::t_cceb050dac2817 1-18
+scripts/workspace/start.mjs
+  s_4d5092d357e491::t_2ddf12fa190eaa 4-5,7-9,12,27-29
+  s_4d5092d357e491::t_1206419fd78b8c 16
+  s_4d5092d357e491::t_7353ee62ff6fb1 26
+  s_4d5092d357e491::t_2613a8ac45ebb1 1,3,10-11,13-15,18,21-25,34
+playwright.config.ts
+  s_4d5092d357e491::t_a56bf1b2dde3cd 7,16,35
+  s_4d5092d357e491::t_5ff17aff7df874 38
+  s_4d5092d357e491::t_6cd77a4d49cab5 13-14,31-32,42
+docker/Dockerfile.relay
+  s_4d5092d357e491::t_c2ec88a5de2aac 5,12
+scripts/workspace/start.test.mjs
+  s_4d5092d357e491::t_2bf9fec7a07e21 9-20
+  s_4d5092d357e491::t_1206419fd78b8c 21-38
+  s_4d5092d357e491::t_dfcb25b07846cf 39,49-53
+  s_4d5092d357e491::t_206a0edb864457 1-8,40-48,54-58,62-76
+  s_4d5092d357e491::t_a08cbccd009e9d 59-61
+packages/i18n/src/messages/zh-CN/common.json
+  s_4d5092d357e491::t_8a3199b0b4340a 6-8,369-393
+tests/web.spec.ts
+  s_4d5092d357e491::t_5ff17aff7df874 871,883-890
+  s_4d5092d357e491::t_1206419fd78b8c 805-870,872-882,891-932
+  s_4d5092d357e491::t_d2be728d3fd2ef 804,933
+apps/api/src/app.test.ts
+  s_4d5092d357e491::t_1206419fd78b8c 70-76
+  s_4d5092d357e491::t_b8ac986003bfb9 487
+docker/Dockerfile.web
+  s_4d5092d357e491::t_c2ec88a5de2aac 6,19
+packages/db/package.json
+  s_4d5092d357e491::t_cceb050dac2817 19
+apps/docs/vite.config.ts
+  s_4d5092d357e491::t_2ddf12fa190eaa 3,9,12-17,37
+  s_4d5092d357e491::t_2db8fd32dfa1d2 2,18
+  s_4d5092d357e491::t_1206419fd78b8c 19-29,31-36
+apps/desktop/scripts/lib/environment.test.mjs
+  s_4d5092d357e491::t_5f0bcc05976b21 136
+  s_4d5092d357e491::t_87fed680d5570d 28,72-76,82,87,93,97-98,107-109
+  s_4d5092d357e491::t_74df66108de9b2 67-71,88,99-106
+apps/desktop/scripts/lib/release-site.test.mjs
+  s_4d5092d357e491::t_6cd77a4d49cab5 53-58,60-62,64-65,67,74-75
+  s_4d5092d357e491::t_549930f7887664 7,12-18,20-23,25-28
+  s_4d5092d357e491::t_de7f6ca7d05d3e 19,24,29,59,66
+apps/api/vite.config.ts
+  s_4d5092d357e491::t_f133084e2bc980 4,14,24
+  s_4d5092d357e491::t_2db8fd32dfa1d2 2,16
+  s_4d5092d357e491::t_2ddf12fa190eaa 3,10-12
+scripts/terminal/build.mjs
+  s_4d5092d357e491::t_a56bf1b2dde3cd 152
+apps/docs/src/routes/docs/route.tsx
+  s_4d5092d357e491::t_9cc8fe438e8faf 2-3,8-13,15-16,21,23
+packages/config/src/proxy.ts
+  s_4d5092d357e491::t_cceb050dac2817 1-51
+scripts/workspace/doctor-env.mjs
+  s_4d5092d357e491::t_a08cbccd009e9d 16,22,30,32,140
+  s_4d5092d357e491::t_918672492bddf7 15,53-54,80-82,84,86-89,91-92,97-99
+  s_4d5092d357e491::t_f3f1703ba38ce0 1-14,17-21,23-27,31,33-34,40,43-52,55-56,62-68,73-79,100-101,103-112,114-119,126-129,153-160,168-174,182-186,190-192
+  s_4d5092d357e491::t_1206419fd78b8c 28-29,35-39,41-42,57-61,69-72,83,102,120-125,130-139,141-152,161-167,175-181,187-189
+  s_4d5092d357e491::t_7852c4bfca7653 85,90,93-96,113
+apps/desktop/codex_contract_test.go
+  s_4d5092d357e491::t_87fed680d5570d 23,25
+apps/desktop/pi_test.go
+  s_4d5092d357e491::t_87fed680d5570d 24
+apps/relay/src/server.test.ts
+  s_4d5092d357e491::t_c836cb5e29cc0e 132
+  s_4d5092d357e491::t_f9d02a9d168cb0 269,272,278-280,282-283
+  s_4d5092d357e491::t_bfb6f347f250d4 5
+  s_4d5092d357e491::t_626d854f83c7ba 273-277
+  s_4d5092d357e491::t_dfcb25b07846cf 270-271
+  s_4d5092d357e491::t_1206419fd78b8c 109-111,129-131,263-266
+  s_4d5092d357e491::t_cfcd930b43481b 267-268,281
+apps/web/src/routes/version.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-6
+apps/web/src/features/llms/llms.ts
+  s_4d5092d357e491::t_1206419fd78b8c 33-35,76,92-93,97-98
+apps/desktop/src/i18n/en.ts
+  s_4d5092d357e491::t_5f0bcc05976b21 366
+apps/desktop/src/i18n/zh-CN.ts
+  s_4d5092d357e491::t_a56bf1b2dde3cd 350
+packages/rpc/src/server/viewer.ts
+  s_4d5092d357e491::t_1206419fd78b8c 6
+  s_4d5092d357e491::t_2db8fd32dfa1d2 4-5,7-8
+packages/ui/package.json
+  s_4d5092d357e491::t_cceb050dac2817 8
+  s_4d5092d357e491::t_fff9618cd0352f 9-10
+scripts/workspace/isolated-auth.test.mjs
+  s_4d5092d357e491::t_87fed680d5570d 9,13,25,31,33,36
+  s_4d5092d357e491::t_5ff17aff7df874 20-21
+  s_4d5092d357e491::t_6cd77a4d49cab5 10-11,22-24,39-42
+  s_4d5092d357e491::t_74df66108de9b2 26
+apps/docs/content/docs/index.mdx
+  s_4d5092d357e491::t_d1486d828c93fd 16
+  s_4d5092d357e491::t_b879884735cd2d 17
+apps/web/src/routes/console.tsx
+  s_4d5092d357e491::t_8a3199b0b4340a 19
+skills/kipivo-api/references/auth.md
+  s_4d5092d357e491::t_82ac00bf55b537 5
+apps/desktop/scripts/smoke.mjs
+  s_4d5092d357e491::t_a56bf1b2dde3cd 72
+packages/contract/src/api.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 7,25,44
+apps/web/src/features/console/console-services.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 1-5,15-19,21,32-33,36-39,41-43,57-60,99-104,115-119,126-131,136-138,143-159,164-166,173-175,183-187,192-194,198-203,205-206,208-210,221-223,226-233,240-244,247-249
+  s_4d5092d357e491::t_1834f4290882d2 6-14,20,22-31,34-35,40,44-56,61-98,105-114,120-125,132-135,139-142,160-163,167-172,176-182,188-191,195-197,204,207,211-220,224-225,234-239,245-246,250-258
+scripts/workspace/ci-detect.mjs
+  s_4d5092d357e491::t_1f94e76c08701d 52,54-56,58-59,65-69,72-81,87-88
+  s_4d5092d357e491::t_6ecac94e9d17d5 12
+  s_4d5092d357e491::t_11cf06c4192d0e 2,53,57,60,70-71,82-86
+  s_4d5092d357e491::t_61cdbee734d1df 61-64
+  s_4d5092d357e491::t_ec1773f48b2988 89
+apps/docs/src/lib/source.ts
+  s_4d5092d357e491::t_cab03329818d89 13-16
+  s_4d5092d357e491::t_3d138e82e185a1 17
+  s_4d5092d357e491::t_9cc8fe438e8faf 1,12,18-22
+apps/desktop/desktop_e2e_test.go
+  s_4d5092d357e491::t_87fed680d5570d 173,334,340
+apps/api/src/device.test.ts
+  s_4d5092d357e491::t_c118a669f67ac4 317-319,327-333,336,338-345,347-348,350-351,353-362,364-370
+  s_4d5092d357e491::t_459e360a23a487 2,13-14,68,316,320-326,334-335,337,346,349,352,363
+  s_4d5092d357e491::t_55b6f91a749b96 371-372
+apps/docs/src/server/version.server.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-5
+apps/api/src/routes/system.test.ts
+  s_4d5092d357e491::t_127a307c81ce93 39-42
+  s_4d5092d357e491::t_1206419fd78b8c 16-38,43-44
+  s_4d5092d357e491::t_0f198c31631ed8 13-15
+package.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 107
+packages/config/src/deployment.test.ts
+  s_4d5092d357e491::t_1206419fd78b8c 6-8,12-18
+  s_4d5092d357e491::t_1e224213498cbd 11
+  s_4d5092d357e491::t_304d4fc808a99a 9-10
+  s_4d5092d357e491::t_9f7f9758ca3cfd 1-5,19
+scripts/workspace/isolated-auth.json
+  s_4d5092d357e491::t_2db8fd32dfa1d2 6
+  s_4d5092d357e491::t_6cd77a4d49cab5 7-10
+  s_4d5092d357e491::t_a56bf1b2dde3cd 3
+  s_4d5092d357e491::t_8f04c8573b31cc 5
+scripts/architecture-checks/web.mjs
+  s_4d5092d357e491::t_2db8fd32dfa1d2 22-26,48,50
+  s_4d5092d357e491::t_dc9197dfe0465a 54-56
+ARCHITECTURE.md
+  s_4d5092d357e491::t_82ac00bf55b537 15-16
+  s_4d5092d357e491::t_a0892739355a0f 11-12
+  s_4d5092d357e491::t_1206419fd78b8c 13-14,19-39,47-49
+  s_4d5092d357e491::t_c41f1b244e435f 50
+packages/config/src/env.ts
+  s_4d5092d357e491::t_57f581adb351b3 38,44-70,72,81-86,95,101,113-116,118-119,121,140,145-146,150,180-181,186-191,197,199-200
+  s_4d5092d357e491::t_e7d51b26bb6e8a 203
+  s_4d5092d357e491::t_477bb1f363fab3 6-8,10-11,13,26,178
+  s_4d5092d357e491::t_34a4b944c0c97d 1-3,5,9,12,24-25,36-37,71,73-80,87-94,96,102-112,117,120,122-128,134-139,142-144,147-149,151-152,154-168,173-177,179,193-196,201-202,212,215-217,219,222-223,225,231,233-234
+  s_4d5092d357e491::t_7852c4bfca7653 170-172,206-210,220-221,226-230
+  s_4d5092d357e491::t_918672492bddf7 4,153,169,204-205,211,213-214,218,224,232
+  s_4d5092d357e491::t_1206419fd78b8c 14-23,27-35,39-43,97-100,129-133,141,182-185,192,198
+packages/rpc/src/server.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 11,21
+skills/kipivo-desktop/references/packaging.md
+  s_4d5092d357e491::t_82ac00bf55b537 11
+apps/desktop/scripts/lib/desktop-tests.mjs
+  s_4d5092d357e491::t_a56bf1b2dde3cd 66
+apps/relay/src/server.ts
+  s_4d5092d357e491::t_1206419fd78b8c 3-4
+  s_4d5092d357e491::t_2db8fd32dfa1d2 135-142
+  s_4d5092d357e491::t_f133084e2bc980 5,208
+  s_4d5092d357e491::t_2ddf12fa190eaa 209
+packages/config/src/env.test.ts
+  s_4d5092d357e491::t_dc9197dfe0465a 1-4,12-26,34-35,37-39,42-51,56
+  s_4d5092d357e491::t_1206419fd78b8c 5-11,27-33,36,40-41,52-55
+apps/desktop/account_contract_test.go
+  s_4d5092d357e491::t_87fed680d5570d 19
+apps/web/src/server/api-proxy.test.ts
+  s_4d5092d357e491::t_aafa1e368450ec 11,38,136,152,171
+  s_4d5092d357e491::t_f9d02a9d168cb0 13,17-32,34
+  s_4d5092d357e491::t_d9fbbbadb59098 33,35-36
+apps/web/src/features/console/console-sidebar.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 21-25,270
+  s_4d5092d357e491::t_8a3199b0b4340a 6,11,39-42,53,62,93,218,234
+  s_4d5092d357e491::t_c067a7a57347cf 38
+docs/desktop/releases.md
+  s_4d5092d357e491::t_82ac00bf55b537 9
+internal/host/runtime_test.go
+  s_4d5092d357e491::t_60881aca04255c 1-22
+apps/docs/content/docs/services.mdx
+  s_4d5092d357e491::t_d1486d828c93fd 24-32,44-46,49,52,60-62
+  s_4d5092d357e491::t_4d593059f6d194 6,8-10,12-23,36-38,56
+  s_4d5092d357e491::t_5d5c9a3522170e 48,50-51,66-68
+  s_4d5092d357e491::t_3d794d2ad1f970 11
+  s_4d5092d357e491::t_be341a136b8481 47
+apps/docs/src/routes/index.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 30-43
+  s_4d5092d357e491::t_4c3d06b97e8b20 29,44
+apps/docs/src/components/docs-article.tsx
+  s_4d5092d357e491::t_a3bb02cb799154 1-25
+apps/web/package.json
+  s_4d5092d357e491::t_c2ec88a5de2aac 15
+apps/api/src/routes/system.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-3,7-10,20-21,28-33,41-42,45-48
+  s_4d5092d357e491::t_1206419fd78b8c 11-19,22-27,34-38,49-50
+apps/cli/terminal_test.go
+  s_4d5092d357e491::t_87fed680d5570d 33,35,38
+.env.example
+  s_4d5092d357e491::t_feae2917f7ead4 1-6
+  s_4d5092d357e491::t_a56bf1b2dde3cd 10
+  s_4d5092d357e491::t_2db8fd32dfa1d2 11-12
+apps/api/src/index.ts
+  s_4d5092d357e491::t_f133084e2bc980 1,6-7,10-11,13
+  s_4d5092d357e491::t_a56bf1b2dde3cd 19
+  s_4d5092d357e491::t_2db8fd32dfa1d2 20
+apps/docs/scripts/check-styles.mjs
+  s_4d5092d357e491::t_0ee43f6d3c1e30 1-5,7-24
+  s_4d5092d357e491::t_ce8724107751fa 6
+apps/docs/src/routes/docs/$.tsx
+  s_4d5092d357e491::t_a3bb02cb799154 1-3,6-8,15
+  s_4d5092d357e491::t_3d138e82e185a1 9
+scripts/architecture-checks/run.mjs
+  s_4d5092d357e491::t_cceb050dac2817 13,17,20,132
+  s_4d5092d357e491::t_1206419fd78b8c 260-263
+  s_4d5092d357e491::t_c2ec88a5de2aac 11,14-15,18,161
+apps/desktop/scripts/dev.mjs
+  s_4d5092d357e491::t_a56bf1b2dde3cd 138
+  s_4d5092d357e491::t_549930f7887664 11,136
+packages/i18n/src/messages/en/common.json
+  s_4d5092d357e491::t_8a3199b0b4340a 6-8,369-393
+apps/desktop/scripts/lib/release-site.mjs
+  s_4d5092d357e491::t_549930f7887664 16-23
+  s_4d5092d357e491::t_2613a8ac45ebb1 7,9,12-15,24-25,31
+  s_4d5092d357e491::t_6ecac94e9d17d5 3,47
+  s_4d5092d357e491::t_6cd77a4d49cab5 28-29,32-36,46,48-49
+  s_4d5092d357e491::t_006219a12f8355 26-27
+apps/web/src/routes/__root.tsx
+  s_4d5092d357e491::t_1206419fd78b8c 3,89-93
+AGENTS.md
+  s_4d5092d357e491::t_5f0bcc05976b21 53-60
+apps/docs/src/routes/version.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-6
+apps/web/src/server/version.server.ts
+  s_4d5092d357e491::t_2db8fd32dfa1d2 1-5
+apps/desktop/scripts/lib/environment.mjs
+  s_4d5092d357e491::t_a56bf1b2dde3cd 54-56,70
+  s_4d5092d357e491::t_5f0bcc05976b21 69
+apps/desktop/scripts/lib/host-tasks.mjs
+  s_4d5092d357e491::t_549930f7887664 3,8
+  s_4d5092d357e491::t_a56bf1b2dde3cd 29
+docs/services/database-and-api.md
+  s_4d5092d357e491::t_a0892739355a0f 75,81,86
+  s_4d5092d357e491::t_5d5c9a3522170e 110
+  s_4d5092d357e491::t_d843876389d540 98-107
+  s_4d5092d357e491::t_feae2917f7ead4 5-14,51,54-55,67,70,74,76,78,83-85,90,130
+  s_4d5092d357e491::t_82ac00bf55b537 120
+  s_4d5092d357e491::t_a56bf1b2dde3cd 69
+  s_4d5092d357e491::t_d1486d828c93fd 15-27,92,108-109,111-116
+  s_4d5092d357e491::t_835fcc82f16518 49,58-60
+  s_4d5092d357e491::t_dfcb25b07846cf 82
+  s_4d5092d357e491::t_1f851ed80892bc 50
+  s_4d5092d357e491::t_dd7de5062e3642 77
+  s_4d5092d357e491::t_73874e2c16cfa3 79-80
+  s_4d5092d357e491::t_925adbde0d54ac 87
+  s_4d5092d357e491::t_938812496cfbbf 91
+  s_4d5092d357e491::t_bc119d2f447565 117
+docs/adr/0005-database-backed-provider-credentials-and-web-search.md
+  s_4d5092d357e491::t_a56bf1b2dde3cd 44
+README.md
+  s_4d5092d357e491::t_a56bf1b2dde3cd 62,132
+  s_4d5092d357e491::t_82ac00bf55b537 80
+  s_4d5092d357e491::t_d1486d828c93fd 74-75,114
+  s_4d5092d357e491::t_1206419fd78b8c 111-113,115-125
+  s_4d5092d357e491::t_a0892739355a0f 127
+  s_4d5092d357e491::t_626d854f83c7ba 78
+  s_4d5092d357e491::t_325c243e059038 126
+internal/host/runtime.go
+  s_4d5092d357e491::t_a56bf1b2dde3cd 109-111
+docs/desktop/architecture.md
+  s_4d5092d357e491::t_5f0bcc05976b21 37
+apps/api/src/app.ts
+  s_4d5092d357e491::t_1206419fd78b8c 23-24
+  s_4d5092d357e491::t_2db8fd32dfa1d2 18,22,28-29,37,50,52
+apps/api/src/credentials.test.ts
+  s_4d5092d357e491::t_1206419fd78b8c 111-149
+  s_4d5092d357e491::t_13a2dd829c1097 34,110,150
+apps/api/src/openapi.test.ts
+  s_4d5092d357e491::t_444362ce84a21b 65-66
+apps/docs/content/docs/changelog.mdx
+  s_4d5092d357e491::t_fcd384a641e9ca 1-22
+apps/docs/content/docs/meta.json
+  s_4d5092d357e491::t_553e16a6f3ad68 3
+apps/docs/src/styles.css
+  s_4d5092d357e491::t_c22c84a7dbe92c 2
+apps/web/src/styles.css
+  s_4d5092d357e491::t_8aba3b56febe23 2
+bun.lock
+  s_4d5092d357e491::t_5e842d20be7344 8,33,68,86-87,115,131,174,191-203,219,526-527
+packages/ui/src/update.css
+  s_4d5092d357e491::t_2fc28206c3ba39 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "70f22815241eb89e856a35efd4e116dbe8959ea5",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
