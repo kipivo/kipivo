@@ -1,0 +1,26 @@
+internal/host/file_metadata_windows_test.go
+  s_4d5092d357e491::t_02d3d544a00c3b 11-12,17,20-27,33-35,38,42-64,67-71,73,76-79,81-84,86-89,100,102-105,107,112-113,115-117
+  s_4d5092d357e491::t_6ed070f56c4b20 65-66,72,74-75,80,99,101,106,108,111
+  s_4d5092d357e491::t_ad7e9b6e911ec9 85,90-98,110,114
+  s_4d5092d357e491::t_1c438d2b4b5b27 109
+internal/host/file_metadata_windows.go
+  s_4d5092d357e491::t_6ed070f56c4b20 49
+  s_4d5092d357e491::t_1c438d2b4b5b27 59
+  s_4d5092d357e491::t_e6352fab8e6e2a 4,11-21,23-28,30-32,34,36-38,40-48,51-54,56-58,60-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "63eaccc449653ccd805f79e7af310edc29a6958e",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
