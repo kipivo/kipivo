@@ -1,0 +1,45 @@
+docker/Dockerfile.api
+  s_4d5092d357e491::t_ec1508c012f653 4
+docker/Dockerfile.relay
+  s_4d5092d357e491::t_ec1508c012f653 4
+scripts/workspace/ci-detect.mjs
+  s_4d5092d357e491::t_ec1508c012f653 14
+docker/Dockerfile.web
+  s_4d5092d357e491::t_ec1508c012f653 4
+docs/desktop/releases.md
+  s_4d5092d357e491::t_ec1508c012f653 17-18
+.gitattributes
+  s_4d5092d357e491::t_ec1508c012f653 3
+package.json
+  s_4d5092d357e491::t_586469e9afbc1c 135
+  s_4d5092d357e491::t_ec1508c012f653 37,133-134
+docker/Dockerfile.docs
+  s_4d5092d357e491::t_ec1508c012f653 5
+scripts/workspace/ci-detect.test.mjs
+  s_4d5092d357e491::t_1ca92d820f7e4b 25,140
+patches/pi-ai-1.11.0.patch
+  s_4d5092d357e491::t_292a7a4e6c3913 1-28
+packages/agent/src/runner.test.ts
+  s_4d5092d357e491::t_1ca92d820f7e4b 2,13-37
+  s_4d5092d357e491::t_630152554c11a5 38
+packages/agent/package.json
+  s_4d5092d357e491::t_ec1508c012f653 18-19
+bun.lock
+  s_4d5092d357e491::t_a5c1a39a06e904 163,311-313,342,1155-1156,1529-1530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a63e8aa3686a97dbb85fb2e728a987ab02df5fda",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
