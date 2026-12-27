@@ -1,0 +1,19 @@
+packages/db/src/credentials.test.ts
+  s_4d5092d357e491::t_e290ed1ad5389d 4,28-37,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "eef3bb5966683cfdbf6bbee9bd3d672a0a579365",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
