@@ -1,0 +1,73 @@
+tsconfig.json
+  s_4d5092d357e491::t_a40aee4e25e30a 3-9
+apps/desktop/acp_test.go
+  s_4d5092d357e491::t_184afec642a8bc 20
+apps/desktop/pi_cli_contract_test.go
+  s_4d5092d357e491::t_bad7339b2a7361 20-22,24,26,42-44,50-55
+  s_4d5092d357e491::t_4bd8fb1dc4133b 23,25,27-31,88-93,122-123
+  s_4d5092d357e491::t_905b2067509cf2 32-41
+apps/desktop/package.json
+  s_4d5092d357e491::t_6d4e5fa34336ee 12,32
+docs/desktop/agent-runtime.md
+  s_4d5092d357e491::t_c93dafb355955f 95-96
+  s_4d5092d357e491::t_15e84f955b5a20 101-111
+internal/host/pi-workspace.ts
+  s_4d5092d357e491::t_184afec642a8bc 1-71
+apps/desktop/workbench_e2e_test.go
+  s_4d5092d357e491::t_184afec642a8bc 239
+apps/desktop/tests/acp-fixture.ts
+  s_4d5092d357e491::t_15cefad9e4a4a9 1-16,22,28,36-39,41-64,69-96,98,100-105,131-133,139-141,144-160,162-182,184-187,189-201,203-217,220-221
+  s_4d5092d357e491::t_6d9ace6f3cab37 106-107,112-117,119-121,126,128-130,134,136-138,142-143,161,183,188,202,218-219
+  s_4d5092d357e491::t_a40aee4e25e30a 17-21,23-27,29-35,40,65-68,97,99,108-111,118,122-125,127,135
+apps/desktop/scripts/lib/host-tasks.ts
+  s_4d5092d357e491::t_bad7339b2a7361 26
+apps/desktop/account_contract_test.go
+  s_4d5092d357e491::t_184afec642a8bc 28
+apps/desktop/bun_test.go
+  s_4d5092d357e491::t_184afec642a8bc 1-42
+apps/desktop/tests/local-cli.ts
+  s_4d5092d357e491::t_c93dafb355955f 5-6,68
+  s_4d5092d357e491::t_b6e851ab3f912e 1-4,7-63,65-67,69-74,76-108
+  s_4d5092d357e491::t_15cefad9e4a4a9 64,75
+internal/host/source_pi_cli.go
+  s_4d5092d357e491::t_6d4e5fa34336ee 12,31
+apps/desktop/history_test.go
+  s_4d5092d357e491::t_184afec642a8bc 87,96
+README.md
+  s_4d5092d357e491::t_15e84f955b5a20 198-205
+  s_4d5092d357e491::t_a40aee4e25e30a 194
+  s_4d5092d357e491::t_96e8ef826ea210 206
+package.json
+  s_4d5092d357e491::t_6d4e5fa34336ee 43,111
+docs/desktop/architecture.md
+  s_4d5092d357e491::t_c93dafb355955f 42
+apps/desktop/scripts/cli.ts
+  s_4d5092d357e491::t_c93dafb355955f 168
+AGENTS.md
+  s_4d5092d357e491::t_c93dafb355955f 16
+apps/desktop/cli_test.go
+  s_4d5092d357e491::t_184afec642a8bc 18
+apps/desktop/tests/tsconfig.json
+  s_4d5092d357e491::t_6d4e5fa34336ee 1-5
+apps/desktop/tests/auth-site.ts
+  s_4d5092d357e491::t_b6e851ab3f912e 1-15,19-66,73-82
+  s_4d5092d357e491::t_a40aee4e25e30a 16-18,67-72
+bun.lock
+  s_4d5092d357e491::t_53e6984e9e05fd 8,72,353,491-496,501-502,533-534,777-778,1017-1018,1033-1034,1049-1050,1081-1082,1105,1177-1178,1205-1206,1209-1210,1217-1218,1235-1236,1311-1313,1325-1328,1433-1434,1481-1482,1499-1500,1507-1508,1549,1569-1574,1627-1628,1633-1634,1679-1680,1709-1710,1717-1720,1723-1724,1731-1732
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d1ab0a82f88fd3936eeec2aeb220bafc8e6bbeff",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
