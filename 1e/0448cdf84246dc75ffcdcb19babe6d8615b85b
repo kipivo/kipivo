@@ -1,0 +1,32 @@
+apps/desktop/src/app/controller.ts
+  h_2f444dd408c3f2 35,125,374,446-448
+apps/desktop/src/app/use-turn.ts
+  h_2f444dd408c3f2 34-47,51-63,88
+apps/desktop/src/features/workbench/command-palette.test.ts
+  h_2f444dd408c3f2 1-43
+apps/desktop/src/features/workbench/command-palette.tsx
+  h_2f444dd408c3f2 1-349
+apps/desktop/src/features/workbench/header.tsx
+  h_2f444dd408c3f2 1,13,29-31,85-95
+apps/desktop/src/features/workbench/transcript.tsx
+  h_2f444dd408c3f2 2,5,7,67-100,119,166-177,192-198,205-213,215-236,316-317,320,332,341-347,349-367,369-380
+apps/desktop/src/i18n/en.ts
+  h_2f444dd408c3f2 629-645
+apps/desktop/src/i18n/zh-CN.ts
+  h_2f444dd408c3f2 600-616
+apps/desktop/src/main.tsx
+  h_2f444dd408c3f2 10,127
+apps/desktop/src/styles/surfaces.css
+  h_2f444dd408c3f2 1-7,16-51,124-125,128-131,137,142-153,155-165,173,180-186,343-345,351-538
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1e0448cdf84246dc75ffcdcb19babe6d8615b85b",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
