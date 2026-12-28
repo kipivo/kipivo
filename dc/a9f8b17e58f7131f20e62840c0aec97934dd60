@@ -1,0 +1,19 @@
+tests/web.spec.ts
+  s_4d5092d357e491::t_7c73494edc6ec6 902,906-907,909-915,917-919
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dca9f8b17e58f7131f20e62840c0aec97934dd60",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
