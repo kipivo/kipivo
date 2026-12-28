@@ -1,0 +1,94 @@
+.github/workflows/release.yml
+  h_2f444dd408c3f2 47,49
+ARCHITECTURE.md
+  h_2f444dd408c3f2 3,28,70,90,101,134
+apps/desktop/core_service_test.go
+  h_2f444dd408c3f2 17
+apps/desktop/pi_test.go
+  h_2f444dd408c3f2 32-33,138-139,142,179,182,214-215,218,225,251,253,258,264,266,268,270
+apps/desktop/scripts/bundle.ts
+  h_2f444dd408c3f2 98
+apps/desktop/scripts/cli.ts
+  h_2f444dd408c3f2 72,167
+apps/desktop/scripts/dev.ts
+  h_2f444dd408c3f2 8
+apps/desktop/scripts/lib/artifacts.test.ts
+  h_2f444dd408c3f2 6,8,12
+apps/desktop/scripts/lib/artifacts.ts
+  h_2f444dd408c3f2 20,25
+apps/desktop/scripts/lib/bundle-verify.test.ts
+  h_2f444dd408c3f2 75,81,94,96,98-99
+apps/desktop/scripts/lib/preflight.test.ts
+  h_2f444dd408c3f2 36-41
+apps/desktop/scripts/lib/release-manifest.test.ts
+  h_2f444dd408c3f2 12,25,32,40-43,57
+apps/desktop/scripts/lib/release-manifest.ts
+  h_2f444dd408c3f2 34
+apps/desktop/scripts/lib/release.ts
+  h_2f444dd408c3f2 42,125,133,141
+apps/desktop/scripts/lib/windows.test.ts
+  h_2f444dd408c3f2 53
+apps/desktop/scripts/notices.ts
+  h_2f444dd408c3f2 62,159
+apps/desktop/scripts/runtime.ts
+  h_2f444dd408c3f2 1,7,10
+crates/core/src/serve.rs
+  h_2f444dd408c3f2 29-31,346-373,376-377,502-509,1143-1220
+docs/adr/0001-in-process-agent-resilience-and-secret-masking.md
+  h_2f444dd408c3f2 23-24,30,32-33,38-39,51
+docs/adr/0007-native-loop-and-client.md
+  h_2f444dd408c3f2 11
+docs/adr/0008-project-index.md
+  h_2f444dd408c3f2 23
+docs/adr/0011-batched-project-reads.md
+  h_2f444dd408c3f2 18,34
+docs/desktop/agent-runtime.md
+  h_2f444dd408c3f2 17,55-56,65-67,98,138,146-155
+docs/desktop/architecture.md
+  h_2f444dd408c3f2 37,39
+docs/desktop/releases.md
+  h_2f444dd408c3f2 17
+internal/agent/context_terms.go
+  h_2f444dd408c3f2 32-36
+internal/corews/client.go
+  h_2f444dd408c3f2 375-389
+internal/host/core_service.go
+  h_2f444dd408c3f2 14,62-69
+internal/host/host.go
+  h_2f444dd408c3f2 43
+internal/host/native_models.go
+  h_2f444dd408c3f2 5,7,9,12,17,20-21,41,77,87,90,95,129-231,235-242,244,246-247,249-325,327-331,334-338,340,342-343,345,348,367-383,387-401,403-410,413
+internal/host/packaged_test.go
+  h_2f444dd408c3f2 86,110,115-118
+internal/host/requests_test.go
+  h_2f444dd408c3f2 81-83
+internal/host/runtime.go
+  h_2f444dd408c3f2 40-46,121,273,277
+internal/host/source_cli.go
+  h_2f444dd408c3f2 71-72
+internal/host/source_rust.go
+  h_2f444dd408c3f2 6,11-12,15-38,67,69,91,175-219,272-277
+internal/host/source_rust_test.go
+  h_2f444dd408c3f2 15-16,19-29,145-213
+internal/host/task_service.go
+  h_2f444dd408c3f2 11,30,38,80-87
+scripts/architecture-checks/run.test.ts
+  h_2f444dd408c3f2 166,171,269-272,275,278
+scripts/architecture-checks/run.ts
+  h_2f444dd408c3f2 13
+scripts/architecture-checks/sensitive-paths.test.ts
+  h_2f444dd408c3f2 13
+skills/kipivo-desktop/references/runtime.md
+  h_2f444dd408c3f2 8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "82baeffb9a8b38b06b03a4d2b45d51561ef1701c",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
