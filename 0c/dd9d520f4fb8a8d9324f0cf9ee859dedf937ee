@@ -1,0 +1,18 @@
+internal/host/native_models.go
+  h_f0766e80fd3864 38,131-136
+internal/host/source_rust.go
+  h_f0766e80fd3864 1-225
+internal/host/source_rust_test.go
+  h_f0766e80fd3864 1-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0cdd9d520f4fb8a8d9324f0cf9ee859dedf937ee",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
