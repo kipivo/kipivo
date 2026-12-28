@@ -1,0 +1,39 @@
+crates/agent/src/masking.rs
+  s_67d6a57fca9452::t_1113d6bc03253a 1-284
+scripts/architecture-checks/run.test.ts
+  s_1d16e6f3530c93::t_6f6476e7b92e99 43-51,74,76-79,84-113
+crates/agent/src/jit.rs
+  s_67d6a57fca9452::t_8d0f53e5cd7af5 1-205
+crates/agent/src/context.rs
+  s_67d6a57fca9452::t_1bffbee6837eb9 1-2,4,6-11,13-14,17-21,24-32,34,37-41,43-71,73-75,77-91,93-102,104-168
+crates/agent/src/spill.rs
+  s_67d6a57fca9452::t_384c44f5c702d7 1-144
+crates/git/src/lib.rs
+  s_67d6a57fca9452::t_8b7399d9814ec9 3
+scripts/workspace/ci-detect.test.ts
+  s_1d16e6f3530c93::t_08162d22df3a2f 161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8bab950e12aae9100d5a37ebcbc19b2ba3dc5ede",
+  "prompts": {},
+  "sessions": {
+    "s_1d16e6f3530c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bcbb-1d50-70f2-91f2-ed4990d7216f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_67d6a57fca9452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baed-1a61-7ad3-bfb2-3890cbbebe1e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
