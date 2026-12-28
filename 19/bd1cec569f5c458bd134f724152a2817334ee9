@@ -1,0 +1,36 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 23,29,190
+README.md
+  h_f0766e80fd3864 243
+apps/desktop/scripts/check-host.ts
+  h_f0766e80fd3864 12,29
+apps/desktop/window_boundary_test.go
+  h_f0766e80fd3864 46,57,86,89-90
+docs/adr/0006-shared-local-core.md
+  h_f0766e80fd3864 44
+docs/adr/0007-native-loop-and-client.md
+  h_f0766e80fd3864 19
+docs/adr/0008-project-index.md
+  h_f0766e80fd3864 23
+docs/adr/0010-batched-code-lookups.md
+  h_f0766e80fd3864 44
+docs/adr/0012-rust-cli-core-and-go-desktop-broker.md
+  h_f0766e80fd3864 5
+go.mod
+  h_f0766e80fd3864 17
+scripts/terminal/build.test.ts
+  h_f0766e80fd3864 6,23,30
+scripts/terminal/build.ts
+  h_f0766e80fd3864 2,4-5,7,10,34-38,40-41,45-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "19bd1cec569f5c458bd134f724152a2817334ee9",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
