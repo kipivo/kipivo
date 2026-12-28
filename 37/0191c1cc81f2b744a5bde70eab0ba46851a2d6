@@ -1,0 +1,66 @@
+.github/workflows/release.yml
+  h_2f444dd408c3f2 66
+ARCHITECTURE.md
+  h_2f444dd408c3f2 67,104,127,194
+apps/desktop/pi_test.go
+  h_2f444dd408c3f2 62,64
+apps/desktop/window_boundary_test.go
+  h_2f444dd408c3f2 55-60,93
+crates/core/src/serve.rs
+  h_2f444dd408c3f2 709,720-752,1809-1941
+docs/adr/0006-shared-local-core.md
+  h_2f444dd408c3f2 17,44
+docs/adr/0010-batched-code-lookups.md
+  h_2f444dd408c3f2 9
+docs/adr/0011-batched-project-reads.md
+  h_2f444dd408c3f2 11
+docs/desktop/architecture.md
+  h_2f444dd408c3f2 53
+docs/desktop/releases.md
+  h_2f444dd408c3f2 39
+go.mod
+  h_2f444dd408c3f2 25
+internal/host/changes.go
+  h_2f444dd408c3f2 191,205
+internal/host/changes_patch.go
+  h_2f444dd408c3f2 11,31-43,45-57,65,69-122,126-129,136,151,154-202,213,260,272-273,276
+internal/host/code_batch_test.go
+  h_2f444dd408c3f2 26-33
+internal/host/core_status.go
+  h_2f444dd408c3f2 8,16,18-19,21-22,25
+internal/host/diff_fallback.go
+  h_2f444dd408c3f2 1,4,10,12-26,28-119,121-124,126-132,136,142,150,154,169,179,188,201,205-206,226,228
+internal/host/file_metadata_darwin.go
+  h_2f444dd408c3f2 12-14,16,27
+internal/host/native_tools.go
+  h_2f444dd408c3f2 148
+internal/host/project_files_test.go
+  h_2f444dd408c3f2 224-234,243
+internal/host/runtime.go
+  h_2f444dd408c3f2 260
+internal/host/search_batch_test.go
+  h_2f444dd408c3f2 14-24,26,28
+internal/host/settings.go
+  h_2f444dd408c3f2 235-239
+internal/host/source_rust.go
+  h_2f444dd408c3f2 15
+internal/host/sources.go
+  h_2f444dd408c3f2 112
+internal/host/task_service.go
+  h_2f444dd408c3f2 152
+internal/host/workspace.go
+  h_2f444dd408c3f2 19,27
+internal/host/worktree_safety_test.go
+  h_2f444dd408c3f2 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "370191c1cc81f2b744a5bde70eab0ba46851a2d6",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
