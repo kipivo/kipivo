@@ -1,0 +1,24 @@
+ARCHITECTURE.md
+  h_f0766e80fd3864 186
+README.md
+  h_f0766e80fd3864 3-24,27,29,31-33,35,37,41-42,46,50,52-54,56,58-67,71,73,75-79
+docs/README.md
+  h_f0766e80fd3864 3,8,10-12,14-17,19,24,26,29,31-34,36,38,40,42-43,45,47
+docs/adr/0010-batched-code-lookups.md
+  h_f0766e80fd3864 5,44
+docs/adr/0011-batched-project-reads.md
+  h_f0766e80fd3864 32
+docs/cli.md
+  h_f0766e80fd3864 1,3,5,7-12,14,16,19-20,22-23,25-26,29,32-50,53,55,58-62,65,67,69-70,72,74,76,78,80,82,84,86,88,91-93,95-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e75b77d363baf5a906b4cbacaf9e49a52640d676",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
