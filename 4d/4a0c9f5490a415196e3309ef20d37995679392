@@ -1,0 +1,14 @@
+crates/core/src/serve/client.rs
+  h_2f444dd408c3f2 72-73,134-138,141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4d4a0c9f5490a415196e3309ef20d37995679392",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
