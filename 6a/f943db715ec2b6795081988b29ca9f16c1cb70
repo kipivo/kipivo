@@ -1,0 +1,22 @@
+internal/host/platform_windows_test.go
+  s_4d5092d357e491::t_761f94b5426a95 8,71-72,146-150,158-159,164
+  s_4d5092d357e491::t_1aac77172e707b 47-48,54-70,73-74,78-84,100-104,119-120,122-145,151-157,160-163
+internal/host/terminal_windows.go
+  s_4d5092d357e491::t_1fd64e1d828c75 4,111-112,117,123-135,208-209,211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6af943db715ec2b6795081988b29ca9f16c1cb70",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
