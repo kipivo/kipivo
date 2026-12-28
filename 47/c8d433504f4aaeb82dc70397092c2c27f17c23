@@ -1,0 +1,16 @@
+crates/agent/src/loop_runner.rs
+  h_2f444dd408c3f2 12,16,19-72,187-196,198-208,211,259-278,395-537
+crates/agent/src/sse.rs
+  h_2f444dd408c3f2 9-10,16-17,28-59,87-91,101,126-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "47c8d433504f4aaeb82dc70397092c2c27f17c23",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
