@@ -1,0 +1,33 @@
+Cargo.toml
+  s_67d6a57fca9452::t_5934c5997e2c09 42
+crates/cli/src/main.rs
+  s_67d6a57fca9452::t_c20774ff1ddbca 56-73,146-180,268-325
+crates/core/Cargo.toml
+  s_67d6a57fca9452::t_b4eb3a90640d21 18
+crates/core/src/db.rs
+  s_67d6a57fca9452::t_ee98ad0ada9f73 1-744
+crates/core/src/lib.rs
+  s_67d6a57fca9452::t_5c7401306cc0d9 5
+crates/core/src/serve.rs
+  s_67d6a57fca9452::t_27e11b8121eb89 16,28,36,39,42,58-59,65,149-152,157-229,274-277,279-282,285-289,300-301,312-313,317-350,354,360-461,661,667,779,802-814,840,1023,1025-1026,1041-1049,1051,1060,1175-1254,1283-1288,1304-1310,1312,1315,1320,1339,1341-1343,1391,1393-1395,1434,1436-1437,1462-1660
+internal/corews/client.go
+  s_67d6a57fca9452::t_29f6db9e61f998 44-55,57-62,74-80,99-105,294-374,514-540
+internal/corews/client_test.go
+  s_67d6a57fca9452::t_8dcf18961ac0c8 262-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f07f7fa19d1a14f3f27c810cdb6c5376c294ef69",
+  "prompts": {},
+  "sessions": {
+    "s_67d6a57fca9452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baed-1a61-7ad3-bfb2-3890cbbebe1e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
