@@ -1,0 +1,16 @@
+apps/desktop/src/features/workbench/command-palette.tsx
+  h_2f444dd408c3f2 17,180-191
+crates/cli/src/main.rs
+  h_2f444dd408c3f2 8,12-13,30-31,35-37,132,134,136-137,139,391-445,451,459-465,475,492,506,527-586,588,822-840,842-847,968-1024
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8617db28b716e1f9894c3654904220514e6a5c34",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
