@@ -1,0 +1,90 @@
+---
+title: Background tasks
+description: Schedule a read-only project update, save a reusable instruction and find the result in Notifications.
+---
+
+[Open a project and save a built-in model connection](/docs/desktop#first-chat). To prepare a weekly update, enter this in desktop chat and press **Send**.
+
+```text
+/schedule Every Monday at 9:15 am summarize meeting notes
+```
+
+1. Review the draft. Include the names of the files or folders the assistant should read. Each run starts with a fresh conversation.
+2. Check the project, model, time zone and next three dates. Choose **Save and enable**.
+3. Confirm the schedule and model in the system dialog. Cancel to keep editing the draft.
+4. Open **Background tasks → Routines**. Choose **Run now** to check the result without waiting until Monday. This extra run also asks for confirmation.
+
+<Callout type="warn" title="Recurring model charges">
+  Each run can send project contents to the approved provider and incur charges. Leave **Allow runs
+  after sign-out or exit** off unless you want this work to continue while Kipivo is closed.
+</Callout>
+
+## Choosing a schedule
+
+Use **Routines → New routine** for recurring work. For a single run, go to **Background tasks → New task**. Leave the start time empty to start now or choose a future time on this computer.
+
+| Repeat           | When it runs                                           |
+| ---------------- | ------------------------------------------------------ |
+| Daily            | At the selected local time                             |
+| Monday to Friday | On weekdays, including public holidays                 |
+| Weekly           | On one or more selected days                           |
+| Monthly          | On the selected day, skipping months without that date |
+| At an interval   | Every 5 to 10,080 elapsed minutes from activation      |
+
+Calendar schedules keep the time zone you choose. A missing daylight-saving time is skipped. A repeated time runs once at the earlier occurrence.
+
+## When you sign out or quit
+
+By default, tasks and routines run only while you have a desktop window open under the same account or as the same guest. Hiding a window in the tray keeps it open. Closing the last window or signing out interrupts an active run. Check the result before retrying. The provider may already have charged for the request.
+
+Queued tasks wait until you return. Routines keep their next deadline and use the missed-run setting below. Interrupted requests are never replayed automatically.
+
+To keep work running, select **Allow runs after sign-out or exit** in the editor and check the system dialog before confirming. Each routine run uses the saved choice. Existing tasks and routines start without this permission after an upgrade. Retries need new approval.
+
+The computer must be awake. After a reboot, open the desktop app to restart its local service.
+
+**Catch up once** combines missed runs into one. **Skip it** drops runs at least a minute late. A run that lasts past the next scheduled time skips the overlapping slot.
+
+## Starting from chat
+
+Start a message with `/schedule` to open a draft locally. If the time is unclear, choose it in the editor.
+
+Use plain text without attachments. If files are attached or the session is unverified, the command stays in the composer. Remove the attachments or verify the session and try again. Kipivo does not send the command to a model automatically.
+
+For a suggestion from the built-in assistant, choose **Review draft** before making changes. A draft needs your confirmation to become a task.
+
+Each run uses only the approved model connection. Background tasks have no browser, web search or interactive shell access. Recurring runs are always read-only.
+
+## Editing a separate copy
+
+For a one-time task, choose **Let the assistant edit a separate copy**. This requires local Git and at least one commit. Review the starting commit carefully. Uncommitted edits in your project stay behind.
+
+Kipivo creates a branch and a separate working folder. Leave its branch and commit unchanged during the run. The assistant edits files there without automatically committing, merging or pushing.
+
+Choose **Review changes** and inspect any files marked **Git ignored**. Save the changes you want to keep. **Remove copy** sends a clean working folder to the system trash and keeps its branch and saved answer.
+
+## Reusing instructions
+
+Open **Background tasks → Templates** and choose an example, or choose **Save as template** on a run. A saved template contains a title and an instruction. Choose a model and schedule when using it.
+
+| Placeholder   | Value                               |
+| ------------- | ----------------------------------- |
+| `$ARGUMENTS`  | Text you supply in the editor       |
+| `{{project}}` | The selected folder name            |
+| `{{date}}`    | The date in the routine's time zone |
+
+Keep credentials out of templates. The desktop stores tasks, templates and results in private, unencrypted files on this computer.
+
+## Finding results
+
+Select the bell to open **Notifications**. Select a notification to read the result or review a separate working copy. **Mark all as read** keeps the results.
+
+Use **Run history** on a routine to see just its runs. The desktop retains up to 12 runs per routine and 48 routine runs per account.
+
+Deleting a routine stops future work and keeps existing results. Deleting a run removes its notification.
+
+**Pause** stops future runs of one routine. Use **Runs → Cancel task** for an active run.
+
+**Pause queue** interrupts running work and pauses the desktop queue. If another account has a pending task or active routine, the app refuses the request. Check each account before an upgrade.
+
+If a connection has changed, edit the routine, select a saved model and confirm again. If the original project is gone, create a new routine from the intended folder.

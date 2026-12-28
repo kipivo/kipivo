@@ -1,0 +1,29 @@
+{
+  "name": "@kipivo/rpc",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. --project @kipivo/rpc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:*",
+    "@kipivo/contract": "workspace:*",
+    "@kipivo/db": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@orpc/zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

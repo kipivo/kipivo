@@ -1,0 +1,13 @@
+{
+  "title": "Kipivo",
+  "pages": [
+    "index",
+    "desktop",
+    "cli",
+    "tasks",
+    "getting-started",
+    "architecture",
+    "services",
+    "changelog"
+  ]
+}

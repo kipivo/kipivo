@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "**/bun.lock",
+    "**/Cargo.lock",
+    "skills-lock.json",
+    ".agents/skills/find-skills/**",
+    ".agents/skills/fumadocs/**",
+    ".agents/skills/systematic-debugging/**",
+    ".agents/skills/tanstack-start/**",
+    ".agents/skills/use-railway/**",
+    ".agents/skills/verification-before-completion/**",
+    ".agents/skills/vitest/**",
+    ".agents/skills/web-design-guidelines/**",
+    ".claude/skills/**",
+    ".agents/skills/orpc/**",
+    ".agents/skills/orpc-contract/**",
+    ".agents/skills/turborepo/**",
+    ".agents/skills/vercel-react-best-practices/**",
+    ".agents/skills/supabase-postgres-best-practices/**",
+    ".cursor/skills/**",
+    "**/routeTree.gen.ts",
+    "apps/desktop/src/bindings.gen.ts",
+    "apps/desktop/embed/**",
+    "packages/db/drizzle/**",
+    "**/.output/**",
+    "**/.nitro/**",
+    "**/dist/**",
+    "**/.cache/**",
+    "**/target/**"
+  ],
+  "sortImports": {
+    "newlinesBetween": false
+  },
+  "printWidth": 100
+}

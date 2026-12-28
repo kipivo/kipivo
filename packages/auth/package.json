@@ -1,0 +1,32 @@
+{
+  "name": "@kipivo/auth",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./client/desktop": "./src/client/desktop.ts",
+    "./proxy": "./src/proxy.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "test": "vitest run --project @kipivo/auth",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/config": "workspace:*",
+    "@kipivo/db": "workspace:*",
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

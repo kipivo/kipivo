@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Workspace"
+  short_description: "Maintain Bun + Node workspace, project skills, checks and CI"
+  default_prompt: "Use $kipivo-workspace to diagnose a failed workspace check and verify the fix."

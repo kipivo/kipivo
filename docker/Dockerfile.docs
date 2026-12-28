@@ -1,0 +1,28 @@
+FROM oven/bun:1.5.0-slim AS build
+WORKDIR /app
+
+COPY package.json bun.lock bunfig.toml tsconfig.json ./
+COPY apps/docs/package.json apps/docs/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/tsconfig/package.json packages/tsconfig/package.json
+COPY packages/ui/package.json packages/ui/package.json
+
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY apps/docs apps/docs
+COPY packages/tsconfig packages/tsconfig
+COPY packages/config packages/config
+COPY packages/ui packages/ui
+
+RUN bun run --filter docs build
+
+FROM oven/bun:1.5.0-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=::
+ENV PORT=3200
+
+COPY --from=build /app/apps/docs/.output /app/apps/docs/.output
+
+EXPOSE 3200
+CMD ["bun", "--no-env-file", "apps/docs/.output/server/index.mjs"]

@@ -1,0 +1,11 @@
+{
+  "name": "@kipivo/tsconfig",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./base.json": "./base.json",
+    "./node.json": "./node.json",
+    "./vite.json": "./vite.json",
+    "./react.json": "./react.json"
+  }
+}

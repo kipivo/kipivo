@@ -1,0 +1,69 @@
+---
+title: Use Kipivo in a terminal
+description: Install the CLI, connect a model, ask about a folder and undo a file change.
+---
+
+`kipivo ask` answers a single question. `kipivo repl` keeps context for follow-ups. Both start with read-only file tools and work independently of the desktop app.
+
+## Installation
+
+Download one terminal archive and its matching `.sha256` file into an empty directory. Verify the checksum before extracting.
+
+| System                         | Archive                      | Verification                                                                                                                 |
+| ------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Linux with glibc 2.34 or newer | `linux-x64` or `linux-arm64` | `sha256sum -c kipivo-*.tar.gz.sha256`                                                                                        |
+| Apple silicon                  | `darwin-arm64`               | `shasum -a 256 -c kipivo-*.tar.gz.sha256`                                                                                    |
+| Windows x64                    | `windows-x64.zip`            | Compare the hash from `Get-FileHash .\kipivo-*-windows-x64.zip -Algorithm SHA256` with the first field of the checksum file. |
+
+After a successful check, run `tar -xzf kipivo-*.tar.gz` on Linux or macOS, or extract the ZIP on Windows. Add the extracted directory to `PATH` and check `kipivo --version`.
+
+On an Intel Mac, [build the x64 archive from source](https://github.com/kipivo/kipivo/blob/canary/docs/cli.md#build-from-source). In a [development checkout](/docs/getting-started), use `bun run dev:cli --help` to inspect the CLI commands.
+
+## Model connections
+
+For a local OpenAI-compatible server without a key, replace `example` and `8080` with its model ID and port. The CLI ignores `KIPIVO_API_KEY` unless you pass the value explicitly.
+
+```sh
+kipivo provider add --name Local --model example --base-url http://127.0.0.1:8080/v1
+kipivo provider list
+kipivo config set --default-source Local
+```
+
+Check for `"hasKey": false` on the new connection. For remote models, use HTTPS and pipe a key into `kipivo provider add` with `--api-key-stdin`. See the [connection examples](https://github.com/kipivo/kipivo/blob/canary/docs/cli.md#connect-a-model).
+
+Without an explicit provider or default, the first connection in `kipivo provider list` receives the prompt. New entries go at the end. To choose a connection or replace a deleted default, run `kipivo config set --default-source <id>`.
+
+## Project questions
+
+Run these commands from a project you are comfortable sharing with the model. Review any files you attach. The model receives your prompt and the project context used for its answer.
+
+```sh
+kipivo ask --attach README.md "Summarize the setup steps"
+kipivo repl --provider Local
+```
+
+The REPL retains up to 20 successful exchanges within 512 KiB. Enter `/model` to list connections and `/exit` to quit.
+
+<Callout title="Switching connections starts a fresh read-only chat">
+  Use `/model <id>` to switch. The project and profile instructions stay in effect. A failed
+  switch preserves the current conversation and write setting. On the same connection, `/clear`
+  removes earlier messages and `/write off` disables edits.
+</Callout>
+
+To inspect code offline, use an absolute path for `--root`. From a repository root, run `kipivo git-status --root "$PWD"` in a POSIX shell or `kipivo git-status --root (Get-Location).Path` in PowerShell.
+
+## Editing and undo
+
+`--write` and `/write on` allow immediate edits. Each successful write prints an undo command. Stopping a turn leaves completed changes in place.
+
+Run `kipivo undo <receipt>` with the same profile. Undo checks the file for intervening changes. For several edits to one file, undo the newest first.
+
+## Profiles and local service
+
+The installed CLI defaults to `~/.kipivo/cli`. The source command defaults to `~/.kipivo/cli-dev`. To override either, set `KIPIVO_DATA_DIR` to a dedicated directory outside your project. Unix builds set its permissions to `0700`.
+
+Keep this directory private. It can contain plaintext model keys in `providers.json` and earlier file contents in `kipivo.sqlite3`. Chats stay in memory by default. A [desktop connection](/docs/desktop) uses a separate profile.
+
+For a local server, run `kipivo serve --port 4864 --ready-stdout` in one terminal and `kipivo repl --port 4864` in another with the same profile.
+
+The service stores task and routine records. To schedule execution, create and approve a [desktop task](/docs/tasks) separately. The [CLI reference](https://github.com/kipivo/kipivo/blob/canary/docs/cli.md) covers server diagnostics, request recovery and offline commands.

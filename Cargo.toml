@@ -1,0 +1,77 @@
+[workspace]
+members = [
+  "crates/core",
+  "crates/git",
+  "crates/analysis",
+  "crates/security",
+  "crates/agent",
+  "crates/cli",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[workspace.dependencies]
+kipivo-agent = { path = "crates/agent" }
+kipivo-analysis = { path = "crates/analysis" }
+kipivo-core = { path = "crates/core" }
+kipivo-git = { path = "crates/git" }
+kipivo-security = { path = "crates/security" }
+
+axum = { version = "0.8", features = ["ws", "json"] }
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+getrandom = "0.3"
+git2 = { version = "0.22.0", default-features = false, features = ["vendored-libgit2"] }
+grep-matcher = "0.1"
+grep-regex = "0.1"
+ignore = "0.4"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = [
+  "json",
+  "stream",
+  "rustls-tls",
+  "gzip",
+] }
+rustix = { version = "1", features = ["fs"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sse-core = { version = "0.3", default-features = false, features = ["std", "stream"] }
+tempfile = "3.27"
+tokio-util = { version = "0.7", features = ["rt"] }
+tokio-tungstenite = "0.29"
+tokio = { version = "1", features = [
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "sync",
+  "time",
+  "io-util",
+  "io-std",
+] }
+tree-sitter = "0.27"
+tree-sitter-go = "0.25"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
+uuid = { version = "1", features = ["v4"] }
+winapi-util = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+strip = true
+panic = "abort"
+trim-paths = "object"
+
+# Keep the helper small while optimizing libgit2's index and worktree scans.
+[profile.release.package.libgit2-sys]
+opt-level = 3

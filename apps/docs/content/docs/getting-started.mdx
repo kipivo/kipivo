@@ -1,0 +1,48 @@
+---
+title: Getting started
+description: Run Kipivo from a source checkout and choose which services to start.
+---
+
+Already have an archive? Follow the [desktop installation guide](/docs/desktop) or [terminal guide](/docs/cli). You only need the steps below to work from source.
+
+## Preparing a checkout
+
+Use the `canary` branch. The repository's `mise.toml` pins Bun 1.5.0, Node.js 24 and Go 1.27.3. Native builds also require Rust 1.101 or newer with Cargo. Install the Rust components `rustfmt` and `clippy` for native checks.
+
+Run these commands at the repository root.
+
+```sh
+bun install --frozen-lockfile
+bun run cli doctor
+```
+
+The diagnostic includes optional tools for other workflows. You can run Docs without Docker, PostgreSQL or a model key.
+
+## Starting a program
+
+Choose the command that matches your goal. Run each long-lived process in its own terminal.
+
+| Goal                    | Command                  | What starts                                                       |
+| ----------------------- | ------------------------ | ----------------------------------------------------------------- |
+| Open the desktop app    | `bun run dev:desktop`    | Native host, Rust helper and live WebView on macOS or Windows x64 |
+| Explore the CLI         | `bun run dev:cli --help` | Rust CLI on macOS, Windows x64 or Linux                           |
+| Edit a guide            | `bun run dev:docs`       | [Docs on port 3200](http://127.0.0.1:3200/docs)                   |
+| Work on the console     | `bun run dev:web`        | [Web on port 3100](http://127.0.0.1:3100) and API on port 3101    |
+| Run the API alone       | `bun run dev:api`        | API on port 3101                                                  |
+| Test the optional relay | `bun run dev:relay`      | Relay on port 3102                                                |
+
+If port 3101 is busy, check whether `dev:web` already started the API. For desktop sign-in with local services, start `dev:web` before `dev:desktop`. See [service addresses](/docs/services#service-addresses) to change ports.
+
+<Callout type="warn" title="Temporary development accounts">
+  With no configured `DATABASE_URL`, the development API uses an in-memory database. Restarting it
+  clears accounts and synced settings. Check the selected database before running any migration.
+</Callout>
+
+The development desktop uses `~/.kipivo/development`. The development CLI defaults to `~/.kipivo/cli-dev`. The installed programs use different directories. An empty connection list can mean you opened a different profile.
+
+## Checking a change
+
+- Run `bun run cli check docs` to check links, sidebar entries and documented Bun scripts.
+- Run `bun run --filter docs build` to compile public guides and check server-rendered pages.
+- Run `bun run check` for workspace checks, tests and builds.
+- On a supported desktop host, `bun run check:all` includes the workspace checks and native checks. For Rust changes on Linux, use `bun run cli check rust`.

@@ -1,0 +1,41 @@
+{
+  "name": "docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --no-env-file --bun vite",
+    "generate": "bun --bun tsr generate",
+    "build": "bun run generate && bun --bun vite build && bun --no-env-file scripts/check-pages.ts",
+    "start": "bun --no-env-file ../../scripts/workspace/start.ts docs",
+    "test": "vitest run --root ../.. --project docs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@kipivo/config": "workspace:*",
+    "@kipivo/ui": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "fumadocs-core": "17.0.6",
+    "fumadocs-ui": "17.0.6",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@tailwindcss/vite": "catalog:dev",
+    "@tanstack/router-cli": "catalog:dev",
+    "@types/bun": "catalog:dev",
+    "@types/mdx": "catalog:dev",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "fumadocs-mdx": "16.1.6",
+    "nitro": "catalog:dev",
+    "tailwindcss": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

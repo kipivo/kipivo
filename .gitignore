@@ -1,0 +1,71 @@
+# Dependencies
+node_modules/
+
+# Commit reviewed skills and aliases. postinstall links approved dependency skills locally.
+/.agents/skills/*
+!/.agents/skills/find-skills/
+!/.agents/skills/fumadocs/
+!/.agents/skills/kipivo-*
+!/.agents/skills/orpc/
+!/.agents/skills/orpc-contract/
+!/.agents/skills/systematic-debugging/
+!/.agents/skills/tanstack-start/
+!/.agents/skills/turborepo/
+!/.agents/skills/use-railway/
+!/.agents/skills/vercel-react-best-practices/
+!/.agents/skills/supabase-postgres-best-practices/
+!/.agents/skills/verification-before-completion/
+!/.agents/skills/vitest/
+!/.agents/skills/web-design-guidelines/
+/.claude/skills/*
+!/.claude/skills/find-skills
+!/.claude/skills/fumadocs
+!/.claude/skills/kipivo-*
+!/.claude/skills/orpc
+!/.claude/skills/orpc-contract
+!/.claude/skills/systematic-debugging
+!/.claude/skills/tanstack-start
+!/.claude/skills/turborepo
+!/.claude/skills/use-railway
+!/.claude/skills/vercel-react-best-practices
+!/.claude/skills/supabase-postgres-best-practices
+!/.claude/skills/verification-before-completion
+!/.claude/skills/vitest
+!/.claude/skills/web-design-guidelines
+
+# Build and test output
+dist/
+apps/desktop/embed/*
+!apps/desktop/embed/.gitkeep
+build/
+.output/
+.nitro/
+.mygo/
+.cache/
+.turbo/
+target/
+coverage/
+*.tsbuildinfo
+*.test
+*.out
+routeTree.gen.ts
+/packages/i18n/src/messages/*/*.d.json.ts
+.tanstack/
+.vite/
+playwright-report/
+test-results/
+
+# Local SQLite files
+*.db
+*.db-wal
+*.db-shm
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs and OS files
+*.log
+.DS_Store

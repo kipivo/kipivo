@@ -1,0 +1,4 @@
+{
+  "extends": "@kipivo/tsconfig/node.json",
+  "include": ["src", "drizzle.config.ts"]
+}

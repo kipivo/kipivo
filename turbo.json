@@ -1,0 +1,44 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["packages/tsconfig/*.json", "bunfig.toml"],
+  "globalEnv": ["KIPIVO_BUILD_PLATFORM"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "@kipivo/i18n#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": ["src/messages/*/*.d.json.ts"]
+    },
+    "web#generate": {
+      "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
+      "outputs": ["src/routeTree.gen.ts"]
+    },
+    "docs#generate": {
+      "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
+      "outputs": ["src/routeTree.gen.ts"]
+    },
+    "web#typecheck": { "dependsOn": ["^typecheck", "generate"] },
+    "docs#typecheck": { "dependsOn": ["^typecheck", "generate"] },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".output/**"]
+    },
+    "desktop#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["index.html", "src/**", "scripts/web.config.ts", "package.json", "tsconfig.json"],
+      "outputs": ["embed/app/**"]
+    },
+    "web#build": {
+      "dependsOn": ["^build", "generate"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/assets/brand/web/**"],
+      "outputs": [".output/**"]
+    },
+    "docs#build": {
+      "dependsOn": ["^build", "generate"],
+      "inputs": ["$TURBO_DEFAULT$", "content/**", "source.config.ts"],
+      "outputs": [".output/**"]
+    },
+    "test": { "cache": false },
+    "bundle": { "cache": false }
+  }
+}

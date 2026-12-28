@@ -1,0 +1,38 @@
+---
+title: Changelog
+description: Recent changes to the desktop app, terminal client, web console and services.
+---
+
+## Unreleased
+
+### Desktop installation
+
+macOS builds now keep the app inside the ZIP to avoid a duplicate entry in Spotlight. Windows builds include the app icon in the executable. See [installation and upgrades](/docs/desktop#installation).
+
+### Saved chats and scheduled work
+
+[Deleting history](/docs/desktop#saved-chats) preserves drafts and unsaved file edits in the current window. Reopen the original folder before changing accounts or closing the window.
+
+[Tasks and routines](/docs/tasks#when-you-sign-out-or-quit) now require an open desktop session by default. To allow a routine to continue after sign-out or exit, edit the routine and confirm the new setting.
+
+### Web search
+
+Guests using an official DeepSeek connection can [search the web](/docs/desktop#checking-a-web-search) with their model key when the site confirms search is enabled. Signed-in users can set an [account search key](/docs/services#deepseek-search-keys) for other models. The activity list distinguishes web lookups from local project searches.
+
+### Terminal sessions
+
+The [terminal client](/docs/cli) keeps a bounded conversation in the REPL. Interrupted responses stay out of later prompts. A successful file write prints a receipt for `kipivo undo`.
+
+Adding a model preserves the existing default. Scripts using `KIPIVO_API_KEY` must now supply it explicitly through `--api-key-stdin`. Existing connections keep their saved keys. Switching connections in the REPL clears conversation history and turns off writes.
+
+### Website updates
+
+The web console and documentation site now check for new versions independently. Finish any unsaved edits before choosing **Refresh**. Choose **Later** to dismiss the notice for that version.
+
+### Service checks
+
+Checkout migrations stop if development settings disagree with the root database URL. An exported `DATABASE_URL` selects the target explicitly. The [services guide](/docs/services) covers environment diagnostics, deployment versions and readiness probes. When upgrading, keep the existing encryption key and move it to `CREDENTIALS_KEY`.
+
+### Documentation
+
+Direct links now load the published stylesheet before JavaScript starts. The sidebar stays available when you switch articles or use browser history.

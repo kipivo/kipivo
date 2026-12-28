@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Web"
+  short_description: "Build routes, account views and localized web UI"
+  default_prompt: "Use $kipivo-web to check language selection and session state when the console reloads."

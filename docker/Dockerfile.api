@@ -1,0 +1,38 @@
+FROM oven/bun:1.5.0-slim AS build
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml tsconfig.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY packages/auth/package.json packages/auth/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/contract/package.json packages/contract/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/protocol/package.json packages/protocol/package.json
+COPY packages/rpc/package.json packages/rpc/package.json
+COPY packages/tsconfig/package.json packages/tsconfig/package.json
+
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY apps/api apps/api
+COPY packages/auth packages/auth
+COPY packages/config packages/config
+COPY packages/contract packages/contract
+COPY packages/db packages/db
+COPY packages/protocol packages/protocol
+COPY packages/rpc packages/rpc
+COPY packages/tsconfig packages/tsconfig
+
+RUN bun run --filter api build
+RUN bun build packages/db/src/migrate.ts --target=bun --minify --outfile=/tmp/db-runtime/src/migrate.mjs && \
+    cp -R packages/db/drizzle /tmp/db-runtime/drizzle
+
+FROM oven/bun:1.5.0-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=::
+ENV PORT=3101
+
+COPY --from=build /app/apps/api/.output /app/apps/api/.output
+COPY --from=build /tmp/db-runtime /app/packages/db
+
+EXPOSE 3101
+CMD ["bun", "--no-env-file", "apps/api/.output/server/index.mjs"]

@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Desktop build runner
+        type: choice
+        options: [windows-2025, macos-15, all]
+        default: windows-2025
+      package:
+        description: Upload the verified desktop archive
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}-${{ inputs.runner || 'all' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  build:
+    name: Desktop (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ (github.event_name == 'push' || inputs.runner == 'all') && fromJSON('["windows-2025","macos-15"]') || fromJSON(format('["{0}"]', inputs.runner || 'windows-2025')) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Test desktop on macOS
+        if: runner.os == 'macOS'
+        run: bun run test --project desktop
+      - name: Check desktop Go host, Rust workspace, and bindings
+        if: runner.os == 'macOS'
+        run: bun run cli check desktop
+      - name: Check Rust workspace on Windows
+        if: runner.os == 'Windows'
+        run: bun run cli check rust
+      - name: Test Windows release layout and inputs
+        if: runner.os == 'Windows'
+        run: >-
+          bun run test --project desktop
+          windows.test.ts target.test.ts bump-build.test.ts
+          release-manifest.test.ts release-inputs.test.ts
+      - name: Check Windows profile, locks and terminal
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: "0"
+        run: go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Client|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host ./internal/client
+      - name: Build desktop archive
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://mygo.kipivo.com' }}
+        run: bun run build:desktop
+      - name: Verify desktop archive
+        id: verified
+        run: bun run cli desktop verify-bundle
+      - name: Build and exercise the terminal archive
+        if: github.event_name == 'push'
+        run: bun run build:cli
+      - name: Upload terminal archive
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: kipivo-terminal-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            crates/cli/dist/*.tar.gz
+            crates/cli/dist/*.zip
+            crates/cli/dist/*.sha256
+          if-no-files-found: error
+      - name: Upload desktop archive
+        id: upload
+        if: github.event_name == 'push' || inputs.package
+        uses: actions/upload-artifact@v7
+        with:
+          name: kipivo-${{ runner.os == 'Windows' && 'windows' || 'macos' }}-${{ runner.arch }}
+          path: |
+            ${{ steps.verified.outputs.zip }}
+            ${{ steps.verified.outputs.manifest }}
+          if-no-files-found: error
+
+  linux-terminal:
+    name: Linux terminal (${{ matrix.runner }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.runner }}
+    # Link on the minimum supported libc. Even weak pidfd imports on
+    # Ubuntu 24.04 can otherwise make the loader require GLIBC_2.39.
+    container: quay.io/rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - name: Install native build and archive tools
+        run: |
+          dnf -y --setopt=install_weak_deps=False install gcc gcc-c++ make git-core gzip tar unzip xz zstd pkgconf-pkg-config binutils
+          test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.34"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test Rust libraries and helper on Linux
+        run: bun run cli check rust test
+      - name: Verify the Linux terminal archive and glibc 2.34 baseline
+        run: bun run build:cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kipivo-terminal-Linux-${{ runner.arch }}
+          path: |
+            crates/cli/dist/*.tar.gz
+            crates/cli/dist/*.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build, linux-terminal]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kipivo-*
+          merge-multiple: true
+          path: dist
+      - name: Attach desktop and terminal archives to the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes dist/*.zip dist/*.release.json dist/*.tar.gz dist/*.sha256

@@ -1,0 +1,32 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --no-env-file --preload ../../scripts/workspace/private-env.ts --bun vite",
+    "build": "bun --bun vite build",
+    "start": "bun --no-env-file ../../scripts/workspace/start.ts api",
+    "test": "vitest run --root ../.. --project api",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:*",
+    "@kipivo/config": "workspace:*",
+    "@kipivo/contract": "workspace:*",
+    "@kipivo/db": "workspace:*",
+    "@kipivo/rpc": "workspace:*",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/protocol": "workspace:*",
+    "@kipivo/tsconfig": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@types/node": "catalog:dev",
+    "nitro": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

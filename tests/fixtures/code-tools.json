@@ -1,0 +1,43 @@
+[
+  {
+    "name": "find_symbol",
+    "input": { "query": "ToT" },
+    "output": "invoice.ts:2 [definition total] export function total() { return rate() }\n"
+  },
+  {
+    "name": "find_definition",
+    "input": { "query": "total", "path": "invoice.ts" },
+    "output": "invoice.ts:2 [definition total] export function total() { return rate() }\n"
+  },
+  {
+    "name": "find_references",
+    "input": { "query": "total", "offset": 0 },
+    "output": "invoice.ts:3 [call total in receipt] export function receipt() { return total() }\n"
+  },
+  {
+    "name": "find_callers",
+    "input": { "query": "total" },
+    "output": "invoice.ts:3 [call total in receipt] export function receipt() { return total() }\n"
+  },
+  {
+    "name": "find_imports",
+    "input": { "path": "invoice.ts" },
+    "output": "invoice.ts:1 [import ./rates] import { rate } from './rates'\n"
+  },
+  {
+    "name": "batch_lookup",
+    "input": {
+      "queries": [
+        { "op": "find_definition", "query": "total" },
+        { "op": "find_callers", "query": "missing" },
+        { "op": "find_callers", "query": "total", "offset": 0 }
+      ]
+    },
+    "output": "[1] find_definition\ninvoice.ts:2 [definition total] export function total() { return rate() }\n[2] find_callers\nNo matches.\n[3] find_callers\ninvoice.ts:3 [call total in receipt] export function receipt() { return total() }\n"
+  },
+  {
+    "name": "project_context",
+    "input": { "path": "invoice.ts", "maxBytes": 512 },
+    "output": "invoice.ts:1-4 [current]\nimport { rate } from './rates'\nexport function total() { return rate() }\nexport function receipt() { return total() }\n// total()\nrates.ts:1-1 [dependency]\nexport function rate() { return 0.25 }\n"
+  }
+]

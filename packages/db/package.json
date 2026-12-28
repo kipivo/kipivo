@@ -1,0 +1,34 @@
+{
+  "name": "@kipivo/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./credentials": "./src/credentials.ts",
+    "./preferences": "./src/preferences.ts",
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "db:generate": "bun --bun drizzle-kit generate",
+    "db:check": "bun --bun drizzle-kit check",
+    "db:migrate": "bun run --cwd ../.. cli db migrate",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/config": "workspace:*",
+    "@voidmix/drizzle": "catalog:",
+    "@voidmix/env": "catalog:",
+    "drizzle-orm": "catalog:",
+    "postgres": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "catalog:dev",
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "drizzle-kit": "catalog:dev",
+    "oxc-parser": "catalog:dev",
+    "typescript": "catalog:dev"
+  }
+}

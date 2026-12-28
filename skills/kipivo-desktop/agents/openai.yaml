@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kipivo Desktop"
+  short_description: "Trace agent sessions, native UI and macOS packaging"
+  default_prompt: "Use $kipivo-desktop to trace a turn from the WebView to its agent and verify cancellation in a disposable workspace."

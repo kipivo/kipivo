@@ -1,0 +1,13 @@
+{
+  "extends": "@kipivo/tsconfig/node.json",
+  "include": [
+    "scripts/**/*.ts",
+    "internal/host/**/*.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "tests/**/*.ts"
+  ],
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  }
+}

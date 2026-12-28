@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    ".agents/skills/find-skills/**",
+    ".claude/skills/**",
+    ".agents/skills/orpc/**",
+    ".agents/skills/orpc-contract/**",
+    ".agents/skills/turborepo/**",
+    ".agents/skills/vercel-react-best-practices/**",
+    ".agents/skills/supabase-postgres-best-practices/**",
+    ".cursor/skills/**",
+    "**/routeTree.gen.ts",
+    "apps/desktop/src/bindings.gen.ts",
+    "apps/desktop/embed/**",
+    "packages/db/drizzle/**",
+    "**/.output/**",
+    "**/.nitro/**",
+    "**/dist/**",
+    "**/.cache/**",
+    "**/target/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "packages/{contract,i18n,protocol,rpc,ui}/src/**/*.{ts,tsx}",
+        "packages/auth/src/client.ts",
+        "apps/desktop/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.{test,spec}.{ts,tsx}",
+        "**/test-support/**",
+        "packages/i18n/src/server.ts",
+        "packages/rpc/src/server.ts",
+        "packages/rpc/src/server/**",
+        "packages/ui/src/vite.ts"
+      ],
+      "plugins": ["eslint", "import"],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*", "bun", "bun:*"]
+          }
+        ]
+      }
+    }
+  ]
+}

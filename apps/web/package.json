@@ -1,0 +1,39 @@
+{
+  "name": "web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --no-env-file --bun vite",
+    "build": "bun --bun vite build",
+    "start": "bun --no-env-file ../../scripts/workspace/start.ts web",
+    "generate": "bun --bun tsr generate",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project web"
+  },
+  "dependencies": {
+    "@kipivo/auth": "workspace:*",
+    "@kipivo/config": "workspace:*",
+    "@kipivo/contract": "workspace:*",
+    "@kipivo/i18n": "workspace:*",
+    "@kipivo/rpc": "workspace:*",
+    "@kipivo/ui": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@tailwindcss/vite": "catalog:dev",
+    "@tanstack/router-cli": "catalog:dev",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "nitro": "catalog:dev",
+    "tailwindcss": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

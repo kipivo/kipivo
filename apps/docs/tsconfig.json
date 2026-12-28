@@ -1,0 +1,7 @@
+{
+  "extends": "@kipivo/tsconfig/react.json",
+  "include": ["scripts/**/*.ts", "src", "vite.config.ts", "source.config.ts"],
+  "compilerOptions": {
+    "types": ["bun", "vite/client", "node", "@tanstack/react-start"]
+  }
+}

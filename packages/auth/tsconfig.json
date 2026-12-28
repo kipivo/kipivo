@@ -1,0 +1,7 @@
+{
+  "extends": "@kipivo/tsconfig/node.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  }
+}

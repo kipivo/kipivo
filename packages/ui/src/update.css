@@ -1,0 +1,44 @@
+.kipivo-update {
+  position: fixed;
+  z-index: 40;
+  inset-inline-end: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  flex-wrap: wrap;
+  max-width: min(30rem, calc(100vw - 2rem));
+  border: 1px solid var(--color-line, var(--color-fd-border));
+  border-radius: 1rem;
+  background: var(--color-surface, var(--color-fd-card));
+  color: var(--color-ink, var(--color-fd-foreground));
+  box-shadow: 0 6px 32px #0002;
+  padding: 0.875rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.kipivo-update > div {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.kipivo-update button {
+  cursor: pointer;
+  padding: 0.5rem 0.875rem;
+  font-weight: 500;
+  border-radius: 0.625rem;
+}
+
+.kipivo-update button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.kipivo-update button:last-child {
+  background: var(--color-ink, var(--color-fd-primary));
+  color: var(--color-surface, var(--color-fd-primary-foreground));
+}

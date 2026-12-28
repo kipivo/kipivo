@@ -1,0 +1,5 @@
+{
+  "extends": "@kipivo/tsconfig/node.json",
+  "compilerOptions": { "types": ["bun", "node"] },
+  "include": ["*.ts"]
+}

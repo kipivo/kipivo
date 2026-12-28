@@ -1,0 +1,26 @@
+{
+  "name": "@kipivo/config",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./services": "./src/services.ts",
+    "./database": "./src/database.ts",
+    "./deployment": "./src/deployment.ts",
+    "./env": "./src/env.ts",
+    "./proxy": "./src/proxy.ts"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. --project @kipivo/config",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@voidmix/env": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --no-env-file ../../scripts/workspace/start.ts relay --dev",
+    "build": "bun build src/index.ts --target=bun --minify --outfile=dist/index.mjs",
+    "start": "bun --no-env-file ../../scripts/workspace/start.ts relay",
+    "test": "vitest run --root ../.. --project relay",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kipivo/config": "workspace:*",
+    "@kipivo/protocol": "workspace:*",
+    "ws": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "@types/ws": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

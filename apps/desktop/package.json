@@ -1,0 +1,44 @@
+{
+  "name": "desktop",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "cli": "node --import ../../scripts/workspace/typescript.ts scripts/cli.ts",
+    "dev": "bun run cli dev",
+    "build": "vite build --config scripts/web.config.ts",
+    "prepare:host": "bun run cli runtime && bun run build",
+    "bundle": "bun run cli bundle",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "test": "vitest run --project desktop",
+    "check:desktop": "bun run prepare:host && bun run cli check-host && bun run --cwd ../.. cli check rust",
+    "test:e2e": "bun run prepare:host && bun run cli e2e"
+  },
+  "dependencies": {
+    "@tanstack/react-hotkeys": "catalog:",
+    "@xterm/addon-fit": "catalog:",
+    "@xterm/xterm": "catalog:",
+    "lucide-react": "catalog:",
+    "mygo-runtime": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-markdown": "catalog:",
+    "remark-gfm": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/config": "workspace:*",
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/bun": "catalog:dev",
+    "@types/node": "catalog:dev",
+    "@types/react": "catalog:dev",
+    "@types/react-dom": "catalog:dev",
+    "@types/semver": "catalog:dev",
+    "@vitejs/plugin-react": "catalog:dev",
+    "citty": "catalog:dev",
+    "semver": "catalog:dev",
+    "smol-toml": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vite": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

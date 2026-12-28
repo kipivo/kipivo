@@ -1,0 +1,22 @@
+{
+  "name": "@kipivo/protocol",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tasks": "./src/tasks.ts",
+    "./relay": "./src/relay.ts"
+  },
+  "scripts": {
+    "test": "vitest run --project @kipivo/protocol",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kipivo/tsconfig": "workspace:*",
+    "@types/node": "catalog:dev",
+    "typescript": "catalog:dev",
+    "vitest": "catalog:dev"
+  }
+}

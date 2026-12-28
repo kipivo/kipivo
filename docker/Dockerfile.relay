@@ -1,0 +1,27 @@
+FROM oven/bun:1.5.0-slim AS build
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml tsconfig.json ./
+COPY apps/relay/package.json apps/relay/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/protocol/package.json packages/protocol/package.json
+COPY packages/tsconfig/package.json packages/tsconfig/package.json
+
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY apps/relay apps/relay
+COPY packages/config packages/config
+COPY packages/protocol packages/protocol
+COPY packages/tsconfig packages/tsconfig
+
+RUN bun run --filter relay build
+
+FROM oven/bun:1.5.0-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=::
+ENV PORT=3102
+
+COPY --from=build /app/apps/relay/dist/index.mjs /app/apps/relay/dist/index.mjs
+
+EXPOSE 3102
+CMD ["bun", "--no-env-file", "apps/relay/dist/index.mjs"]

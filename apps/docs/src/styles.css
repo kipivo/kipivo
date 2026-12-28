@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "@kipivo/ui/update.css";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --font-sans:
+    "Onest", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--color-fd-background);
+}
+
+.fd-root {
+  isolation: isolate;
+}

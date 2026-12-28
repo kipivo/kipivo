@@ -1,0 +1,75 @@
+---
+title: Use Kipivo on desktop
+description: Install the desktop app, connect a model and check what it can read, change or send.
+---
+
+You can open a project and chat as a guest. Choose a folder whose contents you can share with your model provider. Even a read-only question can send project text to a remote model.
+
+## Installation
+
+Choose the desktop ZIP and matching `.release.json` from the same trusted build. To check download integrity, compare the ZIP's SHA-256 with `archive.sha256` in the manifest.
+
+| Platform       | Installation                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Apple silicon  | Extract the `macOS-arm64` ZIP and move `Kipivo.app` to Applications.                                                  |
+| Intel Mac      | Build the `macOS-x64` ZIP on an Intel Mac. The release workflow builds for Apple silicon.                             |
+| Windows 11 x64 | Extract the `Windows-x64` ZIP and run `Kipivo.exe` with WebView2 installed. Keep `Helpers` and `Resources` beside it. |
+| Linux          | Use the [terminal client](/docs/cli).                                                                                 |
+
+The macOS app has an ad hoc signature and no Apple notarization. The Windows build is unsigned. Check the source of the archive before opening it.
+
+To build from a [source checkout](/docs/getting-started), run `bun run build:desktop` on the target platform. Find the ZIP in `apps/desktop/dist`. On macOS the app stays inside the ZIP to avoid an extra copy in Spotlight.
+
+## Upgrades and profiles
+
+Save edits, pause [background work](/docs/tasks) and quit the app before replacing it. Back up the old app and its data separately. Protect profile backups because `providers.json` stores model keys in plain text.
+
+The installed app uses `~/.kipivo/desktop`. Running `bun run dev:desktop` uses `~/.kipivo/development`. The [CLI has its own profile](/docs/cli). Here `~` means your home directory.
+
+If an older installation used another directory, installing the app does not import that profile. Keep the original data until you have checked your projects, models and saved chats in the new app.
+
+## First chat
+
+1. Choose **Open project** and select a folder.
+2. Open **Settings → Models**. Under **Add model**, select a preset and enter its API key if required. For a custom endpoint, review the model ID, protocol and base URL in **Advanced options**.
+3. Choose **Test connection**, then **Save and use**.
+4. Select **Ask only** and ask “Which file starts this app? Show the path and explain how you found it.”
+
+## Checking a web search
+
+Select the **DeepSeek** preset and leave **DeepSeek web search** on. In a foreground chat, ask “Search the web for today's weather in Beijing. Include the observation time and source URL.”
+
+Look for **Search the web** in the activity list. **Search project** reads local files. Copy the source URL from the answer and check its location, date and observation time before relying on the forecast.
+
+- **Guest.** The official connection at `https://api.deepseek.com/v1` can use its saved model key. Before each lookup, the desktop checks that your Kipivo site allows search. The check sends no query or key. If the site is unreachable, search stops. In development, run `bun run dev:web` to start the site and API. Giving a proxy connection the name DeepSeek does not enable this route.
+- **Signed in.** Check **Settings → Account → DeepSeek web search** for the [account search key](/docs/services#deepseek-search-keys). The official connection can use its own key only when the service explicitly reports a missing account key.
+
+A timeout, expired session or rate limit stops the lookup. Queries go to DeepSeek and may incur charges. Turn off **DeepSeek web search** on the model connection to disable both routes.
+
+## File changes and external tools
+
+For built-in models, use **Review before changing** to inspect proposed edits. **Change automatically** allows writes after approval.
+
+Stopping a reply leaves completed writes in place. Inspect **Changes → Recent automatic changes** before leaving the chat. **Undo changes** requires the affected files to still match the last batch.
+
+In **Settings → Local tools**, enable only programs you trust. Check the executable and project before approving a prompt. External programs run as your OS user and can have broader access than the built-in assistant.
+
+- Codex in workspace-write mode can run commands and use temporary files.
+- Pi can read beyond the project. Its shell tools are disabled.
+- ACP agents need separate approval for file writes and supported commands. On Windows, ACP terminal commands are unavailable.
+
+## Saved chats
+
+Turn on **Settings → Data & privacy → Save chats on this computer** to store chat text and project paths in private, unencrypted files.
+
+Guests and signed-in accounts have separate histories and task lists. Model connections and local tool settings are shared within the desktop profile. Signing in can sync preferences, including custom instructions. Keep secrets out of those instructions.
+
+Confirming **Delete history** turns off saving and deletes saved chats for the current account or guest. Current chats stay in memory until you leave the project. [Background tasks](/docs/tasks) have their own records.
+
+<Callout type="warn" title="Recover drafts before closing the window">
+  Drafts and unsaved file edits stay in this window only. To recover work from another project,
+  select its original folder in the project picker. Look for **Draft** in the sidebar and **Unsaved
+  changes** in **Files**. Save your work before changing accounts or closing the window.
+</Callout>
+
+With history off, **Discard and switch** clears the project you are leaving, including its drafts and edits. Choose **Cancel** to keep working. If you reach the memory limit with history on, save file edits or finish drafts in the current project before switching.

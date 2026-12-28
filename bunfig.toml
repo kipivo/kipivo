@@ -1,0 +1,4 @@
+[install]
+linker = "isolated"
+minimumReleaseAge = 21600
+minimumReleaseAgeExcludes = ["@voidmix/*"]

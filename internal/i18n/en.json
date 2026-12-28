@@ -1,0 +1,481 @@
+{
+  "CLI": {
+    "Confirm": {
+      "Task": "Run this read-only task? The model can read project files and charge for the run.",
+      "Worktree": "Create a Git working copy and allow edits there? Model usage may incur charges.",
+      "Unlink": "Unlink this missing working copy from the task? Keep the branch and all files.",
+      "Routine": "Enable recurring read-only access? Each run can send files to this model and incur charges, even after exit.",
+      "Apply": "Apply this reviewed change once?",
+      "Write": "Allow the model to create and edit files in this project for this chat?",
+      "Undo": "Undo the last batch of edits?",
+      "Switch": "Switch project and clear this conversation?"
+    },
+    "Chat": {
+      "DraftOnly": "Draft only (not scheduled)",
+      "Review": "Review edits",
+      "DraftReady": "Saved as a draft. Use /draft to review or /chat to ask instead.",
+      "Mode": "Mode",
+      "New": "New conversation",
+      "Discarded": "Draft discarded",
+      "Confirm": "Confirm [y/N]"
+    },
+    "Models": {
+      "Empty": "No models yet. Run kipivo models add --help.",
+      "Manage": "Manage saved model connections",
+      "Add": "Save a model. Pipe secrets via --key-stdin.",
+      "Engine": "pi or go (OpenAI Chat Completions)",
+      "Remove": "Remove a saved connection",
+      "ConfirmRemove": "Remove model?",
+      "Removed": "Removed",
+      "Saved": "Saved"
+    },
+    "Code": {
+      "Explore": "Explore project code without a model",
+      "Files": "Find files by name",
+      "Search": "Search project text",
+      "Symbols": "Find symbols by partial name",
+      "Definition": "Find exact declarations",
+      "References": "Find identifier uses",
+      "Callers": "Find direct calls and enclosing functions",
+      "Imports": "Find imports by module or file",
+      "Batch": "Run 1–16 lookups in one scan. Use symbols, definition, references, callers or imports, e.g. definition:total callers:total",
+      "BatchContinue": "Continue this lookup with code %s and --offset %d\n",
+      "Context": "Select relevant code within a byte budget",
+      "Continue": "Continue with --offset %d\n",
+      "Limited": "Some results were omitted.\n",
+      "Empty": "No matches.",
+      "MaxBytes": "UTF-8 bytes including headings (512–12288)",
+      "Offset": "Zero-based result offset",
+      "Regex": "Use Rust regular expressions",
+      "IgnoreCase": "Ignore case",
+      "Path": "Restrict the query to this relative file",
+      "Current": "Current project-relative source file"
+    },
+    "Error": {
+      "Invalid": "Check the arguments or use --help.",
+      "Denied": "Not approved. Confirm in an interactive terminal.",
+      "NotFound": "No unique match. Check the name or ID.",
+      "NoModel": "Connect a model with kipivo models add or /connect.",
+      "Config": "Check your connection and select a model again with /model or --model.",
+      "FailedRequest": "The model request failed. Check the connection and model.",
+      "Project": "Choose a project folder outside your private profile.",
+      "Core": "Cannot connect to the local core. Restart kipivo serve for this profile.",
+      "Runtime": "Runtime components are missing or incompatible. Install the CLI and Helpers from the same release.",
+      "RequestConflict": "This request ID belongs to different input.",
+      "RequestPending": "Request already in progress. Check kipivo requests ID.",
+      "RequestRecorded": "Already processed. Check kipivo requests ID. Chat text stays with its client.",
+      "RequestUnknown": "Outcome unknown. Check the original client before starting another request.",
+      "Busy": "Another operation or worker is active.",
+      "Capacity": "The request or task history reached its limit.",
+      "Timeout": "The request timed out.",
+      "Stopped": "Stopped.",
+      "Stale": "The item changed. Refresh and try again.",
+      "Task": "Check the task status and running service.",
+      "CopyLinked": "Review the copy with changes --task. After removing it with Git, run tasks release ID.",
+      "CopyInvalid": "Check the Git working copy before continuing.",
+      "Git": "Install Git and use a repository with a commit.",
+      "Schedule": "Specify a valid future time and time zone with --zone. Try schedule --help.",
+      "Conflict": "File changed. Review the latest diff before applying.",
+      "Patch": "The patch is invalid or no longer pending.",
+      "Repository": "Open a Git project to inspect changes.",
+      "File": "This file cannot be previewed.",
+      "Profile": "Check the permissions on the private profile.",
+      "NewChat": "Start a fresh conversation with /new.",
+      "Failed": "Operation failed. Check your inputs and local configuration.",
+      "Metadata": "The file’s permissions or attributes could not be preserved."
+    },
+    "Command": {
+      "Root": "Chat with your project",
+      "Examples": "  kipivo\n  kipivo -p \"Summarize this project\"\n  kipivo models add --help\n  kipivo schedule --dry-run \"Every Monday at 9 am prepare a report\"",
+      "Project": "project directory",
+      "Model": "model name or ID",
+      "JSON": "machine-readable output, no prompts",
+      "RequestID": "Stable operation ID, 8–64 letters, digits, _ or -",
+      "Print": "answer once and exit",
+      "Chat": "Ask once or read stdin",
+      "Serve": "Share the local core and run the task queue in the foreground"
+    },
+    "Feedback": {
+      "Undone": "Undone"
+    },
+    "Schedule": {
+      "Add": "Approve a one-time task",
+      "Plan": "Preview or approve a local schedule",
+      "DryRun": "preview only, no provider request",
+      "Worktree": "request a separate writable Git working copy",
+      "Preview": "Preview only",
+      "Separate": "Separate Git working copy",
+      "Paused": "Paused",
+      "Routines": "Recurring tasks and run history",
+      "Delete": "Delete schedule? Saved results remain.",
+      "Removed": "Removed",
+      "Examples": "  kipivo schedule --dry-run \"Every weekday at 9 am summarize progress\"\n  kipivo schedule --repeat weekly --days 1,5 --time 09:00 --zone Asia/Shanghai \"Summarize notes\""
+    },
+    "Template": {
+      "Manage": "Manage reusable instructions",
+      "Delete": "Delete template?",
+      "Removed": "Removed"
+    },
+    "Task": {
+      "Empty": "No entries.",
+      "Unavailable": "Result is unavailable.",
+      "Manage": "Background runs and results",
+      "Release": "Unlink a working copy already removed with Git",
+      "Unlinked": "Unlinked",
+      "Delete": "Delete result?",
+      "Removed": "Removed",
+      "Requests": "Check a request without replaying it",
+      "Notifications": "Read completed task notifications",
+      "Read": "Open result and mark it read",
+      "ReadAll": "Mark current results read",
+      "MarkedRead": "Marked as read.",
+      "Show": "Read a result",
+      "Wait": "Wait for completion",
+      "Cancel": "Cancel a pending run",
+      "Retry": "Approve a new run",
+      "Remove": "Delete a finished run"
+    },
+    "Service": {
+      "Manage": "Inspect, resume or pause the queue",
+      "Idle": "Idle",
+      "Paused": "Paused",
+      "Running": "Running",
+      "Shared": " · Shared core",
+      "Changes": "Inspect local changes or a task working copy"
+    },
+    "Status": {
+      "Queued": "queued",
+      "Running": "running",
+      "Review": "review",
+      "Done": "done",
+      "Failed": "failed",
+      "Canceled": "canceled",
+      "Interrupted": "interrupted",
+      "Canceling": "canceling",
+      "Provisioning": "provisioning",
+      "Interrupting": "interrupting"
+    },
+    "Flag": {
+      "Name": "display name",
+      "Model": "model ID",
+      "BaseURL": "API base URL",
+      "API": "API protocol",
+      "Context": "context tokens",
+      "Key": "read API key from stdin",
+      "TaskID": "task ID",
+      "TaskTitle": "task title",
+      "At": "one-time RFC3339 timestamp with offset",
+      "Template": "saved template ID",
+      "Args": "literal template arguments",
+      "Zone": "IANA time zone (defaults to the --at offset or local zone)",
+      "Days": "weekly days, e.g. 1,3,5 (Sunday = 0)",
+      "Day": "monthly day 1–31",
+      "Minutes": "interval 5–10080",
+      "Skip": "skip missed runs instead of catching up once",
+      "TemplateTitle": "template title",
+      "Profile": "profile (prod | dev)",
+      "Language": "display language (en | zh-CN)",
+      "Mode": "access mode (ask | review | auto)",
+      "Repeat": "repeat rule (daily | weekdays | weekly | monthly | interval)",
+      "Time": "local time (HH:mm)"
+    },
+    "Help": {
+      "Usage": "Usage",
+      "Examples": "Examples",
+      "Commands": "Available commands",
+      "Flags": "Flags",
+      "Global": "Global flags",
+      "Help": "Show help for a command",
+      "Version": "Show the version",
+      "More": "Run \"kipivo help [command]\" for more information.",
+      "Command": "command",
+      "Prompt": "prompt",
+      "Options": "flags",
+      "Default": "default",
+      "String": "string",
+      "Int": "int",
+      "Instruction": "instruction",
+      "Path": "path",
+      "Name": "name",
+      "Pattern": "pattern",
+      "Module": "module",
+      "Lookup": "kind:name",
+      "Question": "question"
+    },
+    "ReceiptState": {
+      "Accepted": "accepted",
+      "Completed": "completed",
+      "Unknown": "unknown",
+      "Stopped": "stopped",
+      "Failed": "failed",
+      "Missing": "missing"
+    },
+    "ReceiptAction": {
+      "Turn": "turn",
+      "Create": "create",
+      "Retry": "retry",
+      "Cancel": "cancel",
+      "Delete": "delete",
+      "RemoveWorktree": "remove-worktree",
+      "Read": "read",
+      "ReadAll": "read-all",
+      "Pause": "pause",
+      "Start": "start",
+      "RoutineSave": "routine-save",
+      "RoutineRun": "routine-run",
+      "RoutineResume": "routine-resume",
+      "RoutinePause": "routine-pause",
+      "RoutineDelete": "routine-delete",
+      "TemplateSave": "template-save",
+      "TemplateDelete": "template-delete"
+    }
+  },
+  "TUI": {
+    "Menu": {
+      "Model": "Choose a saved model",
+      "Connect": "Add a model · /connect go for native Go",
+      "Project": "Open a folder by path",
+      "Mode": "Choose ask, review or auto",
+      "Review": "Preview and approve edits [number]",
+      "Reject": "Decline pending edits [number]",
+      "Undo": "Undo the latest automatic edits",
+      "Changes": "Show Git status or a file diff",
+      "Code": "Search files, symbols, callers and context",
+      "Tasks": "List, add or inspect background tasks",
+      "Schedule": "Plan a task using natural language",
+      "Draft": "Check the latest proposed task",
+      "Routines": "Review, pause and resume routines",
+      "Notifications": "Check completed tasks",
+      "Templates": "Manage reusable instructions",
+      "Service": "Check the core and task queue",
+      "Requests": "Check a request by ID",
+      "Models": "List or remove saved models",
+      "New": "Start a new chat",
+      "Help": "Show shortcuts and commands",
+      "Exit": "Exit Kipivo"
+    },
+    "Help": {
+      "Keys": "Enter send · Alt+Enter newline · Tab complete · Ctrl+C stop / quit",
+      "Example": "Try /tasks --help or /schedule Every Monday at 9 am summarize progress"
+    },
+    "Mode": {
+      "Ask": "Ask only",
+      "Review": "Check each diff before applying",
+      "Auto": "Allow edits for this conversation"
+    },
+    "Input": {
+      "Name": "Connection name",
+      "Model": "Model ID",
+      "BaseURL": "OpenAI-compatible base URL",
+      "Key": "API key · hidden · leave blank for local models",
+      "PlaceholderName": "My assistant",
+      "Ask": "Ask anything, or type / for commands"
+    },
+    "View": {
+      "NoModel": "No model",
+      "NoFolder": "No folder",
+      "Unread": "%d unread · ",
+      "Confirm": "Confirm",
+      "Approve": "y approve · n / Enter decline",
+      "Continue": "Enter continue · Esc cancel",
+      "Working": "Working…",
+      "Commands": "/ commands · Alt+Enter newline · Ctrl+C quit",
+      "Select": "↑ ↓ choose · Enter select · Tab complete · Esc close",
+      "Project": "/project PATH  ·  Open a folder to begin",
+      "Connect": "/connect  ·  Connect your first model",
+      "Draft": "/draft check schedule · /draft discard",
+      "Undo": "/undo last edits · /changes inspect · / commands"
+    },
+    "Activity": {
+      "List": "list",
+      "Read": "read",
+      "Search": "search",
+      "Edit": "edit",
+      "Browser": "browser",
+      "Tool": "tool",
+      "Running": "running",
+      "Succeeded": "succeeded",
+      "Failed": "failed",
+      "Change": "change"
+    }
+  },
+  "Mode": {
+    "Ask": "ask",
+    "Review": "review",
+    "Auto": "auto"
+  },
+  "Native": {
+    "Executable": "Choose a trusted executable",
+    "Folder": "Open a project folder",
+    "Cancel": "Cancel",
+    "Merge": {
+      "Title": "Combine the two copies of this project?",
+      "Detail": "Another window updated local history. This keeps both versions of changed chats and restores chats only present in this window.",
+      "Accept": "Keep both"
+    },
+    "Signin": {
+      "Title": "Sign in through this site?",
+      "Detail": "Check that the codes match before approving in your browser. The desktop session is stored unencrypted on this computer. Signing in closes local chats and terminals and discards drafts and unsaved file edits across projects.",
+      "Accept": "Continue"
+    },
+    "Signout": {
+      "Title": "Sign out of this desktop?",
+      "Detail": "Signing out closes local chats and terminals and discards drafts and unsaved file edits across projects. Saved history and background tasks remain in this account.",
+      "Accept": "Sign out"
+    },
+    "Task": {
+      "Title": "Run this task in the background?",
+      "Detail": "The read-only assistant can send the task and project contents to this provider. The instruction and result are saved unencrypted.\n{extra}",
+      "Accept": "Run in background"
+    },
+    "Routine": {
+      "Title": "Enable this recurring task?",
+      "Detail": "Each read-only run may send project contents to this provider and incur charges. Instructions and results are saved unencrypted on this device.\n{extra}",
+      "Accept": "Enable routine"
+    },
+    "TaskWorktree": {
+      "Title": "Let this task edit a separate copy?",
+      "Detail": "Git will create a local branch and folder from the commit below. The assistant can edit files there and send project contents to this provider. It will not commit or merge. The task and answer are saved unencrypted.\n{extra}",
+      "Accept": "Create copy and run"
+    },
+    "TaskRemove": {
+      "Title": "Move the task folder to the trash?",
+      "Detail": "Only a clean copy can be moved. The local branch and saved answer will be kept.\n{extra}",
+      "Accept": "Move to trash"
+    },
+    "TaskForgetCopy": {
+      "Title": "Unlink this missing folder?",
+      "Detail": "The task folder is no longer here. This only clears the link in the task record. No files or Git data will be changed.\n{extra}",
+      "Accept": "Unlink folder"
+    },
+    "Cli": {
+      "Title": "Run this installed CLI?",
+      "Detail": "Program: {extra}\nIt runs as your local user with its own login and may send data to its provider. Tool limits are not an OS sandbox. Only use a trusted installation.",
+      "Accept": "Run program"
+    },
+    "CodexWrite": {
+      "Title": "Allow Codex workspace writes?",
+      "Detail": "Codex can edit files and run commands in its workspace-write sandbox, including temporary directories.",
+      "Accept": "Allow changes"
+    },
+    "PiWrite": {
+      "Title": "Allow Pi project edits?",
+      "Detail": "Pi can use the project edit and write tools for this chat. Shell tools remain disabled.",
+      "Accept": "Allow changes"
+    },
+    "Shell": {
+      "Title": "Open a local terminal?",
+      "Detail": "This shell runs as your local user and can modify files outside the project. Only your input reaches it.\n{extra}",
+      "Accept": "Open terminal"
+    },
+    "Apply": {
+      "Title": "Apply this edit once?",
+      "Detail": "Only the reviewed file will be replaced. Chat permissions stay unchanged.\n{extra}",
+      "Accept": "Apply once"
+    },
+    "History": {
+      "Title": "Save chats on this computer?",
+      "Detail": "Visible questions, replies, file names and project paths will be saved in a private, unencrypted file for this account or guest. Access grants are never saved.",
+      "Accept": "Save history"
+    },
+    "Forget": {
+      "Title": "Delete saved chat history?",
+      "Detail": "This turns off history and deletes saved chats for this account or guest. Current chats stay in memory until you leave this project. Drafts and unsaved file edits stay in this window. Reopen each original folder to recover them before switching accounts or closing the window.",
+      "Accept": "Delete history"
+    },
+    "Reopen": {
+      "Title": "Reopen this project?",
+      "Detail": "Check the project path. The built-in agent starts read-only with no browser access.",
+      "Accept": "Open project"
+    },
+    "Switch": {
+      "Title": "Discard unsaved work and switch projects?",
+      "Detail": "History is off. Switching clears this project’s chats, drafts, references, review notes and unsaved file edits, and revokes access. Saved files stay on disk.",
+      "Accept": "Discard and switch"
+    },
+    "Write": {
+      "Title": "Allow changes in this folder?",
+      "Detail": "The built-in agent can create and replace text files in this project for this chat. Stopping a reply will not undo saved changes.",
+      "Accept": "Allow changes"
+    },
+    "Browser": {
+      "Title": "Allow the agent to use an isolated browser?",
+      "Detail": "Allowed host: {extra}\nThe agent can interact with this site and share page text with your model. Each turn uses a fresh browser session.",
+      "Accept": "Allow browser"
+    },
+    "External": {
+      "Title": "Run this external ACP program?",
+      "Detail": "Program: {extra}\nIt runs as your local user and may read or change files outside this folder or contact other services. Only run programs you trust.",
+      "Accept": "Run program"
+    },
+    "AcpPermission": {
+      "Title": "Run this tool from the external agent?",
+      "Detail": "The program is asking to act for this turn. Allow only a step you understand.\n{extra}",
+      "Accept": "Allow once"
+    },
+    "AcpWrite": {
+      "Title": "Let the external agent write this file?",
+      "Detail": "The file is inside the current project. Approving replaces it once.\n{extra}",
+      "Accept": "Write once"
+    },
+    "AcpShell": {
+      "Title": "Let the external agent run this command?",
+      "Detail": "It runs as your local user in the project folder.\n{extra}",
+      "Accept": "Run once"
+    },
+    "ResetSettings": {
+      "Title": "Reset user preferences to defaults?",
+      "Detail": "Language, theme, chat input, custom instructions, default model selection and terminal preferences will be restored to defaults. Saved API keys and chat history stay intact.",
+      "Accept": "Reset preferences"
+    },
+    "ClearTasks": {
+      "Title": "Delete completed background tasks?",
+      "Detail": "Delete finished tasks and their saved answers for this account or guest. Running tasks, queued tasks and tasks with a separate working copy are kept.",
+      "Accept": "Delete completed"
+    },
+    "StartFailed": "Kipivo could not start."
+  },
+  "Tray": {
+    "Title": "Kipivo",
+    "Refresh": "Refresh",
+    "Project": "Project",
+    "NoProject": "No project open",
+    "Model": "Model",
+    "NoModel": "No model selected",
+    "Permissions": "Access",
+    "ReadOnly": "Read-only",
+    "WorkspaceEdit": "Workspace write",
+    "Tasks": "Tasks",
+    "TasksRunning": "Running",
+    "TasksPaused": "Paused",
+    "TasksIdle": "Idle",
+    "Guest": "Guest",
+    "Offline": "Offline",
+    "SignedIn": "Signed in",
+    "SyncSynced": "Preferences synced",
+    "SyncLocal": "Saved locally",
+    "SyncOffline": "Offline",
+    "SyncError": "Sync pending",
+    "ShowWindow": "Show window",
+    "HideWindow": "Hide window",
+    "SyncNow": "Sync",
+    "SyncedNotice": "Preference sync requested.",
+    "Refreshed": "Status updated.",
+    "Quit": "Quit",
+    "ShowApp": "Show %s",
+    "QuitApp": "Quit %s"
+  },
+  "Schedule": {
+    "Daily": "Daily",
+    "CatchUp": "Catch up once",
+    "Skip": "Skip missed runs",
+    "Interval": "Every %d minutes",
+    "Monthly": "Monthly on day %d",
+    "Weekdays": "Monday to Friday",
+    "Separator": ", ",
+    "Retry": "Retry task",
+    "AfterQuit": "Allow runs after sign-out or exit. Model charges can continue.",
+    "WhileOpen": "Only run while a window for this account is open. Closing the last window interrupts active work.",
+    "Days": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  }
+}

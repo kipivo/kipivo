@@ -1,0 +1,7 @@
+{
+  "extends": "@kipivo/tsconfig/vite.json",
+  "include": ["src", "vite.config.ts"],
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  }
+}

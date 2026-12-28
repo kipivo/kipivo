@@ -1,0 +1,22 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": ["apps/desktop/embed/app/index.html"],
+        "createdAt": "2026-12-29T03:57:22.903Z",
+        "reason": "Codex review: The jump-to-latest dot is visible only during an active model turn with the user scrolled up. It is labeled Streaming, disappears when the turn ends, and respects reduced motion."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": ["apps/desktop/embed/app/assets/index-Ch-T2QxO.css"],
+        "createdAt": "2026-12-29T03:57:22.930Z",
+        "reason": "Codex review: The 2px gutter marker identifies selected source lines, selected spreadsheet rows and the current diff target. These are flat editor rows with state-dependent highlighting."
+      }
+    ]
+  }
+}

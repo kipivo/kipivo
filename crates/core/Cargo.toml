@@ -1,0 +1,29 @@
+[package]
+name = "kipivo-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+kipivo-agent.workspace = true
+kipivo-analysis.workspace = true
+kipivo-git.workspace = true
+kipivo-security = { workspace = true, features = ["sandbox"] }
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+git2.workspace = true

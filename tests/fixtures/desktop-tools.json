@@ -1,0 +1,22 @@
+[
+  {
+    "operation": "outline",
+    "input": "demo.ts",
+    "request": "\u001e1\toutline\t\tdemo.ts",
+    "output": "first\tcolumn\nsecond",
+    "response": "\u001e1\tok\tfirst\tcolumn\u001esecond"
+  },
+  {
+    "operation": "map",
+    "input": "src",
+    "request": "\u001e2\tmap\t\tsrc",
+    "output": "src/demo.ts",
+    "response": "\u001e2\tok\tsrc/demo.ts"
+  },
+  {
+    "operation": "outline",
+    "input": "--flag",
+    "request": "\u001e3\toutline\t\t--flag",
+    "response": "\u001e3\tinvalid\t"
+  }
+]

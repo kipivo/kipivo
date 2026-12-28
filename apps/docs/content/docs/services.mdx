@@ -1,0 +1,86 @@
+---
+title: Services
+description: Choose a database, run the web console and deploy the API, Web, Docs and Relay services.
+---
+
+For the web console, run `bun run dev:web` from the repository root. It starts Web and API together. The [desktop app](/docs/desktop) can use a model connection without running these services.
+
+## Choosing a database
+
+| Goal                   | Action                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Try the console        | With no `DATABASE_URL` configured, run `bun run dev:web`. Development uses in-memory PGlite. Accounts, preferences and saved search keys disappear when the API restarts. |
+| Keep local accounts    | From a fresh checkout with a local Docker engine, run `bun run db:setup` and then `bun run dev:web`. Keep the generated root `.env` with the database volume.             |
+| Use managed PostgreSQL | Select the database explicitly, review the pending SQL and follow [API deployment](#api-deployment).                                                                      |
+
+Run `bun run cli doctor env --service api` before starting development. A `temporary` database uses PGlite. The report lists variable names and sources without displaying their values. The API reads `DATABASE_URL` from the process first, then the root `.env.development.local`, `.env.development`, `.env.local` and `.env` files in that order.
+
+<Callout type="warn" title="Check the migration target">
+  Verify the host and database privately before applying changes. An exported `DATABASE_URL` selects
+  the migration target. Otherwise, `db:migrate` requires a root `.env` URL that matches API
+  development. A local override alone cannot select a migration target. An empty exported value
+  selects PGlite and blocks migrations and Compose startup.
+</Callout>
+
+## Service addresses
+
+| Service | Default port | Configuration                                                                                                |
+| ------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| Web     | 3100         | Set `API_URL` to the API origin reachable from the web server. Browsers use the web origin for `/api/*`.     |
+| API     | 3101         | Set `APP_URL` to the public web origin used for sign-in. Use the same origin when packaging the desktop app. |
+| Docs    | 3200         | Start independently with `bun run dev:docs`. No database or sign-in is required.                             |
+| Relay   | 3102         | Set `RELAY_URL` and `RELAY_TICKET_SECRET` on the API to enable relay tickets.                                |
+
+Use origins without paths, credentials, queries or fragments. Loopback URLs select local development ports. To run a second checkout in a POSIX shell, use different ports for both processes.
+
+```sh
+APP_URL=http://127.0.0.1:4100 API_URL=http://127.0.0.1:4101 bun run dev:web
+```
+
+When upgrading, move `BETTER_AUTH_URL` to `APP_URL` and `API_UPSTREAM_URL` to `API_URL`. Keep old and new origins identical during the transition.
+
+## API deployment
+
+Build each service from the repository root with its own `docker/Dockerfile.<service>`. The images use Bun 1.5.0 and accept the platform's `PORT`.
+
+1. Configure the API with `APP_URL`, `DATABASE_URL`, `BETTER_AUTH_SECRET` and `CREDENTIALS_KEY`. Use separate persistent secrets. Set an auth secret of at least 32 characters and a base64url credential key that decodes to 32 bytes. Preserve its value when renaming `KIPIVO_CREDENTIALS_KEY`.
+2. Check the settings from a source checkout with the intended deployment environment. This command ignores checkout files and makes no database connection.
+
+   ```sh
+   bun run cli doctor env --service api --production
+   ```
+
+3. Confirm the target and review the migration SQL. In the **API runtime image**, run the packaged migration from `/app` before starting the service. On Railway, use this as the pre-deploy command.
+
+   ```sh
+   bun --no-env-file packages/db/src/migrate.mjs
+   ```
+
+4. Keep the image's default start command. Check `/api/ready` before directing traffic to this revision.
+
+From a **source checkout**, use `bun run db:migrate` against the selected PostgreSQL database. The API does not migrate persistent databases at startup.
+
+### DeepSeek search keys
+
+Open **Console → Services & keys** to manage a shared account search key. The API encrypts it in PostgreSQL. The console shows a four-character hint and timestamps. Saving a key does not test a live search.
+
+The account key takes precedence in a signed-in [desktop chat](/docs/desktop#checking-a-web-search). Only a missing-key response (`409 NOT_CONFIGURED`) permits an eligible official DeepSeek connection to use its own model key. Session errors, rate limits and timeouts stop the lookup.
+
+Before a guest search, the desktop checks `/api/capabilities` without sending the query or a key. An eligible DeepSeek connection can search directly only when the site confirms that search is enabled. Proxies and other model providers require a configured account key. Search queries go to DeepSeek and may incur charges.
+
+`WEB_SEARCH_ENABLED=false` on the API disables guest search, account search and key management. It preserves stored credentials and still requires `CREDENTIALS_KEY`. To disable both account and direct lookups for a desktop connection, turn off **DeepSeek web search** in its model settings.
+
+## Relay
+
+Set a matching `RELAY_TICKET_SECRET` of at least 32 characters on the API and Relay. Set `RELAY_URL` on the API to the public `wss://` origin. For local development, use `ws://127.0.0.1:3102` and run `bun run dev:relay` separately.
+
+## Deployment checks
+
+| Endpoint                     | What it verifies                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/api/health`                | The API process can answer a request.                                                                        |
+| `/api/ready`                 | The application can read its required database tables. A database error or a two-second timeout returns 503. |
+| `/api/capabilities`          | Configured sign-in providers, email, relay and web search availability. This does not check any user's keys. |
+| Relay `/health` and `/ready` | Process liveness and ticket secret configuration respectively. Readiness returns 503 without a secret.       |
+
+Check `/version` on Web, Docs and Relay or `/api/version` on the API. Web and Docs check for updates independently. Choose **Refresh** to reload or **Later** to keep working. See the [changelog](/docs/changelog).

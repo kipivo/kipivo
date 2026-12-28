@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: kipivo
+      POSTGRES_USER: kipivo
+      # The workspace CLI derives the password and published port from DATABASE_URL.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Use bun run db:setup}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:?Use bun run db:setup}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kipivo", "-d", "kipivo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

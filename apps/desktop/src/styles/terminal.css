@@ -1,0 +1,127 @@
+.terminal-dock {
+  height: clamp(178px, 34vh, 440px);
+  min-height: 0;
+  background: #1c1d1c;
+  flex: none;
+  overflow: hidden;
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.terminal-dock[data-theme="light"] {
+  background: #f7f5f0;
+}
+.term-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  min-height: 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--accent);
+  background: var(--wash);
+  flex: none;
+}
+.term-ask:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.term-ask svg {
+  width: 13px;
+  height: 13px;
+}
+.terminal-dock:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.terminal-dock.full {
+  position: absolute;
+  inset: 50px 0 0;
+  z-index: 5;
+  height: auto;
+}
+.term-head,
+.term-tab,
+.term-tabs,
+.term-status,
+.term-status button {
+  display: flex;
+  align-items: center;
+}
+.term-head {
+  padding: 0 9px;
+  gap: 5px;
+  background: var(--canvas);
+  flex: none;
+  height: 37px;
+}
+.term-tabs {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 5px;
+}
+.term-tab {
+  padding: 0 3px 0 9px;
+  border-radius: 6px;
+  color: var(--muted);
+  flex: none;
+}
+.term-tab[data-active="true"] {
+  color: var(--ink);
+  background: var(--active);
+}
+.term-tab:hover {
+  background: var(--hover);
+}
+.term-tab > button:first-child {
+  font: 12px/28px var(--mono);
+  min-width: 0;
+}
+.term-tab span {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.terminal-screen {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  padding: 9px 0 5px 13px;
+}
+.terminal-screen .xterm {
+  height: 100%;
+  padding: 0;
+}
+.terminal-screen .xterm textarea:focus {
+  outline: none;
+}
+.term-status {
+  padding: 5px 14px;
+  gap: 12px;
+  font-size: 12px;
+  color: #e4e2de;
+  background: #323331;
+}
+.term-status button {
+  color: #ffac81;
+  gap: 5px;
+}
+.term-status button svg {
+  height: 13px;
+  width: 13px;
+}
+header .icon[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--ink);
+}
+main:has(.terminal-dock:not([hidden])) .welcome {
+  padding-bottom: 2vh;
+}
+@media (max-height: 660px) {
+  main:has(.terminal-dock:not([hidden])) .greeting {
+    display: none;
+  }
+}

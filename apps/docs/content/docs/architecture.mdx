@@ -1,0 +1,34 @@
+---
+title: Architecture
+description: How the desktop app, terminal client and online services share code and separate user data.
+---
+
+The desktop app and CLI share the Rust model loop, project search and Git tools. Each has its own profile. A remote model receives prompts and relevant context even when chat history is off.
+
+## Desktop
+
+The React WebView calls the Go host through generated MyGo bindings. The host checks the project, chat and permissions before applying changes. It also manages native prompts, account credentials, saved history and terminal tabs.
+
+The host launches one bundled helper, `kipivo-core`, and exchanges requests and events over an authenticated loopback WebSocket. The WebView has no direct socket connection.
+
+| Operation          | Responsibility                                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Model turns        | Rust streams OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Google Gemini replies.                                     |
+| Project inspection | Rust reads Git state, computes diffs, searches files and indexes symbols with Tree-sitter.                                                |
+| Tool requests      | Go checks current permissions for file changes, [web search](/docs/desktop#checking-a-web-search), browser operations and task proposals. |
+| Terminal access    | Go owns the interactive terminals. ACP command requests use separate approval and a macOS Seatbelt sandbox.                               |
+| Scheduled work     | The Go [background service](/docs/tasks) runs approved tasks and routines and manages separate Git working copies.                        |
+
+[External agents](/docs/desktop#file-changes-and-external-tools) run as separate programs. Their file access, network access and session storage depend on the program you approve.
+
+## Terminal
+
+The [Rust CLI](/docs/cli) runs in-process or connects to a local `kipivo serve` instance using the same CLI profile. Model credentials live in `providers.json`. SQLite stores settings, explicitly saved history, task records, routine definitions and file undo receipts.
+
+Creating a CLI task record does not schedule desktop work. To run a job on a schedule, create it in the desktop app and confirm the project, model and timing.
+
+## Services
+
+Web, API and Docs use Nitro's Bun preset. The web console forwards API requests through its own origin. The API handles authentication, database access, preference sync and [account search keys](/docs/services#deepseek-search-keys).
+
+Browser code uses `@kipivo/rpc/client`. Only the API mounts `@kipivo/rpc/server`. The separate Bun WebSocket relay uses tickets issued by the API. The public Docs site runs independently of both services.
