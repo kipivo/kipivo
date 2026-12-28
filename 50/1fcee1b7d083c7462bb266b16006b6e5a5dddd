@@ -1,0 +1,330 @@
+internal/host/code_batch.go
+  s_4d5092d357e491::t_08a3e1a2a9f415 6,13-14,111-112,142-143,161
+  s_4d5092d357e491::t_c7ff1857bf6461 8,30-40,104-109,118-123,126-133,144
+  s_4d5092d357e491::t_e8d352450a66a7 1-5,7,9-12,15-29,41-103,110,113-117,124-125,134-141,145-160,162-168
+docs/design/purego-diff.md
+  s_4d5092d357e491::t_7c30154c4ed390 1-29,31-42
+  s_4d5092d357e491::t_0d3e0f25336c62 30
+crates/analysis/src/structure.rs
+  s_4d5092d357e491::t_cec68e10031b95 1-616
+README.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 71
+  s_4d5092d357e491::t_8eb33b1be0a9de 244
+crates/core/src/protocol.rs
+  s_4d5092d357e491::t_9d326815e10729 36-51,56-57,60-72,75,85-89
+  s_4d5092d357e491::t_415f8a78d8e807 1-35
+  s_4d5092d357e491::t_6b8ff71731e53e 52-55,58-59,73-74,76-84
+docs/adr/0002-git-read-write-split-and-worktree-tasks.md
+  s_4d5092d357e491::t_8eb33b1be0a9de 5,55
+  s_4d5092d357e491::t_75993d5fd25b2e 24
+crates/git/src/lib.rs
+  s_4d5092d357e491::t_cec68e10031b95 1-5,9,11-26,31-32,40-41,61,75,92-313,315-316,334,341-635
+  s_4d5092d357e491::t_a4851f67401ee6 6,27-30,33-39,42-60,62-74,81-91,314,332-333,335-340
+  s_4d5092d357e491::t_415f8a78d8e807 7,10,317-331
+  s_4d5092d357e491::t_d3206f1f7a38fc 8,76-80
+internal/host/analysis.go
+  s_4d5092d357e491::t_0e1cd22c857e8f 8,48-50
+  s_4d5092d357e491::t_95bfd102035c89 51,53,57,91,98-110,114
+internal/host/native_tools.go
+  s_4d5092d357e491::t_0e1cd22c857e8f 39-41
+crates/security/src/sandbox.rs
+  s_4d5092d357e491::t_3660fb5734626c 1-430
+tests/fixtures/code-tools.json
+  s_4d5092d357e491::t_05ee5c7d6d8868 28-37
+  s_67d6a57fca9452::t_6c6192de3ab5c6 27
+internal/i18n/catalog_test.go
+  s_4d5092d357e491::t_9c1e0c0764a36f 98,123-126,128
+  s_4d5092d357e491::t_da145bb0b65cec 99
+apps/cli/help.go
+  s_4d5092d357e491::t_962d37c831378a 66
+internal/diff/diff_test.go
+  s_4d5092d357e491::t_fcfade8f625f7b 14-18
+internal/host/purego_index_windows_test.go
+  s_4d5092d357e491::t_55019b62794afa 1-5,8,10-12,25
+  s_4d5092d357e491::t_e66b5da00b6b12 6-7,9,13-24
+docs/adr/README.md
+  s_4d5092d357e491::t_17a42fbda309a8 31
+  s_4d5092d357e491::t_a75655f4c6c381 24,29-30
+crates/core/Cargo.toml
+  s_4d5092d357e491::t_cec68e10031b95 3-6,9-11,13-15
+crates/analysis/src/index/tests.rs
+  s_4d5092d357e491::t_f71de728133d67 50-82,90-97,108-134,136-138,141,143,147,151-153
+  s_4d5092d357e491::t_0f23b00f8bce23 83-89,98-107,135,139-140,142,144-146,148-150
+  s_4d5092d357e491::t_415f8a78d8e807 32-33,386-391,483-484
+  s_4d5092d357e491::t_ad78a46cd92ec6 1-31,34-49,154-385,392-482,485-507
+crates/analysis/src/batch.rs
+  s_4d5092d357e491::t_fea0547e27482f 12,129
+  s_4d5092d357e491::t_e4641968f655e6 4,9,11,13,17,20-41,66,74,82-120,138
+  s_4d5092d357e491::t_0f23b00f8bce23 50
+  s_4d5092d357e491::t_c10522f06bd023 1-3,6-8,10,14-16,18-19,42-49,51-57,60-65,67-73,75-81,121-123,125,131-133,137,139-140
+  s_4d5092d357e491::t_86de81418abf9e 5,58-59,124,126-128,130,134-136
+docs/adr/0008-project-index.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 9,11
+  s_4d5092d357e491::t_75993d5fd25b2e 10,13,23
+internal/host/specialist_reader_test.go
+  s_4d5092d357e491::t_de06f70a877335 13-41
+docs/adr/0010-batched-code-lookups.md
+  s_4d5092d357e491::t_befeebac3ec232 1-44
+scripts/architecture-checks/run.test.ts
+  s_4d5092d357e491::t_df5073df2a72b9 50,62,69-70
+  s_4d5092d357e491::t_a75655f4c6c381 2-9,45-47,54-57
+  s_4d5092d357e491::t_9ee482dc52c3ca 40-44,48-49,51-53,58-61,63-68
+  s_4d5092d357e491::t_26b0b23d553295 71-72
+crates/core/src/reader.rs
+  s_4d5092d357e491::t_e3797ccc06389d 44
+  s_4d5092d357e491::t_415f8a78d8e807 3,5-9,19-26,29-34,47-48,57-62,64,66-69
+apps/desktop/pi_test.go
+  s_4d5092d357e491::t_0e1cd22c857e8f 181
+crates/core/tests/git.rs
+  s_4d5092d357e491::t_9d326815e10729 145-149,165-166
+  s_4d5092d357e491::t_74ff13bcfeb97f 114-116,129-130,134
+  s_4d5092d357e491::t_842c76f5f970fb 131-133,135-140
+crates/analysis/src/catalog.rs
+  s_4d5092d357e491::t_cec68e10031b95 1-252
+docs/desktop/architecture.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 55
+  s_4d5092d357e491::t_75993d5fd25b2e 77,97
+  s_4d5092d357e491::t_fa1d26e4b9b2e4 49-50
+scripts/architecture-checks/rust.ts
+  s_4d5092d357e491::t_f6e3152dc4ca40 1-4,8-19,37-39,48-50,58-59,64-65,67,70,77,93,98,100,110-113
+  s_4d5092d357e491::t_f49d4e08692926 41-42
+  s_4d5092d357e491::t_363ba0663f8bcd 40,43-47
+  s_4d5092d357e491::t_a75655f4c6c381 53-57,68-69,71-75,79,81-91,101-108
+  s_4d5092d357e491::t_5461b2911249f8 5-7,20-36,51-52,60-63,66,76,78,80,92,94-97,99,109
+apps/desktop/files_e2e_test.go
+  s_4d5092d357e491::t_bddae1b15f65c5 556-557
+crates/analysis/examples/index_ffi.rs
+  s_4d5092d357e491::t_6d209c305b05c1 1-58,62-70,75-97
+  s_4d5092d357e491::t_5b7bcd597c62d8 59-61,71-74
+docs/adr/0009-rust-workspace.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 24
+  s_4d5092d357e491::t_a75655f4c6c381 11-16
+  s_4d5092d357e491::t_fa1d26e4b9b2e4 1-10,17-23,25-30
+internal/host/tools.go
+  s_4d5092d357e491::t_0e1cd22c857e8f 211
+internal/host/packaged_test.go
+  s_4d5092d357e491::t_471dc37ac57634 119
+  s_4d5092d357e491::t_0e1cd22c857e8f 110
+  s_4d5092d357e491::t_05ee5c7d6d8868 86
+packages/agent/src/native-tools.ts
+  s_4d5092d357e491::t_05ee5c7d6d8868 7,12-16
+.github/workflows/release.yml
+  s_4d5092d357e491::t_404c828448b882 50,53-55,118-119
+crates/security/src/paths.rs
+  s_4d5092d357e491::t_3660fb5734626c 1-116
+  s_4d5092d357e491::t_ad78a46cd92ec6 117-123,131-138
+  s_4d5092d357e491::t_415f8a78d8e807 124-130
+internal/host/specialist_reader.go
+  s_4d5092d357e491::t_1e3cb090dd9537 118-122
+internal/host/code_batch_test.go
+  s_4d5092d357e491::t_471dc37ac57634 105-106,132,146-147,160-195
+  s_4d5092d357e491::t_842c76f5f970fb 16-26,28-40,44-47,49-52,56-57,59-85,87-94,98-104,107-122,126-131,133-134,138-145,148-159
+  s_4d5092d357e491::t_d1f3dd1a8764b0 1-15,27,41-43,48,53-55,58,86,95-97,123-125,135-137,196
+internal/diff/purego_windows_test.go
+  s_4d5092d357e491::t_b1bb5483e40b17 11,22-26
+  s_4d5092d357e491::t_5aefd74c7945f7 1-10,12-21,27
+apps/cli/code.go
+  s_4d5092d357e491::t_962d37c831378a 14,25-28,82-84,87-133
+  s_4d5092d357e491::t_ef5e1aa7b4e826 134
+crates/analysis/src/index/mod.rs
+  s_4d5092d357e491::t_cec68e10031b95 1,4-16,18-39,41,44-84,86-111,116-165
+  s_4d5092d357e491::t_e3797ccc06389d 2-3,42-43,112-115
+  s_4d5092d357e491::t_415f8a78d8e807 17
+  s_4d5092d357e491::t_e0d0c273f1769a 40,85
+docs/desktop/agent-runtime.md
+  s_4d5092d357e491::t_75993d5fd25b2e 56
+  s_4d5092d357e491::t_17a42fbda309a8 63-73
+internal/host/purego_index_test.go
+  s_4d5092d357e491::t_e66b5da00b6b12 6-13,20-23,27-40,43-52,56-57,71-74,77-128,172-186,191-198
+  s_4d5092d357e491::t_0c25a6b4bc87eb 41-42
+  s_4d5092d357e491::t_1254e96cb09347 1-5,14-19,24-26,53-55,58-60,66-70,75-76,129-130,199
+  s_4d5092d357e491::t_cf75d32e8c972b 61-65
+  s_4d5092d357e491::t_75e8fa0c1c70aa 131-171,187-190
+apps/cli/interactive_test.go
+  s_4d5092d357e491::t_f308d358113526 509,521-534,542-544
+  s_4d5092d357e491::t_29a0925ecec4a5 545
+crates/analysis/src/search.rs
+  s_4d5092d357e491::t_3660fb5734626c 3,135-141,154
+  s_4d5092d357e491::t_fea0547e27482f 116-119,121-122,158,189
+  s_4d5092d357e491::t_e3797ccc06389d 14,16-22,64,142-144
+  s_4d5092d357e491::t_e0d0c273f1769a 36
+  s_4d5092d357e491::t_cec68e10031b95 1-2,4-13,15,23-35,37-63,65-115,123-134,145-153,155-157,159-188,190-271
+  s_4d5092d357e491::t_c5926e9d4830e7 120
+.github/workflows/ci.yml
+  s_4d5092d357e491::t_404c828448b882 61-62,100,102,127,129
+internal/diff/testdata/purego.rs
+  s_4d5092d357e491::t_ca2f282d5c30a2 13-14,22-26
+  s_4d5092d357e491::t_1f6eea1aebc0ac 1-12,15-21,27-76,81-101
+  s_4d5092d357e491::t_06018160393907 77-80
+internal/i18n/en.json
+  s_4d5092d357e491::t_1e3cb090dd9537 63
+  s_4d5092d357e491::t_962d37c831378a 41-42,202
+internal/host/specialist.go
+  s_4d5092d357e491::t_e3797ccc06389d 73
+crates/analysis/Cargo.toml
+  s_4d5092d357e491::t_cec68e10031b95 1-7,20-39
+  s_4d5092d357e491::t_e0d0c273f1769a 8-19
+crates/analysis/examples/index_pipe.rs
+  s_4d5092d357e491::t_7aced51f0ecfc8 1-26
+ARCHITECTURE.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 145,175
+  s_4d5092d357e491::t_8eb33b1be0a9de 177
+  s_4d5092d357e491::t_a75655f4c6c381 41-44,130
+  s_4d5092d357e491::t_8b6d6cb8718465 143-144
+  s_4d5092d357e491::t_75993d5fd25b2e 149
+internal/host/purego_index_bench_test.go
+  s_4d5092d357e491::t_157af343281769 212-255
+  s_4d5092d357e491::t_800c0bf93efca6 12,18,34-47,104
+  s_4d5092d357e491::t_813c4a26fbc06b 1-5,10-11,60-63,92-93,100-102,211
+  s_4d5092d357e491::t_2dee4376e6c476 6-9,13-17,19-32,48-59,65-68,77-83,85-89,91,94-99,103,105-107,111,118,130-133,139,141-144,146-152,154,156-157,159-160,162-163,171,209-210
+  s_4d5092d357e491::t_08a3e1a2a9f415 70-74
+  s_4d5092d357e491::t_a8c428b6e03737 108,110,172-178,182,188-189,195-196,204-205
+  s_4d5092d357e491::t_c0ccd62a4c2d5a 109,179-181,183-187,190-194,197-203,206-208
+  s_4d5092d357e491::t_cf75d32e8c972b 64,69,75-76,84,90,112-117,119-129,134-138,140,145,153,155,158,161,164-170
+  s_4d5092d357e491::t_6aedea67aa5ee2 33
+internal/host/core_service_test.go
+  s_4d5092d357e491::t_f308d358113526 91-94,110-111
+docs/design/purego-index.md
+  s_4d5092d357e491::t_17a42fbda309a8 101-105
+  s_4d5092d357e491::t_dca2555c7ac4e3 5,90,92
+  s_4d5092d357e491::t_e8bb282e98f389 1-4,6-38
+  s_4d5092d357e491::t_317d7594307475 94-100,106-114
+  s_4d5092d357e491::t_71281344a3862d 86-88
+  s_4d5092d357e491::t_0a48ebd0eb71d8 39-85,89,91,93,115
+apps/desktop/scripts/lib/release.ts
+  s_4d5092d357e491::t_404c828448b882 9-12
+  s_4d5092d357e491::t_a75655f4c6c381 23-26
+internal/host/code_query.go
+  s_4d5092d357e491::t_08a3e1a2a9f415 10-11,42
+  s_4d5092d357e491::t_95bfd102035c89 85-90,193-199,202,208
+internal/host/purego_index_unix_test.go
+  s_4d5092d357e491::t_e66b5da00b6b12 6-8,10,14-28
+  s_4d5092d357e491::t_e1effee2a1e8b3 1-5,9,11-13,29
+AGENTS.md
+  s_4d5092d357e491::t_fa1d26e4b9b2e4 23
+  s_4d5092d357e491::t_a75655f4c6c381 36
+docs/desktop/releases.md
+  s_4d5092d357e491::t_8eb33b1be0a9de 21,29,39
+scripts/workspace/rust.ts
+  s_4d5092d357e491::t_404c828448b882 40,42-43
+  s_4d5092d357e491::t_a75655f4c6c381 44-46
+crates/analysis/src/context.rs
+  s_4d5092d357e491::t_3660fb5734626c 1-226
+scripts/workspace/ci-detect.test.ts
+  s_4d5092d357e491::t_404c828448b882 143-146
+docs/README.md
+  s_4d5092d357e491::t_a247f7c441bce4 28,66
+  s_4d5092d357e491::t_8eb33b1be0a9de 15-17,59-61
+  s_4d5092d357e491::t_b5738ac33122d5 18-19,62
+  s_4d5092d357e491::t_361df96b5c6113 29,67
+crates/git/tests/status.rs
+  s_4d5092d357e491::t_ace32d35690857 1-18,21-28
+  s_4d5092d357e491::t_6b8ff71731e53e 19-20
+internal/diff/purego_test.go
+  s_4d5092d357e491::t_c9fac72a670fac 1-5,7-12,14-17,20-31,33-45,58,60-62,70-74,79,83-87,89-119,124
+  s_4d5092d357e491::t_b1bb5483e40b17 6,13,18-19,32,46-57,59,63-69,88,120-123
+  s_4d5092d357e491::t_ca2f282d5c30a2 75-78,80-82
+internal/diff/purego_unix_test.go
+  s_4d5092d357e491::t_db9d0bbf6879ab 1-10,12-21,27
+  s_4d5092d357e491::t_b1bb5483e40b17 11,22-26
+internal/host/native_catalog.go
+  s_4d5092d357e491::t_0e1cd22c857e8f 23-28,48-55,73
+  s_4d5092d357e491::t_24917d3908ae48 21-22
+internal/host/code_query_test.go
+  s_4d5092d357e491::t_05ee5c7d6d8868 37
+Cargo.toml
+  s_4d5092d357e491::t_cec68e10031b95 2,5-30
+  s_4d5092d357e491::t_d4fe5011f4c4e9 31
+crates/core/src/main.rs
+  s_4d5092d357e491::t_415f8a78d8e807 1-4,7,9,18-24,34,36-41,67,69-71
+  s_4d5092d357e491::t_e3797ccc06389d 62
+  s_4d5092d357e491::t_d3206f1f7a38fc 25-33,35
+skills/kipivo-desktop/references/runtime.md
+  s_4d5092d357e491::t_dca2555c7ac4e3 9
+  s_4d5092d357e491::t_8eb33b1be0a9de 5
+  s_4d5092d357e491::t_75993d5fd25b2e 6
+scripts/architecture-checks/sensitive-paths.test.ts
+  s_4d5092d357e491::t_23bcb2656bbbec 14-15,34,60
+crates/security/src/lib.rs
+  s_4d5092d357e491::t_3660fb5734626c 1-14
+internal/i18n/labels.go
+  s_4d5092d357e491::t_962d37c831378a 28,83
+apps/cli/help_test.go
+  s_4d5092d357e491::t_f308d358113526 23
+packages/agent/src/code.ts
+  s_4d5092d357e491::t_17a42fbda309a8 14-20
+  s_4d5092d357e491::t_05ee5c7d6d8868 2,11-13,21-26,38-43,54
+internal/host/source_native_test.go
+  s_4d5092d357e491::t_f308d358113526 180-184,203
+crates/analysis/src/lookup_batch.rs
+  s_4d5092d357e491::t_7e16096fc955b1 1-58,60-67
+  s_4d5092d357e491::t_fea0547e27482f 59
+scripts/architecture-checks/run.ts
+  s_4d5092d357e491::t_f6e3152dc4ca40 7,485
+internal/host/purego_index_cases_test.go
+  s_4d5092d357e491::t_47c3b73902df7c 227-228,290-291,322
+  s_4d5092d357e491::t_0c25a6b4bc87eb 272,275-276,278,288-289
+  s_4d5092d357e491::t_b81c1bb0206ba3 1-5,15-17,24-25,36-37,40-41,72-74,80-81,119,226
+  s_4d5092d357e491::t_75e8fa0c1c70aa 6-14,18-23,26-35,38-39,43-46,48-50,52,71,75-79,82-118,120-158,168-225,229-271,292,295-298,304-321
+  s_4d5092d357e491::t_08a3e1a2a9f415 42,47,51,53-55,57-60,67-70,159-167
+  s_4d5092d357e491::t_90561027d08d09 273-274,277,279-287,303
+  s_4d5092d357e491::t_a8c428b6e03737 56,61-66
+  s_4d5092d357e491::t_332b9d29b3ca87 293-294,299-302
+packages/agent/src/kernel.ts
+  s_4d5092d357e491::t_05ee5c7d6d8868 69
+packages/agent/src/native-tools.test.ts
+  s_4d5092d357e491::t_05ee5c7d6d8868 304
+crates/analysis/src/index/lookup.rs
+  s_4d5092d357e491::t_fea0547e27482f 1-78
+crates/analysis/src/lib.rs
+  s_4d5092d357e491::t_e3797ccc06389d 10
+  s_4d5092d357e491::t_3660fb5734626c 1-4,7-9,11-26,31-43,50-52,60-61
+  s_4d5092d357e491::t_e0d0c273f1769a 5-6
+  s_4d5092d357e491::t_415f8a78d8e807 27-30,44-49,53-59
+internal/i18n/zh-CN.json
+  s_4d5092d357e491::t_1e3cb090dd9537 63
+  s_4d5092d357e491::t_962d37c831378a 41-42,202
+internal/localrpc/channel.go
+  s_4d5092d357e491::t_e3797ccc06389d 21-22
+scripts/workspace/doctor.ts
+  s_4d5092d357e491::t_404c828448b882 30-34,46-47,51
+docs/cli.md
+  s_4d5092d357e491::t_b5738ac33122d5 124,133-143
+  s_4d5092d357e491::t_23dc49bd31040a 144
+crates/git/Cargo.toml
+  s_4d5092d357e491::t_cec68e10031b95 1-10
+crates/git/src/task.rs
+  s_4d5092d357e491::t_8fdfe131582e78 42-46
+  s_4d5092d357e491::t_d3206f1f7a38fc 1-41,47-155
+crates/security/Cargo.toml
+  s_4d5092d357e491::t_cec68e10031b95 1-9
+internal/diff/diff_bench_test.go
+  s_4d5092d357e491::t_058f4b05e0ef4f 59-60,74
+  s_4d5092d357e491::t_fcfade8f625f7b 51-54,70,73,75-78,82
+Cargo.lock
+  s_4d5092d357e491::t_4cc0cde084f36a 233,239,253-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "501fcee1b7d083c7462bb266b16006b6e5a5dddd",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_67d6a57fca9452": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baed-1a61-7ad3-bfb2-3890cbbebe1e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
