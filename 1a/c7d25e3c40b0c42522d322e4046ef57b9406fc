@@ -1,0 +1,24 @@
+crates/core/src/providers.rs
+  h_2f444dd408c3f2 5-6,12,14-15,89-169,284,291-292,297,310-311,323,325-330,333-336,369,372-396
+crates/core/src/serve.rs
+  h_2f444dd408c3f2 51,643-644,725,729,1995-2004,2010,2027-2049,2056,2064,2072-2079,2089-2098,2104,2121-2133,2138,2146,2153-2160
+internal/corews/client.go
+  h_2f444dd408c3f2 78,81,88-92,96,103-116,577-580,585-587
+internal/host/changes_patch_test.go
+  h_2f444dd408c3f2 1-54
+internal/host/settings.go
+  h_2f444dd408c3f2 10-11,181-184,190,222-230
+internal/host/source_rust.go
+  h_2f444dd408c3f2 213,262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1ac7d25e3c40b0c42522d322e4046ef57b9406fc",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
