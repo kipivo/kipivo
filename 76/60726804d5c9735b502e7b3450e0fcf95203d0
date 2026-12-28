@@ -1,0 +1,20 @@
+crates/cli/src/main.rs
+  h_2f444dd408c3f2 2-4,7-9,13-14,26-82,185-224,283-383,392-587,797-842
+crates/core/src/lib.rs
+  h_2f444dd408c3f2 7
+crates/core/src/providers.rs
+  h_2f444dd408c3f2 1-301
+crates/core/src/serve.rs
+  h_2f444dd408c3f2 608-770
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7660726804d5c9735b502e7b3450e0fcf95203d0",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
