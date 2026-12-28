@@ -1,0 +1,31 @@
+scripts/workspace/clean.ts
+  s_4d5092d357e491::t_23c32d6a9bfeea 19-22,27-30
+  s_4d5092d357e491::t_ab6df2412c739a 49,90-94
+  s_4d5092d357e491::t_425b86b2aec6e0 1,4,11,17-18,23-26,31-46,58,66-69,71,80-89
+scripts/cli.ts
+  s_4d5092d357e491::t_23c32d6a9bfeea 254-259,261-270,272-273,349
+README.md
+  s_4d5092d357e491::t_ab6df2412c739a 159-168
+scripts/workspace/clean.test.ts
+  s_4d5092d357e491::t_91196f7571a6ac 2,6-25,30-45,50-63,71-84,89-91,129,142
+  s_4d5092d357e491::t_23c32d6a9bfeea 26-29,46-49,64-70,85-88
+  s_4d5092d357e491::t_ab6df2412c739a 98-101,106,108-109
+skills/kipivo-workspace/SKILL.md
+  s_4d5092d357e491::t_ab6df2412c739a 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "076dfa52642ec9e0a9b485527c2c06aeee016621",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
