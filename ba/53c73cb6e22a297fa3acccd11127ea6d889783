@@ -1,0 +1,26 @@
+crates/core/src/db.rs
+  h_2f444dd408c3f2 71,74,657,745-757
+crates/core/src/providers.rs
+  h_2f444dd408c3f2 130,224,226,236,413-422
+crates/core/src/serve/mod.rs
+  h_2f444dd408c3f2 107,109,122,357,403-423
+crates/core/src/serve/rpc.rs
+  h_2f444dd408c3f2 252-299,562,678,685-692,694-696,699-711,728,733,740-742,746-755,812-854
+crates/core/src/storage.rs
+  h_2f444dd408c3f2 212-258,261,272,372-401
+internal/host/source_rust.go
+  h_2f444dd408c3f2 95,108-110,112-116,143
+internal/host/source_rust_test.go
+  h_2f444dd408c3f2 214-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ba53c73cb6e22a297fa3acccd11127ea6d889783",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
