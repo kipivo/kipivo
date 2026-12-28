@@ -1,0 +1,26 @@
+apps/desktop/src/features/workbench/changes.test.ts
+  h_2f444dd408c3f2 2,23-68
+apps/desktop/src/features/workbench/changes.tsx
+  h_2f444dd408c3f2 41-119,131-132,141,152-203,205,208-211
+apps/desktop/src/features/workbench/terminal.tsx
+  h_2f444dd408c3f2 3-12,36-82,87-88,94-95,102,105-106,134,137,188,195-198,219,222-232,311,350-360,385-386
+apps/desktop/src/i18n/en.ts
+  h_2f444dd408c3f2 646-648
+apps/desktop/src/i18n/zh-CN.ts
+  h_2f444dd408c3f2 617-619
+apps/desktop/src/styles/terminal.css
+  h_2f444dd408c3f2 10-32
+apps/desktop/src/styles/workbench.css
+  h_2f444dd408c3f2 961-1013
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e8b551ff02534dd865769d0ac9b7e9a6989be894",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
