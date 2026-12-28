@@ -1,0 +1,20 @@
+Cargo.lock
+  h_2f444dd408c3f2 431-441,945,1102-1107,1129-1138
+Cargo.toml
+  h_2f444dd408c3f2 28
+crates/agent/Cargo.toml
+  h_2f444dd408c3f2 9
+crates/agent/src/provider.rs
+  h_2f444dd408c3f2 6-7,15-16,175-215,315,324-329,331-358,360-369,371-377,379-381,383-384,492,499-501,503-515,518-539,541-550,553,667,676-678,680-688,690-706,708-721,724-730,733-738,741,743-750,753,860,867-869,871-901,904-913,977-1039
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "db93338c1e65c6e1d2dd1d87d21b4f85725ab12b",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
