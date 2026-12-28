@@ -1,0 +1,20 @@
+crates/agent/src/provider.rs
+  h_2f444dd408c3f2 139-172,266-270,302,465-469,493,654-661,687,865-871,895
+crates/agent/src/sse.rs
+  h_2f444dd408c3f2 13,26-68,111-114,186-198
+crates/core/src/serve/mod.rs
+  h_2f444dd408c3f2 138-142,150
+internal/corews/launcher.go
+  h_2f444dd408c3f2 63-66,95-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "329a743437847734b803e036b20a3b0a5f54fabe",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
