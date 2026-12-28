@@ -1,0 +1,22 @@
+internal/host/tools_test.go
+  s_4d5092d357e491::t_ff01c2aa4d8eaf 7,131-134
+internal/host/testdata/toolfixture/main.go
+  s_4d5092d357e491::t_ff01c2aa4d8eaf 1-13,16-23
+  s_4d5092d357e491::t_006b7bbdbac718 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8f3cf7fa28ae03fd0416bd69b6b4742f0b22cdcc",
+  "prompts": {},
+  "sessions": {
+    "s_4d5092d357e491": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a871-602d-7d72-8c20-31576434fba7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
