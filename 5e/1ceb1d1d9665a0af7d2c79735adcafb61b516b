@@ -1,0 +1,19 @@
+scripts/workspace/ci-detect.test.ts
+  s_1d16e6f3530c93::t_c027da994ce232 161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5e1ceb1d1d9665a0af7d2c79735adcafb61b516b",
+  "prompts": {},
+  "sessions": {
+    "s_1d16e6f3530c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bcbb-1d50-70f2-91f2-ed4990d7216f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
