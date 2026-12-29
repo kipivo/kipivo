@@ -1,0 +1,20 @@
+internal/host/native_catalog.go
+  h_f0766e80fd3864 19,21-22,24-25,73
+internal/host/source_rust.go
+  h_f0766e80fd3864 286-288,293
+internal/host/task_draft.go
+  h_f0766e80fd3864 12-16,23,26,29,34-41
+internal/host/task_draft_test.go
+  h_f0766e80fd3864 46-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "570bac7fa47701d953b049b3979d6e46b2832bf8",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
