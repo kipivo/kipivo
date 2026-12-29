@@ -286,6 +286,9 @@ func (t *tools) turnRequestCtx(ctx context.Context, providers []corews.ProviderC
 	if kinds["propose_task"] != "" || t.canSearchWeb() {
 		instructions += "\nCurrent local time is " + time.Now().Format("2006-01-02 15:04 MST") + "."
 	}
+	if kinds["propose_task"] != "" {
+		instructions += "\nWhen the user asks to do something later, after a delay, or on a schedule (e.g. 'in 2 minutes', '2分钟后', 'tomorrow at 9am', 'every day'), call propose_task only — do NOT run web_search or perform the task immediately unless the user also asks for an immediate answer."
+	}
 	if kinds["lookup_command"] != "" {
 		instructions += "\nWhen the user asks where local programs are or whether they are installed (e.g. 'which git'), call lookup_command with the name or names from this question. Never run them, infer versions or treat a miss as proof they are not installed."
 	}
