@@ -1,0 +1,204 @@
+THIRD_PARTY_NOTICES.md
+  h_f0766e80fd3864 48-50
+internal/ai/anthropic/model.go
+  h_f0766e80fd3864 1-870
+internal/ai/anthropic/options.go
+  h_f0766e80fd3864 1-247
+internal/ai/anthropic/prompt.go
+  h_f0766e80fd3864 1-608
+internal/ai/anthropic/provider.go
+  h_f0766e80fd3864 1-125
+internal/ai/anthropic/schema.go
+  h_f0766e80fd3864 1-193
+internal/ai/anthropic/stream.go
+  h_f0766e80fd3864 1-416
+internal/ai/anthropic/tools.go
+  h_f0766e80fd3864 1-209
+internal/ai/convert_to_model_messages.go
+  h_f0766e80fd3864 1-291
+internal/ai/deepseek/deepseek.go
+  h_f0766e80fd3864 1-621
+internal/ai/deepseek/userimage_test.go
+  h_f0766e80fd3864 1-42
+internal/ai/errors.go
+  h_f0766e80fd3864 1-151
+internal/ai/file_part_order_test.go
+  h_f0766e80fd3864 1-29
+internal/ai/generate_text.go
+  h_f0766e80fd3864 1-371
+internal/ai/google/accumulator.go
+  h_f0766e80fd3864 1-327
+internal/ai/google/convert.go
+  h_f0766e80fd3864 1-418
+internal/ai/google/convert_dataurl_test.go
+  h_f0766e80fd3864 1-49
+internal/ai/google/model.go
+  h_f0766e80fd3864 1-916
+internal/ai/google/openapi.go
+  h_f0766e80fd3864 1-185
+internal/ai/google/provider.go
+  h_f0766e80fd3864 1-134
+internal/ai/google/strip.go
+  h_f0766e80fd3864 1-416
+internal/ai/google/tools.go
+  h_f0766e80fd3864 1-192
+internal/ai/jsjson/besteffort.go
+  h_f0766e80fd3864 1-200
+internal/ai/jsjson/besteffort_test.go
+  h_f0766e80fd3864 1-35
+internal/ai/jsjson/fixjson.go
+  h_f0766e80fd3864 1-259
+internal/ai/jsjson/jsjson.go
+  h_f0766e80fd3864 1-409
+internal/ai/messages.go
+  h_f0766e80fd3864 1-243
+internal/ai/middleware.go
+  h_f0766e80fd3864 1-123
+internal/ai/middleware_test.go
+  h_f0766e80fd3864 1-94
+internal/ai/nil_model_panic_test.go
+  h_f0766e80fd3864 1-90
+internal/ai/openai/chat.go
+  h_f0766e80fd3864 1-594
+internal/ai/openai/chat_messages.go
+  h_f0766e80fd3864 1-257
+internal/ai/openai/chat_tracker.go
+  h_f0766e80fd3864 1-84
+internal/ai/openai/chat_util.go
+  h_f0766e80fd3864 1-109
+internal/ai/openai/config.go
+  h_f0766e80fd3864 1-24
+internal/ai/openai/error.go
+  h_f0766e80fd3864 1-173
+internal/ai/openai/openai.go
+  h_f0766e80fd3864 1-144
+internal/ai/openai/responses.go
+  h_f0766e80fd3864 1-1237
+internal/ai/openai/responses_hosted.go
+  h_f0766e80fd3864 1-207
+internal/ai/openai/responses_input.go
+  h_f0766e80fd3864 1-482
+internal/ai/openai/responses_options.go
+  h_f0766e80fd3864 1-64
+internal/ai/openai/responses_schema.go
+  h_f0766e80fd3864 1-540
+internal/ai/openai/responses_tools.go
+  h_f0766e80fd3864 1-100
+internal/ai/openaicompat/chat.go
+  h_f0766e80fd3864 1-623
+internal/ai/openaicompat/convert.go
+  h_f0766e80fd3864 1-268
+internal/ai/openaicompat/provider.go
+  h_f0766e80fd3864 1-129
+internal/ai/openaicompat/stream_empty_name_test.go
+  h_f0766e80fd3864 1-54
+internal/ai/openrouter/chat.go
+  h_f0766e80fd3864 1-911
+internal/ai/openrouter/convert.go
+  h_f0766e80fd3864 1-631
+internal/ai/openrouter/provider.go
+  h_f0766e80fd3864 1-116
+internal/ai/openrouter/settings.go
+  h_f0766e80fd3864 1-107
+internal/ai/parse_tool_call.go
+  h_f0766e80fd3864 1-132
+internal/ai/peak_speed.go
+  h_f0766e80fd3864 1-123
+internal/ai/peak_speed_test.go
+  h_f0766e80fd3864 1-86
+internal/ai/process_ui_message_stream.go
+  h_f0766e80fd3864 1-451
+internal/ai/prompt.go
+  h_f0766e80fd3864 1-678
+internal/ai/provider/errors.go
+  h_f0766e80fd3864 1-188
+internal/ai/provider/errors_test.go
+  h_f0766e80fd3864 1-22
+internal/ai/provider/marshal.go
+  h_f0766e80fd3864 1-425
+internal/ai/provider/prompt.go
+  h_f0766e80fd3864 1-206
+internal/ai/provider/types.go
+  h_f0766e80fd3864 1-246
+internal/ai/provider/usage_json.go
+  h_f0766e80fd3864 1-23
+internal/ai/provider_headers_test.go
+  h_f0766e80fd3864 1-104
+internal/ai/providerutils/compat_obj.go
+  h_f0766e80fd3864 1-45
+internal/ai/providerutils/compat_post.go
+  h_f0766e80fd3864 1-55
+internal/ai/providerutils/compat_raw.go
+  h_f0766e80fd3864 1-58
+internal/ai/providerutils/compat_tracker.go
+  h_f0766e80fd3864 1-125
+internal/ai/providerutils/compat_tracker_test.go
+  h_f0766e80fd3864 1-64
+internal/ai/providerutils/http.go
+  h_f0766e80fd3864 1-279
+internal/ai/providerutils/http_test.go
+  h_f0766e80fd3864 1-53
+internal/ai/providerutils/sse.go
+  h_f0766e80fd3864 1-156
+internal/ai/providerutils/sse_test.go
+  h_f0766e80fd3864 1-209
+internal/ai/providerutils/util.go
+  h_f0766e80fd3864 1-273
+internal/ai/read_ui_message_stream.go
+  h_f0766e80fd3864 1-103
+internal/ai/retry.go
+  h_f0766e80fd3864 1-187
+internal/ai/retry_test.go
+  h_f0766e80fd3864 1-181
+internal/ai/schema.go
+  h_f0766e80fd3864 1-348
+internal/ai/sse.go
+  h_f0766e80fd3864 1-129
+internal/ai/steer_defer_test.go
+  h_f0766e80fd3864 1-98
+internal/ai/stream_part.go
+  h_f0766e80fd3864 1-432
+internal/ai/stream_text.go
+  h_f0766e80fd3864 1-1114
+internal/ai/stream_text_tool_results_test.go
+  h_f0766e80fd3864 1-116
+internal/ai/text_grow.go
+  h_f0766e80fd3864 1-41
+internal/ai/text_grow_test.go
+  h_f0766e80fd3864 1-25
+internal/ai/to_response_messages.go
+  h_f0766e80fd3864 1-207
+internal/ai/to_ui_message_stream.go
+  h_f0766e80fd3864 1-499
+internal/ai/tool.go
+  h_f0766e80fd3864 1-199
+internal/ai/tool_result_order_test.go
+  h_f0766e80fd3864 1-32
+internal/ai/ui_chunk.go
+  h_f0766e80fd3864 1-355
+internal/ai/ui_message.go
+  h_f0766e80fd3864 1-628
+internal/ai/usage.go
+  h_f0766e80fd3864 1-96
+internal/host/agent_go.go
+  h_f0766e80fd3864 1-769
+internal/host/deepseek_search_test.go
+  h_f0766e80fd3864 105,137,139,182
+internal/host/native_models.go
+  h_f0766e80fd3864 341
+internal/host/requests_test.go
+  h_f0766e80fd3864 37
+internal/host/workspace_state_test.go
+  h_f0766e80fd3864 274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7642faad2eab21d9b4f3c65913f83f356cd3becc",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
