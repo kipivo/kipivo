@@ -17,7 +17,7 @@ export function PasswordSection({
   onSessionsRevoked,
   embedded = false,
 }: PasswordSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<"updated" | "set" | null>(null);
   const [error, setError] = useState<AccountError | null>(null);

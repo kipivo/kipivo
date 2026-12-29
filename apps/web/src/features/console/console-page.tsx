@@ -40,7 +40,7 @@ export function ConsolePage({
   initialSection,
 }: ConsolePageProps) {
   const navigate = useNavigate();
-  const t = useTranslations("common");
+  const t = useTranslations();
 
   const [viewer, setViewer] = useState<Viewer | null>();
   const [loadFailed, setLoadFailed] = useState(false);
@@ -306,7 +306,7 @@ export function ConsolePage({
                 className="mt-5 px-5 text-sm"
                 onClick={() => void loadBootstrap()}
               >
-                {t("console.retry")}
+                {t("common.retry")}
               </Button>
             </div>
           ) : !viewer ? (

@@ -103,6 +103,8 @@ bun run cli doctor
 
 For local sign-in or guest web search, start `bun run dev:web` before the desktop app. With no `DATABASE_URL`, the development API uses in-memory PGlite. Accounts and synced preferences disappear on restart. See [database setup](docs/services/database-and-api.md) for persistent storage.
 
+Edit [translations](locales/README.md) in `locales/en/` and `locales/zh-CN/`. Each interface loads its own messages and the shared labels.
+
 ### Verify and package
 
 `bun run check` runs workspace checks, tests and builds. On a supported desktop host, `bun run check:all` adds Go, WebView bindings and Rust checks. On Linux, use `bun run cli check rust` for native code.

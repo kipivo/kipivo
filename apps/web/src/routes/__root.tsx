@@ -37,7 +37,7 @@ export const Route = createRootRoute({
 
 function NotFound() {
   const hydrated = useHydrated();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const preferences = usePreferences();
 
   return (
@@ -67,7 +67,7 @@ function Root({ children }: { children: ReactNode }) {
 
 function Document({ children }: { children: ReactNode }) {
   const { locale, dir } = useLocale();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const titleKey = useRouterState({
     select: (state) => {
       if (state.matches.some((match) => match.routeId === "/console")) return "consoleTitle";

@@ -34,7 +34,7 @@ const pillars = [
 ] as const;
 
 export function Landing() {
-  const t = useTranslations("common");
+  const t = useTranslations();
 
   return (
     <div className="w-full overflow-x-clip">

@@ -23,6 +23,8 @@ COPY packages/rpc packages/rpc
 COPY packages/tsconfig packages/tsconfig
 COPY packages/ui packages/ui
 COPY assets/brand/web assets/brand/web
+COPY locales/en/common.json locales/en/web.json locales/en/
+COPY locales/zh-CN/common.json locales/zh-CN/web.json locales/zh-CN/
 
 RUN bun run --filter @kipivo/i18n generate && bun run --filter web generate && bun run --filter web build
 

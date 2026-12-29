@@ -17,7 +17,7 @@ export function ProfileSection({
   onSaved,
   embedded = false,
 }: ProfileSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { locale } = useLocale();
   const inputId = useId();
   const [name, setName] = useState(initialName);

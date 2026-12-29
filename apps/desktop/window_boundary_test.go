@@ -43,7 +43,7 @@ func assertIsolatedBrowser(t *testing.T, imports []string) {
 // fixture for the runtime's raw transport, which that package deliberately
 // does not expose.
 func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
-	out, err := exec.Command("go", "list", "-trimpath", "-buildvcs=false", "-f", `{{.ImportPath}}|{{join .Imports " "}}`, "kipivo/apps/desktop/...", "kipivo/internal/...").Output()
+	out, err := exec.Command("go", "list", "-trimpath", "-buildvcs=false", "-f", `{{.ImportPath}}|{{join .Imports " "}}`, "kipivo/apps/desktop/...", "kipivo/internal/...", "kipivo/locales/...").Output()
 	if err != nil {
 		t.Fatalf("package list unavailable: %v", err)
 	}
@@ -58,6 +58,7 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 		"kipivo/internal/browser": false,
 		"kipivo/internal/i18n":    false,
 		"kipivo/internal/ui":      false,
+		"kipivo/locales":          false,
 	}
 
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -70,13 +71,21 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 			if dep == "kipivo/internal/testcore" {
 				t.Errorf("%s must never build a Rust helper at runtime", name)
 			}
+			if dep == "kipivo/locales" && name != "kipivo/internal/i18n" {
+				t.Errorf("%s must use the typed internal/i18n catalog", name)
+			}
 		}
 		switch name {
+		case "kipivo/locales":
+			required[name] = true
+			if rawImports != "embed" {
+				t.Errorf("the native catalog files must only depend on embed: %s", rawImports)
+			}
 		case "kipivo/internal/i18n":
 			required[name] = true
 			for _, dep := range imports {
 				switch dep {
-				case "embed", "encoding/json", "strings", "golang.org/x/text/language":
+				case "kipivo/locales", "encoding/json", "strings", "golang.org/x/text/language":
 				default:
 					t.Errorf("the embedded catalog must be independent of the host and system settings: %s", dep)
 				}

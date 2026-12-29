@@ -37,6 +37,12 @@ test("Railway watches Bun inputs and each service's actual Docker context", () =
   assert.deepEqual(triggered("packages/db/package.json"), ["api", "web"]);
   assert.deepEqual(triggered("packages/protocol/src/relay.ts"), ["api", "relay"]);
   assert.deepEqual(triggered("assets/brand/web/favicon.svg"), ["web"]);
+  for (const locale of ["en", "zh-CN"]) {
+    assert.deepEqual(triggered(`locales/${locale}/common.json`), ["web"]);
+    assert.deepEqual(triggered(`locales/${locale}/web.json`), ["web"]);
+    assert.deepEqual(triggered(`locales/${locale}/native.json`), []);
+    assert.deepEqual(triggered(`locales/${locale}/desktop.json`), []);
+  }
   for (const file of [
     "playwright.config.ts",
     "scripts/workspace/isolated-auth.test.ts",
@@ -150,7 +156,14 @@ test("desktop detection handles path moves, non-ASCII names and explicit revisio
   commit();
   assert.equal(changed(), true);
   assert.equal(changed("HEAD~2"), false);
+  file("locales/en/web.json");
+  commit();
+  assert.equal(changed(), false);
   for (const name of [
+    "locales/embed.go",
+    "locales/en/desktop.json",
+    "locales/zh-CN/common.json",
+    "locales/zh-CN/native.json",
     "internal/corews/client.go",
     "crates/core/src/serve/rpc.rs",
     "crates/agent/src/provider.rs",

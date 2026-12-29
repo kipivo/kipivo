@@ -44,7 +44,7 @@ Split parallel feature work along runtime and package boundaries so contributors
 ### Coordination rules for parallel work
 
 - **Contracts first**: Land shared schemas and IPC surfaces before parallel implementation—`packages/db` + `packages/contract` + `packages/protocol` for cloud/web features, `apps/desktop/main.go` + `bun run cli desktop generate` for desktop IPC, and `tests/fixtures/*.json` for cross-language rules.
-- **Single-writer hotspots**: Avoid concurrent edits by multiple agents to `packages/db/drizzle/` (generate migrations sequentially), `packages/contract/src/api.ts`, `apps/desktop/main.go` + `bindings.gen.ts`, translation catalogs (`packages/i18n/src/messages/*/common.json`, `apps/desktop/src/i18n/{en,zh-CN}.ts`), and lockfiles (`bun.lock`, `go.sum`, `Cargo.lock`).
+- **Single-writer hotspots**: Avoid concurrent edits by multiple agents to `packages/db/drizzle/` (generate migrations sequentially), `packages/contract/src/api.ts`, `apps/desktop/main.go` + `bindings.gen.ts`, the same pair of [translation catalogs](./locales/README.md), and lockfiles (`bun.lock`, `go.sum`, `Cargo.lock`).
 - **Parity requirements**: Update `en` and `zh-CN` translations together in the same change. Update Go, Rust, and TypeScript together when touching sensitive-path rules, and update `ARCHITECTURE.md` / `docs/desktop/architecture.md` / `docs/adr/` when contracts or boundaries change.
 - **Layered verification**. Each workstream runs its own fast checks during development (`bun run test --project <pkg>`, `CGO_ENABLED=0 go test ./internal/i18n`, `bun run cli check rust test`, `bun run --filter api test`). The integrator runs `bun run check:all` on a supported desktop host plus applicable checks in the verification matrix before handoff or merge.
 

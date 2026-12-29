@@ -276,12 +276,22 @@ function validateManifestDependencies({
   return declared;
 }
 
+// Only translation adapters may read the shared data outside their workspace.
+function isCatalogImport({ dir, unit, file }: Source, resolved: string) {
+  const name = path.relative(path.resolve(dir, "../.."), resolved).split(path.sep).join("/");
+  const catalog = /^locales\/[\w-]+\/(common|desktop|web)\.json$/.exec(name)?.[1];
+  if (!catalog) return false;
+  if (unit === "packages/i18n" && file === "src/catalog.ts") return catalog !== "desktop";
+  return unit === "apps/desktop" && file.startsWith("src/i18n/") && catalog !== "web";
+}
+
 function validateLocalImport(context: Source, { node, spec }: { node: Node; spec: string }) {
   const { dir, unit, file, fullPath, location, browser, program, localDeps, unitRules, errors } =
     context;
   const resolved = resolveLocalImport(fullPath, spec);
   const target = path.relative(dir, resolved);
   if (target === ".." || target.startsWith(`..${path.sep}`) || path.isAbsolute(target)) {
+    if (node.type === "ImportDeclaration" && isCatalogImport(context, resolved)) return;
     errors.push(`${location}: use a public package entry instead of "${spec}"`);
     return;
   }

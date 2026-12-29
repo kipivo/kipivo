@@ -23,7 +23,7 @@ export function SessionsSection({
   onSignedOut,
   embedded = false,
 }: SessionsSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { locale } = useLocale();
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingOthers, setRevokingOthers] = useState(false);

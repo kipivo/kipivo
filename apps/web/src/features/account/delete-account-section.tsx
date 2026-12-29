@@ -16,7 +16,7 @@ export function DeleteAccountSection({
   onDeleted,
   embedded = false,
 }: DeleteAccountSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [open, setOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -124,7 +124,7 @@ export function DeleteAccountSection({
               }}
               className="btn-ghost-sm h-9 px-3 text-xs"
             >
-              {t("account.deleteCancel")}
+              {t("common.cancel")}
             </button>
             <Button
               type="submit"

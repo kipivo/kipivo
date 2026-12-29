@@ -6,7 +6,7 @@ import { resolveLocale } from "./server.js";
 import { i18n as web } from "./web.js";
 
 test("web loads only complete, matching bilingual catalogs", async () => {
-  assert.deepEqual(web.namespaceNames, ["shared", "common"]);
+  assert.deepEqual(web.namespaceNames, ["default"]);
   await assertCatalogsMatch(web);
 });
 
@@ -14,7 +14,7 @@ test("web translations interpolate names and isolate concurrent languages", asyn
   const name = "Ada {team} <A>";
   const titles = await Promise.all(
     (["zh-CN", "en", "zh-CN"] as const).map((locale) =>
-      web.translate(locale, "common", "welcome", { name }),
+      web.translate(locale, "default", "welcome", { name }),
     ),
   );
   assert.deepEqual(titles, [`欢迎，${name}`, `Welcome, ${name}`, `欢迎，${name}`]);

@@ -17,7 +17,7 @@ export function ConsoleServices({
 }: {
   capabilities: ServiceCapabilities | null | undefined;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { locale } = useLocale();
   const [credential, setCredential] = useState<ProviderCredential | null>();
   const [action, setAction] = useState<Action>("view");
@@ -102,7 +102,7 @@ export function ConsoleServices({
       disabled={pending}
       onClick={() => select("view")}
     >
-      {t("console.searchCancel")}
+      {t("common.cancel")}
     </button>
   );
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -155,7 +155,7 @@ export function ConsoleServices({
                   setAttempt((value) => value + 1);
                 }}
               >
-                {t("console.retry")}
+                {t("common.retry")}
               </Button>
             </>
           ) : capabilities?.webSearch === false ? (
@@ -212,7 +212,7 @@ export function ConsoleServices({
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {credential && cancel}
                     <Button type="submit" size="sm" disabled={pending} loading={pending}>
-                      {t(credential ? "console.searchReplacing" : "console.searchSave")}
+                      {t(credential ? "console.searchReplacing" : "common.saveWebSearchKey")}
                     </Button>
                   </div>
                 </form>
@@ -242,7 +242,7 @@ export function ConsoleServices({
                     className="cursor-pointer rounded-lg px-2 py-2 text-sm text-destructive hover:underline"
                     onClick={() => select("remove")}
                   >
-                    {t("console.searchRemove")}
+                    {t("common.removeWebSearchKey")}
                   </button>
                   <Button type="button" size="sm" onClick={() => select("replace")}>
                     {t("console.searchReplace")}

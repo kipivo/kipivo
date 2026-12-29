@@ -11,7 +11,7 @@ export async function runCheckHost(files: string[] = []) {
   const goFiles = files.length > 0 ? files : globSync("*.go").sort();
   const formatting = execFileSync(
     gofmt,
-    ["-l", "../../internal", "cmd", "scripts/winicon", ...goFiles],
+    ["-l", "../../internal", "../../locales", "cmd", "scripts/winicon", ...goFiles],
     {
       encoding: "utf8",
     },
@@ -30,7 +30,7 @@ export async function runCheckHost(files: string[] = []) {
     await rm(temp, { recursive: true, force: true });
   }
 
-  const packages = ["kipivo/apps/desktop/...", "kipivo/internal/..."];
+  const packages = ["kipivo/apps/desktop/...", "kipivo/internal/...", "kipivo/locales"];
   runGo(planGo({ target, purpose: GoPurpose.CHECK, args: ["vet", "-tags=e2e", ...packages] }));
   runGo(
     planGo({

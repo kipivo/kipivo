@@ -99,7 +99,7 @@ function GripDots() {
 }
 
 export function BoundaryBand() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [connected, setConnected] = useState<Set<NodeId>>(() => new Set(allNodes));
   const timersRef = useRef<number[]>([]);
 

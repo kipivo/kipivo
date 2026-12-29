@@ -72,7 +72,7 @@ export function AccountDialog({
   onResendVerification,
   onSignedOut,
 }: AccountDialogProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { locale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<AccountError | null>(null);
@@ -116,7 +116,7 @@ export function AccountDialog({
     {
       id: "preferences",
       group: t("console.groupAccount"),
-      label: t("console.tabPreferences"),
+      label: t("common.preferences"),
       keywords: [
         "theme",
         "language",
@@ -145,7 +145,7 @@ export function AccountDialog({
     {
       id: "security",
       group: t("console.groupAccess"),
-      label: t("console.tabSecurity"),
+      label: t("common.sectionSecurity"),
       keywords: [
         "password",
         "delete",
@@ -207,15 +207,15 @@ export function AccountDialog({
         onOpenChange(next);
       }}
       title={t("console.dialogTitle")}
-      closeLabel={t("console.dialogClose")}
-      searchPlaceholder={t("console.searchSettings")}
-      emptySearchText={t("console.searchNoResults")}
+      closeLabel={t("common.close")}
+      searchPlaceholder={t("common.searchSettings")}
+      emptySearchText={t("common.noMatchingSettings")}
       items={navItems}
       activeId={tab}
       onSelect={onTabChange}
     >
       {tab === "profile" && (
-        <SettingsGroup title={t("console.sectionDetails")}>
+        <SettingsGroup title={t("common.sectionDetails")}>
           <SettingsItemRow label={t("console.avatarLabel")}>
             <Avatar
               name={viewer.name || viewer.email}
@@ -326,7 +326,7 @@ export function AccountDialog({
         </SettingsGroup>
       )}
 
-      <SettingsGroup title={t("console.sectionSystem")}>
+      <SettingsGroup title={t("common.sectionSystem")}>
         <SettingsItemRow
           label={t("console.signedInAs", { name: viewer.email })}
           description={signOutError ? t(`error.${signOutError}`) : undefined}
@@ -344,7 +344,7 @@ export function AccountDialog({
             className="inline-flex h-8.5 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-[13px] font-medium text-ink outline-none transition-colors hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive focus-visible:border-ink/35 focus-visible:bg-hover disabled:cursor-wait disabled:opacity-50"
           >
             {signingOut && <Spinner size={13} />}
-            <span>{t("signOut")}</span>
+            <span>{t("common.signOut")}</span>
           </button>
         </SettingsItemRow>
       </SettingsGroup>

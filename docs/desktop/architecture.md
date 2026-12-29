@@ -6,6 +6,8 @@ The desktop supports macOS arm64 and x64 and Windows x64. The desktop ships one 
 
 The [native UI](../../internal/ui/icon.go) supplies application and tray images. The window adapter applies platform-specific icons, and [desktop packaging](./releases.md#desktop-releases) embeds and verifies the operating system resources.
 
+The [WebView](../../apps/desktop/src/i18n/index.ts) and [Go host](../../internal/i18n/catalog.go) share static labels from [the root catalogs](../../locales/README.md). Vite bundles the desktop messages and Go embeds the native messages. Both work offline. The host resolves prompts for the requesting window and controls the association between each action and its approval text. Scheduler tokens in task templates survive display unchanged.
+
 ```text
 React WebView → generated MyGo bindings → Go desktop host
     ├── Workspace revisions, native dialogs, grants, tray and device credentials

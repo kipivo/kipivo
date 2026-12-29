@@ -41,7 +41,7 @@ export function ConsoleOverview({
   onOpenAccount,
   onSignedOut,
 }: ConsoleOverviewProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const desktopCount = sessions.filter((item) => isDesktopSession(item.userAgent)).length;
   const browserCount = Math.max(0, sessions.length - desktopCount);
 
@@ -163,7 +163,7 @@ export function ConsoleOverview({
                 aria-hidden="true"
                 className={`size-1.5 rounded-full ${userPreferences?.updatedAt ? "bg-success" : "bg-secondary/50"}`}
               />
-              <span>{t("console.securityPreferences")}</span>
+              <span>{t("common.preferences")}</span>
             </button>
 
             <button

@@ -19,8 +19,7 @@ function dayName(day: number, locale: Locale) {
 }
 export function describeSchedule(rule: Schedule, t: Labels, locale: Locale) {
   const p = t.planner;
-  if (rule.kind === "interval")
-    return p.everyMinutes.replace("{n}", String(rule.interval)) + " · " + rule.zone;
+  if (rule.kind === "interval") return p.everyMinutes(rule.interval) + " · " + rule.zone;
   const base =
     rule.kind === "monthly"
       ? p.monthly + " · " + rule.monthDay

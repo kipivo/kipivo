@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import type { UserSettings } from "../bindings.gen.js";
 import {
+  isLocale,
   labels,
   localeFor,
   preferred,
@@ -12,7 +13,7 @@ import {
 export type LocalePreference = "system" | Locale;
 
 function normalizeLocalePref(value: string | null | undefined): LocalePreference {
-  return value === "en" || value === "zh-CN" ? value : "system";
+  return isLocale(value) ? value : "system";
 }
 
 function normalizeThemePref(value: string | null | undefined): Theme {

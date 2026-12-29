@@ -7,7 +7,12 @@
     "typecheck": { "dependsOn": ["^typecheck"] },
     "@kipivo/i18n#typecheck": {
       "dependsOn": ["^typecheck"],
-      "outputs": ["src/messages/*/*.d.json.ts"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/locales/*/{common,web}.json"],
+      "outputs": ["$TURBO_ROOT$/locales/en/{common,web}.d.json.ts"]
+    },
+    "desktop#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/locales/*/{common,desktop}.json"]
     },
     "web#generate": {
       "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
@@ -25,12 +30,23 @@
     },
     "desktop#build": {
       "dependsOn": ["^build"],
-      "inputs": ["index.html", "src/**", "scripts/web.config.ts", "package.json", "tsconfig.json"],
+      "inputs": [
+        "index.html",
+        "src/**",
+        "scripts/web.config.ts",
+        "package.json",
+        "tsconfig.json",
+        "$TURBO_ROOT$/locales/*/{common,desktop}.json"
+      ],
       "outputs": ["embed/app/**"]
     },
     "web#build": {
       "dependsOn": ["^build", "generate"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/assets/brand/web/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/brand/web/**",
+        "$TURBO_ROOT$/locales/*/{common,web}.json"
+      ],
       "outputs": [".output/**"]
     },
     "docs#build": {

@@ -25,7 +25,7 @@ export function LinkedAccountsSection({
   onUnlinked,
   embedded = false,
 }: LinkedAccountsSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AccountError | null>(null);
   const [notice, setNotice] = useState(false);

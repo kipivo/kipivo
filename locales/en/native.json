@@ -1,0 +1,164 @@
+{
+  "Native": {
+    "Executable": "Choose a trusted executable",
+    "Folder": "Open a project folder",
+    "Merge": {
+      "Title": "Combine the two copies of this project?",
+      "Detail": "Another window updated local history. This keeps both versions of changed chats and restores chats only present in this window.",
+      "Accept": "Keep both"
+    },
+    "Signin": {
+      "Title": "Sign in through this site?",
+      "Detail": "Check that the codes match before approving in your browser. The desktop session is stored unencrypted on this computer. Signing in closes local chats and terminals and discards drafts and unsaved file edits across projects."
+    },
+    "Signout": {
+      "Title": "Sign out of this desktop?",
+      "Detail": "Signing out closes local chats and terminals and discards drafts and unsaved file edits across projects. Saved history and background tasks remain in this account."
+    },
+    "Task": {
+      "Title": "Run this task in the background?",
+      "Detail": "The read-only assistant can send the task and project contents to this provider. The instruction and result are saved unencrypted.\n{extra}",
+      "Accept": "Run in background"
+    },
+    "Routine": {
+      "Title": "Enable this recurring task?",
+      "Detail": "Each read-only run may send project contents to this provider and incur charges. Instructions and results are saved unencrypted on this device.\n{extra}",
+      "Accept": "Enable routine"
+    },
+    "TaskWorktree": {
+      "Title": "Let this task edit a separate copy?",
+      "Detail": "Git will create a local branch and folder from the commit below. The assistant can edit files there and send project contents to this provider. It will not commit or merge. The task and answer are saved unencrypted.\n{extra}",
+      "Accept": "Create copy and run"
+    },
+    "TaskRemove": {
+      "Title": "Move the task folder to the trash?",
+      "Detail": "Only a clean copy can be moved. The local branch and saved answer will be kept.\n{extra}",
+      "Accept": "Move to trash"
+    },
+    "TaskForgetCopy": {
+      "Title": "Unlink this missing folder?",
+      "Detail": "The task folder is no longer here. This only clears the link in the task record. No files or Git data will be changed.\n{extra}",
+      "Accept": "Unlink folder"
+    },
+    "Cli": {
+      "Title": "Run this installed CLI?",
+      "Detail": "Program: {extra}\nIt runs as your local user with its own login and may send data to its provider. Tool limits are not an OS sandbox. Only use a trusted installation.",
+      "Accept": "Run program"
+    },
+    "CodexWrite": {
+      "Title": "Allow Codex workspace writes?",
+      "Detail": "Codex can edit files and run commands in its workspace-write sandbox, including temporary directories.",
+      "Accept": "Allow changes"
+    },
+    "PiWrite": {
+      "Title": "Allow Pi project edits?",
+      "Detail": "Pi can use the project edit and write tools for this chat. Shell tools remain disabled.",
+      "Accept": "Allow changes"
+    },
+    "Shell": {
+      "Title": "Open a local terminal?",
+      "Detail": "This shell runs as your local user and can modify files outside the project. Only your input reaches it.\n{extra}",
+      "Accept": "Open terminal"
+    },
+    "Apply": {
+      "Title": "Apply this edit once?",
+      "Detail": "Only the reviewed file will be replaced. Chat permissions stay unchanged.\n{extra}",
+      "Accept": "Apply once"
+    },
+    "History": {
+      "Title": "Save chats on this computer?",
+      "Detail": "Visible questions, replies, file names and project paths will be saved in a private, unencrypted file for this account or guest. Access grants are never saved.",
+      "Accept": "Save history"
+    },
+    "Forget": {
+      "Title": "Delete saved chat history?",
+      "Detail": "This turns off history and deletes saved chats for this account or guest. Current chats stay in memory until you leave this project. Drafts and unsaved file edits stay in this window. Reopen each original folder to recover them before switching accounts or closing the window.",
+      "Accept": "Delete history"
+    },
+    "Reopen": {
+      "Title": "Reopen this project?",
+      "Detail": "Check the project path. The built-in agent starts read-only with no browser access."
+    },
+    "Switch": {
+      "Title": "Discard unsaved work and switch projects?",
+      "Detail": "History is off. Switching clears this project’s chats, drafts, references, review notes and unsaved file edits, and revokes access. Saved files stay on disk.",
+      "Accept": "Discard and switch"
+    },
+    "Write": {
+      "Title": "Allow changes in this folder?",
+      "Detail": "The built-in agent can create and replace text files in this project for this chat. Stopping a reply will not undo saved changes.",
+      "Accept": "Allow changes"
+    },
+    "Browser": {
+      "Title": "Allow the agent to use an isolated browser?",
+      "Detail": "Allowed host: {extra}\nThe agent can interact with this site and share page text with your model. Each turn uses a fresh browser session.",
+      "Accept": "Allow browser"
+    },
+    "External": {
+      "Title": "Run this external ACP program?",
+      "Detail": "Program: {extra}\nIt runs as your local user and may read or change files outside this folder or contact other services. Only run programs you trust.",
+      "Accept": "Run program"
+    },
+    "AcpPermission": {
+      "Title": "Run this tool from the external agent?",
+      "Detail": "The program is asking to act for this turn. Allow only a step you understand.\n{extra}",
+      "Accept": "Allow once"
+    },
+    "AcpWrite": {
+      "Title": "Let the external agent write this file?",
+      "Detail": "The file is inside the current project. Approving replaces it once.\n{extra}",
+      "Accept": "Write once"
+    },
+    "AcpShell": {
+      "Title": "Let the external agent run this command?",
+      "Detail": "It runs as your local user in the project folder.\n{extra}",
+      "Accept": "Run once"
+    },
+    "ResetSettings": {
+      "Title": "Reset user preferences to defaults?",
+      "Detail": "Language, theme, chat input, custom instructions, default model selection and terminal preferences will be restored to defaults. Saved API keys and chat history stay intact.",
+      "Accept": "Reset preferences"
+    },
+    "ClearTasks": {
+      "Title": "Delete completed background tasks?",
+      "Detail": "Delete finished tasks and their saved answers for this account or guest. Running tasks, queued tasks and tasks with a separate working copy are kept.",
+      "Accept": "Delete completed"
+    },
+    "StartFailed": "Kipivo could not start."
+  },
+  "Tray": {
+    "Title": "Kipivo",
+    "NoProject": "No project open",
+    "NoModel": "No model selected",
+    "Permissions": "Access",
+    "WorkspaceEdit": "Workspace write",
+    "Tasks": "Tasks",
+    "TasksRunning": "Running",
+    "TasksIdle": "Idle",
+    "Offline": "Offline",
+    "SyncSynced": "Preferences synced",
+    "SyncLocal": "Saved locally",
+    "SyncOffline": "Offline",
+    "SyncError": "Sync pending",
+    "ShowWindow": "Show window",
+    "HideWindow": "Hide window",
+    "SyncNow": "Sync",
+    "SyncedNotice": "Preference sync requested.",
+    "Refreshed": "Status updated.",
+    "Quit": "Quit",
+    "ShowApp": "Show %s",
+    "QuitApp": "Quit %s"
+  },
+  "Schedule": {
+    "CatchUp": "Catch up once",
+    "Skip": "Skip missed runs",
+    "Interval": "Every %d minutes",
+    "Monthly": "Monthly on day %d",
+    "Weekdays": "Monday to Friday",
+    "Separator": ", ",
+    "Retry": "Retry task",
+    "AfterQuit": "Allow runs after sign-out or exit. Model charges can continue.",
+    "WhileOpen": "Only run while a window for this account is open. Closing the last window interrupts active work.",
+    "Days": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  }
+}

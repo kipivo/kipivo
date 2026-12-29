@@ -12,7 +12,7 @@ interface AuthPortalShellProps {
 
 export function AuthPortalShell({ children, showDeviceLink = false }: AuthPortalShellProps) {
   const hydrated = useHydrated();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const preferences = usePreferences();
 
   return (

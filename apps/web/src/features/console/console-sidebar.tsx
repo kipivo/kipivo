@@ -66,7 +66,7 @@ function SidebarBody({
   onOpenAccount: () => void;
   onCloseMobile: () => void;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations();
 
   return (
     <div className="flex h-full flex-col">
@@ -222,7 +222,7 @@ export function ConsoleSidebar({
   onOpenAccount,
   onCloseMobile,
 }: ConsoleSidebarProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
 
   return (
     <>

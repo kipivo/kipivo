@@ -1,8 +1,8 @@
 import { Cloud, HardDrive, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Workspace } from "../../app/controller.js";
-import type { LocalePreference } from "../../app/use-preferences.js";
 import type { UserSettings } from "../../bindings.gen.js";
+import { isLocale, languageNames } from "../../i18n/index.js";
 import { InfoTip, SettingsGroup, SettingsRow, ThemeThumb } from "./settings-group.js";
 
 type PreferenceDraft = Pick<
@@ -167,13 +167,15 @@ export function Appearance({ app }: { app: Workspace }) {
             disabled={busy}
             onChange={(e) => {
               const val = e.target.value;
-              const next: LocalePreference = val === "en" || val === "zh-CN" ? val : "system";
-              app.setLanguage(next);
+              app.setLanguage(isLocale(val) ? val : "system");
             }}
           >
             <option value="system">{t.followSystem}</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="en">English</option>
+            {Object.entries(languageNames).map(([locale, name]) => (
+              <option key={locale} value={locale}>
+                {name}
+              </option>
+            ))}
           </select>
         </SettingsRow>
 

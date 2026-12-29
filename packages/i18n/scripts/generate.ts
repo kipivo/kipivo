@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultLocale } from "@kipivo/i18n";
@@ -18,15 +18,10 @@ function writeDeclaration(file: string) {
 }
 
 export function generate(directory: string) {
-  for (const name of readdirSync(directory)) {
-    const file = join(directory, name);
-    if (name.endsWith(".json")) writeDeclaration(file);
-    if (name.endsWith(".d.json.ts") && !existsSync(file.replace(/\.d\.json\.ts$/, ".json"))) {
-      if (readFileSync(file, "utf8").startsWith(header)) unlinkSync(file);
-    }
-  }
+  // Other files in this directory belong to independent desktop runtimes.
+  for (const name of ["common.json", "web.json"]) writeDeclaration(join(directory, name));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  generate(join(import.meta.dirname, "../src/messages", defaultLocale));
+  generate(join(import.meta.dirname, "../../../locales", defaultLocale));
 }

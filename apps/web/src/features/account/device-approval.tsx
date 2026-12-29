@@ -23,7 +23,7 @@ function failure(status: number): Status {
 }
 
 export function DeviceApproval({ code, email }: { code: string; email: string }) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [status, setStatus] = useState<Status>("checking");
 
   useEffect(() => {

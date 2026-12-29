@@ -62,8 +62,8 @@ jobs:
         run: bun run cli check rust test
       - name: Check Go packages and test the Rust CLI on Linux
         run: |
-          go vet ./internal/i18n ./internal/host ./internal/client ./internal/corews
-          go test -count=1 ./internal/client ./internal/corews ./internal/testcore
+          go vet ./locales ./internal/i18n ./internal/host ./internal/client ./internal/corews
+          go test -count=1 ./internal/i18n ./internal/client ./internal/corews ./internal/testcore
           go test -count=1 -run '^Test(ParseTaskText|ACP|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
           bun run dev:cli --help
           bun run cli terminal test --turns 64

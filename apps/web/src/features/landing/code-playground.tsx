@@ -67,7 +67,7 @@ const exampleTabs = [
 ] as const;
 
 export function CodePlayground() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const hydrated = useHydrated();
   const [selected, setSelected] = useState<ExampleId>("pipe");
   const [runNonce, setRunNonce] = useState(0);

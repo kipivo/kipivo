@@ -45,7 +45,7 @@ const tabs: readonly {
 ];
 
 export function SurfacesShowcase() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [tab, setTab] = useState<SurfaceTab>("desktop");
   const [autoPlay, setAutoPlay] = useState(true);
   const [paused, setPaused] = useState(false);
@@ -181,7 +181,7 @@ export function SurfacesShowcase() {
                   onClick={() => void copyCli()}
                   className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-[#0f1115]/15 bg-[#f8fafc] px-3 text-xs font-medium text-[#0f1115] transition-colors hover:bg-[#eef2f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284c7]"
                 >
-                  {copied ? t("landing.surfaces.cliCopied") : t("landing.surfaces.cliCopy")}
+                  {copied ? t("common.copied") : t("landing.surfaces.cliCopy")}
                 </button>
               </div>
 

@@ -386,7 +386,9 @@ func TestHotReload(t *testing.T) {
 	}
 	parent, err := filepath.Abs(".cache")
 	check(t, err)
-	if filepath.Dir(filepath.Dir(root)) != parent || filepath.Base(root) != "web" || devPort == "" {
+	fixture := filepath.Dir(filepath.Dir(root))
+	if filepath.Dir(fixture) != parent || !strings.HasPrefix(filepath.Base(fixture), "hmr-") ||
+		root != filepath.Join(fixture, "apps", "desktop") || devPort == "" {
 		t.Fatal("expected an isolated fixture")
 	}
 	v := view{t, testWindow}

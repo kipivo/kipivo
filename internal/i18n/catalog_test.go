@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"kipivo/locales"
 )
 
 func TestLocaleSelection(t *testing.T) {
@@ -34,15 +38,24 @@ func TestLocaleSelection(t *testing.T) {
 	}
 }
 
+func TestNativeEmbedContents(t *testing.T) {
+	got, err := fs.Glob(locales.Files(), "*/*")
+	want := []string{"en/common.json", "en/native.json", "zh-CN/common.json", "zh-CN/native.json"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("expected only the shared and native catalogs, got %v (%v)", got, err)
+	}
+}
+
 // Walk the original JSON tokens: encoding/json otherwise accepts duplicate
-// fields, case changes, truncated arrays and missing object members.
-func checkShape(t *testing.T, dec *json.Decoder, typ reflect.Type, path string, texts map[string]string) {
+// fields, case changes, truncated arrays and missing object members. The
+// template already contains the labels supplied by common.json.
+func checkShape(t *testing.T, dec *json.Decoder, template reflect.Value, path string, texts map[string]string) {
 	t.Helper()
 	value, err := dec.Token()
 	if err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
-	switch typ.Kind() {
+	switch template.Kind() {
 	case reflect.Struct:
 		if value != json.Delim('{') {
 			t.Fatalf("%s must be an object", path)
@@ -54,15 +67,18 @@ func checkShape(t *testing.T, dec *json.Decoder, typ reflect.Type, path string, 
 				t.Fatal(err)
 			}
 			name := key.(string)
-			field, ok := typ.FieldByName(name)
-			if !ok || seen[name] {
-				t.Fatalf("%s: unknown or duplicate field %q", path, name)
+			field := template.FieldByName(name)
+			if !field.IsValid() || seen[name] || field.Kind() == reflect.String && !field.IsZero() {
+				t.Fatalf("%s: unknown, duplicate or shared field %q", path, name)
 			}
 			seen[name] = true
-			checkShape(t, dec, field.Type, path+"."+name, texts)
+			checkShape(t, dec, field, path+"."+name, texts)
 		}
-		for i := range typ.NumField() {
-			if name := typ.Field(i).Name; !seen[name] {
+		for i := range template.NumField() {
+			name := template.Type().Field(i).Name
+			if field := template.Field(i); field.Kind() == reflect.String && !field.IsZero() {
+				texts[path+"."+name] = field.String()
+			} else if !seen[name] {
 				t.Errorf("%s missing %s", path, name)
 			}
 		}
@@ -70,8 +86,8 @@ func checkShape(t *testing.T, dec *json.Decoder, typ reflect.Type, path string, 
 		if value != json.Delim('[') {
 			t.Fatalf("%s must be an array", path)
 		}
-		for i := range typ.Len() {
-			checkShape(t, dec, typ.Elem(), fmt.Sprintf("%s[%d]", path, i), texts)
+		for i := range template.Len() {
+			checkShape(t, dec, template.Index(i), fmt.Sprintf("%s[%d]", path, i), texts)
 		}
 		if dec.More() {
 			t.Fatalf("%s has extra entries", path)
@@ -84,7 +100,7 @@ func checkShape(t *testing.T, dec *json.Decoder, typ reflect.Type, path string, 
 		texts[path] = s
 		return
 	default:
-		t.Fatalf("%s unsupported field type %s", path, typ)
+		t.Fatalf("%s unsupported field type %s", path, template.Type())
 	}
 	if _, err = dec.Token(); err != nil {
 		t.Fatalf("%s: %v", path, err)
@@ -94,9 +110,7 @@ func checkShape(t *testing.T, dec *json.Decoder, typ reflect.Type, path string, 
 func TestCatalogsMatchGoFieldsAndPlaceholders(t *testing.T) {
 	// Pin the contract with the callers, even if both languages change together.
 	tokens := map[string]string{
-		".CLI.Code.Continue": "%d", ".TUI.View.Unread": "%d",
-		".CLI.Code.BatchContinue": "%s %d",
-		".Tray.ShowApp":           "%s", ".Tray.QuitApp": "%s",
+		".Tray.ShowApp": "%s", ".Tray.QuitApp": "%s",
 		".Schedule.Interval": "%d", ".Schedule.Monthly": "%d",
 	}
 	for _, name := range strings.Fields("Task Routine TaskWorktree TaskRemove TaskForgetCopy Cli Shell Apply Browser External AcpPermission AcpWrite AcpShell") {
@@ -104,13 +118,15 @@ func TestCatalogsMatchGoFieldsAndPlaceholders(t *testing.T) {
 	}
 	for _, locale := range []string{English, Chinese} {
 		t.Run(locale, func(t *testing.T) {
-			data, err := catalogs.ReadFile(locale + ".json")
+			data, err := locales.Files().ReadFile(locale + "/native.json")
 			if err != nil {
 				t.Fatal(err)
 			}
 			dec := json.NewDecoder(bytes.NewReader(data))
 			texts := map[string]string{}
-			checkShape(t, dec, reflect.TypeFor[catalog](), "", texts)
+			var template catalog
+			template.addCommon(locale)
+			checkShape(t, dec, reflect.ValueOf(template), "", texts)
 			if _, err := dec.Token(); err != io.EOF {
 				t.Fatal("unexpected data after catalog")
 			}
@@ -139,14 +155,17 @@ func TestClientLocalesAreIndependent(t *testing.T) {
 	for i := range 8 {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			locale, want := English, "ask"
+			locale, want := English, "Cancel"
 			if i%2 != 0 {
-				locale, want = Chinese, "只读"
+				locale, want = Chinese, "取消"
 			}
 			for range 50 {
-				view := ForCLI(locale)
-				view.Command.Root = ""
-				if ForCLI(locale).Command.Root == "" || Mode(locale, "ask") != want || Mode(locale, "other") != "other" {
+				view := ForNative(locale)
+				view.Cancel = ""
+				view.Signin.Title = ""
+				schedule := ForSchedule(locale)
+				schedule.Days[0] = ""
+				if ForNative(locale).Cancel != want || ForNative(locale).Signin.Title == "" || ForSchedule(locale).Days[0] == "" {
 					t.Fatal("client locale or catalog changed")
 				}
 			}

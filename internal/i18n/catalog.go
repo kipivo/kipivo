@@ -1,13 +1,14 @@
-// Package i18n supplies the Go clients' display text. Wire values stay
+// Package i18n supplies native desktop display text. Wire values stay
 // language-independent. A caller's locale never changes another client's text.
 package i18n
 
 import (
-	"embed"
 	"encoding/json"
 	"strings"
 
 	"golang.org/x/text/language"
+
+	"kipivo/locales"
 )
 
 const (
@@ -15,28 +16,55 @@ const (
 	Chinese = "zh-CN"
 )
 
-//go:embed en.json zh-CN.json
-var catalogs embed.FS
-
 var (
 	english   = load(English)
 	chinese   = load(Chinese)
 	supported = language.NewMatcher([]language.Tag{language.English, language.Chinese})
 )
 
-func load(locale string) *catalog {
-	f, err := catalogs.Open(locale + ".json")
+func decode(name string, dest any) {
+	f, err := locales.Files().Open(name)
 	if err != nil {
 		panic(err)
 	}
 	defer f.Close()
-	var data catalog
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&data); err != nil {
+	if err := dec.Decode(dest); err != nil {
 		panic(err)
 	}
+}
+
+func load(locale string) *catalog {
+	var data catalog
+	decode(locale+"/native.json", &data)
+	data.addCommon(locale)
 	return &data
+}
+
+// Only these static labels come from the shared catalog. Prompt details
+// and the association between an action and its button stay native.
+func (c *catalog) addCommon(locale string) {
+	var common map[string]string
+	decode(locale+"/common.json", &common)
+	bind := func(dest *string, key string) {
+		if *dest != "" || strings.TrimSpace(common[key]) == "" {
+			panic("missing or conflicting shared label: " + locale + "/" + key)
+		}
+		*dest = common[key]
+	}
+	bind(&c.Native.Cancel, "cancel")
+	bind(&c.Native.Signin.Accept, "continue")
+	bind(&c.Native.Signout.Accept, "signOut")
+	bind(&c.Native.Reopen.Accept, "openProject")
+	bind(&c.Tray.Refresh, "refresh")
+	bind(&c.Tray.Project, "project")
+	bind(&c.Tray.Model, "model")
+	bind(&c.Tray.ReadOnly, "readOnly")
+	bind(&c.Tray.TasksPaused, "paused")
+	bind(&c.Tray.Guest, "guest")
+	bind(&c.Tray.SignedIn, "signedIn")
+	bind(&c.Schedule.Daily, "daily")
 }
 
 // Match resolves BCP 47 tags and POSIX locales into the two supported catalogs.
@@ -80,22 +108,6 @@ func forLocale(locale string) *catalog {
 }
 
 // Return groups by value so UI code cannot mutate another session's catalog.
-func ForCLI(locale string) CLI           { return forLocale(locale).CLI }
-func ForTUI(locale string) TUI           { return forLocale(locale).TUI }
 func ForTray(locale string) Tray         { return forLocale(locale).Tray }
 func ForNative(locale string) Native     { return forLocale(locale).Native }
 func ForSchedule(locale string) Schedule { return forLocale(locale).Schedule }
-
-func Mode(locale, mode string) string {
-	labels := forLocale(locale).Mode
-	switch mode {
-	case "ask":
-		return labels.Ask
-	case "review":
-		return labels.Review
-	case "auto":
-		return labels.Auto
-	default:
-		return mode
-	}
-}

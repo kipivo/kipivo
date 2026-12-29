@@ -65,5 +65,5 @@ The keyboard search also reaches messages, tasks and individual settings. Indepe
 - **Positive**: First-run setup drops from six technical fields to "pick provider + paste key"; users no longer hit dead-end read-only replies when asking for edits; non-Git folders and non-engineer workflows feel first-class while preserving Kipivo's security posture.
 - **Trade-off**: Preset model suggestions require lightweight periodic maintenance alongside major vendor releases (mitigated by always allowing free-form model ID input).
 - **Verification**:
-  - Maintain parity across `en` ([`apps/desktop/src/i18n/en.ts`](../../apps/desktop/src/i18n/en.ts)) and `zh-CN` ([`apps/desktop/src/i18n/zh-CN.ts`](../../apps/desktop/src/i18n/zh-CN.ts)).
+  - Maintain parity between [English](../../locales/en/) and [Simplified Chinese](../../locales/zh-CN/) for shared labels, desktop messages and native prompts. Follow the [translation guide](../../locales/README.md) for placeholders and checks.
   - Cover preset population, 3-mode transitions (`Ask` / `Review` / `Auto-edit`), narrow-viewport layout (`660×520`), and keyboard navigation in Vitest component tests and [`apps/desktop/desktop_e2e_test.go`](../../apps/desktop/desktop_e2e_test.go) / [`apps/desktop/workbench_e2e_test.go`](../../apps/desktop/workbench_e2e_test.go).

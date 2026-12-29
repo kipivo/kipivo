@@ -23,7 +23,7 @@ interface AccountProps {
 
 export function Account({ deviceCode, callbackError, verified, warning }: AccountProps) {
   const navigate = useNavigate();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [viewer, setViewer] = useState<Viewer | null>();
   const [capabilities, setCapabilities] = useState<AuthCapabilities>(defaultCapabilities);
   const [mode, setMode] = useState<Mode>("signIn");

@@ -171,7 +171,7 @@ export function PreferencesSection({
   loadError,
   onUpdated,
 }: PreferencesSectionProps) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const webPreferences = useWebLocalePreferences();
   const { setTheme } = useTheme();
 
@@ -193,9 +193,9 @@ export function PreferencesSection({
   }
 
   const themeChoices: readonly { value: ThemePreference; label: string }[] = [
-    { value: "system", label: t("account.themeSystem") },
-    { value: "light", label: t("account.themeLight") },
-    { value: "dark", label: t("account.themeDark") },
+    { value: "system", label: t("common.system") },
+    { value: "light", label: t("common.light") },
+    { value: "dark", label: t("common.dark") },
   ];
 
   return (
@@ -207,7 +207,7 @@ export function PreferencesSection({
       )}
 
       <SettingsGroup
-        title={t("console.sectionAppearance")}
+        title={t("common.sectionAppearance")}
         action={
           <span
             role="status"
@@ -216,7 +216,7 @@ export function PreferencesSection({
             {saving ? (
               <>
                 <Spinner size={11} />
-                <span>{t("account.savingPreferences")}</span>
+                <span>{t("common.savingPreferences")}</span>
               </>
             ) : notice === "saved" ? (
               <>
@@ -290,9 +290,8 @@ export function PreferencesSection({
             disabled={resetting}
             className="w-full sm:w-44"
             options={[
-              { value: "system", label: t("account.languageSystem") },
-              { value: "en", label: "English" },
-              { value: "zh-CN", label: "简体中文" },
+              { value: "system", label: t("common.followSystem") },
+              ...webPreferences.language.options,
             ]}
             onChange={(value) =>
               commitPatch({ locale: value === "en" || value === "zh-CN" ? value : "system" })
@@ -374,7 +373,7 @@ export function PreferencesSection({
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-1.5">
-            <span>{t("console.sectionPersonalization")}</span>
+            <span>{t("common.sectionPersonalization")}</span>
             <Tooltip content={t("account.customInstructionsHint")}>
               <button
                 type="button"

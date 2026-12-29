@@ -19,7 +19,7 @@ export const Route = createFileRoute("/(auth)/device")({
 });
 
 function Device() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { user_code = "", error = "" } = Route.useSearch();
   const code = user_code.replace(/[\s-]/g, "").toUpperCase();
   if (/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
@@ -47,7 +47,7 @@ function Device() {
         error={user_code ? t("device.invalid") : undefined}
       />
       <Button type="submit" matchField>
-        {t("device.continue")}
+        {t("common.continue")}
       </Button>
     </form>
   );

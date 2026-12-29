@@ -6,7 +6,7 @@ import { isValidDeviceCode, normalizeDeviceCode } from "../account/session-utils
 
 export function ConsoleDeviceCard() {
   const navigate = useNavigate();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [deviceInput, setDeviceInput] = useState("");
   const [deviceError, setDeviceError] = useState(false);
 
@@ -56,7 +56,7 @@ export function ConsoleDeviceCard() {
           </p>
         )}
         <Button type="submit" className="h-9.5 text-sm" matchField>
-          {t("device.continue")}
+          {t("common.continue")}
         </Button>
       </form>
       <div className="mt-3 border-t border-line pt-3">

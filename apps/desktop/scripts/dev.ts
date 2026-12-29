@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { globSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import { GoPurpose, planGo, spawnGo, waitForGoProcess } from "./lib/go.js";
@@ -10,16 +11,24 @@ import { resolveDesktopTarget } from "./lib/target.js";
 export async function runDesktopDev({ testing = false } = {}) {
   const target = resolveDesktopTarget();
   const testDir = testing ? await mkdtemp(resolve(".cache/hmr-")) : undefined;
-  const ui = testDir ? join(testDir, "web") : resolve(".");
-  if (testDir) {
-    await mkdir(ui, { recursive: true });
-    await cp("index.html", join(ui, "index.html"));
-    await cp("src", join(ui, "src"), { recursive: true });
-  }
+  const ui = testDir ? join(testDir, "apps", "desktop") : resolve(".");
   const nonce = randomBytes(24).toString("base64");
   process.env.NODE_ENV = "development";
   let server;
   try {
+    // Mirror the workspace layout so the same relative imports work in the isolated HMR test.
+    const catalogs = globSync("*/{common,desktop}.json", { cwd: "../../locales" });
+    const inputs = catalogs.map((file) => resolve(ui, "../../locales", file));
+    if (testDir) {
+      await mkdir(ui, { recursive: true });
+      await cp("index.html", join(ui, "index.html"));
+      await cp("src", join(ui, "src"), { recursive: true });
+      for (const [index, file] of catalogs.entries()) {
+        const copy = inputs[index]!;
+        await mkdir(dirname(copy), { recursive: true });
+        await cp(join("../../locales", file), copy);
+      }
+    }
     server = await createServer({
       root: ui,
       configFile: false,
@@ -45,11 +54,12 @@ export async function runDesktopDev({ testing = false } = {}) {
         // Delayed copy events from the disposable fixture can reload the whole page mid-test.
         watch: testing ? { usePolling: true } : undefined,
         cors: false,
-        fs: { allow: [ui, resolve("node_modules"), resolve("../../node_modules")] },
+        fs: { allow: [ui, resolve("node_modules"), resolve("../../node_modules"), ...inputs] },
       },
       optimizeDeps: {
         include: [
           "@tanstack/react-hotkeys",
+          "@voidmix/intl/format",
           "react",
           "react-dom/client",
           "mygo-runtime",

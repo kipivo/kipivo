@@ -11,7 +11,7 @@ export const Route = createFileRoute("/(landing)")({
 
 function LandingLayout() {
   const hydrated = useHydrated();
-  const t = useTranslations("common");
+  const t = useTranslations();
   const preferences = usePreferences();
 
   return (

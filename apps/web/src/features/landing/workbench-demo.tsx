@@ -45,14 +45,14 @@ const sources = [
 const permissions = [
   {
     id: "readOnly",
-    labelKey: "landing.demo.permReadOnly",
+    labelKey: "common.readOnly",
     noteKey: "landing.demo.permNoteReadOnly",
     dotClass: "bg-emerald-500",
     badgeClass: "border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
   },
   {
     id: "workspace",
-    labelKey: "landing.demo.permWorkspace",
+    labelKey: "common.workspaceWrite",
     noteKey: "landing.demo.permNoteWorkspace",
     dotClass: "bg-amber-500",
     badgeClass: "border-amber-500/25 bg-amber-500/12 text-amber-700 dark:text-amber-300",
@@ -73,7 +73,7 @@ const steps = [
 ] as const;
 
 export function WorkbenchDemo() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const [source, setSource] = useState<SourceId>("builtin");
   const [permission, setPermission] = useState<PermissionId>("readOnly");
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -86,7 +86,7 @@ export function WorkbenchDemo() {
     patchState === "applied"
       ? t("landing.demo.patchApplied")
       : patchState === "rejected"
-        ? t("landing.demo.patchRejected")
+        ? t("common.rejected")
         : t("landing.demo.patchPending");
 
   return (
@@ -385,7 +385,7 @@ export function WorkbenchDemo() {
                             onClick={() => setPatchState("rejected")}
                             className="inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-xs font-medium text-[#98a2b3] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
                           >
-                            {t("landing.demo.patchReject")}
+                            {t("common.reject")}
                           </button>
                           <button
                             type="button"

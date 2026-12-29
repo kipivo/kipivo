@@ -1,26 +1,29 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import { generate } from "./generate.js";
 
-test("declarations keep ICU literals and follow catalog renames", (t) => {
+test("declarations preserve literal types for the two web inputs only", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kipivo-i18n-"));
   t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  const source = join(dir, "account.json");
   const text = 'Hello, "{name}"\n';
-  writeFileSync(source, JSON.stringify({ greeting: { title: text } }));
-  generate(dir);
+  writeFileSync(join(dir, "web.json"), JSON.stringify({ greeting: { title: text } }));
+  writeFileSync(join(dir, "common.json"), JSON.stringify({ cancel: "Cancel" }));
+  writeFileSync(join(dir, "native.json"), JSON.stringify({ days: ["Sun", "Mon"] }));
+  writeFileSync(join(dir, "desktop.json"), JSON.stringify({ label: "Desktop" }));
 
-  const old = join(dir, "account.d.json.ts");
-  assert.ok(readFileSync(old, "utf8").includes(JSON.stringify(text)));
-  const renamed = join(dir, "common.json");
-  renameSync(source, renamed);
   generate(dir);
-  assert.equal(existsSync(old), false);
-  assert.ok(existsSync(join(dir, "common.d.json.ts")));
+  assert.deepEqual(
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".ts"))
+      .sort(),
+    ["common.d.json.ts", "web.d.json.ts"],
+  );
+  assert.ok(readFileSync(join(dir, "web.d.json.ts"), "utf8").includes(JSON.stringify(text)));
+  assert.ok(readFileSync(join(dir, "common.d.json.ts"), "utf8").includes('"Cancel"'));
 
-  writeFileSync(renamed, JSON.stringify({ greeting: { title: 42 } }));
-  assert.throws(() => generate(dir), /common\.json\.greeting\.title/);
+  writeFileSync(join(dir, "web.json"), JSON.stringify({ greeting: { title: 42 } }));
+  assert.throws(() => generate(dir), /web\.json\.greeting\.title/);
 });

@@ -1,7 +1,9 @@
 import { defineLocale } from "@voidmix/intl/core";
-import { defaultLocale, locales } from "./index.js";
-import en from "./messages/en/shared.json" with { type: "json" };
-import zh from "./messages/zh-CN/shared.json" with { type: "json" };
+import commonEn from "../../../locales/en/common.json" with { type: "json" };
+import webEn from "../../../locales/en/web.json" with { type: "json" };
+import commonZh from "../../../locales/zh-CN/common.json" with { type: "json" };
+import webZh from "../../../locales/zh-CN/web.json" with { type: "json" };
 
-export const shared = { en, "zh-CN": defineLocale<typeof en>()(zh) };
-export const catalogOptions = { locales, defaultLocale, fallbackLoading: "eager" } as const;
+const en = { ...webEn, common: commonEn };
+const zh = defineLocale<typeof en>()({ ...webZh, common: commonZh });
+export const messages = { en, "zh-CN": zh };

@@ -49,7 +49,7 @@ coverage/
 *.test
 *.out
 routeTree.gen.ts
-/packages/i18n/src/messages/*/*.d.json.ts
+/locales/en/*.d.json.ts
 .tanstack/
 .vite/
 playwright-report/

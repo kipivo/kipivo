@@ -37,6 +37,38 @@ test("workspace passes architecture checks", () => {
   assert.deepEqual(checkWorkspaceArchitecture(path.resolve(import.meta.dirname, "../..")), []);
 });
 
+test("only locale adapters can import their own root catalogs and common labels", (t) => {
+  const catalog = (prefix: string, file: string) =>
+    `import labels from "${prefix}locales/zh-CN/${file}.json" with { type: "json" };`;
+  for (const [unit, name, file, prefix, own, other] of [
+    ["apps/desktop", "desktop", "src/i18n/index.ts", "../../../../", "desktop", "web"],
+    ["packages/i18n", "@kipivo/i18n", "src/catalog.ts", "../../../", "web", "desktop"],
+  ] as const) {
+    for (const source of ["common", own]) {
+      assert.deepEqual(check(t, unit, { name }, { [file]: catalog(prefix, source) }), []);
+    }
+    for (const source of [other, "native", "unknown"]) {
+      assert.match(
+        check(t, unit, { name }, { [file]: catalog(prefix, source) }).join("\n"),
+        /use a public package entry/,
+      );
+    }
+    assert.match(
+      check(t, unit, { name }, { "src/view.ts": catalog("../../../", own) }).join("\n"),
+      /use a public package entry/,
+    );
+  }
+  assert.match(
+    check(
+      t,
+      "apps/web",
+      { name: "web" },
+      { "src/catalog.ts": catalog("../../../", "common") },
+    ).join("\n"),
+    /use a public package entry/,
+  );
+});
+
 test("Rust boundaries include target, test, renamed and feature dependencies", (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "kipivo-crates-"));
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));

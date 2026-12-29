@@ -18,7 +18,7 @@ export const Route = createFileRoute("/(auth)/reset-password")({
 });
 
 function ResetPassword() {
-  const t = useTranslations("common");
+  const t = useTranslations();
   const { token, error: linkError } = Route.useSearch();
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);

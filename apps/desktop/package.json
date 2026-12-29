@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@tanstack/react-hotkeys": "catalog:",
+    "@voidmix/intl": "catalog:",
     "@xterm/addon-fit": "catalog:",
     "@xterm/xterm": "catalog:",
     "lucide-react": "catalog:",

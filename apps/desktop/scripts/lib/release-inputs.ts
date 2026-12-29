@@ -17,7 +17,7 @@ const stageSource =
 export async function stageHost(moduleRoot: string, desktop = resolve(".")) {
   const host = join(moduleRoot, "apps", "desktop");
   await mkdir(host, { recursive: true });
-  for (const name of ["go.mod", "go.sum", "internal"]) {
+  for (const name of ["go.mod", "go.sum", "internal", "locales"]) {
     await stageSource(resolve(desktop, "../..", name), join(moduleRoot, name));
   }
   for (const entry of await readdir(desktop, { withFileTypes: true })) {
