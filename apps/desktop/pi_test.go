@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -227,6 +228,9 @@ func fakeProvider(t *testing.T, mode string) *httptest.Server {
 		expected := readOnlyToolNames()
 		if mode != "worktree" && mode != "background" {
 			expected = append(expected, "propose_task", "lookup_command", "memory", "skill", "subagent")
+			if runtime.GOOS == "darwin" {
+				expected = append(expected, "run_command")
+			}
 		}
 		if mode == "workspaceWrite" || mode == "worktree" {
 			expected = append(expected, "edit", "write_file")

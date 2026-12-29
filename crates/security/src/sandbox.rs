@@ -9,6 +9,7 @@ pub(super) struct ExecOptions {
     root: PathBuf,
     cwd: PathBuf,
     scratch: Option<PathBuf>,
+    allow_read: Vec<PathBuf>,
     allow_write: bool,
     allow_net: bool,
     command: String,
@@ -19,6 +20,7 @@ pub(super) fn parse_exec_args(args: &[String]) -> Result<ExecOptions, String> {
     let mut root_raw: Option<String> = None;
     let mut cwd_raw: Option<String> = None;
     let mut scratch_raw: Option<String> = None;
+    let mut allow_read_raw: Vec<String> = Vec::new();
     let mut allow_write = false;
     let mut allow_net = false;
 
@@ -49,6 +51,17 @@ pub(super) fn parse_exec_args(args: &[String]) -> Result<ExecOptions, String> {
                         .clone(),
                 );
             }
+            "--allow-read" => {
+                i += 1;
+                if allow_read_raw.len() >= 16 {
+                    return Err("too many --allow-read paths".to_string());
+                }
+                allow_read_raw.push(
+                    args.get(i)
+                        .ok_or_else(|| "missing value for --allow-read".to_string())?
+                        .clone(),
+                );
+            }
             "--allow-write" => allow_write = true,
             "--allow-net" => allow_net = true,
             "--" => {
@@ -74,6 +87,10 @@ pub(super) fn parse_exec_args(args: &[String]) -> Result<ExecOptions, String> {
         Some(raw) => Some(canonical_root(raw)?),
         None => None,
     };
+    let mut allow_read = Vec::with_capacity(allow_read_raw.len());
+    for raw in &allow_read_raw {
+        allow_read.push(canonical_root(raw)?);
+    }
 
     let command = args
         .get(i)
@@ -92,6 +109,7 @@ pub(super) fn parse_exec_args(args: &[String]) -> Result<ExecOptions, String> {
         root,
         cwd,
         scratch,
+        allow_read,
         allow_write,
         allow_net,
         command,
@@ -179,11 +197,21 @@ fn build_seatbelt_profile(opts: &ExecOptions) -> Result<String, String> {
 
     if opts.allow_write {
         rules.push_str(&format!("(allow file-write* (subpath \"{root}\"))\n"));
-        if let Some(scratch) = opts.scratch.as_deref() {
-            let escaped = sbpl_escape(scratch)?;
-            rules.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
-            rules.push_str(&format!("(allow file-write* (subpath \"{escaped}\"))\n"));
-        }
+    }
+    if let Some(scratch) = opts.scratch.as_deref() {
+        let escaped = sbpl_escape(scratch)?;
+        rules.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+        rules.push_str(&format!("(allow file-write* (subpath \"{escaped}\"))\n"));
+        rules.push_str(&format!(
+            "(allow file-map-executable (subpath \"{escaped}\"))\n"
+        ));
+    }
+    for dir in &opts.allow_read {
+        let escaped = sbpl_escape(dir)?;
+        rules.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+        rules.push_str(&format!(
+            "(allow file-map-executable (subpath \"{escaped}\"))\n"
+        ));
     }
 
     // Explicitly deny sensitive config files even if nested under an allowed subtree.
@@ -273,6 +301,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: false,
             command: "/bin/cat".into(),
@@ -289,6 +318,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: false,
             command: "/bin/cat".into(),
@@ -304,6 +334,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: false,
             command: "/bin/cat".into(),
@@ -320,6 +351,70 @@ mod tests {
     }
 
     #[test]
+    fn allows_explicit_readonly_toolchain_dir_without_granting_write() {
+        let root = temp_dir("ro-root");
+        let toolchain = temp_dir("ro-toolchain");
+        let outside = temp_dir("ro-outside");
+        fs::write(toolchain.join("stdlib.txt"), "go-stdlib").unwrap();
+        fs::write(outside.join("secret.txt"), "no-peek").unwrap();
+
+        let parsed = parse_exec_args(&[
+            "--root".into(),
+            root.to_string_lossy().into_owned(),
+            "--allow-read".into(),
+            toolchain.to_string_lossy().into_owned(),
+            "--".into(),
+            "/bin/cat".into(),
+            toolchain.join("stdlib.txt").to_string_lossy().into_owned(),
+        ])
+        .expect("parse --allow-read");
+        assert_eq!(parsed.allow_read, vec![toolchain.clone()]);
+
+        let read_ok = run_profile(&parsed);
+        assert!(
+            read_ok.status.success(),
+            "allow-read failed: {}",
+            String::from_utf8_lossy(&read_ok.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&read_ok.stdout), "go-stdlib");
+
+        let write_blocked = run_profile(&ExecOptions {
+            root: root.clone(),
+            cwd: root.clone(),
+            scratch: None,
+            allow_read: vec![toolchain.clone()],
+            allow_write: true,
+            allow_net: false,
+            command: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                format!("printf nope > '{}'", toolchain.join("mutate.txt").display()),
+            ],
+        });
+        assert!(
+            !write_blocked.status.success(),
+            "allow-read unexpectedly granted write access"
+        );
+        assert!(!toolchain.join("mutate.txt").exists());
+
+        let other_blocked = run_profile(&ExecOptions {
+            root: root.clone(),
+            cwd: root.clone(),
+            scratch: None,
+            allow_read: vec![toolchain.clone()],
+            allow_write: false,
+            allow_net: false,
+            command: "/bin/cat".into(),
+            args: vec![outside.join("secret.txt").to_string_lossy().into_owned()],
+        });
+        assert!(!other_blocked.status.success());
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&toolchain);
+        let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
     fn enforces_write_scope_and_readonly_mode() {
         let root = temp_dir("write-root");
         let outside = temp_dir("write-outside");
@@ -328,6 +423,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: false,
             command: "/bin/sh".into(),
@@ -340,6 +436,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: true,
             allow_net: false,
             command: "/bin/sh".into(),
@@ -360,6 +457,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: true,
             allow_net: false,
             command: "/bin/sh".into(),
@@ -388,6 +486,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: false,
             command: "/usr/bin/nc".into(),
@@ -408,6 +507,7 @@ mod tests {
             root: root.clone(),
             cwd: root.clone(),
             scratch: None,
+            allow_read: vec![],
             allow_write: false,
             allow_net: true,
             command: "/usr/bin/nc".into(),
