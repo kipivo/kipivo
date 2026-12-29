@@ -1,0 +1,28 @@
+apps/desktop/main.go
+  h_f0766e80fd3864 61-66
+apps/desktop/src/bindings.gen.ts
+  h_f0766e80fd3864 21-74,584-585
+apps/desktop/src/features/settings/settings-bots.tsx
+  h_f0766e80fd3864 1-305
+apps/desktop/src/features/settings/settings-tools.tsx
+  h_f0766e80fd3864 14,363
+apps/desktop/src/features/workbench/composer.tsx
+  h_f0766e80fd3864 388-395
+internal/host/bot_runtime.go
+  h_f0766e80fd3864 1-321
+internal/host/bots.go
+  h_f0766e80fd3864 1-242
+internal/host/bots_test.go
+  h_f0766e80fd3864 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "66dcb6bdf65e2a361007d414bd81917d7dda0e66",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
