@@ -2,13 +2,19 @@
 
 // Adapted from Alma (`server-go/internal/winpath/now_windows.go`, MIT License,
 // Copyright (c) 2025-2026 yetone, commit 83a9c6d29).
-package command
+package host
 
 import (
 	"strings"
 
 	"golang.org/x/sys/windows"
+
+	cmdresolve "kipivo/internal/command"
 )
+
+func init() {
+	cmdresolve.SetLiveWindowsPATH(windowsLivePATH)
+}
 
 // windowsLivePATH reads the current user+system PATH from the Windows process
 // token environment so tools installed while the desktop app is already

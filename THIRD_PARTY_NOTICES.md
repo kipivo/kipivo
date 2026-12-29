@@ -24,8 +24,8 @@ Ported or adapted modules:
 - `crates/agent/src/loop_runner.rs`, `crates/core/src/serve/{connection,rpc}.rs`,
   & `internal/corews/turn.go` — Mid-turn steering queue and tool-call deferral
   pattern adapted from `server-go/internal/turns/steer_interrupt_test.go`.
-- `internal/command/winpath*.go` — Windows live registry PATH refresh ported
-  from `server-go/internal/winpath/`.
+- `internal/command/winpath.go` & `internal/host/winpath_windows.go` — Windows
+  live registry PATH refresh ported from `server-go/internal/winpath/`.
 - `internal/command/winshell*.go` — Windows Git Bash / PowerShell discovery
   ported from `server-go/internal/winshell/`.
 - `internal/sysproxy/` — Cross-platform system proxy resolver ported from

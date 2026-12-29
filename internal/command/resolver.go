@@ -8,10 +8,30 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const dynamicDirCacheTTL = 5 * time.Second
+
+var liveWindowsPATH atomic.Value // stores func() string
+
+// SetLiveWindowsPATH registers an OS-provided live PATH reader for Windows
+// (supplied by internal/host so internal/command stays stdlib-only).
+func SetLiveWindowsPATH(fn func() string) {
+	if fn == nil {
+		liveWindowsPATH.Store((func() string)(nil))
+		return
+	}
+	liveWindowsPATH.Store(fn)
+}
+
+func currentLiveWindowsPATH() string {
+	if fn, ok := liveWindowsPATH.Load().(func() string); ok && fn != nil {
+		return fn()
+	}
+	return ""
+}
 
 // Match describes a single metadata-only command lookup result.
 type Match struct {
@@ -72,7 +92,7 @@ func (r *Resolver) processAndLivePathDirs() []string {
 	cur := os.Getenv("PATH")
 	dirs := filepath.SplitList(cur)
 	if runtime.GOOS == "windows" {
-		if live := windowsLivePATH(); live != "" {
+		if live := currentLiveWindowsPATH(); live != "" {
 			dirs = append(dirs, lateWindowsPathDirs(cur, live)...)
 		}
 	}
