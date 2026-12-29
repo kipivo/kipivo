@@ -1,0 +1,21 @@
+crates/security/src/sandbox.rs
+  s_aab55cca9b3ad0::t_05181f27f63876 12,23,54-64,90-93,112,200-214,304,321,337,353-416,426,439,460,489,510
+internal/host/sandbox_exec.go
+  s_aab55cca9b3ad0::t_aef6b2054e191d 1-295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "93c7f5d7f04c2301782e02096a2bd4d119b497fe",
+  "prompts": {},
+  "sessions": {
+    "s_aab55cca9b3ad0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2c4-e0e9-7a31-9a16-20ad49e9a970",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
