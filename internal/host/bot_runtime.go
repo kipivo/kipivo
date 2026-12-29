@@ -205,11 +205,45 @@ func (r Runtime) runBotTurn(
 
 	var out strings.Builder
 	var runErr error
+	var hasText, needSep bool
+	var trailingNL int
 	for part := range res.FullStream() {
 		switch part.Type {
 		case provider.StreamTextDelta:
-			if part.Text != "" {
-				out.WriteString(stripLeakedDSML(part.Text))
+			if part.Text == "" {
+				continue
+			}
+			text := stripLeakedDSML(part.Text)
+			if text == "" {
+				continue
+			}
+			if needSep {
+				switch {
+				case strings.HasPrefix(text, "\n\n"):
+				case strings.HasPrefix(text, "\n"):
+					if trailingNL == 0 {
+						text = "\n" + text
+					}
+				case trailingNL == 0:
+					text = "\n\n" + text
+				case trailingNL == 1:
+					text = "\n" + text
+				}
+				needSep = false
+			}
+			hasText = true
+			switch {
+			case strings.HasSuffix(text, "\n\n"):
+				trailingNL = 2
+			case strings.HasSuffix(text, "\n"):
+				trailingNL = 1
+			default:
+				trailingNL = 0
+			}
+			out.WriteString(text)
+		case provider.StreamToolCall, ai.PartToolResult, ai.PartToolError:
+			if hasText {
+				needSep = true
 			}
 		case ai.PartError:
 			if e, ok := part.Error.(error); ok {
