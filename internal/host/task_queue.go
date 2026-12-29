@@ -28,6 +28,7 @@ type savedTask struct {
 	Owner string
 	projectRef
 	Provider, Goal string
+	WebSearch      bool              `json:"webSearch,omitempty"`
 	Checkout       projectRef        `json:",omitzero"`
 	Outputs        map[string]string `json:",omitempty"`
 }

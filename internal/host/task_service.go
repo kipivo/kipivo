@@ -94,10 +94,21 @@ func (r Runtime) executeTask(ctx context.Context, t savedTask) (string, error) {
 	if !driver.background || t.Provider == "" || t.Provider == sourceDetached {
 		return "", errConfig
 	}
-	// Never inherit a foreground grant, browser, account token or conversation.
+	// Never inherit a foreground grant, browser or conversation. Chat-originated
+	// while-open tasks inherit web-search eligibility and re-verify live credentials.
 	j := job{folder: dir, runtime: r, source: t.Provider, background: true, chatID: t.ChatID, contextTerms: agent.ContextTerms(t.Goal)}
-	if t.ChatID > 0 && !t.RunAfterQuit {
-		j.accountSite = issuer(siteOrigin(r.Site, filepath.Base(r.Profile) != "desktop"))
+	if t.WebSearch && !t.RunAfterQuit {
+		site := issuer(siteOrigin(r.Site, filepath.Base(r.Profile) != "desktop"))
+		if t.Owner == accountLocal {
+			j.allowWebSearch = true
+			j.accountSite = site
+		} else if t.Owner != "" {
+			if token, tokenErr := (&deviceAccount{runtime: r, site: site}).readToken(); tokenErr == nil && validDesktopToken(token) {
+				j.allowWebSearch = true
+				j.accountSite = site
+				j.accountToken = token
+			}
+		}
 	}
 	if t.RoutineID != "" || t.Zone != "" {
 		// A fresh worker has no chat timestamp. Give relative requests such

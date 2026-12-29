@@ -152,6 +152,7 @@ func (t *tools) scheduleDirectOnce(v agent.TaskDraft, when time.Time) string {
 		projectRef: t.job.folder.reference(),
 		Provider:   p.ID,
 		Goal:       v.Goal,
+		WebSearch:  t.canSearchWeb(),
 	}
 	var wake bool
 	if err := store.edit(func(q *queue) (bool, error) {

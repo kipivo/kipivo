@@ -107,6 +107,7 @@ type job struct {
 	source            string
 	owner             string
 	chatID            int
+	allowWebSearch    bool
 	accountSite       issuer
 	accountToken      string
 	background        bool
