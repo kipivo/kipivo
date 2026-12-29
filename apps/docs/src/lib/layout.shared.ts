@@ -10,7 +10,7 @@ export function baseOptions(): BaseLayoutProps {
     links: [
       {
         text: "Web console",
-        url: "https://mygo.kipivo.com",
+        url: "https://kipivo.com",
         external: true,
       },
     ],

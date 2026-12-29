@@ -13,6 +13,7 @@ import {
   spawnGo,
   waitForGoProcess,
 } from "./go.js";
+import { DEFAULT_RELEASE_ORIGIN } from "./release-site.js";
 import { resolveDesktopTarget } from "./target.js";
 
 const arm64 = resolveDesktopTarget("darwin", "arm64");
@@ -92,7 +93,7 @@ test("planGo configures trimpath and buildvcs per purpose without leaking host f
     "-trimpath",
     "-buildvcs=false",
     "-ldflags",
-    `-s -w -X github.com/egoist/mygo.production=1 -X main.appVersion=${manifest.version} -X kipivo/internal/host.packagedSite=https://mygo.kipivo.com`,
+    `-s -w -X github.com/egoist/mygo.production=1 -X main.appVersion=${manifest.version} -X kipivo/internal/host.packagedSite=${DEFAULT_RELEASE_ORIGIN}`,
     "-o",
     "My App",
     ".",

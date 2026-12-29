@@ -70,7 +70,7 @@ jobs:
           go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Terminal|InvalidSchedule|RoutineMissingZone|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
       - name: Build desktop archive
         env:
-          APP_URL: ${{ vars.APP_URL || 'https://mygo.kipivo.com' }}
+          APP_URL: ${{ vars.APP_URL || 'https://kipivo.com' }}
         run: bun run build:desktop
       - name: Verify desktop archive
         id: verified

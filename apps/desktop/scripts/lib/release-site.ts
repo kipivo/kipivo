@@ -43,7 +43,9 @@ export function readReleaseSite({ file = workspaceEnv, env = process.env }: Site
   return releaseOrigin(value);
 }
 
-export function releaseOrigin(value = "https://mygo.kipivo.com") {
+export const DEFAULT_RELEASE_ORIGIN = "https://kipivo.com";
+
+export function releaseOrigin(value = DEFAULT_RELEASE_ORIGIN) {
   // Restrict the input before URL normalization and before interpolating it in -ldflags.
   if (typeof value === "string" && /^https:\/\/(?:[a-z0-9.-]+|\[::1\])(?::\d+)?\/?$/i.test(value)) {
     const url = URL.parse(value);

@@ -8,8 +8,9 @@ import {
   serveLlmsTxt,
 } from "./llms.js";
 
+const origin = "https://kipivo.com";
+
 test("llms.txt follows the llmstxt.org Markdown format with valid origin links", async () => {
-  const origin = "https://mygo.kipivo.com";
   const body = renderLlmsTxt(origin);
   assert.ok(body.startsWith("# Kipivo\n\n> "));
   assert.ok(body.includes("kipivo/kipivo/blob/canary/docs/cli.md#run-on-linux"));
@@ -30,7 +31,6 @@ test("llms.txt follows the llmstxt.org Markdown format with valid origin links",
 });
 
 test("llms-full.txt documents architecture, settings sync, and API routes", async () => {
-  const origin = "https://mygo.kipivo.com";
   const res = serveLlmsFullTxt(new Request(`${origin}/llms-full.txt`));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "text/markdown; charset=utf-8");
@@ -47,7 +47,7 @@ test("llms-full.txt documents architecture, settings sync, and API routes", asyn
 });
 
 test("llm.txt permanently redirects to /llms.txt", () => {
-  const res = redirectToLlmsTxt(new Request("https://mygo.kipivo.com/llm.txt"));
+  const res = redirectToLlmsTxt(new Request(`${origin}/llm.txt`));
   assert.equal(res.status, 308);
   assert.equal(res.headers.get("location"), "/llms.txt");
 });

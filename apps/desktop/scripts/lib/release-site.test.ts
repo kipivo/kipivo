@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import { planRelease } from "./go.js";
-import { developmentEnv, readReleaseSite } from "./release-site.js";
+import { DEFAULT_RELEASE_ORIGIN, developmentEnv, readReleaseSite } from "./release-site.js";
 import { resolveDesktopTarget } from "./target.js";
 
 const target = resolveDesktopTarget("darwin", "arm64");
@@ -40,9 +40,9 @@ test("only the public origin reaches the release linker and the shell takes prec
   const file = join(dir, ".env");
   const env = {};
   const unrelated = "KIPIVO_PRIVATE_TEST_VALUE=unrelated-fixture\n";
-  assert.equal(readReleaseSite({ file, env }), "https://mygo.kipivo.com");
+  assert.equal(readReleaseSite({ file, env }), DEFAULT_RELEASE_ORIGIN);
   await writeFile(file, unrelated);
-  assert.equal(readReleaseSite({ file, env }), "https://mygo.kipivo.com");
+  assert.equal(readReleaseSite({ file, env }), DEFAULT_RELEASE_ORIGIN);
   await writeFile(file, unrelated + 'APP_URL="https://SignIn.Example.test:8443/" # desktop\n');
   const webOrigin = readReleaseSite({ file, env });
   assert.equal(webOrigin, "https://signin.example.test:8443");
@@ -59,8 +59,8 @@ test("only the public origin reaches the release linker and the shell takes prec
   );
   for (const local of ["http://localhost:3100", "http://127.0.0.1:4400", "https://[::1]:4100"]) {
     await writeFile(file, `APP_URL=${local}\n`);
-    assert.equal(readReleaseSite({ file, env }), "https://mygo.kipivo.com");
-    assert.equal(readReleaseSite({ file, env: { APP_URL: local } }), "https://mygo.kipivo.com");
+    assert.equal(readReleaseSite({ file, env }), DEFAULT_RELEASE_ORIGIN);
+    assert.equal(readReleaseSite({ file, env: { APP_URL: local } }), DEFAULT_RELEASE_ORIGIN);
     assert.equal(
       readReleaseSite({ file, env: { APP_URL: "https://ci.example.test" } }),
       "https://ci.example.test",
