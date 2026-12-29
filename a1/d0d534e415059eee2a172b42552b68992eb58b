@@ -1,0 +1,16 @@
+internal/host/agent_subagent.go
+  h_f0766e80fd3864 100-101,105-138
+internal/host/bot_runtime.go
+  h_f0766e80fd3864 208-209,213-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a1d0d534e415059eee2a172b42552b68992eb58b",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
