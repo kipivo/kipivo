@@ -1,0 +1,18 @@
+apps/desktop/pi_test.go
+  h_f0766e80fd3864 193
+apps/desktop/tasks_test.go
+  h_f0766e80fd3864 171-175
+internal/host/task_delivery_test.go
+  h_f0766e80fd3864 6-8,11-12,18,30-31,57,172-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b843dde06a88bfc72b3c0bb2ed06b34d7212533e",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
