@@ -1,6 +1,7 @@
 package host
 
 import (
+	"strings"
 	"testing"
 
 	"kipivo/internal/corews"
@@ -95,5 +96,27 @@ func TestToolsWebSearchFollowsPolicy(t *testing.T) {
 	if !hasWebSearch {
 		t.Fatal("expected nativeTools to expose web_search when policy.WebSearch is true")
 	}
-	_ = corews.ToolSpec{}
+}
+
+func TestTurnRequestKeepsClockOutOfSystemPromptPrefix(t *testing.T) {
+	tool := &tools{
+		job: job{
+			accountSite:  issuer("https://kipivo.com"),
+			accountToken: "desktop_testtoken123",
+		},
+	}
+	msgs := []corews.Message{
+		corews.TextMessage("system", "Base system prompt."),
+		corews.TextMessage("user", "Check weather in 2 minutes"),
+	}
+	req, _ := tool.turnRequest([]corews.ProviderConfig{{API: "open_ai_chat", Model: "gpt-test"}}, msgs)
+	if strings.Contains(req.Messages[0].Content[0].Text, "Current local time") {
+		t.Fatalf("system prompt must not include volatile per-minute clock: %q", req.Messages[0].Content[0].Text)
+	}
+	if !strings.Contains(req.Messages[1].Content[0].Text, "[Current local time:") {
+		t.Fatalf("expected latest user message to carry local clock: %q", req.Messages[1].Content[0].Text)
+	}
+	if strings.Contains(msgs[1].Content[0].Text, "[Current local time:") {
+		t.Fatal("turnRequest must not mutate stored session messages slice")
+	}
 }

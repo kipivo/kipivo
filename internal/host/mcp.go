@@ -17,7 +17,7 @@ import (
 const (
 	maxBrokerTools    = 32
 	maxMCPToolsPerRun = 16
-	mcpInitTimeout    = 15 * time.Second
+	mcpInitTimeout    = 45 * time.Second
 )
 
 type mcpToolRef struct {
@@ -111,10 +111,7 @@ func (b *mcpBridge) toolSpecs(ctx context.Context, existingCount int) ([]corews.
 		if len(specs) >= budget {
 			break
 		}
-		name := "mcp__" + item.ToolID
-		if len(name) > 64 {
-			name = name[:64]
-		}
+		name := sanitizeMCPToolName(item.ToolID, refs)
 		if _, dup := refs[name]; dup {
 			continue
 		}
@@ -130,6 +127,33 @@ func (b *mcpBridge) toolSpecs(ctx context.Context, existingCount int) ([]corews.
 		refs[name] = mcpToolRef{server: item.Server, tool: item.Name}
 	}
 	return specs, refs
+}
+
+func sanitizeMCPToolName(toolID string, used map[string]mcpToolRef) string {
+	var b strings.Builder
+	b.Grow(min(len(toolID)+5, 64))
+	b.WriteString("mcp__")
+	for i := 0; i < len(toolID); i++ {
+		c := toolID[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	name := b.String()
+	needsSuffix := len(name) > 64
+	if !needsSuffix {
+		if _, dup := used[name]; dup {
+			needsSuffix = true
+		}
+	}
+	if !needsSuffix {
+		return name
+	}
+	suffix := "_" + fingerprint([]byte(toolID))[:8]
+	prefixLen := min(len(name), 64-len(suffix))
+	return name[:prefixLen] + suffix
 }
 
 func (b *mcpBridge) call(ctx context.Context, ref mcpToolRef, args json.RawMessage) (string, error) {

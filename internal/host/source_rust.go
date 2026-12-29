@@ -61,12 +61,18 @@ func (s *rustSession) trimMessagesLocked() {
 	if len(s.messages) <= 1 {
 		return
 	}
+	byteLimit := maxRustSessionBytes
+	if s.model.ContextWindow > 0 {
+		if scaled := max(16*1024, s.model.ContextWindow*3); scaled < byteLimit {
+			byteLimit = scaled
+		}
+	}
 	totalBytes := 0
 	for _, m := range s.messages {
 		totalBytes += messageTextLen(m)
 	}
 	// Preserve index 0 (system prompt) and drop the oldest (user, assistant) pair while over budget.
-	for (len(s.messages) > maxRustSessionMessages || totalBytes > maxRustSessionBytes) && len(s.messages) >= 3 {
+	for (len(s.messages) > maxRustSessionMessages || totalBytes > byteLimit) && len(s.messages) >= 3 {
 		totalBytes -= messageTextLen(s.messages[1]) + messageTextLen(s.messages[2])
 		copy(s.messages[1:], s.messages[3:])
 		clear(s.messages[len(s.messages)-2:])
@@ -201,6 +207,7 @@ func (s *rustSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(E
 	var continuation strings.Builder
 	var hasText, needSeparator bool
 	var trailingNewlines int
+	var sawCompaction bool
 	reply, err := j.runtime.ws.RunTurn(ctx, request, t.brokerCall, func(ev corews.TurnEvent) error {
 		switch ev.Kind {
 		case "thinking_delta":
@@ -257,6 +264,9 @@ func (s *rustSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(E
 			if ev.ProviderIndex >= 0 && ev.ProviderIndex < len(providers) && providers[ev.ProviderIndex].ContextWindow > 0 {
 				activeWindow = providers[ev.ProviderIndex].ContextWindow
 			}
+			if activeWindow > 0 && int(used)*100 >= activeWindow*80 {
+				sawCompaction = true
+			}
 			if used > 0 {
 				return deliver(Event{Type: "usage", Used: int(used), Window: activeWindow})
 			}
@@ -296,6 +306,13 @@ func (s *rustSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(E
 		answer.Content = append(answer.Content, corews.TextPart{Type: "thinking", Thinking: continuation.String()})
 	}
 	s.messages = append(snapshot, answer)
+	if sawCompaction && len(s.messages) >= 5 {
+		// Drop the oldest (user, assistant) pair after in-turn compaction so
+		// the next turn does not immediately re-compact the same history.
+		copy(s.messages[1:], s.messages[3:])
+		clear(s.messages[len(s.messages)-2:])
+		s.messages = s.messages[:len(s.messages)-2]
+	}
 	s.trimMessagesLocked()
 	return nil
 }
@@ -312,9 +329,6 @@ func (t *tools) turnRequestCtx(ctx context.Context, providers []corews.ProviderC
 	}
 	specs, kinds := t.brokerSpecsCtx(ctx)
 	var instructions string
-	if kinds["propose_task"] != "" || t.canSearchWeb() {
-		instructions += "\nCurrent local time is " + time.Now().Format("2006-01-02 15:04 MST") + "."
-	}
 	if kinds["propose_task"] != "" {
 		instructions += "\nWhen the user asks to do something later, after a delay, or on a schedule (e.g. 'in 2 minutes', '2分钟后', 'tomorrow at 9am', 'every day'), call propose_task only — do NOT run web_search or perform the task immediately unless the user also asks for an immediate answer."
 	}
@@ -324,10 +338,21 @@ func (t *tools) turnRequestCtx(ctx context.Context, providers []corews.ProviderC
 	if t.canSearchWeb() {
 		instructions += "\nFor current public information (such as weather), call web_search, not project search. Summarize and answer in the user's language even if search results are in another language. Cite the source URLs. Never send secrets, project text or private context to web_search. If results are unavailable or stale, say so."
 	}
-	if instructions != "" {
-		// Keep the current date and tool availability out of session history.
+	needsClock := kinds["propose_task"] != "" || t.canSearchWeb()
+	if instructions != "" || needsClock {
+		// Keep volatile turn hints and clock out of stored session history.
+		// Attach the per-minute clock to the latest user message instead of
+		// messages[0] so the system prompt prefix stays cache-stable across turns.
 		messages = slices.Clone(messages)
-		messages[0] = corews.TextMessage("system", messages[0].Content[0].Text+instructions)
+		if instructions != "" && len(messages) > 0 && len(messages[0].Content) > 0 {
+			messages[0] = corews.TextMessage("system", messages[0].Content[0].Text+instructions)
+		}
+		if needsClock && len(messages) > 0 {
+			last := len(messages) - 1
+			if messages[last].Role == "user" && len(messages[last].Content) > 0 {
+				messages[last] = corews.TextMessage("user", messages[last].Content[0].Text+"\n\n[Current local time: "+time.Now().Format("2006-01-02 15:04 MST")+"]")
+			}
+		}
 	}
 	return corews.TurnRequest{
 		RunID: randomID(), Root: t.folder.path, Providers: providers,

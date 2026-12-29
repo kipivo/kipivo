@@ -234,3 +234,42 @@ func TestMCPToolSchemaPreservesAdditionalPropertiesAndNestedRequired(t *testing.
 		t.Fatalf("nested required lost: %+v", strict.Properties["filter"])
 	}
 }
+
+func TestSanitizeMCPToolName(t *testing.T) {
+	used := map[string]mcpToolRef{}
+	cases := []struct {
+		id   string
+		want string
+	}{
+		{"demo__ping", "mcp__demo__ping"},
+		{"tg__oauth/authorize", "mcp__tg__oauth_authorize"},
+		{"srv__my.tool name:v1", "mcp__srv__my_tool_name_v1"},
+	}
+	for _, tc := range cases {
+		got := sanitizeMCPToolName(tc.id, used)
+		if got != tc.want {
+			t.Fatalf("sanitizeMCPToolName(%q) = %q, want %q", tc.id, got, tc.want)
+		}
+		used[got] = mcpToolRef{server: "s", tool: tc.id}
+	}
+
+	// Colliding sanitized names must disambiguate instead of dropping the second tool.
+	col := sanitizeMCPToolName("tg__oauth.authorize", used)
+	if col == "mcp__tg__oauth_authorize" || len(col) > 64 || !strings.HasPrefix(col, "mcp__tg__oauth_authorize_") {
+		t.Fatalf("expected disambiguated name <=64 chars, got %q", col)
+	}
+	used[col] = mcpToolRef{server: "s", tool: "tg__oauth.authorize"}
+
+	// Overlong names must truncate cleanly to <=64 chars with a deterministic hash suffix.
+	longID := "server__" + strings.Repeat("abcdefghij", 8)
+	longName := sanitizeMCPToolName(longID, used)
+	if len(longName) > 64 {
+		t.Fatalf("expected sanitized long name <=64 chars, got len=%d (%q)", len(longName), longName)
+	}
+	for i := 0; i < len(longName); i++ {
+		c := longName[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			t.Fatalf("invalid char %q in sanitized name %q", c, longName)
+		}
+	}
+}
