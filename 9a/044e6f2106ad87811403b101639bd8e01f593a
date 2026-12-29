@@ -1,0 +1,16 @@
+internal/host/task_delivery_test.go
+  h_f0766e80fd3864 12,109-111
+internal/host/task_draft.go
+  h_f0766e80fd3864 147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9a044e6f2106ad87811403b101639bd8e01f593a",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
