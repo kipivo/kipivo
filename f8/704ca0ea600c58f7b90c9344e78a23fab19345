@@ -1,0 +1,192 @@
+internal/i18n/catalog.go
+  s_d9ae7372fe772a::t_bd16714d259860 1,10-11,25-26,33,36-41,45-68
+  s_d9ae7372fe772a::t_cedcc6b4bb701e 69
+locales/embed.go
+  s_d9ae7372fe772a::t_5af51f6c7c1b73 1-10
+apps/web/src/features/account/password-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 20
+packages/i18n/src/web.ts
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 1,3-4,7-8,10,16
+apps/desktop/package.json
+  s_d9ae7372fe772a::t_4340e33d8c519a 19
+apps/web/src/features/account/linked-accounts-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 28
+apps/web/src/features/landing/surfaces-showcase.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 48,184
+apps/desktop/scripts/lib/release-inputs.test.ts
+  s_d9ae7372fe772a::t_b6d27b7f9f35b9 16-18,25-26
+docs/adr/0003-progressive-disclosure-and-intent-driven-ux.md
+  s_d9ae7372fe772a::t_72acdeeccca04b 68
+docker/Dockerfile.web
+  s_d9ae7372fe772a::t_3e2be0e38aef9b 26-27
+apps/web/src/features/account/preferences-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 174,196-198,210,219,293-294,376
+packages/i18n/src/i18n.test.ts
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 9,17
+apps/desktop/src/i18n/index.ts
+  s_d9ae7372fe772a::t_29d41ad2d083b4 99-100
+  s_d9ae7372fe772a::t_ba8547126e61c7 25-26,28-30,34,36-59,94-98,112
+  s_d9ae7372fe772a::t_3827a3b2c5482d 1-6,8-9,12-17,20-24,27,31-33,35,60-80,83-92
+  s_d9ae7372fe772a::t_1cb2feb01ab242 18-19,81-82
+  s_0054a9aa47f4e4::t_a0d49ca5db4698 93
+packages/i18n/src/catalog.ts
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 2-5,7-9
+apps/desktop/scripts/check-host.ts
+  s_d9ae7372fe772a::t_3e2be0e38aef9b 14,33
+README.md
+  s_d9ae7372fe772a::t_72acdeeccca04b 106-107
+packages/i18n/src/react.test.ts
+  s_d9ae7372fe772a::t_6783ed42766613 11-18
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 9-10,23-24
+apps/web/src/features/console/console-services.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 20,105,158,215,245
+.github/workflows/ci.yml
+  s_d9ae7372fe772a::t_3e2be0e38aef9b 65-66
+packages/i18n/src/preferences.ts
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 2,7,12,18,27-29
+packages/i18n/scripts/generate.test.ts
+  s_d9ae7372fe772a::t_6783ed42766613 18-23
+  s_d9ae7372fe772a::t_1b3c04f41f007a 2,8,12-15,24-25,27-28
+turbo.json
+  s_d9ae7372fe772a::t_efb0de9ab19557 10-15
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 33-40,45-49
+apps/web/src/features/account/profile-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 20
+apps/web/src/features/console/console-sessions-panel.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 27,123
+apps/web/src/routes/(landing)/route.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 14
+apps/web/src/features/account/account.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 26
+apps/desktop/src/i18n/i18n.test.ts
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 13-15
+  s_d9ae7372fe772a::t_75cfb73b771fc0 5,27-31,37-47,53-92
+  s_d9ae7372fe772a::t_e07c813b9d3b63 8
+  s_d9ae7372fe772a::t_1cb2feb01ab242 32-36,48-52
+  s_d9ae7372fe772a::t_4af56cbb5c0673 1,3-4,6-7,9-12,16-20
+apps/desktop/src/features/settings/settings-preferences.tsx
+  s_d9ae7372fe772a::t_ba8547126e61c7 5,170,174-178
+locales/README.md
+  s_d9ae7372fe772a::t_e07c813b9d3b63 17
+  s_d9ae7372fe772a::t_baeceb2c5fe7f8 1-4,11-16,18-28
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 5-10
+.gitignore
+  s_d9ae7372fe772a::t_4340e33d8c519a 52
+ARCHITECTURE.md
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 23-24,29,35
+  s_d9ae7372fe772a::t_72acdeeccca04b 59-63
+  s_d9ae7372fe772a::t_8c0b12a96729bf 64
+apps/desktop/src/features/workbench/task-editor.tsx
+  s_d9ae7372fe772a::t_1cb2feb01ab242 22
+locales/zh-CN/desktop.json
+  s_d9ae7372fe772a::t_9ca78256871e8f 1-597
+locales/zh-CN/native.json
+  s_d9ae7372fe772a::t_5af51f6c7c1b73 1-164
+apps/web/src/features/console/account-dialog.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 75,119,148,210-212,218,329,347
+apps/desktop/desktop_e2e_test.go
+  s_d9ae7372fe772a::t_56d6650da615f4 389-391
+apps/web/src/routes/(auth)/device.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 22,50
+apps/web/src/features/landing/landing.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 37
+apps/web/src/features/account/sessions-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 26
+apps/desktop/scripts/lib/release-inputs.ts
+  s_d9ae7372fe772a::t_b6d27b7f9f35b9 20
+skills/kipivo-desktop/references/i18n.md
+  s_d9ae7372fe772a::t_baeceb2c5fe7f8 3-4
+scripts/workspace/ci-detect.ts
+  s_d9ae7372fe772a::t_3e2be0e38aef9b 11-14
+apps/web/src/features/console/console-overview.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 44,166
+apps/web/src/routes/__root.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 40,70
+apps/web/src/features/console/console-sidebar.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 69,225
+locales/en/web.json
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 1-356
+scripts/architecture-checks/locales.test.ts
+  s_d9ae7372fe772a::t_e07c813b9d3b63 22,32,37,51-52
+  s_d9ae7372fe772a::t_f8dda66d00b8d2 1-21,23-31,38-50,53-57,62-66,72-120,126
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 58-61,67-71,121-125
+  s_d9ae7372fe772a::t_0551caf6358d09 33-36
+locales/zh-CN/web.json
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 1-356
+apps/desktop/scripts/dev.ts
+  s_d9ae7372fe772a::t_56d6650da615f4 2,4,14,19-31,57,62
+apps/web/src/features/account/device-approval.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 26
+docs/desktop/architecture.md
+  s_d9ae7372fe772a::t_72acdeeccca04b 9-10
+locales/en/desktop.json
+  s_d9ae7372fe772a::t_7a25aa6e73ea96 328,544
+  s_d9ae7372fe772a::t_9ca78256871e8f 1-327,329-543,545-597
+scripts/architecture-checks/run.ts
+  s_d9ae7372fe772a::t_efb0de9ab19557 279-287,294
+scripts/workspace/ci-detect.test.ts
+  s_d9ae7372fe772a::t_3e2be0e38aef9b 40-45,159-161,163-166
+apps/web/src/features/console/console-device-card.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 9,59
+apps/web/src/features/landing/workbench-demo.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 48,55,76,89,388
+scripts/architecture-checks/run.test.ts
+  s_d9ae7372fe772a::t_efb0de9ab19557 40-61,68-71
+  s_d9ae7372fe772a::t_f555ad1eeb1b27 62-67
+apps/desktop/src/app/use-preferences.ts
+  s_d9ae7372fe772a::t_ba8547126e61c7 4,16
+apps/web/src/routes/(auth)/reset-password.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 21
+locales/en/native.json
+  s_d9ae7372fe772a::t_5af51f6c7c1b73 1-164
+apps/web/src/features/account/delete-account-section.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 19,127
+apps/web/src/features/landing/boundary-band.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 102
+apps/web/src/features/console/console-page.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 43,309
+apps/desktop/window_boundary_test.go
+  s_d9ae7372fe772a::t_5c84b174b6be9d 46,61,74-76,79-83,88
+locales/zh-CN/common.json
+  s_d9ae7372fe772a::t_83192c8a219c30 1-39
+AGENTS.md
+  s_d9ae7372fe772a::t_72acdeeccca04b 47
+locales/en/common.json
+  s_d9ae7372fe772a::t_83192c8a219c30 1-39
+apps/web/src/features/landing/code-playground.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 70
+internal/i18n/catalog_test.go
+  s_d9ae7372fe772a::t_1efb8d4f7450c0 8,10,13-14,41-48,50-52,58,70-72,75,77-81,89-90,103,113,121,127-129,158,160,163-168
+apps/web/src/components/auth-portal-shell.tsx
+  s_d9ae7372fe772a::t_bb84eb1e4c8c23 15
+skills/kipivo-web/references/i18n.md
+  s_d9ae7372fe772a::t_baeceb2c5fe7f8 3,5
+bun.lock
+  s_d9ae7372fe772a::t_6e6a1872d85096 59
+packages/i18n/scripts/generate.ts
+  s_d9ae7372fe772a::t_045e6806e914a6 1,21-22,26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f8704ca0ea600c58f7b90c9344e78a23fab19345",
+  "prompts": {},
+  "sessions": {
+    "s_0054a9aa47f4e4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08b-92b5-7b70-b1ba-8083a61a3fce",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_d9ae7372fe772a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bf72-62d8-77e1-aecf-342b0c0eff8f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
