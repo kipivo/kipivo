@@ -62,9 +62,9 @@ jobs:
         run: bun run cli check rust test
       - name: Check Go packages and test the Rust CLI on Linux
         run: |
-          go vet ./locales ./internal/i18n ./internal/host ./internal/client ./internal/corews
-          go test -count=1 ./internal/i18n ./internal/client ./internal/corews ./internal/testcore
-          go test -count=1 -run '^Test(ParseTaskText|ACP|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
+          go vet ./locales ./internal/i18n ./internal/host ./internal/desktop ./internal/corews ./internal/schedule ./internal/terminal
+          go test -count=1 ./internal/i18n ./internal/desktop ./internal/corews ./internal/schedule ./internal/terminal ./internal/testcore
+          go test -count=1 -run '^Test(ParseTaskText|Terminal|InvalidSchedule|RoutineMissingZone|ACP|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
           bun run dev:cli --help
           bun run cli terminal test --turns 64
 
@@ -94,7 +94,11 @@ jobs:
           go build -trimpath -buildvcs=false -o NUL ./apps/desktop
           go test -trimpath -buildvcs=false -count=1 ./internal/i18n ./internal/corews ./internal/testcore
       - name: Test Windows profile, locks and terminal
-        run: go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Client|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host ./internal/client
+        shell: bash
+        run: |
+          go test -trimpath -buildvcs=false -count=1 -timeout=60s ./internal/desktop ./internal/nativeui ./internal/schedule ./internal/terminal
+          go test -trimpath -buildvcs=false -count=1 -run '^TestRuntimeStaysBehindWindowPackage$' ./apps/desktop
+          go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Terminal|InvalidSchedule|RoutineMissingZone|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
       - name: Check Rust formatting, Clippy and helper tests on Windows
         run: |
           cargo fmt --all --check
@@ -133,7 +137,8 @@ jobs:
       - name: Compile the Go host and run headless Darwin race tests
         run: |
           go build -trimpath -buildvcs=false -o /dev/null ./apps/desktop
-          go test -race -trimpath -buildvcs=false -count=1 -timeout=120s ./internal/agent ./internal/browser ./internal/corews ./internal/i18n ./internal/host ./internal/client ./internal/testcore ./internal/ui ./internal/window
+          go test -race -trimpath -buildvcs=false -count=1 -timeout=120s ./internal/...
+          go test -trimpath -buildvcs=false -count=1 -run '^TestRuntimeStaysBehindWindowPackage$' ./apps/desktop
 
   browser:
     name: Production browser tests

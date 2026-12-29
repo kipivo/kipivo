@@ -30,7 +30,7 @@ test("Finder, the development Dock and the color tray use the same Kipivo mark",
   await verifyMacIcon(info, icns);
   for (const name of ["app", "tray"]) {
     const png = await readFile(
-      new URL(`../../../../internal/ui/icons/${name}.png`, import.meta.url),
+      new URL(`../../../../internal/nativeui/icons/${name}.png`, import.meta.url),
     );
     assert.ok(icns.includes(png), name + " should match the PNG representation in icon.icns");
   }

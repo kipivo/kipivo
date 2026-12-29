@@ -13,7 +13,7 @@ export function runBrowser(command: string | undefined, args: string[] = []) {
   process.env.PLAYWRIGHT_SKIP_BROWSER_GC = "1";
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
   const options = installing ? ["chromium", "--only-shell"] : [];
-  const result = spawnSync(process.execPath, [cli, command, ...options, ...args], {
+  const result = spawnSync("node", [cli, command, ...options, ...args], {
     stdio: "inherit",
   });
   if (result.error) throw result.error;

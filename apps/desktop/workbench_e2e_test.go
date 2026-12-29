@@ -278,8 +278,13 @@ func (v view) accountFlow() {
 	v.capture("device")
 	v.click("[data-test=cancel-login]")
 	v.wait("sign-in cancelled", `document.querySelector("[data-test=signin]")`)
+	// Signing out must remain possible while the account panel loads search settings.
+	release := make(chan struct{})
+	pauseCredentialRead <- release
+	defer close(release)
 	v.click("[data-test=signin]")
 	v.wait("signed in", `document.querySelector("[data-test=viewer]")?.textContent==="Ada"`)
+	v.wait("pending credential read", `document.querySelector(".web-search-status .spin")`)
 	v.wait("account isolation", `!document.querySelector(".terminal-dock")&&!document.querySelector(".composer textarea").value&&document.querySelectorAll(".chat-row").length===1&&document.querySelector("[data-test=history]").ariaChecked==="false"`)
 	v.capture("account")
 	v.click("[data-test=signout]")

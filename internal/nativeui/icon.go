@@ -1,5 +1,5 @@
-// Package ui builds native views without depending on host state or WebView bindings.
-package ui
+// Package nativeui builds native views without depending on host state or WebView bindings.
+package nativeui
 
 import (
 	_ "embed"

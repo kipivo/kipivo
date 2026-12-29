@@ -2,7 +2,7 @@
 
 ## Status & Context
 
-Superseded by [ADR-0012](./0012-rust-cli-core-and-go-desktop-broker.md). The Go desktop client and receipt journal remain in use. The Rust agent now owns provider turns and recovery.
+Superseded by [ADR-0012](./0012-rust-cli-core-and-go-desktop-broker.md). The [desktop session](../../internal/desktop/session.go) and receipt journal retain the request and subscription model. The Rust agent now owns provider turns and recovery.
 
 This record refines [ADR-0006](./0006-shared-local-core.md). The desktop, interactive terminal and scripted CLI can share a supervisor. They need the same behavior when a reply is lost, a task finishes in another process or a provider is unavailable. Spawning an SDK worker for every compatible model and reopening a helper for every read also adds overhead.
 
@@ -18,7 +18,7 @@ Only completed text pairs survive in the Go loop. It keeps at most 32 pairs and 
 
 ### Separate the client from presentation
 
-The [Go client](../../internal/client/client.go) owns request identity, model selection and the lifetime of task subscriptions. A host revision change invalidates the previous view. The host alone manages accounts, native permissions, approved executables, writes and undo. The legacy Go terminal view (`apps/cli/tui/`, removed under [ADR-0012](./0012-rust-cli-core-and-go-desktop-broker.md)) received copied state and callbacks from the CLI and could not import native services.
+The original Go client owned request identity, model selection and the lifetime of task subscriptions. The desktop session now coordinates request IDs and task feeds while the host manages model selection. A host revision change invalidates the previous view. The host alone manages accounts, native permissions, approved executables, writes and undo. The legacy Go terminal view (`apps/cli/tui/`, removed under [ADR-0012](./0012-rust-cli-core-and-go-desktop-broker.md)) received copied state and callbacks from the CLI and could not import native services.
 
 ### Recover observations without repeating actions
 

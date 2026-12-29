@@ -4,13 +4,22 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 )
 
-// An empty marker reads through the shell's natural exit.
-func waitTerminalOutput(t *testing.T, poll func(context.Context) (TerminalReply, error), write func(string) error, marker string) []byte {
+func writeTerminal(t *testing.T, h *Host, id, data string) {
+	t.Helper()
+	if _, err := h.Terminal(t.Context(), TerminalRequest{Action: "write", ID: id, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitTerminalOutput(t *testing.T, h *Host, id, marker string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -26,12 +35,9 @@ func waitTerminalOutput(t *testing.T, poll func(context.Context) (TerminalReply,
 		{"\x1b[0c", "\x1b[?1;2c", 0},
 	}
 	for {
-		reply, err := poll(ctx)
-		if err != nil || (reply.Ended && marker != "") {
+		reply, err := h.Terminal(ctx, TerminalRequest{Action: "read", ID: id})
+		if err != nil || reply.Ended {
 			t.Fatalf("terminal failed waiting for %q (%d bytes, ended %t): %v", marker, output.Len(), reply.Ended, err)
-		}
-		if reply.Ended {
-			return output.Bytes()
 		}
 		data, err := base64.StdEncoding.DecodeString(reply.Data)
 		if err != nil {
@@ -41,13 +47,11 @@ func waitTerminalOutput(t *testing.T, poll func(context.Context) (TerminalReply,
 		for i := range queries {
 			q := &queries[i]
 			for count := bytes.Count(output.Bytes(), []byte(q.request)); q.seen < count; q.seen++ {
-				if err := write(q.reply); err != nil {
-					t.Fatal(err)
-				}
+				writeTerminal(t, h, id, q.reply)
 			}
 		}
-		if marker != "" && bytes.Contains(output.Bytes(), []byte(marker)) {
-			return output.Bytes()
+		if bytes.Contains(output.Bytes(), []byte(marker)) {
+			return
 		}
 	}
 }
@@ -72,25 +76,104 @@ func openTurnTerminal(t *testing.T, h *Host, revision int) func() {
 	if err != nil || tab.ID == "" {
 		t.Fatalf("open desktop PTY: %v", err)
 	}
-	poll := func(ctx context.Context) (TerminalReply, error) {
-		return h.Terminal(ctx, TerminalRequest{Action: "read", ID: tab.ID})
-	}
-	write := func(data string) error {
-		_, err := h.Terminal(t.Context(), TerminalRequest{Action: "write", ID: tab.ID, Data: data})
-		return err
-	}
 	return func() {
 		command := "echo $((6172*2))\n"
 		if runtime.GOOS == "windows" {
-			waitTerminalOutput(t, poll, write, ">")
+			waitTerminalOutput(t, h, tab.ID, ">")
 			command = "set /a 6172*2\r"
 		}
-		if err := write(command); err != nil {
-			t.Fatal(err)
-		}
-		waitTerminalOutput(t, poll, write, "12344")
+		writeTerminal(t, h, tab.ID, command)
+		waitTerminalOutput(t, h, tab.ID, "12344")
 		if _, err := h.Terminal(t.Context(), TerminalRequest{Action: "close", ID: tab.ID}); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestTerminalShellEnvironment(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		t.Skip("no desktop PTY on Linux")
+	}
+	t.Setenv("KIPIVO_PRIVATE_FIXTURE", "private")
+	t.Setenv("PATH", "fixture-path")
+	_, env := shellCommand(resolveShell(""))
+	if !slices.Contains(env, "PATH=fixture-path") || slices.Contains(env, "KIPIVO_PRIVATE_FIXTURE=private") {
+		t.Fatal("shell environment did not respect the host allowlist")
+	}
+}
+
+func TestTerminalRechecksConsent(t *testing.T) {
+	for _, action := range []string{"cancel", "replace"} {
+		t.Run(action, func(t *testing.T) {
+			h := reviewHost(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			h.dialogs.Confirm = func(_ context.Context, kind, _, dir, _ string) bool {
+				if kind != "shell" || dir != h.space.folder.path {
+					t.Fatal("unexpected shell confirmation")
+				}
+				if action == "cancel" {
+					cancel()
+				} else {
+					if err := os.Rename(dir, dir+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(dir, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return true
+			}
+			tab, err := h.Terminal(ctx, TerminalRequest{Action: "open", Revision: h.space.version})
+			if err != errGone || tab.ID != "" {
+				t.Fatalf("stale shell confirmation: %v", err)
+			}
+		})
+	}
+}
+
+func TestTerminalClearsScratchOnClose(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		t.Skip("no desktop PTY on Linux")
+	}
+	root := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TEMP", "TMP"} {
+		t.Setenv(key, root)
+	}
+	for _, keepFile := range []bool{false, true} {
+		h := reviewHost(t)
+		h.space.folder = identity{}
+		if runtime.GOOS == "darwin" {
+			h.space.settings.TerminalShell = "/bin/sh"
+		}
+		var scratch string
+		h.dialogs.Confirm = func(_ context.Context, _, _, dir, _ string) bool {
+			scratch = dir
+			return true
+		}
+		tab, err := h.Terminal(t.Context(), TerminalRequest{Action: "open", Revision: h.space.version, Cols: 80, Rows: 24})
+		if err != nil || tab.ID == "" || scratch == "" {
+			t.Fatalf("open scratch terminal: %v", err)
+		}
+		if runtime.GOOS == "windows" {
+			waitTerminalOutput(t, h, tab.ID, ">")
+		}
+		file := filepath.Join(scratch, "keep.txt")
+		if keepFile {
+			if err := os.WriteFile(file, []byte("preserved"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.Close()
+		if _, err := h.Terminal(t.Context(), TerminalRequest{Action: "close", ID: tab.ID}); err != errGone {
+			t.Fatalf("reset kept a valid tab: %v", err)
+		}
+		if keepFile {
+			if data, err := os.ReadFile(file); err != nil || string(data) != "preserved" {
+				t.Fatal("reset lost a file created in the scratch directory")
+			}
+		} else if _, err := os.Stat(scratch); !os.IsNotExist(err) {
+			t.Fatalf("empty scratch directory survived reset: %v", err)
 		}
 	}
 }

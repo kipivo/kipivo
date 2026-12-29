@@ -2,21 +2,14 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
-	"errors"
 	"os"
-
 	"path/filepath"
-	"sync"
 
-	"time"
-
-	"github.com/creack/pty"
+	"kipivo/internal/terminal"
 )
 
-var errTerminal = errors.New("TERMINAL_FAILED")
+var errTerminal = terminal.ErrFailed
 
 type TerminalRequest struct {
 	Action   string `json:"action"`
@@ -34,89 +27,16 @@ type TerminalReply struct {
 	Ended bool   `json:"ended"`
 }
 
-type terminalManager struct {
-	mu   sync.Mutex
-	tabs map[string]*shell
-}
-type shell struct {
-	pt    *os.File
-	input *os.File
-	platformShell
-	scratch      string
-	data         chan []byte
-	closed, done chan struct{}
-	writes       sync.Mutex
-	once         sync.Once
-}
-
-func randomID() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic("random source unavailable")
-	}
-	return hex.EncodeToString(b[:])
-}
-func (req TerminalRequest) size() *pty.Winsize {
-	return &pty.Winsize{Cols: uint16(max(2, min(500, req.Cols))), Rows: uint16(max(2, min(250, req.Rows)))}
-}
-func (s *shell) read() {
-	defer close(s.data)
-	for {
-		b := make([]byte, 16384)
-		n, err := s.pt.Read(b)
-		if n > 0 {
-			select {
-			case s.data <- b[:n]:
-			case <-s.closed:
-				return
-			}
-		}
-		if err != nil {
-			return
-		}
-	}
-}
-func (s *shell) close() {
-	s.once.Do(func() {
-		close(s.closed)
-		s.stop()
-		// Never recursively delete a directory in which a user could have created files.
-		if s.scratch != "" {
-			_ = os.Remove(s.scratch)
-		}
-	})
-}
-func (hub *terminalManager) reset() {
-	hub.mu.Lock()
-	tabs := hub.tabs
-	hub.tabs = nil
-	hub.mu.Unlock()
-	for _, s := range tabs {
-		s.close()
-	}
-}
-
-func (hub *terminalManager) full() bool {
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	return len(hub.tabs) >= 4
-}
-
-type shellSpec struct {
-	dir, scratch, program string
-	size                  *pty.Winsize
-}
-
-func prepareShell(folder identity, r TerminalRequest, choice string) (shellSpec, error) {
-	spec := shellSpec{dir: folder.path, size: r.size(), program: resolveShell(choice)}
-	if spec.dir == "" {
+func prepareShell(folder identity, r TerminalRequest, choice string) (terminal.Spec, error) {
+	spec := terminal.Spec{Dir: folder.path, Cols: r.Cols, Rows: r.Rows, Program: resolveShell(choice)}
+	if spec.Dir == "" {
 		dir, err := os.MkdirTemp("", "kipivo-shell-")
 		if err != nil {
-			return shellSpec{}, errTerminal
+			return terminal.Spec{}, errTerminal
 		}
-		spec.dir, spec.scratch = dir, dir
+		spec.Dir, spec.Scratch = dir, true
 	} else if !folder.valid() {
-		return shellSpec{}, errProject
+		return terminal.Spec{}, errProject
 	}
 	return spec, nil
 }
@@ -128,7 +48,7 @@ func (h *Host) newShell(ctx context.Context, r TerminalRequest) (TerminalReply, 
 	folder := h.space.folder
 	shellChoice := h.space.settings.TerminalShell
 	h.mu.Unlock()
-	if h.terminals.full() {
+	if h.terminals.Full() {
 		return TerminalReply{}, errLimit
 	}
 	spec, err := prepareShell(folder, r, shellChoice)
@@ -136,101 +56,67 @@ func (h *Host) newShell(ctx context.Context, r TerminalRequest) (TerminalReply, 
 		return TerminalReply{}, err
 	}
 	var reply TerminalReply
-	if !h.dialogs.Confirm(ctx, "shell", r.Locale, spec.dir, spec.program) {
+	if !h.dialogs.Confirm(ctx, "shell", r.Locale, spec.Dir, spec.Program) {
 		err = errAccess
 	} else {
 		reply, err = h.startShell(ctx, r.Revision, spec)
 	}
-	if err != nil && spec.scratch != "" {
-		_ = os.Remove(spec.scratch)
+	if err != nil && spec.Scratch {
+		_ = os.Remove(spec.Dir)
 	}
 	return reply, err
 }
 
-func (h *Host) startShell(ctx context.Context, rev int, spec shellSpec) (TerminalReply, error) {
+func (h *Host) startShell(ctx context.Context, rev int, spec terminal.Spec) (TerminalReply, error) {
 	if err := h.lockRevision(rev); err != nil {
 		return TerminalReply{}, err
 	}
 	defer h.mu.Unlock()
-	if ctx.Err() != nil || (spec.scratch == "" && !h.space.folder.valid()) {
+	if ctx.Err() != nil || (!spec.Scratch && !h.space.folder.valid()) {
 		return TerminalReply{}, errGone
 	}
-	return h.terminals.start(spec)
-}
-
-// The host has revalidated the original revision. Serialize registration with
-// account resets and recheck capacity after the asynchronous prompt.
-func (hub *terminalManager) start(spec shellSpec) (TerminalReply, error) {
-	if hub.full() {
-		return TerminalReply{}, errLimit
-	}
-	s, err := spec.launch()
-	if err != nil {
+	spec.Args, spec.Env = shellCommand(spec.Program)
+	id := randomID()
+	if err := h.terminals.Start(id, spec); err != nil {
+		if err == terminal.ErrLimit {
+			return TerminalReply{}, errLimit
+		}
 		return TerminalReply{}, err
 	}
-	id := randomID()
-	hub.mu.Lock()
-	if hub.tabs == nil {
-		hub.tabs = make(map[string]*shell)
-	}
-	hub.tabs[id] = s
-	hub.mu.Unlock()
-	return TerminalReply{ID: id, Title: filepath.Base(spec.program) + " · " + filepath.Base(spec.dir)}, nil
+	return TerminalReply{ID: id, Title: filepath.Base(spec.Program) + " · " + filepath.Base(spec.Dir)}, nil
 }
 
 // Terminal handles are issued exclusively to the UI, never to an agent.
 func (h *Host) Terminal(ctx context.Context, r TerminalRequest) (TerminalReply, error) {
-	if r.Action == "open" {
+	switch r.Action {
+	case "open":
 		return h.newShell(ctx, r)
+	case "close":
+		if !h.terminals.Close(r.ID) {
+			return TerminalReply{}, errGone
+		}
+		return TerminalReply{}, nil
 	}
-	return h.terminals.handle(ctx, r)
-}
-func (hub *terminalManager) handle(ctx context.Context, r TerminalRequest) (TerminalReply, error) {
-	hub.mu.Lock()
-	s := hub.tabs[r.ID]
-	if r.Action == "close" {
-		delete(hub.tabs, r.ID)
-	}
-	hub.mu.Unlock()
-	if s == nil {
+	tab := h.terminals.Get(r.ID)
+	if tab == nil {
 		return TerminalReply{}, errGone
 	}
 	switch r.Action {
 	case "read":
-		return s.poll(ctx)
+		data, ended, err := tab.Poll(ctx)
+		if err != nil {
+			return TerminalReply{}, errGone
+		}
+		return TerminalReply{Data: base64.StdEncoding.EncodeToString(data), Ended: ended}, nil
 	case "write":
-		return TerminalReply{}, s.write(r.Data)
+		err := tab.Write(r.Data)
+		if err == terminal.ErrLimit {
+			err = errLimit
+		}
+		return TerminalReply{}, err
 	case "resize":
-		return TerminalReply{}, s.resize(r.size())
-	case "close":
-		s.close()
-		return TerminalReply{}, nil
+		return TerminalReply{}, tab.Resize(r.Cols, r.Rows)
 	default:
 		return TerminalReply{}, errInvalid
 	}
-}
-
-func (s *shell) poll(ctx context.Context) (TerminalReply, error) {
-	select {
-	case <-ctx.Done():
-		return TerminalReply{}, errGone
-	case <-time.After(time.Second):
-		return TerminalReply{}, nil
-	case <-s.closed:
-		return TerminalReply{Ended: true}, nil
-	case b, ok := <-s.data:
-		return TerminalReply{Ended: !ok, Data: base64.StdEncoding.EncodeToString(b)}, nil
-	}
-}
-
-func (s *shell) write(data string) error {
-	if len(data) > 65536 {
-		return errLimit
-	}
-	s.writes.Lock()
-	defer s.writes.Unlock()
-	if _, err := s.input.WriteString(data); err != nil {
-		return errTerminal
-	}
-	return nil
 }

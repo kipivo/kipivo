@@ -109,7 +109,7 @@ export function planWindowsIcon(action: "build" | "verify", file: string, env: G
   return planGo({
     ...env,
     purpose: GoPurpose.ICON,
-    args: ["run", "./scripts/winicon", action, "../../internal/ui/icons/app.png", file],
+    args: ["run", "./scripts/winicon", action, "../../internal/nativeui/icons/app.png", file],
   });
 }
 

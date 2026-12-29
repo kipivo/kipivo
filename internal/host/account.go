@@ -279,7 +279,7 @@ func (h *Host) resetAccountIfChanged(epoch int) {
 	h.disconnectTaskWindow()
 	h.connectTaskWindow()
 	h.release()
-	h.terminals.reset()
+	h.terminals.Reset()
 	h.space.clearProject()
 	h.loadLibrary()
 	h.space.startChat(h.space.defaultSourceID())

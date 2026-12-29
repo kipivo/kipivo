@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"kipivo/internal/i18n"
+	"kipivo/internal/schedule"
 )
 
 var errTask = errors.New("TASK_FAILED")
@@ -255,8 +256,8 @@ func (s taskService) prepare(ctx context.Context, r TaskRequest) (savedTask, err
 	needsWorktree := (r.Action == "create" && r.Worktree) || (r.Action == "retry" && task.Worktree != nil)
 	task.Checkout = projectRef{}
 	task.Outputs = nil
-	zone, err := TaskLocation(r.Zone)
-	if err != nil {
+	zone, ok := schedule.Location(r.Zone)
+	if !ok {
 		return savedTask{}, errInvalid
 	}
 	task.Task = Task{

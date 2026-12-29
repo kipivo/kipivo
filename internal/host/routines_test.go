@@ -16,6 +16,29 @@ func sampleRoutine(now int64) savedRoutine {
 	}
 }
 
+func TestInvalidScheduleRejectedBeforeConsent(t *testing.T) {
+	h := reviewHost(t)
+	h.space.sources.profiles = []Profile{{ID: "chosen", Name: "Fixture", BaseURL: "http://localhost"}}
+	h.dialogs.Confirm = func(context.Context, string, string, string, string) bool {
+		t.Fatal("invalid schedule reached native confirmation")
+		return false
+	}
+	rev := h.space.version
+	for _, rule := range []Schedule{
+		{Kind: "daily", Zone: "+08:00"},
+		{Kind: "daily", Zone: "Mars/Kipivo"},
+		{Kind: "weekly", Zone: "UTC", Weekdays: []int{7}},
+	} {
+		if _, err := h.PreviewSchedule(rev, rule); err != errInvalid {
+			t.Errorf("preview of %+v returned %v", rule, err)
+		}
+		request := TaskRequest{Action: "routine-save", Title: "Report", Provider: "chosen", Goal: "Daily digest", Schedule: &rule}
+		if _, err := h.Tasks(t.Context(), rev, request); err != errInvalid {
+			t.Errorf("save of %+v returned %v", rule, err)
+		}
+	}
+}
+
 func TestRoutineConsentIsolationAndEdits(t *testing.T) {
 	h := reviewHost(t)
 	h.space.sources.profiles = []Profile{{ID: "chosen", Name: "Fixture", BaseURL: "http://localhost"}}
@@ -117,7 +140,7 @@ func TestRoutineConsentIsolationAndEdits(t *testing.T) {
 }
 
 func TestRoutineDispatchCatchUpAndRecovery(t *testing.T) {
-	now := instant(t, "2026-04-02T09:05:00Z")
+	now := time.Date(2026, 4, 2, 9, 5, 0, 0, time.UTC).UnixMilli()
 	for _, skip := range []bool{false, true} {
 		plan := sampleRoutine(now - 125*60_000)
 		plan.Schedule.SkipMissed = skip
@@ -150,6 +173,25 @@ func TestRoutineDispatchCatchUpAndRecovery(t *testing.T) {
 		if !q.Routines[0].Paused || q.Routines[0].Error != errConfig.Error() || q.needsWorker() {
 			t.Fatal("profile error must stop future runs")
 		}
+	}
+}
+
+func TestRoutineMissingZonePausesOnlyAffectedPlan(t *testing.T) {
+	now := time.Date(2026, 4, 2, 9, 5, 0, 0, time.UTC).UnixMilli()
+	plan := sampleRoutine(now)
+	plan.Schedule.Zone = "Mars/Kipivo"
+	q := queue{Routines: []savedRoutine{plan, sampleRoutine(now + 1)}}
+	if !q.validLibrary() {
+		t.Fatal("unavailable time zone blocked reading the queue")
+	}
+	if !q.dispatchRoutine(now, activeWindows{"guest": true}) {
+		t.Fatal("failed to handle invalid time zone")
+	}
+	if r := q.Routines[0]; !r.Paused || r.Error != errInvalid.Error() || r.Next != 0 {
+		t.Fatal("invalid schedule must pause with INVALID_INPUT")
+	}
+	if q.Routines[1].Paused || q.Routines[1].Next != now+1 || len(q.Items) != 0 || !q.validLibrary() {
+		t.Fatal("invalid schedule affected another plan or created work")
 	}
 }
 

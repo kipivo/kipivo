@@ -30,7 +30,7 @@ test("the Windows logo tool uses the shared image in an isolated Go environment"
       "-buildvcs=false",
       "./scripts/winicon",
       action,
-      "../../internal/ui/icons/app.png",
+      "../../internal/nativeui/icons/app.png",
       file,
     ]);
     assert.equal(plan.env.CGO_ENABLED, "0");

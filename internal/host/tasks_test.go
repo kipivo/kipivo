@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"kipivo/internal/schedule"
 )
 
 func TestTaskListWireFormat(t *testing.T) {
@@ -94,9 +96,9 @@ func TestTaskViewsLeaveDormantWorkerStopped(t *testing.T) {
 }
 
 func TestOneTimeGoalAndCatchUpDates(t *testing.T) {
-	zone, err := TaskLocation("-08:00")
-	if err != nil {
-		t.Fatal(err)
+	zone, ok := schedule.Location("-08:00")
+	if !ok {
+		t.Fatal("rejected one-time numeric offset")
 	}
 	start := time.Date(2026, 1, 2, 17, 0, 0, 0, zone)
 	for _, tc := range []struct{ routine, want string }{

@@ -5,6 +5,7 @@ import {
   type State,
   type UserSettings,
   type FileReference,
+  type WebSearchCredential,
 } from "../bindings.gen.js";
 import type { Theme } from "../i18n/index.js";
 import { errorKey, preferred, savePreference } from "../i18n/index.js";
@@ -407,8 +408,16 @@ export function useWorkspace() {
   const resetSettings = () => action((s) => Desktop.resetSettings(s.revision, locale));
   const importSettings = (raw: string) => action((s) => Desktop.importSettings(s.revision, raw));
   const clearCompletedTasks = () => action((s) => Desktop.clearCompletedTasks(s.revision, locale));
-  const webSearchCredential = () =>
-    request((s) => Desktop.webSearchCredential(s.revision), { background: true });
+  // The panel discards stale reads on account changes. A slow lookup must
+  // leave the session free to sign out while the credential is loading.
+  const webSearchCredential = async (): Promise<WebSearchCredential | false> => {
+    if (!state) return false;
+    try {
+      return await Desktop.webSearchCredential(state.revision);
+    } catch {
+      return false;
+    }
+  };
   const saveWebSearchCredential = (key: string) =>
     request((s) => Desktop.saveWebSearchCredential(s.revision, key));
   const removeWebSearchCredential = () =>

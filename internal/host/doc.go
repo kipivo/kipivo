@@ -1,5 +1,5 @@
-// Package host implements the desktop Go control plane as a single package
-// organized by filename prefixes rather than subpackages:
+// Package host coordinates desktop state, permissions and execution.
+// A desktop session supplies request IDs and observes host revisions.
 //
 //   - account_*.go: device login, session verification, and per-issuer credential store
 //   - acp_*.go: external ACP v1 connection, permissions, files, and sandboxed commands
@@ -9,9 +9,10 @@
 //   - platform_*.go: OS-specific path identity, process control, and file permissions
 //   - runtime*.go: bundled helper paths and private profile storage helpers
 //   - settings_*.go: local settings.json, portable cloud sync, source edits, and data privacy
-//   - source_*.go, sources.go, tools.go: built-in Pi worker, Codex/Pi CLI drivers, and native tools
+//   - routine*.go: routine approval and dispatch using internal/schedule calendar rules
+//   - source_*.go, sources.go, tools.go: Rust model sessions, Codex/Pi CLI drivers, and native tools
 //   - task_*.go, tasks.go: detached background task queue, store, worker, and service
-//   - terminal_*.go: interactive PTY manager and platform transports
+//   - terminal*.go: shell policy, native consent, and approved launches through internal/terminal
 //   - turn_*.go: foreground turn orchestration, run IDs, cancellation, and streamed events
 //   - workspace_*.go: project identity, revisions, conversations, and source grants
 package host

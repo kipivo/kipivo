@@ -23,6 +23,7 @@ import (
 var testWindow window.Window
 var fixtureFolder string
 var pauseACPApproval = make(chan chan struct{}, 1)
+var pauseCredentialRead = make(chan chan struct{}, 1)
 var revealedCopy = make(chan string, 1)
 var projectPicks = make(chan string, 1)
 var switchPrompts = make(chan string, 1)
@@ -45,7 +46,7 @@ func TestMain(m *testing.M) {
 	r.External = ""
 	r.Codex = filepath.Join(root, "test-codex")
 	r.Pi = filepath.Join(root, "test-pi")
-	login := httptest.NewTLSServer(&authFixture{})
+	login := httptest.NewTLSServer(&authFixture{credentialHold: pauseCredentialRead})
 	r.Site = login.URL
 	http.DefaultTransport = login.Client().Transport
 	_ = os.Setenv("SHELL", "/bin/sh")

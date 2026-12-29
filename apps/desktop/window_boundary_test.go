@@ -2,38 +2,36 @@ package main
 
 import (
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
-func assertPureStdlib(t *testing.T, pkg string, imports []string) {
+// A session, calendar rule or view can use its named collaborators, but cannot
+// reach files, processes, the network or other desktop services directly.
+func assertRestrictedImports(t *testing.T, pkg string, imports []string, allowed ...string) {
 	t.Helper()
 	for _, dep := range imports {
+		if slices.Contains(allowed, dep) {
+			continue
+		}
 		root, _, _ := strings.Cut(dep, "/")
 		if strings.Contains(root, ".") || root == "kipivo" || root == "os" || root == "syscall" || root == "net" {
-			t.Errorf("%s must stay pure standard library without processes, networking or adapters: %s", pkg, dep)
+			t.Errorf("%s must not access services or system resources through %s", pkg, dep)
 		}
 	}
 }
 
-func assertPureUI(t *testing.T, imports []string) {
+func assertTerminalImports(t *testing.T, imports []string) {
 	t.Helper()
 	for _, dep := range imports {
+		switch dep {
+		case "github.com/creack/pty", "golang.org/x/sys/unix", "golang.org/x/sys/windows":
+			continue
+		}
 		root, _, _ := strings.Cut(dep, "/")
-		if dep == "github.com/egoist/mygo" || (strings.HasPrefix(dep, "github.com/egoist/mygo/") && dep != "github.com/egoist/mygo/ui" && dep != "github.com/egoist/mygo/style") {
-			t.Errorf("internal/ui may import only mygo/ui and mygo/style, not %s", dep)
-		}
-		if strings.HasPrefix(dep, "kipivo/internal/host") || root == "os" || root == "syscall" || root == "net" {
-			t.Errorf("internal/ui must remain a pure view package independent of host state, processes and networking: %s", dep)
-		}
-	}
-}
-
-func assertIsolatedBrowser(t *testing.T, imports []string) {
-	t.Helper()
-	for _, dep := range imports {
-		if strings.HasPrefix(dep, "kipivo/internal/") || strings.HasPrefix(dep, "github.com/egoist/mygo") {
-			t.Errorf("internal/browser must not depend on internal host/window packages or the WebView runtime: %s", dep)
+		if root == "kipivo" || root == "net" || strings.Contains(root, ".") {
+			t.Errorf("internal/terminal must only depend on the standard library and local PTY drivers: %s", dep)
 		}
 	}
 }
@@ -47,18 +45,18 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("package list unavailable: %v", err)
 	}
-	allowedRuntime := map[string]bool{
-		"kipivo/internal/window":              true,
-		"kipivo/apps/desktop/cmd/bridgeprobe": true,
-	}
 	required := map[string]bool{
-		"kipivo/internal/agent":   false,
-		"kipivo/internal/client":  false,
-		"kipivo/internal/corews":  false,
-		"kipivo/internal/browser": false,
-		"kipivo/internal/i18n":    false,
-		"kipivo/internal/ui":      false,
-		"kipivo/locales":          false,
+		"kipivo/internal/agent":    true,
+		"kipivo/internal/browser":  true,
+		"kipivo/internal/corews":   true,
+		"kipivo/internal/desktop":  true,
+		"kipivo/internal/host":     true,
+		"kipivo/internal/i18n":     true,
+		"kipivo/internal/nativeui": true,
+		"kipivo/internal/schedule": true,
+		"kipivo/internal/terminal": true,
+		"kipivo/internal/window":   true,
+		"kipivo/locales":           true,
 	}
 
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -66,23 +64,28 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 		if !ok {
 			t.Fatalf("unexpected package line %q", line)
 		}
+		delete(required, name)
 		imports := strings.Fields(rawImports)
 		for _, dep := range imports {
-			if dep == "kipivo/internal/testcore" {
+			switch dep {
+			case "kipivo/internal/testcore":
 				t.Errorf("%s must never build a Rust helper at runtime", name)
-			}
-			if dep == "kipivo/locales" && name != "kipivo/internal/i18n" {
-				t.Errorf("%s must use the typed internal/i18n catalog", name)
+			case "kipivo/locales":
+				if name != "kipivo/internal/i18n" {
+					t.Errorf("%s must use the typed internal/i18n catalog", name)
+				}
+			case "kipivo/internal/schedule", "kipivo/internal/terminal":
+				if name != "kipivo/internal/host" {
+					t.Errorf("%s must go through host for scheduling and terminal access, found %s", name, dep)
+				}
 			}
 		}
 		switch name {
 		case "kipivo/locales":
-			required[name] = true
 			if rawImports != "embed" {
 				t.Errorf("the native catalog files must only depend on embed: %s", rawImports)
 			}
 		case "kipivo/internal/i18n":
-			required[name] = true
 			for _, dep := range imports {
 				switch dep {
 				case "kipivo/locales", "encoding/json", "strings", "golang.org/x/text/language":
@@ -90,38 +93,31 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 					t.Errorf("the embedded catalog must be independent of the host and system settings: %s", dep)
 				}
 			}
-		case "kipivo/internal/corews":
-			required[name] = true
+		case "kipivo/internal/browser", "kipivo/internal/corews":
 			for _, dep := range imports {
 				if strings.HasPrefix(dep, "kipivo/internal/") || strings.HasPrefix(dep, "github.com/egoist/mygo") {
-					t.Errorf("corews must remain an isolated broker transport independent of host/window: %s", dep)
+					t.Errorf("%s must stay independent of desktop state and the WebView runtime: %s", name, dep)
 				}
 			}
-		case "kipivo/internal/client":
-			required[name] = true
-			for _, dep := range imports {
-				if strings.Contains(dep, ".") || strings.HasPrefix(dep, "kipivo/") && dep != "kipivo/internal/host" || dep == "os" || dep == "os/exec" || dep == "syscall" || strings.HasPrefix(dep, "net") {
-					t.Errorf("client must route provider, file and service access through host: %s", dep)
-				}
-			}
+		case "kipivo/internal/desktop":
+			assertRestrictedImports(t, name, imports, "kipivo/internal/host")
 		case "kipivo/internal/agent":
-			required[name] = true
-			assertPureStdlib(t, name, imports)
-		case "kipivo/internal/ui":
-			required[name] = true
-			assertPureUI(t, imports)
-		case "kipivo/internal/browser":
-			required[name] = true
-			assertIsolatedBrowser(t, imports)
+			assertRestrictedImports(t, name, imports)
+		case "kipivo/internal/nativeui":
+			assertRestrictedImports(t, name, imports, "kipivo/internal/i18n", "github.com/egoist/mygo/ui", "github.com/egoist/mygo/style")
+		case "kipivo/internal/schedule":
+			assertRestrictedImports(t, name, imports, "kipivo/internal/i18n")
+		case "kipivo/internal/terminal":
+			assertTerminalImports(t, imports)
+		case "kipivo/internal/window", "kipivo/apps/desktop/cmd/bridgeprobe":
+			// Window adapter and its raw transport fixture.
 		default:
-			if strings.Contains(rawImports, "github.com/egoist/mygo") && !allowedRuntime[name] {
+			if strings.Contains(rawImports, "github.com/egoist/mygo") {
 				t.Errorf("%s imports the WebView runtime directly", name)
 			}
 		}
 	}
-	for pkg, seen := range required {
-		if !seen {
-			t.Errorf("missing required package %s", pkg)
-		}
+	for pkg := range required {
+		t.Errorf("missing required package %s", pkg)
 	}
 }

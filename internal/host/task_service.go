@@ -9,6 +9,7 @@ import (
 
 	"kipivo/internal/agent"
 	"kipivo/internal/corews"
+	"kipivo/internal/schedule"
 )
 
 const ServiceFlag = "--background-worker"
@@ -40,7 +41,6 @@ func (r Runtime) startService() error {
 	}
 	cmd.Env = serviceEnv(root)
 	// Preserve only the resolved Git installation for scheduled checkouts.
-	// The Pi child receives its own minimal environment without this PATH.
 	if git, err := gitBinary(); err == nil {
 		cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(git))
 	}
@@ -103,8 +103,8 @@ func (r Runtime) executeTask(ctx context.Context, t savedTask) (string, error) {
 		if t.Start <= 0 || t.Zone == "" {
 			return "", errInvalid
 		}
-		zone, err := TaskLocation(t.Zone)
-		if err != nil {
+		zone, ok := schedule.Location(t.Zone)
+		if !ok {
 			return "", errInvalid
 		}
 		kind := "Read-only scheduled run in "

@@ -38,15 +38,7 @@ test.skipIf(process.platform !== "darwin")(
       );
       runCargo(["generate-lockfile"], { cwd: root, env });
       const task = fileURLToPath(new URL("./core.ts", import.meta.url));
-      execFileSync(
-        process.execPath,
-        [
-          "--import",
-          new URL("../../../scripts/workspace/typescript.ts", import.meta.url).href,
-          task,
-        ],
-        { cwd, env },
-      );
+      execFileSync("bun", ["--no-env-file", task], { cwd, env });
       const helper = join(cwd, ".cache/runtime/kipivo-core");
       const artifact = join(env.CARGO_TARGET_DIR, target.rustTriple, "release", "kipivo-core");
       assert.deepEqual(await readFile(helper), await readFile(artifact));

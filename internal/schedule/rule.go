@@ -1,4 +1,5 @@
-package host
+// Package schedule calculates desktop task deadlines and formats calendar rules.
+package schedule
 
 import (
 	"fmt"
@@ -10,9 +11,9 @@ import (
 	"kipivo/internal/i18n"
 )
 
-// Schedule is a closed set of calendar rules, not a command or cron expression.
+// Rule represents one of the supported recurring schedules.
 // Missing wall times are skipped. Repeated wall times use the earlier instant.
-type Schedule struct {
+type Rule struct {
 	Kind       string `json:"kind"`
 	Zone       string `json:"zone"`
 	Minute     int    `json:"minute"`   // Local minutes since midnight.
@@ -24,35 +25,38 @@ type Schedule struct {
 
 var zoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$`)
 
-// TaskLocation preserves the calendar chosen for a one-time run. Absolute
+// Location preserves the calendar chosen for a one-time run. Absolute
 // RFC3339 dates may carry only a numeric offset. Recurrences require IANA.
-func TaskLocation(name string) (*time.Location, error) {
+func Location(name string) (*time.Location, bool) {
 	if name == "" {
-		return time.Local, nil
+		return time.Local, true
 	}
 	if len(name) == 6 && (name[0] == '+' || name[0] == '-') {
 		v, err := time.Parse("-07:00", name)
 		if err != nil || v.Format("-07:00") != name {
-			return nil, errInvalid
+			return nil, false
 		}
 		_, offset := v.Zone()
 		if offset <= -24*3600 || offset >= 24*3600 {
-			return nil, errInvalid
+			return nil, false
 		}
-		return time.FixedZone(name, offset), nil
+		return time.FixedZone(name, offset), true
 	}
-	if len(name) > 80 || name == "Local" || !zoneName.MatchString(name) {
-		return nil, errInvalid
+	if !validZoneName(name) {
+		return nil, false
 	}
 	zone, err := time.LoadLocation(name)
-	if err != nil {
-		return nil, errInvalid
-	}
-	return zone, nil
+	return zone, err == nil
 }
 
-func (s Schedule) valid() bool {
-	if len(s.Zone) > 80 || !zoneName.MatchString(s.Zone) || s.Zone == "Local" || s.Minute < 0 || s.Minute >= 1440 {
+func validZoneName(name string) bool {
+	return len(name) <= 80 && name != "Local" && zoneName.MatchString(name)
+}
+
+// Valid checks the rule's structure without loading time zone data. A stored
+// rule can still be read if its zone is unavailable on the current system.
+func (s Rule) Valid() bool {
+	if !validZoneName(s.Zone) || s.Minute < 0 || s.Minute >= 1440 {
 		return false
 	}
 	if s.Kind != "interval" && s.Interval != 0 || s.Kind != "monthly" && s.MonthDay != 0 || s.Kind != "weekly" && len(s.Weekdays) > 0 {
@@ -78,7 +82,7 @@ func (s Schedule) valid() bool {
 	return false
 }
 
-func (s Schedule) matches(day time.Time) bool {
+func (s Rule) matches(day time.Time) bool {
 	switch s.Kind {
 	case "weekdays":
 		return day.Weekday() != time.Saturday && day.Weekday() != time.Sunday
@@ -111,15 +115,21 @@ func wallTime(wall time.Time, zone *time.Location) (time.Time, bool) {
 	return earliest, !earliest.IsZero()
 }
 
-// after is exclusive. For intervals the previous deadline is the phase
-// anchor, even after a long sleep or a run that took several intervals.
-func (s Schedule) next(after, anchor int64) (int64, error) {
-	if !s.valid() {
-		return 0, errInvalid
+// Location resolves the named IANA time zone required for a recurrence.
+func (s Rule) Location() (*time.Location, bool) {
+	if !s.Valid() {
+		return nil, false
 	}
-	zone, err := time.LoadLocation(s.Zone)
-	if err != nil {
-		return 0, errInvalid
+	return Location(s.Zone)
+}
+
+// Next returns the first deadline beyond the supplied Unix millisecond timestamp.
+// For intervals the previous deadline anchors the phase, even after a long
+// sleep or a run that took several intervals. A zero anchor starts at after.
+func (s Rule) Next(after, anchor int64) (int64, bool) {
+	zone, ok := s.Location()
+	if !ok {
+		return 0, false
 	}
 	if s.Kind == "interval" {
 		period := int64(s.Interval) * 60_000
@@ -127,9 +137,9 @@ func (s Schedule) next(after, anchor int64) (int64, error) {
 			anchor = after
 		}
 		if anchor > after {
-			return anchor, nil
+			return anchor, true
 		}
-		return anchor + ((after-anchor)/period+1)*period, nil
+		return anchor + ((after-anchor)/period+1)*period, true
 	}
 	y, m, d := time.UnixMilli(after).In(zone).Date()
 	wall := time.Date(y, m, d, s.Minute/60, s.Minute%60, 0, 0, time.UTC)
@@ -137,15 +147,19 @@ func (s Schedule) next(after, anchor int64) (int64, error) {
 	for range 370 {
 		if s.matches(wall) {
 			if v, ok := wallTime(wall, zone); ok && v.UnixMilli() > after {
-				return v.UnixMilli(), nil
+				return v.UnixMilli(), true
 			}
 		}
 		wall = wall.AddDate(0, 0, 1)
 	}
-	return 0, errInvalid
+	return 0, false
 }
 
-func (s Schedule) describe(locale string) string {
+// Describe formats a validated calendar rule for native confirmation.
+func (s Rule) Describe(locale string) string {
+	if !s.Valid() {
+		return ""
+	}
 	labels := i18n.ForSchedule(locale)
 	day, missed := labels.Daily, labels.CatchUp
 	if s.SkipMissed {

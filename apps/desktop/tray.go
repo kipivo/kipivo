@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"sync"
 
-	"kipivo/internal/client"
+	"kipivo/internal/desktop"
 	"kipivo/internal/i18n"
-	"kipivo/internal/ui"
+	"kipivo/internal/nativeui"
 	"kipivo/internal/window"
 )
 
 type trayController struct {
-	app    window.App
-	win    window.Window
-	agent  *client.Client
-	model  *ui.TrayModel
-	tray   window.Tray
-	mu     sync.Mutex
-	flyout window.Flyout
+	app     window.App
+	win     window.Window
+	session *desktop.Session
+	model   *nativeui.TrayModel
+	tray    window.Tray
+	mu      sync.Mutex
+	flyout  window.Flyout
 }
 
 func trayLocale(saved string, preferred func() []string) string {
@@ -39,9 +39,9 @@ func trayMenu(locale string, show func()) []window.MenuItem {
 	}
 }
 
-func (c *trayController) snapshot() ui.TraySnapshot {
-	st := c.agent.TrayStatus()
-	return ui.TraySnapshot{
+func (c *trayController) snapshot() nativeui.TraySnapshot {
+	st := c.session.TrayStatus()
+	return nativeui.TraySnapshot{
 		Locale:        trayLocale(st.Locale, c.app.PreferredLanguages),
 		Project:       st.Project,
 		Model:         st.Model,
@@ -109,13 +109,13 @@ func (c *trayController) toggleFlyout() {
 	opened.OnClosed(func() { c.clearFlyout(opened) })
 }
 
-func attachTray(app window.App, w window.Window, agent *client.Client) {
-	ctrl := &trayController{app: app, win: w, agent: agent}
-	ctrl.model = ui.NewTrayModel(ctrl.snapshot(), ui.TrayActions{
+func attachTray(app window.App, w window.Window, session *desktop.Session) {
+	ctrl := &trayController{app: app, win: w, session: session}
+	ctrl.model = nativeui.NewTrayModel(ctrl.snapshot(), nativeui.TrayActions{
 		ShowWindow: ctrl.showWindow,
 		HideWindow: w.Hide,
 		SyncSettings: func() {
-			go agent.SyncSettingsFromTray(context.Background())
+			go session.SyncSettingsFromTray(context.Background())
 		},
 		Refresh: ctrl.snapshot,
 		Quit: func() {
@@ -124,7 +124,7 @@ func attachTray(app window.App, w window.Window, agent *client.Client) {
 		},
 	})
 
-	icon, template := ui.TrayIcon()
+	icon, template := nativeui.TrayIcon()
 	tray, err := app.NewTray(window.TrayOptions{
 		ID:             "kipivo",
 		Icon:           icon,
@@ -140,7 +140,7 @@ func attachTray(app window.App, w window.Window, agent *client.Client) {
 	tray.OnRightClick(func() {
 		ctrl.closeFlyout()
 		// Read the current preference each time, including after a settings sync.
-		locale := trayLocale(agent.TrayStatus().Locale, app.PreferredLanguages)
+		locale := trayLocale(session.TrayStatus().Locale, app.PreferredLanguages)
 		tray.PopUpMenu(trayMenu(locale, ctrl.showWindow))
 	})
 	app.OnWillQuit(func() {

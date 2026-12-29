@@ -21,6 +21,7 @@ type authFixture struct {
 	polls, revokes   atomic.Int32
 	hold             chan struct{}
 	exchange         chan struct{}
+	credentialHold   <-chan chan struct{}
 }
 
 func (f *authFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +37,15 @@ func (f *authFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if bearer != "Bearer synthetic-bearer" || r.Method != "GET" {
 			bad()
 			return
+		}
+		select {
+		case release := <-f.credentialHold:
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		default:
 		}
 		io.WriteString(w, `{"configured":true,"keyHint":"test"}`)
 		return

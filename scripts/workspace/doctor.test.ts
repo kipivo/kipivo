@@ -8,11 +8,11 @@ const repoRoot = path.resolve(import.meta.dirname, "../..");
 test("doctor passes when required toolchains satisfy repository pins including multi-digit semver", () => {
   const report = collectDiagnostics({
     root: repoRoot,
-    nodeVersion: "v24.24.0",
     platform: "darwin",
     arch: "arm64",
     exists: () => true,
     exec: (cmd) => {
+      if (cmd === "node") return "v24.24.0";
       if (cmd === "bun") return "1.5.0";
       if (cmd === "go") return "go version go1.100.0 darwin/arm64";
       if (cmd === "cargo") return "cargo 1.101.0";
@@ -29,11 +29,11 @@ test("doctor passes when required toolchains satisfy repository pins including m
 test("doctor warns when Go or Rust versions are older than repository pins", () => {
   const report = collectDiagnostics({
     root: repoRoot,
-    nodeVersion: "v24.24.0",
     platform: "darwin",
     arch: "arm64",
     exists: () => true,
     exec: (cmd) => {
+      if (cmd === "node") return "v24.24.0";
       if (cmd === "bun") return "1.5.0";
       if (cmd === "go") return "go version go1.9.0 darwin/arm64";
       if (cmd === "cargo") return "cargo 1.100.0";
@@ -49,10 +49,19 @@ test("doctor warns when Go or Rust versions are older than repository pins", () 
   assert.equal(rustCheck?.status, "warn");
 });
 
-test("doctor fails when Node major version or Go/Rust toolchains are missing", () => {
+test("doctor checks the Node executable even under a different scripting runtime", () => {
   const report = collectDiagnostics({
     root: repoRoot,
-    nodeVersion: "v20.11.0",
+    exec: (cmd) => (cmd === "node" ? "v20.11.0" : null),
+  });
+  const node = report.checks.find((check) => check.name === "node");
+  assert.equal(node?.status, "fail");
+  assert.match(node.detail, /20\.11\.0/);
+});
+
+test("doctor reports missing toolchains", () => {
+  const report = collectDiagnostics({
+    root: repoRoot,
     platform: "linux",
     arch: "x64",
     exists: () => false,
@@ -61,6 +70,7 @@ test("doctor fails when Node major version or Go/Rust toolchains are missing", (
   assert.equal(report.ok, false);
   const byName = Object.fromEntries(report.checks.map((c) => [c.name, c.status]));
   assert.equal(byName.node, "fail");
+  assert.equal(report.checks.find((c) => c.name === "node")?.detail, "not found on PATH");
   assert.equal(byName.bun, "fail");
   assert.equal(byName.go, "fail");
   assert.equal(byName.rust, "fail");

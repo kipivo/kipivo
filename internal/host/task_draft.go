@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"kipivo/internal/agent"
+	"kipivo/internal/schedule"
 )
 
 // A foreground tool can send at most one suggestion per turn. Deliberately keep
@@ -24,7 +25,7 @@ func (t *tools) proposeTask(raw string) string {
 	if !(savedTask{Task: Task{Title: v.Title}, Goal: v.Goal}).validRequest(0) || len([]rune(v.Goal)) > 4000 {
 		return "invalid"
 	}
-	rule := Schedule{Kind: v.Kind, Zone: "UTC", Weekdays: v.Weekdays, MonthDay: v.MonthDay, Interval: v.Interval}
+	rule := schedule.Rule{Kind: v.Kind, Zone: "UTC", Weekdays: v.Weekdays, MonthDay: v.MonthDay, Interval: v.Interval}
 	if v.Kind == "interval" {
 		if v.At != "" {
 			return "invalid"
@@ -46,7 +47,7 @@ func (t *tools) proposeTask(raw string) string {
 	} else if v.Date != "" {
 		return "invalid"
 	}
-	if !rule.valid() {
+	if !rule.Valid() {
 		return "invalid"
 	}
 	if v.Weekdays == nil {

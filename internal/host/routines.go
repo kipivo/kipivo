@@ -6,7 +6,20 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"kipivo/internal/schedule"
 )
+
+// Schedule keeps the WebView type name while sharing the calendar rule's JSON fields.
+type Schedule schedule.Rule
+
+func (s Schedule) next(after, anchor int64) (int64, error) {
+	next, ok := schedule.Rule(s).Next(after, anchor)
+	if !ok {
+		return 0, errInvalid
+	}
+	return next, nil
+}
 
 // Read the authoritative instruction and project before asking for consent.
 // The version is checked again inside the queue transaction after the dialog.
@@ -15,7 +28,7 @@ func (s taskService) prepareRoutine(ctx context.Context, r TaskRequest) (savedTa
 		return savedTask{}, errInvalid
 	}
 	t := savedTask{Owner: s.owner, projectRef: s.folder.reference()}
-	var schedule Schedule
+	var rule Schedule
 	if r.ID != "" {
 		q, err := s.store.snapshot()
 		if err != nil {
@@ -29,21 +42,21 @@ func (s taskService) prepareRoutine(ctx context.Context, r TaskRequest) (savedTa
 		t.projectRef = old.projectRef
 		t.RunAfterQuit = old.RunAfterQuit
 		t.Title, t.Goal, t.Provider = old.Title, old.Goal, old.Provider
-		schedule = old.Schedule
+		rule = old.Schedule
 	}
 	if r.Action == "routine-save" {
 		if r.Schedule == nil {
 			return savedTask{}, errInvalid
 		}
 		t.Title, t.Goal, t.Provider = strings.TrimSpace(r.Title), strings.TrimSpace(r.Goal), r.Provider
-		schedule = *r.Schedule
+		rule = *r.Schedule
 		t.RunAfterQuit = r.RunAfterQuit
 	}
 	dir, p, err := s.resolve(t, 0)
 	if err != nil {
 		return savedTask{}, err
 	}
-	if _, err := schedule.next(time.Now().UnixMilli(), 0); err != nil {
+	if _, err := rule.next(time.Now().UnixMilli(), 0); err != nil {
 		return savedTask{}, err
 	}
 	t.Project, t.Model = filepath.Base(dir.path), p.Name
@@ -52,7 +65,7 @@ func (s taskService) prepareRoutine(ctx context.Context, r TaskRequest) (savedTa
 	if r.Action == "routine-run" {
 		kind = "task"
 	} else {
-		detail += schedule.describe(r.Locale) + "\n"
+		detail += schedule.Rule(rule).Describe(r.Locale) + "\n"
 	}
 	detail = taskConsent(r.Locale, t.RunAfterQuit) + "\n" + detail + t.Title + "\n" + t.Goal
 	if !s.dialogs.Confirm(ctx, kind, r.Locale, dir.path, detail) || ctx.Err() != nil {

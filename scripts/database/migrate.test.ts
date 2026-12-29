@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { type TestContext, test, vi } from "vitest";
 import { migrationTarget } from "./migrate.js";
 
@@ -71,14 +70,11 @@ test(
       "scripts/workspace/doctor-env.ts",
       "scripts/workspace/private-env.ts",
       "scripts/workspace/start.ts",
-      "scripts/workspace/typescript.ts",
     ]) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       copyFileSync(join(checkout, file), join(root, file));
     }
     symlinkSync(join(checkout, "node_modules"), join(root, "node_modules"), "junction");
-    // Linked workspace packages also need the resolver scoped to their original checkout.
-    const resolver = pathToFileURL(join(checkout, "scripts/workspace/typescript.ts")).href;
     // Run the real entry point with a fake client and no SQL or database driver.
     symlinkSync(
       join(checkout, "packages/db/node_modules"),
@@ -112,7 +108,6 @@ test(
           SystemRoot,
           PATHEXT,
           HOME: root,
-          NODE_OPTIONS: "--import=" + resolver,
           DEBUG: "vite:env",
           DATABASE_URL: target,
           EXPECTED_URL: target ?? url,

@@ -2,10 +2,13 @@ package host
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"path/filepath"
 	"sync"
 
 	"kipivo/internal/corews"
+	"kipivo/internal/terminal"
 )
 
 type Dialogs struct {
@@ -24,13 +27,21 @@ type Host struct {
 	space       workspace
 	turns       turnManager
 	auth        deviceAccount
-	terminals   terminalManager
+	terminals   terminal.Manager
 	runtime     Runtime
 	dialogs     Dialogs
 	gitPaths    []string // Visible Git paths for this revision, replaced as a unit.
 	lastWrite   *WriteBatch
 	webSearchMu sync.Mutex
 	taskWindow  *taskWindow
+}
+
+func randomID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("random source unavailable")
+	}
+	return hex.EncodeToString(b[:])
 }
 
 func New(r Runtime, d Dialogs) *Host {
@@ -89,7 +100,7 @@ func (h *Host) beginReset() func() {
 	h.lastWrite = nil
 	h.auth.flow.Store(nil)
 	h.release()
-	h.terminals.reset()
+	h.terminals.Reset()
 	return func() {
 		h.mu.Unlock()
 		resume()

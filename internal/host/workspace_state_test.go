@@ -265,7 +265,11 @@ func TestStaleSideOperationConsent(t *testing.T) {
 			}
 			var err error
 			if kind == "shell" {
-				_, err = h.Terminal(t.Context(), TerminalRequest{Revision: rev, Action: "open"})
+				var tab TerminalReply
+				tab, err = h.Terminal(t.Context(), TerminalRequest{Revision: rev, Action: "open"})
+				if tab.ID != "" {
+					t.Fatal("stale approval received a terminal handle")
+				}
 			} else {
 				_, err = h.Tasks(t.Context(), rev, TaskRequest{Action: "create", Provider: "fixture", Goal: "synthetic", Title: "Example"})
 			}
@@ -273,8 +277,8 @@ func TestStaleSideOperationConsent(t *testing.T) {
 				t.Fatalf("old consent accepted: %v", err)
 			}
 			tasks, err := h.Tasks(t.Context(), h.space.version, TaskRequest{Action: "list"})
-			if err != nil || len(tasks.Items) != 0 || len(h.terminals.tabs) != 0 {
-				t.Fatal("unexpected task or shell")
+			if err != nil || len(tasks.Items) != 0 {
+				t.Fatal("unexpected task")
 			}
 		})
 	}

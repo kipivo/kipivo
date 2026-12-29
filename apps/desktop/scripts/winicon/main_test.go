@@ -7,7 +7,7 @@ import (
 )
 
 func TestWindowsIconObject(t *testing.T) {
-	logo := filepath.Join("..", "..", "..", "..", "internal", "ui", "icons", "app.png")
+	logo := filepath.Join("..", "..", "..", "..", "internal", "nativeui", "icons", "app.png")
 	target := filepath.Join(t.TempDir(), "icon_windows_amd64.syso")
 	if err := run([]string{"build", logo, target}); err != nil {
 		t.Fatal(err)

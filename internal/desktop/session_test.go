@@ -1,4 +1,4 @@
-package client
+package desktop
 
 import (
 	"context"
@@ -9,15 +9,15 @@ import (
 	"kipivo/internal/host"
 )
 
-func TestClientFeedAndScope(t *testing.T) {
+func TestSessionFeedAndScope(t *testing.T) {
 	runtime := host.Runtime{Profile: filepath.Join(t.TempDir(), ".kipivo", "test")}
-	c := New(runtime, host.Dialogs{})
-	defer c.Close()
-	other := New(runtime, host.Dialogs{})
+	session := NewSession(runtime, host.Dialogs{})
+	defer session.Close()
+	other := NewSession(runtime, host.Dialogs{})
 	defer other.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
-	s, err := c.Open(ctx)
+	state, err := session.Open(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestClientFeedAndScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	index, err := c.WatchTasks(ctx, s.Revision, "")
+	index, err := session.WatchTasks(ctx, state.Revision, "")
 	if err != nil || index.Cursor == "" || index.Unread != 0 {
 		t.Fatal("no initial index", err)
 	}
@@ -34,12 +34,15 @@ func TestClientFeedAndScope(t *testing.T) {
 		err   error
 	}
 	done := make(chan result, 2)
-	wait := func() { next, e := c.WatchTasks(ctx, s.Revision, index.Cursor); done <- result{next, e} }
+	wait := func() {
+		next, e := session.WatchTasks(ctx, state.Revision, index.Cursor)
+		done <- result{next, e}
+	}
 	go wait()
 	go wait()
-	req := host.TaskRequest{Action: "template-save", RequestID: RequestID(), Title: "A", Goal: "Example"}
+	req := host.TaskRequest{Action: "template-save", Title: "A", Goal: "Example"}
 	list, err := other.Tasks(ctx, peer.Revision, req)
-	if err != nil || list.Receipt == nil || list.Receipt.ResourceID != list.Templates[0].ID {
+	if err != nil || list.Receipt == nil || list.Receipt.RequestID == "" || len(list.Templates) != 1 || list.Receipt.ResourceID != list.Templates[0].ID {
 		t.Fatal("no receipt", err)
 	}
 	for range 2 {
@@ -48,31 +51,61 @@ func TestClientFeedAndScope(t *testing.T) {
 			t.Fatal("reader did not see the same revision", r.err)
 		}
 	}
+	req.RequestID = list.Receipt.RequestID
 	repeated, err := other.Tasks(ctx, peer.Revision, req)
-	if err != nil || len(repeated.Templates) != 1 || repeated.Cursor != list.Cursor {
+	if err != nil || repeated.Receipt == nil || repeated.Receipt.RequestID != req.RequestID || len(repeated.Templates) != 1 || repeated.Cursor != list.Cursor {
 		t.Fatal("duplicate template admission", err)
 	}
 	index.Cursor = list.Cursor
 	go wait()
-	updated, err := c.Open(ctx)
-	if err != nil || updated.Revision == s.Revision {
+	updated, err := session.Open(ctx)
+	if err != nil || updated.Revision == state.Revision {
 		t.Fatal("reopen", err)
 	}
 	if r := <-done; r.err != errChanged {
 		t.Fatal("stale subscription survived", r.err)
 	}
-	latest, err := c.WatchTasks(ctx, updated.Revision, "")
+	latest, err := session.WatchTasks(ctx, updated.Revision, "")
 	if err != nil || latest.Cursor != list.Cursor {
 		t.Fatal("snapshot reset failed", err)
 	}
 	cancelled, stop := context.WithCancel(ctx)
 	stop()
-	if _, err = c.WatchTasks(cancelled, updated.Revision, latest.Cursor); err != context.Canceled {
+	if _, err = session.WatchTasks(cancelled, updated.Revision, latest.Cursor); err != context.Canceled {
 		t.Fatal("cancellation", err)
 	}
 }
 
-func TestClientProjection(t *testing.T) {
+func TestSessionCloseEndsTaskFeed(t *testing.T) {
+	runtime := host.Runtime{Profile: filepath.Join(t.TempDir(), ".kipivo", "test")}
+	session := NewSession(runtime, host.Dialogs{})
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	state, err := session.Open(ctx)
+	if err != nil {
+		session.Close()
+		t.Fatal(err)
+	}
+	index, err := session.WatchTasks(ctx, state.Revision, "")
+	if err != nil {
+		session.Close()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := session.WatchTasks(ctx, state.Revision, index.Cursor)
+		done <- err
+	}()
+	session.Close()
+	if err := <-done; err != errChanged {
+		t.Fatal("closing a session must end the subscription", err)
+	}
+	if _, err := session.WatchTasks(ctx, state.Revision, ""); err != errChanged {
+		t.Fatal("closed session allowed a new subscription", err)
+	}
+}
+
+func TestSessionProjection(t *testing.T) {
 	first := host.TaskIndex{Cursor: "a", Items: []host.Task{{ID: "keep"}, {ID: "drop"}}}
 	delta := host.TaskDelta{From: "a", Cursor: "b", Order: []string{"new", "keep"}, Items: []host.Task{{ID: "new", Unread: true}}, WorkspaceIDs: []string{"keep"}, Unread: 1}
 	next, ok := reduce(first, delta)

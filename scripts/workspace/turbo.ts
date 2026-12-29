@@ -16,11 +16,12 @@ export function runTurbo(args: string[] = []) {
 
   // Only share deterministic workspace tasks. Keep native targets local to each checkout.
   env.TURBO_CACHE_DIR ??= env.CI ? ".turbo/cache" : path.join(base, "kipivo", "turbo");
-  const bun = execFileSync("bun", ["--version"], { encoding: "utf8" }).trim();
-  env.KIPIVO_BUILD_PLATFORM = `${platform}-${arch}-${process.version}-bun${bun}`;
+  // Bun's process.version is its compatibility version, not the installed Node binary.
+  const node = execFileSync("node", ["--version"], { encoding: "utf8" }).trim();
+  env.KIPIVO_BUILD_PLATFORM = `${platform}-${arch}-${node}-bun${process.versions.bun}`;
 
   const turbo = createRequire(import.meta.url).resolve("turbo");
-  const result = spawnSync(process.execPath, [turbo, "run", ...args], {
+  const result = spawnSync("node", [turbo, "run", ...args], {
     stdio: "inherit",
   });
   if (result.error) throw result.error;

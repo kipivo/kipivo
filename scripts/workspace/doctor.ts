@@ -58,7 +58,9 @@ export function parseExpectedVersions(root: string) {
   };
 }
 
-function checkNode(nodeVersion: string, expected: Versions): Diagnostic {
+function checkNode(exec: Exec, expected: Versions): Diagnostic {
+  const nodeVersion = exec("node", ["--version"]);
+  if (!nodeVersion) return { name: "node", status: "fail", detail: "not found on PATH" };
   const parsed = semver.coerce(nodeVersion);
   const actual = parsed?.version ?? nodeVersion.replace(/^v/, "");
   const ok = Boolean(parsed && semver.satisfies(parsed, expected.nodeEngine));
@@ -159,13 +161,12 @@ export function collectDiagnostics({
   root = defaultRoot,
   exec = defaultExec,
   exists = existsSync,
-  nodeVersion = process.version,
   platform = process.platform,
   arch = process.arch,
 } = {}) {
   const expected = parseExpectedVersions(root);
   const checks = [
-    checkNode(nodeVersion, expected),
+    checkNode(exec, expected),
     checkBun(exec, expected),
     checkGo(exec, expected),
     checkRust(exec, expected),

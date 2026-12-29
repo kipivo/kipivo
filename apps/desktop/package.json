@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "cli": "node --import ../../scripts/workspace/typescript.ts scripts/cli.ts",
+    "cli": "bun --no-env-file scripts/cli.ts",
     "dev": "bun run cli dev",
     "build": "vite build --config scripts/web.config.ts",
     "prepare:host": "bun run cli runtime && bun run build",

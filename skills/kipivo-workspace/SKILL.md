@@ -20,7 +20,7 @@ Start with the root [package.json](../../package.json), [bunfig.toml](../../bunf
 
 - Workspace and desktop automation share lazy-loaded `citty` entry points in [scripts/cli.ts](../../scripts/cli.ts) and [apps/desktop/scripts/cli.ts](../../apps/desktop/scripts/cli.ts). Run `bun run cli -- --help` to list command groups (`check`, `db`, `browser`, `start`, `turbo`, `desktop`, `terminal`, `doctor`, `ci`, `clean`, `release`).
 - Keep the `scripts/cli.ts` and `apps/desktop/scripts/cli.ts` handlers thin (metadata, args, delegation only) and put testable logic in `scripts/<domain>/*.ts` or `apps/desktop/scripts/lib/*.ts` with adjacent `*.test.ts` coverage. Keep `citty` out of `apps/*/src` and `packages/*`.
-- Use erasable TypeScript, `import type` and relative `.js` specifiers. The Node 24 CLI entry points preload [the local resolver](../../scripts/workspace/typescript.ts). Use `.ts` paths when executing a file directly. `bun run typecheck` covers both package scripts and root tooling.
+- Use erasable TypeScript, `import type` and relative `.js` specifiers. Use `bun --no-env-file path/to/script.ts` to execute a workspace script directly. Let each command select any environment files it needs. The [entry point tests](../../scripts/workspace/entrypoints.test.ts) exercise package commands with isolated inputs. `bun run typecheck` covers both package scripts and root tooling.
 - Use `bun run cli doctor` to verify local toolchains, `bun run cli ci detect-desktop` to preview desktop CI triggers, and `bun run cli release bump-build --dry-run` to preview the next desktop build number.
 - Run `bun run cli check docs` for links, heading targets, public MDX navigation and documented Bun scripts. It does not execute examples. Verify commands separately in disposable directories.
 - Preview [build cleanup](../../README.md#clean-build-outputs) with `bun clean --dry-run`. The default includes Docs and the workspace's Rust `target/`. Use `--no-rust` to keep incremental builds or `--rust` to clean only that directory. Preserve `.publishing` backups.
@@ -28,7 +28,7 @@ Start with the root [package.json](../../package.json), [bunfig.toml](../../bunf
 ## Build cache and hooks
 
 - Keep API, web, docs, relay and database migrations on the pinned Bun runtime. Run Vite with `bun --bun` for Nitro services. Check [the Railway migration command](../../docs/services/database-and-api.md#railway-deployments) whenever a service image changes.
-- Check [turbo.json](../../turbo.json) and [scripts/workspace/turbo.ts](../../scripts/workspace/turbo.ts) together. Include all inputs that change output, including assets outside the package.
+- Check [turbo.json](../../turbo.json) and [scripts/workspace/turbo.ts](../../scripts/workspace/turbo.ts) together. Include all inputs that change output, including assets outside the package. Keep the actual Node and Bun versions in the build key. Bun reports a compatibility version in `process.version`.
 - Validate hooks with `bun x --no-install lefthook validate` and install them with `bun x --no-install lefthook install`. Pre-commit checks staged files. Pre-push runs `bun run check`.
 - When changing scripts or workflows, review [lefthook.yml](../../lefthook.yml), [.github/workflows/ci.yml](../../.github/workflows/ci.yml), and [.github/workflows/release.yml](../../.github/workflows/release.yml) together. Use the [verification matrix](../../AGENTS.md#verification) for affected consumers.
 

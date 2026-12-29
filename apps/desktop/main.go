@@ -9,10 +9,10 @@ import (
 	"runtime"
 
 	"kipivo/internal/agent"
-	"kipivo/internal/client"
+	"kipivo/internal/desktop"
 	"kipivo/internal/host"
 	"kipivo/internal/i18n"
-	"kipivo/internal/ui"
+	"kipivo/internal/nativeui"
 	"kipivo/internal/window"
 )
 
@@ -28,157 +28,157 @@ var assets embed.FS
 
 // Desktop is the complete WebView surface. No raw subprocess, filesystem,
 // executable selection by path, or caller-supplied confirmation text.
-type Desktop struct{ host *client.Client }
+type Desktop struct{ session *desktop.Session }
 
-func (d *Desktop) Open(ctx context.Context) (host.State, error) { return d.host.Open(ctx) }
+func (d *Desktop) Open(ctx context.Context) (host.State, error) { return d.session.Open(ctx) }
 func (d *Desktop) ChooseProject(ctx context.Context, revision int, locale string, unsent bool) (host.State, error) {
-	return d.host.ChooseWithDraft(ctx, revision, locale, unsent)
+	return d.session.ChooseWithDraft(ctx, revision, locale, unsent)
 }
 func (d *Desktop) SaveHistory(ctx context.Context, revision int, enabled bool, locale string) (host.State, error) {
-	return d.host.SaveHistory(ctx, revision, enabled, locale)
+	return d.session.SaveHistory(ctx, revision, enabled, locale)
 }
 func (d *Desktop) ReopenProject(ctx context.Context, revision int, id, locale string) (host.State, error) {
-	return d.host.Reopen(ctx, revision, id, locale)
+	return d.session.Reopen(ctx, revision, id, locale)
 }
 func (d *Desktop) ChangeChat(revision int, request host.ChatRequest) (host.State, error) {
-	return d.host.Chat(revision, request)
+	return d.session.Chat(revision, request)
 }
 func (d *Desktop) SetAccess(ctx context.Context, revision int, request host.Grant) (host.State, error) {
-	return d.host.Grant(ctx, revision, request)
+	return d.session.Grant(ctx, revision, request)
 }
 func (d *Desktop) Configure(ctx context.Context, revision int, provider host.ProviderInput) (host.State, error) {
-	return d.host.Provider(ctx, revision, provider)
+	return d.session.Provider(ctx, revision, provider)
 }
 func (d *Desktop) TestProvider(ctx context.Context, revision int, provider host.ProviderInput) (host.ProviderProbeResult, error) {
-	return d.host.TestProvider(ctx, revision, provider)
+	return d.session.TestProvider(ctx, revision, provider)
 }
 func (d *Desktop) LocalTools(revision int) ([]host.LocalTool, error) {
-	return d.host.LocalTools(revision)
+	return d.session.LocalTools(revision)
 }
 func (d *Desktop) ConfigureTools(ctx context.Context, revision int, action, locale string) (host.State, error) {
-	return d.host.ConfigureTools(ctx, revision, action, locale)
+	return d.session.ConfigureTools(ctx, revision, action, locale)
 }
 func (d *Desktop) ConfigureACP(ctx context.Context, revision int, locale string, remove bool) (host.State, error) {
-	return d.host.External(ctx, revision, locale, remove)
+	return d.session.External(ctx, revision, locale, remove)
 }
 func (d *Desktop) Turn(ctx context.Context, revision int, question, locale string, patch bool, references []host.FileReference, activePath, requestID string, events *window.Stream[host.TurnEvent]) (host.State, error) {
-	return d.host.Send(ctx, host.TurnRequest{RequestID: requestID, Revision: revision, Question: question, Locale: locale, Patch: patch, References: references, ActivePath: activePath}, events.Send)
+	return d.session.Send(ctx, host.TurnRequest{RequestID: requestID, Revision: revision, Question: question, Locale: locale, Patch: patch, References: references, ActivePath: activePath}, events.Send)
 }
 func (d *Desktop) RetryTurn(ctx context.Context, revision, index int, locale, requestID string, events *window.Stream[host.TurnEvent]) (host.State, error) {
-	return d.host.Retry(ctx, revision, index, locale, requestID, events.Send)
+	return d.session.Retry(ctx, revision, index, locale, requestID, events.Send)
 }
 func (d *Desktop) ReferenceSizes(ctx context.Context, revision int, refs []host.FileReference) ([]int, error) {
-	return d.host.ReferenceSizes(ctx, revision, refs)
+	return d.session.ReferenceSizes(ctx, revision, refs)
 }
 func (d *Desktop) ProjectFiles(ctx context.Context, revision int, q host.FileQuery) (host.FilePage, error) {
-	return d.host.ProjectFiles(ctx, revision, q)
+	return d.session.ProjectFiles(ctx, revision, q)
 }
 func (d *Desktop) ProjectFile(revision int, path string) (host.ProjectFile, error) {
-	return d.host.ProjectFile(revision, path)
+	return d.session.ProjectFile(revision, path)
 }
 func (d *Desktop) PreviewFile(revision int, edit host.FileEdit) (host.Comparison, error) {
-	return d.host.PreviewFile(revision, edit)
+	return d.session.PreviewFile(revision, edit)
 }
 func (d *Desktop) SaveFile(ctx context.Context, revision int, edit host.FileEdit) (host.State, error) {
-	return d.host.SaveFile(ctx, revision, edit)
+	return d.session.SaveFile(ctx, revision, edit)
 }
 func (d *Desktop) Changes(ctx context.Context, revision int) (host.Changes, error) {
-	return d.host.Changes(ctx, revision)
+	return d.session.Changes(ctx, revision)
 }
 func (d *Desktop) UndoWrites(ctx context.Context, revision int, id string) (host.State, error) {
-	return d.host.UndoWrites(ctx, revision, id)
+	return d.session.UndoWrites(ctx, revision, id)
 }
 func (d *Desktop) GitSummary(ctx context.Context, revision int) (host.GitSummary, error) {
-	return d.host.GitSummary(ctx, revision)
+	return d.session.GitSummary(ctx, revision)
 }
 func (d *Desktop) GitLog(ctx context.Context, revision int) ([]host.GitCommit, error) {
-	return d.host.GitLog(ctx, revision)
+	return d.session.GitLog(ctx, revision)
 }
 func (d *Desktop) GitCommit(ctx context.Context, revision int, id string) (host.GitCommitDetail, error) {
-	return d.host.GitCommit(ctx, revision, id)
+	return d.session.GitCommit(ctx, revision, id)
 }
 func (d *Desktop) Inspect(ctx context.Context, revision int, path string) (host.Comparison, error) {
-	return d.host.Inspect(ctx, revision, path)
+	return d.session.Inspect(ctx, revision, path)
 }
 func (d *Desktop) Preview(revision int, req host.PatchRequest) (host.Comparison, error) {
-	return d.host.Preview(revision, req)
+	return d.session.Preview(revision, req)
 }
 func (d *Desktop) Decide(ctx context.Context, revision int, req host.PatchRequest) (host.State, error) {
-	return d.host.Decide(ctx, revision, req)
+	return d.session.Decide(ctx, revision, req)
 }
 func (d *Desktop) Account(ctx context.Context, revision int, action, locale string) (host.State, error) {
-	return d.host.Account(ctx, revision, action, locale)
+	return d.session.Account(ctx, revision, action, locale)
 }
 func (d *Desktop) WebSearchCredential(ctx context.Context, revision int) (host.WebSearchCredential, error) {
-	return d.host.WebSearchCredential(ctx, revision)
+	return d.session.WebSearchCredential(ctx, revision)
 }
 func (d *Desktop) SaveWebSearchCredential(ctx context.Context, revision int, key string) (host.WebSearchCredential, error) {
-	return d.host.SaveWebSearchCredential(ctx, revision, key)
+	return d.session.SaveWebSearchCredential(ctx, revision, key)
 }
 func (d *Desktop) RemoveWebSearchCredential(ctx context.Context, revision int) error {
-	return d.host.RemoveWebSearchCredential(ctx, revision)
+	return d.session.RemoveWebSearchCredential(ctx, revision)
 }
-func (d *Desktop) CancelLogin(code string) bool { return d.host.CancelLogin(code) }
+func (d *Desktop) CancelLogin(code string) bool { return d.session.CancelLogin(code) }
 func (d *Desktop) Tasks(ctx context.Context, revision int, request host.TaskRequest) (host.TaskList, error) {
-	return d.host.Tasks(ctx, revision, request)
+	return d.session.Tasks(ctx, revision, request)
 }
 func (d *Desktop) ParseTaskText(input string) agent.TaskDraft { return host.ParseTaskText(input) }
 func (d *Desktop) PreviewSchedule(revision int, rule host.Schedule) ([]int64, error) {
-	return d.host.PreviewSchedule(revision, rule)
+	return d.session.PreviewSchedule(revision, rule)
 }
 func (d *Desktop) SearchChats(revision int, query string) ([]host.ChatHit, error) {
-	return d.host.SearchChats(revision, query)
+	return d.session.SearchChats(revision, query)
 }
 func (d *Desktop) WatchTasks(ctx context.Context, revision int, cursor string) (host.TaskIndex, error) {
-	return d.host.WatchTasks(ctx, revision, cursor)
+	return d.session.WatchTasks(ctx, revision, cursor)
 }
 func (d *Desktop) RequestStatus(revision int, id string) (host.Receipt, error) {
-	return d.host.RequestStatus(revision, id)
+	return d.session.RequestStatus(revision, id)
 }
 func (d *Desktop) RecoverTurn(id string) (host.State, error) {
-	return d.host.RecoverTurn(id)
+	return d.session.RecoverTurn(id)
 }
 
 func (d *Desktop) TaskChanges(ctx context.Context, revision int, id string) (host.Changes, error) {
-	return d.host.TaskChanges(ctx, revision, id)
+	return d.session.TaskChanges(ctx, revision, id)
 }
 func (d *Desktop) TaskInspect(ctx context.Context, revision int, id, path string) (host.Comparison, error) {
-	return d.host.TaskInspect(ctx, revision, id, path)
+	return d.session.TaskInspect(ctx, revision, id, path)
 }
 func (d *Desktop) RevealTaskWorktree(ctx context.Context, revision int, id string) error {
-	return d.host.RevealTaskWorktree(ctx, revision, id)
+	return d.session.RevealTaskWorktree(ctx, revision, id)
 }
 func (d *Desktop) Terminal(ctx context.Context, request host.TerminalRequest) (host.TerminalReply, error) {
-	return d.host.Terminal(ctx, request)
+	return d.session.Terminal(ctx, request)
 }
 func (d *Desktop) SaveSettings(ctx context.Context, revision int, settings host.UserSettings) (host.State, error) {
-	return d.host.SaveSettings(ctx, revision, settings)
+	return d.session.SaveSettings(ctx, revision, settings)
 }
 func (d *Desktop) SyncSettings(ctx context.Context, revision int) (host.State, error) {
-	return d.host.SyncSettings(ctx, revision)
+	return d.session.SyncSettings(ctx, revision)
 }
 func (d *Desktop) ResetSettings(ctx context.Context, revision int, locale string) (host.State, error) {
-	return d.host.ResetSettings(ctx, revision, locale)
+	return d.session.ResetSettings(ctx, revision, locale)
 }
 func (d *Desktop) ImportSettings(ctx context.Context, revision int, raw string) (host.State, error) {
-	return d.host.ImportSettings(ctx, revision, raw)
+	return d.session.ImportSettings(ctx, revision, raw)
 }
 func (d *Desktop) DataSummary(ctx context.Context, revision int) (host.DataSummary, error) {
-	return d.host.DataSummary(ctx, revision)
+	return d.session.DataSummary(ctx, revision)
 }
 func (d *Desktop) ClearCompletedTasks(ctx context.Context, revision int, locale string) (host.State, error) {
-	return d.host.ClearCompletedTasks(ctx, revision, locale)
+	return d.session.ClearCompletedTasks(ctx, revision, locale)
 }
 func (d *Desktop) OpenAccountPortal(revision int, tab string) error {
-	return d.host.OpenAccountPortal(revision, tab)
+	return d.session.OpenAccountPortal(revision, tab)
 }
-func (d *Desktop) Stop(runID string) bool { return d.host.Stop(runID) }
+func (d *Desktop) Stop(runID string) bool { return d.session.Stop(runID) }
 
 // windowOptions is the one window Kipivo opens. It hides the title bar, draws
 // the window controls inside the page and keeps the inspector off.
 func windowOptions() window.Options {
 	return window.Options{
-		Title: appName, Icon: ui.AppIcon(), Width: 1136, Height: 764, MinWidth: 660, MinHeight: 520,
+		Title: appName, Icon: nativeui.AppIcon(), Width: 1136, Height: 764, MinWidth: 660, MinHeight: 520,
 		InsetTitleBar: runtime.GOOS == "darwin", TitleBarHeight: 50, InsetX: 18, InsetY: 18,
 		Background: "#faf9f6",
 	}
@@ -196,9 +196,9 @@ func run(runtime host.Runtime, dialogs host.Dialogs, onWindow func(window.App, w
 		return err
 	}
 	runtime.UseCoreWS = true
-	agent := client.New(runtime, dialogs)
-	defer agent.Close()
-	app.Bind(&Desktop{host: agent})
+	session := desktop.NewSession(runtime, dialogs)
+	defer session.Close()
+	app.Bind(&Desktop{session: session})
 	app.Ready(func() {
 		w, err := app.Open(windowOptions())
 		if err != nil {
@@ -213,7 +213,7 @@ func run(runtime host.Runtime, dialogs host.Dialogs, onWindow func(window.App, w
 		if onWindow != nil {
 			onWindow(app, w)
 		} else {
-			attachTray(app, w, agent)
+			attachTray(app, w, session)
 		}
 	})
 	return app.Run()

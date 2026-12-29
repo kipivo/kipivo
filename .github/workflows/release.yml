@@ -63,7 +63,11 @@ jobs:
         if: runner.os == 'Windows'
         env:
           CGO_ENABLED: "0"
-        run: go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Client|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host ./internal/client
+        shell: bash
+        run: |
+          go test -trimpath -buildvcs=false -count=1 -timeout=60s ./internal/desktop ./internal/nativeui ./internal/schedule ./internal/terminal
+          go test -trimpath -buildvcs=false -count=1 -run '^TestRuntimeStaysBehindWindowPackage$' ./apps/desktop
+          go test -trimpath -buildvcs=false -count=1 -timeout=60s -run '^Test(Windows|Terminal|InvalidSchedule|RoutineMissingZone|RequestJournal|RequestAdmission|Native|LocalLoop|ACPTerminalValidatesBeforeApproval|ACPCapture|DriverPolicy|SpecialistContract|GitView|DeepSeek|DirectSearch|WebSearch|TurnDoesNotOfferGuest|MultiTurnContext|RustSession)' ./internal/agent ./internal/host
       - name: Build desktop archive
         env:
           APP_URL: ${{ vars.APP_URL || 'https://mygo.kipivo.com' }}

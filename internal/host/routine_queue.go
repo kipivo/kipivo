@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"kipivo/internal/schedule"
 )
 
 const (
@@ -50,7 +52,7 @@ type savedTemplate struct {
 
 func (q *queue) validLibrary() bool {
 	for _, r := range q.Routines {
-		if !taskID.MatchString(r.ID) || !taskID.MatchString(r.Version) || !r.Schedule.valid() ||
+		if !taskID.MatchString(r.ID) || !taskID.MatchString(r.Version) || !schedule.Rule(r.Schedule).Valid() ||
 			r.Owner == "" || r.Provider == "" || r.Key == "" || r.Goal == "" || !r.Paused && r.Next <= 0 {
 			return false
 		}
@@ -135,8 +137,8 @@ func (q *queue) addRun(r savedRoutine, due, now int64) (int, error) {
 		Task:       Task{ID: randomID(), Title: r.Title, RoutineID: r.ID, RunAfterQuit: r.RunAfterQuit, Project: r.Project, Model: r.Model, Zone: r.Schedule.Zone, Start: due, Created: now, Updated: now, Status: taskQueued},
 		projectRef: r.projectRef, Owner: r.Owner, Provider: r.Provider, Goal: r.Goal,
 	}
-	zone, err := time.LoadLocation(r.Schedule.Zone)
-	if err != nil {
+	zone, ok := schedule.Rule(r.Schedule).Location()
+	if !ok {
 		return -1, errInvalid
 	}
 	if err := run.expandGoal(zone); err != nil {
