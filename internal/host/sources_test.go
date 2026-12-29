@@ -47,7 +47,7 @@ func sourceHost(t *testing.T) *Host {
 		Profile: filepath.Join(root, ".kipivo", "test"),
 		Codex:   tool("local-codex"), Pi: tool("local-pi"), External: tool("agent"),
 	}
-	h := New(r, Dialogs{})
+	h := localTestHost(r, Dialogs{})
 	t.Cleanup(h.Close)
 	h.space.startChat(h.space.sources.defaultID())
 	return h

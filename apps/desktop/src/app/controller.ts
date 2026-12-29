@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useEffect, useRef, useState } from "react
 import {
   Desktop,
   type ProviderInput,
-  type State,
   type UserSettings,
   type FileReference,
   type WebSearchCredential,
@@ -24,14 +23,14 @@ import { useWorkspaceHotkeys } from "./hotkeys.js";
 import { useProjectPanel } from "./project-panel.js";
 import { withinWorkLimit } from "./project-work.js";
 import { proposedTask, taskFromText, taskInputRoute, type TaskSeed } from "./task-draft.js";
-import { useDesktopSession } from "./use-desktop-session.js";
-import { usePreferences, type LocalePreference } from "./use-preferences.js";
+import type { WorkspaceSession } from "./use-desktop-session.js";
+import type { LocalePreference } from "./use-preferences.js";
 import { useTurn } from "./use-turn.js";
 
 export type Panel = "account" | "models" | "agent" | "appearance" | "data" | "access";
 export type WorkMode = "ask" | "review" | "auto";
 export type Overlay = "changes" | "tasks" | "notifications";
-export function useWorkspace() {
+export function useWorkspace(session: WorkspaceSession) {
   const [panel, setPanel] = useState<Panel>();
   const [overlay, setOverlay] = useState<Overlay>();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -44,9 +43,7 @@ export function useWorkspace() {
     const saved = preferred("assistant");
     return isAssistantId(saved) ? saved : "project";
   });
-  const [hostSettings, setHostSettings] = useState<UserSettings>();
-  const { locale, localePref, theme, setLanguage, setAppearance, t } = usePreferences(hostSettings);
-  const session = useDesktopSession(locale, !!panel);
+  const { locale, localePref, theme, setLanguage, setAppearance, t } = session.preferences;
   const {
     state,
     shellEpoch,
@@ -61,10 +58,7 @@ export function useWorkspace() {
     account,
     cancelLogin,
   } = session;
-  useEffect(() => {
-    if (state?.settings) setHostSettings(state.settings);
-  }, [state?.settings]);
-  const { pending, stopping, submit, stop, suggestion, dismissSuggestion } = useTurn(
+  const { pending, stopping, submit, stop, steer, suggestion, dismissSuggestion } = useTurn(
     session,
     locale,
   );
@@ -223,6 +217,19 @@ export function useWorkspace() {
     const entry = state?.messages[index];
     if (!entry || session.locked()) return;
     return submit(entry.question, false, [], index);
+  }
+  const steering = useRef(false);
+  async function steerActive() {
+    const text = draft.trim();
+    if (!pending || stopping || steering.current || !text || remaining < 0) return false;
+    steering.current = true;
+    try {
+      const ok = await steer(text);
+      if (ok) drafts.update((d) => ({ ...blankDraft, comments: d.comments }));
+      return ok;
+    } finally {
+      steering.current = false;
+    }
   }
   async function send(regularChat = false) {
     const text = draft.trim();
@@ -536,6 +543,7 @@ export function useWorkspace() {
     incoming: incoming?.key === drafts.key ? incoming.text : undefined,
     resolvePrompt,
     send,
+    steer: steerActive,
     stop,
     chat,
     choose,
@@ -555,4 +563,4 @@ export function useWorkspace() {
       failure === "REFERENCE_LIMIT" ? referenceLimit : failure ? t.errors[failure] : undefined,
   };
 }
-export type Workspace = ReturnType<typeof useWorkspace> & { state: State };
+export type Workspace = ReturnType<typeof useWorkspace>;

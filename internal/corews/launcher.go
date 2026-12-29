@@ -18,6 +18,38 @@ import (
 )
 
 const tokenFileName = "serve-token"
+const manifestFileName = "serve.json"
+const expectedProtocol = 2
+
+// InstanceInfo mirrors `serve.json` written by a running `kipivo-core serve`.
+type InstanceInfo struct {
+	PID       int    `json:"pid"`
+	Port      int    `json:"port"`
+	Version   string `json:"version"`
+	Protocol  int    `json:"protocol"`
+	StartedAt uint64 `json:"startedAt"`
+}
+
+// Discover reads `serve.json` from dataDir if present and valid.
+func Discover(dataDir string) (InstanceInfo, bool) {
+	if dataDir == "" {
+		return InstanceInfo{}, false
+	}
+	path := filepath.Join(dataDir, manifestFileName)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return InstanceInfo{}, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return InstanceInfo{}, false
+	}
+	var out InstanceInfo
+	if json.Unmarshal(raw, &out) != nil || out.Port <= 0 || out.Port > 65535 {
+		return InstanceInfo{}, false
+	}
+	return out, true
+}
 
 // Config configures how the desktop broker supervises or connects to `kipivo-core serve`.
 type Config struct {
@@ -75,6 +107,22 @@ func (l *Launcher) EnsureRunning(ctx context.Context) (int, error) {
 		}
 		if healthy {
 			return l.cfg.Port, nil
+		}
+	} else if discovered, ok := Discover(l.cfg.DataDir); ok && discovered.Protocol == expectedProtocol {
+		l.mu.Unlock()
+		healthy := probeHealth(ctx, discovered.Port)
+		l.mu.Lock()
+		if l.closed {
+			return 0, errors.New("core launcher closed")
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if l.cmd != nil && !channelClosed(l.waitCh) {
+			return l.port, nil
+		}
+		if healthy {
+			return discovered.Port, nil
 		}
 	}
 	return l.spawnLocked(ctx)

@@ -14,7 +14,7 @@ import (
 	"kipivo/internal/corews"
 )
 
-func TestGuestSearchRequiresFreshServicePermission(t *testing.T) {
+func TestLocalProfileSearchRequiresFreshServicePermission(t *testing.T) {
 	cases := []struct {
 		name   string
 		status int
@@ -89,7 +89,7 @@ func TestDesktopSearchDisabledLocally(t *testing.T) {
 	}
 }
 
-func TestGuestSearchDeadlineAndQuota(t *testing.T) {
+func TestLocalProfileSearchDeadlineAndQuota(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -112,7 +112,7 @@ func TestGuestSearchDeadlineAndQuota(t *testing.T) {
 	}
 }
 
-func TestUnverifiedAccountCannotSearchAsGuest(t *testing.T) {
+func TestUnverifiedAccountCannotSearchAsLocalProfile(t *testing.T) {
 	h := reviewHost(t)
 	h.space.sources.profiles = []Profile{{ID: "builtin", Name: "Local"}}
 	h.space.startChat("builtin")

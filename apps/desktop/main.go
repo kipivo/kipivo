@@ -173,6 +173,9 @@ func (d *Desktop) OpenAccountPortal(revision int, tab string) error {
 	return d.session.OpenAccountPortal(revision, tab)
 }
 func (d *Desktop) Stop(runID string) bool { return d.session.Stop(runID) }
+func (d *Desktop) Steer(ctx context.Context, runID, text string) (bool, error) {
+	return d.session.Steer(ctx, runID, text)
+}
 
 // windowOptions is the one window Kipivo opens. It hides the title bar, draws
 // the window controls inside the page and keeps the inspector off.

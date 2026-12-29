@@ -48,11 +48,25 @@ func testHost(t *testing.T, r host.Runtime, dir string, confirm bool) (*host.Hos
 		Confirm: func(context.Context, string, string, string, string) bool { return confirm },
 	})
 	t.Cleanup(h.Close)
-	s, err := h.Open(t.Context())
+	return h, openLocalProject(t, t.Context(), h)
+}
+
+// A new profile makes an explicit choice. Additional windows reuse that
+// profile instead of creating another local identity.
+func openLocalProject(t *testing.T, ctx context.Context, h *host.Host) host.State {
+	t.Helper()
+	s, err := h.Open(ctx)
 	check(t, err)
-	s, err = h.Choose(t.Context(), s.Revision, "en")
+	if s.Account.Status == "setup" {
+		s, err = h.Account(ctx, s.Revision, "local", "en")
+		check(t, err)
+	}
+	if s.Account.Status != "local" {
+		t.Fatalf("expected local workspace, got %s", s.Account.Status)
+	}
+	s, err = h.Choose(ctx, s.Revision, "en")
 	check(t, err)
-	return h, s
+	return s
 }
 
 func fixtureProfile(url string) host.ProviderInput {
@@ -212,7 +226,7 @@ func fakeProvider(t *testing.T, mode string) *httptest.Server {
 		slices.Sort(names)
 		expected := readOnlyToolNames()
 		if mode != "worktree" && mode != "background" {
-			expected = append(expected, "propose_task")
+			expected = append(expected, "propose_task", "lookup_command")
 		}
 		if mode == "workspaceWrite" || mode == "worktree" {
 			expected = append(expected, "edit", "write_file")

@@ -23,3 +23,10 @@ func TestContextTermsBoundIdentifiers(t *testing.T) {
 		t.Fatal("unbounded hints")
 	}
 }
+
+func TestCommandTermsKeepWholeNamesAndExcludeCredentials(t *testing.T) {
+	question := "本机有pe吗？查一下 `g++`、my-cli、python3.12... --help ... " + "sk-" + strings.Repeat("a", 30)
+	if !slices.Equal(CommandTerms(question), []string{"pe", "g++", "my-cli", "python3.12"}) {
+		t.Fatal("command names lost punctuation or included sensitive text")
+	}
+}

@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use serde::{Deserialize, Serialize};
 
 use crate::storage::{SettingsPatch, UserSettings};
+mod routines;
 mod tasks;
 mod undo;
 pub use tasks::TaskCreation;
@@ -23,13 +24,27 @@ pub struct RoutineRecord {
     pub prompt: String,
     #[serde(default)]
     pub project: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub owner: String,
     pub schedule: String,
     #[serde(default = "default_utc")]
     pub timezone: String,
     #[serde(default = "default_coalesce")]
     pub missed_run_policy: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub provider: String,
+    #[serde(default = "default_true")]
+    pub run_after_quit: bool,
     pub enabled: bool,
+    #[serde(default)]
+    pub next_run_at: u64,
+    #[serde(default)]
+    pub last_run_at: u64,
     pub created_at: u64,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_utc() -> String {
@@ -135,6 +150,51 @@ impl CoreDb {
             "#,
         )
         .map_err(|e| format!("cannot initialize sqlite schema: {e}"))?;
+        ensure_column(&conn, "tasks", "routine_id", "TEXT")?;
+        ensure_column(&conn, "tasks", "owner", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&conn, "tasks", "provider", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&conn, "tasks", "priority", "INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(
+            &conn,
+            "tasks",
+            "run_after_quit",
+            "INTEGER NOT NULL DEFAULT 1",
+        )?;
+        ensure_column(
+            &conn,
+            "tasks",
+            "scheduled_for",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(&conn, "tasks", "started_at", "INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(&conn, "tasks", "finished_at", "INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(&conn, "tasks", "missed_count", "INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(&conn, "tasks", "failure_kind", "TEXT")?;
+        ensure_column(&conn, "routines", "owner", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&conn, "routines", "provider", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(
+            &conn,
+            "routines",
+            "run_after_quit",
+            "INTEGER NOT NULL DEFAULT 1",
+        )?;
+        ensure_column(
+            &conn,
+            "routines",
+            "next_run_at",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            &conn,
+            "routines",
+            "last_run_at",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS routines_next_run ON routines(enabled, next_run_at) WHERE enabled = 1;
+             CREATE INDEX IF NOT EXISTS tasks_routine_active ON tasks(routine_id, status) WHERE routine_id IS NOT NULL;",
+        )
+        .map_err(|e| format!("cannot create scheduler indexes: {e}"))?;
         Ok(Self { conn })
     }
 
@@ -153,7 +213,7 @@ impl CoreDb {
         Ok(result)
     }
 
-    pub(crate) fn scheduler_counts(&self) -> Result<(usize, usize), String> {
+    pub fn scheduler_counts(&self) -> Result<(usize, usize), String> {
         self.conn
             .query_row(
                 "SELECT (SELECT COUNT(*) FROM tasks WHERE status = 'queued'),
@@ -213,100 +273,6 @@ impl CoreDb {
             settings.updated_at = now_unix_ms() as i64;
             self.save_settings(&settings)
         })
-    }
-
-    // ---- Routines ----
-
-    pub fn list_routines(&self) -> Result<Vec<RoutineRecord>, String> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT id, title, prompt, project, schedule, timezone, missed_run_policy, enabled, created_at FROM routines ORDER BY created_at ASC",
-            )
-            .map_err(|e| format!("db prepare routines: {e}"))?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok(RoutineRecord {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    prompt: row.get(2)?,
-                    project: row.get(3)?,
-                    schedule: row.get(4)?,
-                    timezone: row.get(5)?,
-                    missed_run_policy: row.get(6)?,
-                    enabled: row.get::<_, i64>(7)? != 0,
-                    created_at: row.get::<_, i64>(8)? as u64,
-                })
-            })
-            .map_err(|e| format!("db query routines: {e}"))?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(|e| format!("db row routine: {e}"))?);
-        }
-        Ok(out)
-    }
-
-    pub fn create_routine(
-        &self,
-        title: String,
-        prompt: String,
-        project: String,
-        schedule: String,
-        timezone: String,
-        missed_run_policy: String,
-    ) -> Result<RoutineRecord, String> {
-        let title = title.trim().to_string();
-        let prompt = prompt.trim().to_string();
-        let schedule = schedule.trim().to_string();
-        if title.is_empty() || prompt.is_empty() || schedule.is_empty() {
-            return Err("title, prompt, and schedule are required".into());
-        }
-        if !matches!(missed_run_policy.as_str(), "coalesce" | "skip") {
-            return Err("invalid missedRunPolicy".into());
-        }
-        self.transaction(TransactionBehavior::Immediate, |tx| {
-            let seq = next_counter(tx, "routines_seq")?;
-            let now = now_unix_ms();
-            let record = RoutineRecord {
-                id: format!("routine-{seq}"),
-                title,
-                prompt,
-                project,
-                schedule,
-                timezone: if timezone.is_empty() {
-                    "UTC".into()
-                } else {
-                    timezone
-                },
-                missed_run_policy,
-                enabled: true,
-                created_at: now,
-            };
-            tx.execute(
-                    "INSERT INTO routines(id, title, prompt, project, schedule, timezone, missed_run_policy, enabled, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![
-                        record.id,
-                        record.title,
-                        record.prompt,
-                        record.project,
-                        record.schedule,
-                        record.timezone,
-                        record.missed_run_policy,
-                        1i64,
-                        record.created_at as i64,
-                    ],
-                )
-                .map_err(|e| format!("db insert routine: {e}"))?;
-            Ok(record)
-        })
-    }
-
-    pub fn delete_routine(&self, id: &str) -> Result<bool, String> {
-        let n = self
-            .conn
-            .execute("DELETE FROM routines WHERE id = ?1", [id])
-            .map_err(|e| format!("db delete routine: {e}"))?;
-        Ok(n > 0)
     }
 
     // ---- Chat History & FTS5 Search ----
@@ -402,6 +368,29 @@ impl CoreDb {
         }
         Ok(out)
     }
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    definition: &str,
+) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("db inspect {table}: {e}"))?;
+    let exists = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("db read {table} schema: {e}"))?
+        .any(|name| name.as_deref() == Ok(column));
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"),
+            [],
+        )
+        .map_err(|e| format!("db add column {table}.{column}: {e}"))?;
+    }
+    Ok(())
 }
 
 fn current_counter(conn: &Connection, key: &str) -> Result<u64, String> {

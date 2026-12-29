@@ -67,12 +67,12 @@
     },
     "History": {
       "Title": "Save chats on this computer?",
-      "Detail": "Visible questions, replies, file names and project paths will be saved in a private, unencrypted file for this account or guest. Access grants are never saved.",
+      "Detail": "Visible questions, replies, file names and project paths will be saved in a private, unencrypted file for the current profile. Access grants are never saved.",
       "Accept": "Save history"
     },
     "Forget": {
       "Title": "Delete saved chat history?",
-      "Detail": "This turns off history and deletes saved chats for this account or guest. Current chats stay in memory until you leave this project. Drafts and unsaved file edits stay in this window. Reopen each original folder to recover them before switching accounts or closing the window.",
+      "Detail": "This turns off history and deletes saved chats for the current profile. Current chats stay in memory until you leave this project. Drafts and unsaved file edits stay in this window. Reopen each original folder to recover them before switching accounts or closing the window.",
       "Accept": "Delete history"
     },
     "Reopen": {
@@ -121,10 +121,20 @@
     },
     "ClearTasks": {
       "Title": "Delete completed background tasks?",
-      "Detail": "Delete finished tasks and their saved answers for this account or guest. Running tasks, queued tasks and tasks with a separate working copy are kept.",
+      "Detail": "Delete finished tasks and their saved answers for the current profile. Running tasks, queued tasks and tasks with a separate working copy are kept.",
       "Accept": "Delete completed"
     },
-    "StartFailed": "Kipivo could not start."
+    "StartFailed": "Kipivo could not start.",
+    "ImportHistory": {
+      "Title": "Copy saved chats into this account?",
+      "Detail": "This turns on history for {extra} on this computer. Saved chats, project paths and file names will be kept in unencrypted files on this device. The original chats stay in your local profile. Future chats will be saved until you turn history off.",
+      "Accept": "Copy and enable history"
+    },
+    "MoveTasks": {
+      "Title": "Move inactive tasks into this account?",
+      "Detail": "Finished task records, saved results, paused routines and templates will move from the local profile to {extra} on this device. Running or queued tasks, active routines, linked worktrees and their related runs stay in the local profile. Nothing will start automatically.",
+      "Accept": "Move tasks"
+    }
   },
   "Tray": {
     "Title": "Kipivo",
@@ -147,7 +157,8 @@
     "Refreshed": "Status updated.",
     "Quit": "Quit",
     "ShowApp": "Show %s",
-    "QuitApp": "Quit %s"
+    "QuitApp": "Quit %s",
+    "Setup": "Choose how to start"
   },
   "Schedule": {
     "CatchUp": "Catch up once",

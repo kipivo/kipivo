@@ -1,5 +1,14 @@
-import { Ban, FolderPen, RefreshCw, ShieldAlert, Terminal } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import {
+  Ban,
+  FolderOpen,
+  FolderPen,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Terminal,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Workspace } from "../../app/controller.js";
 import type { LocalTool } from "../../bindings.gen.js";
 import { DefaultSourceButton, InfoTip, SettingsGroup, SettingsRow } from "./settings-group.js";
@@ -112,6 +121,122 @@ function ToolRow({ app, tool, scanning }: { app: Workspace; tool: LocalTool; sca
         )}
       </div>
     </div>
+  );
+}
+
+const MAX_COMMAND_SEARCH_DIRS = 16;
+
+export function CommandSearchDirs({
+  app,
+  onUpdated,
+}: {
+  app: Pick<Workspace, "t" | "state" | "busy" | "localePref" | "theme" | "saveSettings" | "tools">;
+  onUpdated: () => void;
+}) {
+  const { t, state, busy } = app;
+  const [draft, setDraft] = useState("");
+  const inputId = useId();
+  const dirs = state.settings.commandSearchDirs ?? [];
+  const atLimit = dirs.length >= MAX_COMMAND_SEARCH_DIRS;
+
+  async function saveDirs(next: string[]) {
+    const ok = await app.saveSettings({
+      ...state.settings,
+      locale: app.localePref,
+      theme: app.theme,
+      commandSearchDirs: next,
+    });
+    if (ok) {
+      onUpdated();
+    }
+    return ok;
+  }
+
+  async function handleAdd(e: FormEvent) {
+    e.preventDefault();
+    const value = draft.trim();
+    if (!value || busy || atLimit) return;
+    if (dirs.includes(value)) {
+      setDraft("");
+      return;
+    }
+    if (await saveDirs([...dirs, value])) {
+      setDraft("");
+    }
+  }
+
+  async function handlePick() {
+    if (busy || atLimit) return;
+    if (await app.tools("pick-command-dir")) {
+      onUpdated();
+    }
+  }
+
+  return (
+    <SettingsGroup
+      setting="commandSearchDirs"
+      title={
+        <span className="group-title-with-tip">
+          {t.commandSearchDirs}
+          <InfoTip text={t.commandSearchDirsHint} />
+        </span>
+      }
+    >
+      <div className="settings-block">
+        <form className="command-dir-form" onSubmit={(e) => void handleAdd(e)}>
+          <input
+            id={inputId}
+            type="text"
+            value={draft}
+            aria-label={t.commandSearchDirs}
+            placeholder={t.commandSearchDirsPlaceholder}
+            disabled={busy || atLimit}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="secondary"
+            data-test="add-command-dir"
+            disabled={busy || atLimit || !draft.trim()}
+          >
+            <Plus />
+            {t.addCommandSearchDir}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            data-test="pick-command-dir"
+            disabled={busy || atLimit}
+            onClick={() => void handlePick()}
+          >
+            <FolderOpen />
+            {t.pickCommandSearchDir}
+          </button>
+        </form>
+        {atLimit && <small role="status">{t.commandSearchDirsLimit}</small>}
+        {dirs.length === 0 ? (
+          <small>{t.commandSearchDirsEmpty}</small>
+        ) : (
+          <ul className="command-dir-list" data-test="command-dir-list">
+            {dirs.map((dir) => (
+              <li key={dir}>
+                <code className="row-value">{dir}</code>
+                <button
+                  type="button"
+                  className="icon small"
+                  aria-label={`${t.removeCommandSearchDir} ${dir}`}
+                  title={t.removeCommandSearchDir}
+                  disabled={busy}
+                  onClick={() => void saveDirs(dirs.filter((item) => item !== dir))}
+                >
+                  <X />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </SettingsGroup>
   );
 }
 
@@ -232,6 +357,7 @@ export function LocalTools({ app }: { app: Workspace }) {
           )}
         </SettingsGroup>
       )}
+      <CommandSearchDirs app={app} onUpdated={() => setRefresh((n) => n + 1)} />
       <CustomTools app={app} />
     </div>
   );

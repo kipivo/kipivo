@@ -45,6 +45,7 @@ type Runtime struct {
 	serving                            bool // the supervisor and its queue must never dial themselves
 	reader                             *specialistReader
 	ws                                 *corews.Client
+	mcp                                *mcpBridge
 }
 
 // TerminalRuntime only trusts helpers installed beside this executable.

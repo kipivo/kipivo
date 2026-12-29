@@ -53,8 +53,15 @@ type TurnEvent struct {
 	OK            bool   `json:"ok"`
 	Text          string `json:"text"`
 	Usage         struct {
-		TotalTokens uint64 `json:"total_tokens"`
+		InputTokens  uint64 `json:"input_tokens"`
+		OutputTokens uint64 `json:"output_tokens"`
+		TotalTokens  uint64 `json:"total_tokens"`
 	} `json:"usage"`
+	StepUsage struct {
+		InputTokens  uint64 `json:"input_tokens"`
+		OutputTokens uint64 `json:"output_tokens"`
+		TotalTokens  uint64 `json:"total_tokens"`
+	} `json:"step_usage"`
 }
 
 type BrokerHandler func(context.Context, string, json.RawMessage) (string, error)
@@ -189,4 +196,32 @@ func (c *Client) replyToBroker(ctx context.Context, conn *websocket.Conn, call *
 		return errors.New("broker reply exceeds 4 MiB limit")
 	}
 	return c.writeFrame(ctx, conn, raw)
+}
+
+// SteerTurn queues a mid-turn user steering instruction on an active run so
+// unstarted tool calls are deferred and the model immediately redirects.
+func (c *Client) SteerTurn(ctx context.Context, runID, text string) (bool, error) {
+	if runID == "" || text == "" {
+		return false, errors.New("run_id and text are required")
+	}
+	c.mu.Lock()
+	run := c.turns[runID]
+	c.mu.Unlock()
+	if run == nil {
+		return false, nil
+	}
+	raw, err := c.callOn(ctx, run.conn, "turn.steer", map[string]string{
+		"run_id": runID,
+		"text":   text,
+	})
+	if err != nil {
+		return false, err
+	}
+	var ack struct {
+		Steered bool `json:"steered"`
+	}
+	if err := json.Unmarshal(raw, &ack); err != nil {
+		return false, err
+	}
+	return ack.Steered, nil
 }

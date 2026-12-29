@@ -21,6 +21,10 @@ func TestSessionFeedAndScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	state, err = session.Account(ctx, state.Revision, "local", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
 	peer, err := other.Open(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +86,11 @@ func TestSessionCloseEndsTaskFeed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
 	state, err := session.Open(ctx)
+	if err != nil {
+		session.Close()
+		t.Fatal(err)
+	}
+	state, err = session.Account(ctx, state.Revision, "local", "en")
 	if err != nil {
 		session.Close()
 		t.Fatal(err)

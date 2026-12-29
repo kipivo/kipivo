@@ -2,12 +2,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::connection::Connection;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use kipivo_agent::loop_runner::{TurnRequest, run_turn};
+use kipivo_agent::loop_runner::{TurnRequest, run_turn_with_steer};
 use kipivo_agent::masking::SecretVault;
 use kipivo_agent::provider::stream_completion;
 use kipivo_agent::types::{ContentPart, Message as AgentMessage, ProviderConfig, Role, ToolSpec};
@@ -98,26 +99,86 @@ struct FsUndoParams {
     id: String,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct HelloParams {
+    #[serde(default)]
+    client_kind: String,
+    #[serde(default)]
+    owner: String,
+}
+
+#[derive(Deserialize)]
+struct SetOwnerParams {
+    #[serde(default)]
+    owner: String,
+}
+
 #[derive(Deserialize)]
 struct RoutineCreateParams {
     title: String,
     prompt: String,
     #[serde(default)]
     project: String,
+    #[serde(default)]
+    owner: String,
     schedule: String,
     #[serde(default)]
     timezone: String,
     #[serde(default = "default_coalesce")]
     missed_run_policy: String,
+    #[serde(default)]
+    provider: String,
+    #[serde(default = "default_run_after_quit")]
+    run_after_quit: bool,
 }
 
 fn default_coalesce() -> String {
     "coalesce".into()
 }
 
+fn default_run_after_quit() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
-struct RoutineDeleteParams {
+struct RoutineIdParams {
     id: String,
+    #[serde(default, alias = "cancelActive")]
+    cancel_active: bool,
+}
+
+#[derive(Deserialize)]
+struct RoutineRunsParams {
+    id: String,
+    #[serde(default = "default_runs_limit")]
+    limit: usize,
+}
+
+fn default_runs_limit() -> usize {
+    12
+}
+
+#[derive(Deserialize)]
+struct TaskCancelParams {
+    id: String,
+    #[serde(default, alias = "expectedRevision")]
+    expected_revision: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RoutinePreviewParams {
+    schedule: String,
+    #[serde(default)]
+    timezone: String,
+    #[serde(default = "default_coalesce")]
+    missed_run_policy: String,
+    #[serde(default = "default_preview_count")]
+    count: usize,
+}
+
+fn default_preview_count() -> usize {
+    3
 }
 
 #[derive(Deserialize)]
@@ -157,6 +218,12 @@ struct TurnStopParams {
 }
 
 #[derive(Deserialize)]
+struct TurnSteerParams {
+    run_id: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
 struct FsReadParams {
     root: String,
     path: String,
@@ -178,9 +245,19 @@ struct TaskCreateParams {
     #[serde(default)]
     project: String,
     #[serde(default)]
+    owner: String,
+    #[serde(default)]
     schedule: Option<String>,
     #[serde(default)]
     request_id: Option<String>,
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    priority: i32,
+    #[serde(default = "default_run_after_quit")]
+    run_after_quit: bool,
+    #[serde(default)]
+    scheduled_for: u64,
 }
 
 #[derive(Deserialize)]
@@ -230,7 +307,7 @@ where
     })
 }
 
-fn emit_event(state: &ServerState, event: &str, data: Value) {
+pub(super) fn emit_event(state: &ServerState, event: &str, data: Value) {
     if let Ok(encoded) = serde_json::to_string(&json!({ "event": event, "data": data })) {
         let _ = state.events_tx.send(encoded);
     }
@@ -347,6 +424,11 @@ async fn dispatch_method(
 ) -> RpcResult {
     match method {
         "hello" => {
+            if let Ok(p) = serde_json::from_value::<HelloParams>(params)
+                && p.client_kind == "desktop"
+            {
+                connection.set_desktop_owner(state, p.owner);
+            }
             let sandbox = if cfg!(target_os = "macos") {
                 "seatbelt"
             } else {
@@ -357,6 +439,23 @@ async fn dispatch_method(
                 "protocol": PROTOCOL_VERSION,
                 "sandbox": sandbox,
             }))
+        }
+        "client.set_owner" => {
+            let p: SetOwnerParams = parse_params(params, "client.set_owner")?;
+            connection.set_desktop_owner(state, p.owner);
+            Ok(json!({ "ok": true }))
+        }
+        "client.clear_owner" => {
+            connection.clear_desktop_owner(state);
+            Ok(json!({ "ok": true }))
+        }
+        "scheduler.wake" => {
+            state.scheduler_wake.notify_one();
+            Ok(json!({ "woken": true }))
+        }
+        "server.shutdown" => {
+            state.shutdown.cancel();
+            Ok(json!({ "shuttingDown": true }))
         }
         "read" => {
             let p: ReadParams = parse_params(params, "read")?;
@@ -414,7 +513,14 @@ async fn dispatch_method(
                         || tool.name.len() > 64
                         || matches!(
                             tool.name.as_str(),
-                            "read_file" | "files" | "search" | "git_summary"
+                            "read_file"
+                                | "files"
+                                | "search"
+                                | "git_summary"
+                                | "list_directory"
+                                | "outline"
+                                | "find_definition"
+                                | "find_references"
                         )
                         || tool.parameters["type"] != "object"
                         || p.broker_tools[..i]
@@ -444,13 +550,34 @@ async fn dispatch_method(
                 messages: p.messages,
                 tools: executor.specs(),
             };
+            state
+                .active_foreground_turns
+                .fetch_add(1, Ordering::Relaxed);
+            let fg_counter = state.active_foreground_turns.clone();
+            let fg_wake = state.scheduler_wake.clone();
             tokio::spawn(async move {
-                let _ = run_turn(
+                struct ForegroundTurnGuard {
+                    counter: Arc<AtomicUsize>,
+                    wake: Arc<tokio::sync::Notify>,
+                }
+                impl Drop for ForegroundTurnGuard {
+                    fn drop(&mut self) {
+                        if self.counter.fetch_sub(1, Ordering::Relaxed) == 1 {
+                            self.wake.notify_one();
+                        }
+                    }
+                }
+                let _fg_guard = ForegroundTurnGuard {
+                    counter: fg_counter,
+                    wake: fg_wake,
+                };
+                let _ = run_turn_with_steer(
                     &http,
                     request,
                     &executor,
                     |event| connection.send(json!({ "event": "turn.event", "data": event })),
                     run.cancel.clone(),
+                    Some(run.steer.clone()),
                 )
                 .await;
             });
@@ -460,6 +587,13 @@ async fn dispatch_method(
             let p: TurnStopParams = parse_params(params, "turn.stop")?;
             let stopped = connection.stop(&p.run_id);
             Ok(json!({ "stopped": stopped }))
+        }
+        "turn.steer" => {
+            let p: TurnSteerParams = parse_params(params, "turn.steer")?;
+            let steered = connection
+                .steer(&p.run_id, p.text)
+                .map_err(|message| ("invalid_params", message.into()))?;
+            Ok(json!({ "steered": steered }))
         }
         "provider.probe" => {
             let provider: ProviderConfig = parse_params(params, "provider.probe")?;
@@ -545,7 +679,19 @@ async fn dispatch_method(
         "tasks.create" => {
             let p: TaskCreateParams = parse_params(params, "tasks.create")?;
             let result = with_db(&state.db, "tasks_create_failed", move |db| {
-                db.create_task(p.title, p.prompt, p.project, p.schedule, p.request_id)
+                db.create_task_with_options(
+                    p.title,
+                    p.prompt,
+                    p.project,
+                    p.schedule,
+                    p.request_id,
+                    p.owner,
+                    p.provider,
+                    p.priority,
+                    p.run_after_quit,
+                    p.scheduled_for,
+                    None,
+                )
             })
             .await?;
             if result.created {
@@ -554,11 +700,37 @@ async fn dispatch_method(
                     "tasks.changed",
                     json!({"revision":result.revision, "taskId": result.task.id}),
                 );
+                state.scheduler_wake.notify_one();
             }
             Ok(json!(result))
         }
+        "tasks.cancel" => {
+            let p: TaskCancelParams = parse_params(params, "tasks.cancel")?;
+            let interrupted = state.cancel_active_task(&p.id);
+            let (task, revision) = with_db(&state.db, "tasks_cancel_failed", move |db| {
+                db.transition_task_with_kind(
+                    &p.id,
+                    TaskStatus::Cancelled,
+                    p.expected_revision,
+                    None,
+                    None,
+                    Some("cancelled".into()),
+                )
+            })
+            .await?;
+            emit_event(
+                state,
+                "tasks.changed",
+                json!({"revision": revision, "taskId": task.id, "status": "cancelled"}),
+            );
+            state.scheduler_wake.notify_one();
+            Ok(json!({ "revision": revision, "task": task, "interrupted": interrupted }))
+        }
         "tasks.update" => {
             let p: TaskTransitionParams = parse_params(params, "tasks.update")?;
+            if p.status == TaskStatus::Cancelled {
+                state.cancel_active_task(&p.id);
+            }
             let (task, revision) = with_db(&state.db, "tasks_update_failed", move |db| {
                 db.transition_task(&p.id, p.status, p.expected_revision, p.result, p.error)
             })
@@ -568,6 +740,7 @@ async fn dispatch_method(
                 "tasks.changed",
                 json!({"revision":revision, "taskId": task.id}),
             );
+            state.scheduler_wake.notify_one();
             Ok(json!({ "revision": revision, "task": task }))
         }
         "tasks.clear_completed" => {
@@ -586,27 +759,127 @@ async fn dispatch_method(
                 with_db(&state.db, "routines_list_failed", |db| db.list_routines()).await?;
             Ok(json!({ "routines": routines }))
         }
+        "routines.runs" => {
+            let p: RoutineRunsParams = parse_params(params, "routines.runs")?;
+            let runs = with_db(&state.db, "routines_runs_failed", move |db| {
+                db.list_routine_runs(&p.id, p.limit)
+            })
+            .await?;
+            Ok(json!({ "runs": runs }))
+        }
         "routines.create" => {
             let p: RoutineCreateParams = parse_params(params, "routines.create")?;
             let routine = with_db(&state.db, "routines_create_failed", move |db| {
-                db.create_routine(
+                db.create_routine_with_options(
                     p.title,
                     p.prompt,
                     p.project,
+                    p.owner,
                     p.schedule,
                     p.timezone,
                     p.missed_run_policy,
+                    p.provider,
+                    p.run_after_quit,
                 )
             })
             .await?;
+            emit_event(
+                state,
+                "routines.changed",
+                json!({ "routineId": routine.id }),
+            );
+            state.scheduler_wake.notify_one();
             Ok(serde_json::to_value(routine).unwrap_or(Value::Null))
         }
+        "routines.pause" => {
+            let p: RoutineIdParams = parse_params(params, "routines.pause")?;
+            let routine_id = p.id.clone();
+            let updated = with_db(&state.db, "routines_pause_failed", move |db| {
+                let updated = db.set_routine_enabled(&p.id, false)?;
+                if updated.is_some() {
+                    let _ = db.cancel_routine_queued_tasks(&p.id)?;
+                }
+                Ok(updated)
+            })
+            .await?
+            .ok_or_else(|| ("not_found", "routine not found".into()))?;
+            if p.cancel_active {
+                state.cancel_active_routine_tasks(&routine_id);
+            }
+            emit_event(
+                state,
+                "routines.changed",
+                json!({ "routineId": updated.id }),
+            );
+            state.scheduler_wake.notify_one();
+            Ok(serde_json::to_value(updated).unwrap_or(Value::Null))
+        }
+        "routines.resume" => {
+            let p: RoutineIdParams = parse_params(params, "routines.resume")?;
+            let updated = with_db(&state.db, "routines_resume_failed", move |db| {
+                db.set_routine_enabled(&p.id, true)
+            })
+            .await?
+            .ok_or_else(|| ("not_found", "routine not found".into()))?;
+            emit_event(
+                state,
+                "routines.changed",
+                json!({ "routineId": updated.id }),
+            );
+            state.scheduler_wake.notify_one();
+            Ok(serde_json::to_value(updated).unwrap_or(Value::Null))
+        }
+        "routines.run" => {
+            let p: RoutineIdParams = parse_params(params, "routines.run")?;
+            let created = with_db(&state.db, "routines_run_failed", move |db| {
+                db.trigger_routine_now(&p.id)
+            })
+            .await?;
+            emit_event(
+                state,
+                "tasks.changed",
+                json!({ "revision": created.revision, "taskId": created.task.id }),
+            );
+            emit_event(
+                state,
+                "routines.changed",
+                json!({ "routineId": created.task.routine_id }),
+            );
+            state.scheduler_wake.notify_one();
+            Ok(json!(created))
+        }
+        "routines.preview" => {
+            let p: RoutinePreviewParams = parse_params(params, "routines.preview")?;
+            let rule = crate::schedule::ScheduleRule::parse(
+                &p.schedule,
+                &p.timezone,
+                &p.missed_run_policy,
+            )
+            .map_err(|msg| ("invalid_params", msg))?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let next_runs = rule
+                .preview(now, p.count)
+                .map_err(|msg| ("invalid_params", msg))?;
+            Ok(json!({ "rule": rule, "nextRuns": next_runs }))
+        }
         "routines.delete" => {
-            let p: RoutineDeleteParams = parse_params(params, "routines.delete")?;
+            let p: RoutineIdParams = parse_params(params, "routines.delete")?;
+            let id = p.id.clone();
             let deleted = with_db(&state.db, "routines_delete_failed", move |db| {
+                let _ = db.cancel_routine_queued_tasks(&p.id)?;
                 db.delete_routine(&p.id)
             })
             .await?;
+            if p.cancel_active {
+                state.cancel_active_routine_tasks(&id);
+            }
+            if deleted {
+                emit_event(state, "routines.changed", json!({ "routineId": id }));
+                state.scheduler_wake.notify_one();
+            }
             Ok(json!({ "deleted": deleted }))
         }
         "history.save" => {

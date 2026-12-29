@@ -33,6 +33,9 @@ func TestLastDesktopCloseInterruptsAnActiveTask(t *testing.T) {
 	if _, err := h.Open(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := h.Account(t.Context(), h.space.version, "local", "en"); err != nil {
+		t.Fatal(err)
+	}
 	other := New(h.runtime, Dialogs{})
 	t.Cleanup(other.Close)
 	if _, err := other.Open(t.Context()); err != nil {
@@ -42,7 +45,7 @@ func TestLastDesktopCloseInterruptsAnActiveTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := savedTask{Owner: "guest", Task: Task{ID: randomID(), Status: taskQueued}}
+	item := savedTask{Owner: h.auth.owner(), Task: Task{ID: randomID(), Status: taskQueued}}
 	if err := store.edit(func(q *queue) (bool, error) { q.Items = []savedTask{item}; return true, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +164,7 @@ func TestTaskWindowTransitionIsSerializedWithClaims(t *testing.T) {
 	switchAccount := func(v viewer, status string) {
 		epoch := h.auth.info.Epoch
 		h.auth.installViewer(v, status, "", "")
-		h.resetAccountIfChanged(epoch)
+		h.activateAccount(epoch, false)
 	}
 	switchAccount(viewer{owner: "other"}, "signedIn")
 	if h.taskWindow == nil || h.taskWindow.owner != "other" || d.mayContinue(item) {
@@ -171,7 +174,7 @@ func TestTaskWindowTransitionIsSerializedWithClaims(t *testing.T) {
 	if h.taskWindow != nil {
 		t.Fatal("unverified session acquired a window")
 	}
-	switchAccount(viewer{}, "guest")
+	switchAccount(viewer{owner: legacyLocalOwner}, accountLocal)
 	if h.taskWindow == nil || d.mayContinue(item) {
 		t.Fatal("reopening restored interrupted work")
 	}

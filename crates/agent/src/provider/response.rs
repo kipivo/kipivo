@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::{MAX_REPLY_BYTES, failure_kind};
 use crate::masking::SecretVault;
+use crate::runaway::RunawayDetector;
 use crate::types::{ContentPart, Message, ProviderApi, Role, Usage};
 
 const MAX_TOOL_BYTES: usize = MAX_REPLY_BYTES + 64 * 1024;
@@ -15,6 +16,25 @@ struct PendingCall {
     id: String,
     name: String,
     arguments: String,
+    runaway: RunawayDetector,
+}
+
+impl PendingCall {
+    fn push_arguments(&mut self, delta: &str) -> Result<(), String> {
+        if delta.is_empty() {
+            return Ok(());
+        }
+        self.arguments.push_str(delta);
+        if self.runaway.push(delta).is_some() {
+            let tool = if self.name.is_empty() {
+                "tool"
+            } else {
+                self.name.as_str()
+            };
+            return Err(format!("runaway repeating tool arguments for {tool}"));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -113,9 +133,7 @@ impl Completion {
             entry
                 .name
                 .push_str(call["function"]["name"].as_str().unwrap_or_default());
-            entry
-                .arguments
-                .push_str(call["function"]["arguments"].as_str().unwrap_or_default());
+            entry.push_arguments(call["function"]["arguments"].as_str().unwrap_or_default())?;
         }
         Ok(())
     }
@@ -174,11 +192,11 @@ impl Completion {
                         .calls
                         .get_mut(&index(v))
                         .ok_or("unexpected tool arguments")?;
-                    call.arguments.push_str(
+                    call.push_arguments(
                         delta["partial_json"]
                             .as_str()
                             .ok_or("invalid tool arguments")?,
-                    );
+                    )?;
                 }
                 _ => {}
             },

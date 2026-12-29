@@ -48,6 +48,7 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 	required := map[string]bool{
 		"kipivo/internal/agent":    true,
 		"kipivo/internal/browser":  true,
+		"kipivo/internal/command":  true,
 		"kipivo/internal/corews":   true,
 		"kipivo/internal/desktop":  true,
 		"kipivo/internal/host":     true,
@@ -74,9 +75,9 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 				if name != "kipivo/internal/i18n" {
 					t.Errorf("%s must use the typed internal/i18n catalog", name)
 				}
-			case "kipivo/internal/schedule", "kipivo/internal/terminal":
+			case "kipivo/internal/command", "kipivo/internal/schedule", "kipivo/internal/terminal":
 				if name != "kipivo/internal/host" {
-					t.Errorf("%s must go through host for scheduling and terminal access, found %s", name, dep)
+					t.Errorf("%s must go through host for command discovery, scheduling and terminal access, found %s", name, dep)
 				}
 			}
 		}
@@ -97,6 +98,13 @@ func TestRuntimeStaysBehindWindowPackage(t *testing.T) {
 			for _, dep := range imports {
 				if strings.HasPrefix(dep, "kipivo/internal/") || strings.HasPrefix(dep, "github.com/egoist/mygo") {
 					t.Errorf("%s must stay independent of desktop state and the WebView runtime: %s", name, dep)
+				}
+			}
+		case "kipivo/internal/command":
+			for _, dep := range imports {
+				root, _, _ := strings.Cut(dep, "/")
+				if dep == "os/exec" || root == "kipivo" || root == "net" || root == "syscall" || strings.Contains(root, ".") {
+					t.Errorf("internal/command must stay metadata-only and stdlib-only, found %s", dep)
 				}
 			}
 		case "kipivo/internal/desktop":

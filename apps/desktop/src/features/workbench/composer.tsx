@@ -337,7 +337,12 @@ export function Composer({
             ? t.readyModEnter
             : t.ready;
   function submit() {
-    if (!draft.trim() || busy || over) return;
+    if (!draft.trim() || over) return;
+    if (pending) {
+      if (!stopping) void app.steer();
+      return;
+    }
+    if (busy) return;
     void app.send();
   }
   const statusNotice = over
@@ -440,17 +445,30 @@ export function Composer({
             </kbd>
           )}
           {pending ? (
-            <button
-              type="button"
-              className="send stop"
-              aria-label={t.stop}
-              title={stopping ? t.stopping : t.stop}
-              disabled={stopping}
-              data-test="stop"
-              onClick={() => void app.stop()}
-            >
-              <Square size={13} fill="currentColor" />
-            </button>
+            <>
+              {!stopping && draft.trim() && !over && (
+                <button
+                  className="send"
+                  type="submit"
+                  data-test="steer"
+                  title={`${t.send} (${modEnter ? "⌘↵" : "↵"})`}
+                  aria-label={t.send}
+                >
+                  <ArrowUp size={19} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="send stop"
+                aria-label={t.stop}
+                title={stopping ? t.stopping : t.stop}
+                disabled={stopping}
+                data-test="stop"
+                onClick={() => void app.stop()}
+              >
+                <Square size={13} fill="currentColor" />
+              </button>
+            </>
           ) : (
             <button
               className="send"

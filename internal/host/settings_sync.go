@@ -94,7 +94,7 @@ func (h *Host) applyRemotePreferences(local UserSettings, remote remotePreferenc
 		h.space.settingsSync = "error"
 		return
 	}
-	store, err := h.runtime.settingsStore()
+	store, err := h.settingsStore()
 	if err != nil || store.save(merged) != nil {
 		h.space.settingsSync = "error"
 		return
@@ -114,7 +114,7 @@ func (h *Host) pushLocalPreferences(ctx context.Context, local UserSettings) {
 	}
 	if ts := parseRemoteTimestamp(pushed.UpdatedAt); ts > 0 {
 		local.UpdatedAt = ts
-		if store, storeErr := h.runtime.settingsStore(); storeErr == nil {
+		if store, storeErr := h.settingsStore(); storeErr == nil {
 			_ = store.save(local)
 		}
 		h.space.settings = local
@@ -123,7 +123,7 @@ func (h *Host) pushLocalPreferences(ctx context.Context, local UserSettings) {
 }
 
 func (h *Host) persistAndPushSettings(ctx context.Context, next UserSettings) error {
-	store, err := h.runtime.settingsStore()
+	store, err := h.settingsStore()
 	if err != nil {
 		return err
 	}

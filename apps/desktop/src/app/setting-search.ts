@@ -31,6 +31,12 @@ export function settingResults(t: Labels, query: string) {
     ["models", t.models, "", "api key provider 模型 连接 服务商 openai"],
     ["agent", t.localTools, "tools", "local tools codex pi cli 本地工具 命令行"],
     ["agent", "ACP", "acp", "external agent acp 外部智能体"],
+    [
+      "agent",
+      t.commandSearchDirs,
+      "commandSearchDirs",
+      "command search path bin directory folder 命令 搜索 目录 路径",
+    ],
     ["data", t.history, "history", "history 历史记录"],
     ["data", t.sectionBackup, "backup", "backup export import 备份 导出 导入"],
     ["data", t.localSetup, "localSetup", localSetupKeywords.join(" ")],

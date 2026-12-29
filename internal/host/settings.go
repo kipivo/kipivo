@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	cmdresolve "kipivo/internal/command"
 	"kipivo/internal/corews"
 )
 
@@ -22,17 +23,18 @@ const (
 // UserSettings holds desktop user preferences. The six portable fields
 // (locale, theme, sendKey, expandTools, terminalFontSize, customInstructions)
 // can sync with a signed-in Kipivo account. Local-only fields (defaultSource,
-// terminalShell) stay on this computer.
+// terminalShell, commandSearchDirs) stay on this computer.
 type UserSettings struct {
-	Locale             string `json:"locale"`
-	Theme              string `json:"theme"`
-	DefaultSource      string `json:"defaultSource"`
-	SendKey            string `json:"sendKey"`
-	ExpandTools        bool   `json:"expandTools"`
-	TerminalShell      string `json:"terminalShell"`
-	TerminalFontSize   int    `json:"terminalFontSize"`
-	CustomInstructions string `json:"customInstructions"`
-	UpdatedAt          int64  `json:"updatedAt"`
+	Locale             string   `json:"locale"`
+	Theme              string   `json:"theme"`
+	DefaultSource      string   `json:"defaultSource"`
+	SendKey            string   `json:"sendKey"`
+	ExpandTools        bool     `json:"expandTools"`
+	TerminalShell      string   `json:"terminalShell"`
+	TerminalFontSize   int      `json:"terminalFontSize"`
+	CustomInstructions string   `json:"customInstructions"`
+	CommandSearchDirs  []string `json:"commandSearchDirs,omitempty"`
+	UpdatedAt          int64    `json:"updatedAt"`
 }
 
 type ShellOption struct {
@@ -162,6 +164,10 @@ func normalizeSettings(in UserSettings) (UserSettings, error) {
 	if !validInstructions(trimmed) {
 		return UserSettings{}, errInvalid
 	}
+	searchDirs, ok := cmdresolve.NormalizeExtraDirs(in.CommandSearchDirs)
+	if !ok {
+		return UserSettings{}, errInvalid
+	}
 	out := UserSettings{
 		Locale:             locale,
 		Theme:              theme,
@@ -171,6 +177,7 @@ func normalizeSettings(in UserSettings) (UserSettings, error) {
 		TerminalShell:      shellChoice,
 		TerminalFontSize:   fontSize,
 		CustomInstructions: trimmed,
+		CommandSearchDirs:  searchDirs,
 	}
 	if in.UpdatedAt > 0 {
 		out.UpdatedAt = in.UpdatedAt
@@ -181,6 +188,20 @@ func normalizeSettings(in UserSettings) (UserSettings, error) {
 type settingsStore struct {
 	path string
 	ws   *corews.Client
+}
+
+// The Rust settings mirror belongs to the local desktop profile. A cloud
+// session has its own cache so a newer local custom prompt is never pushed
+// to an account merely because the user chose to sign in.
+func (h *Host) settingsStore() (settingsStore, error) {
+	if h.auth.info.Status == accountSignedIn {
+		dir, err := h.runtime.privateDir("preferences")
+		if err != nil {
+			return settingsStore{}, err
+		}
+		return settingsStore{path: filepath.Join(dir, h.auth.owner()+".json")}, nil
+	}
+	return h.runtime.settingsStore()
 }
 
 func (r Runtime) settingsStore() (settingsStore, error) {
@@ -202,9 +223,12 @@ func (store settingsStore) load() (UserSettings, error) {
 	if json.Unmarshal(raw, &loaded) != nil {
 		return defaultUserSettings(), errStore
 	}
-	// Reset stale shell choices on cross-OS copies without rejecting the whole file.
+	// Reset stale shell choices or cross-OS search dirs without rejecting the whole file.
 	if !validShellChoice(loaded.TerminalShell) {
 		loaded.TerminalShell = ""
+	}
+	if _, ok := cmdresolve.NormalizeExtraDirs(loaded.CommandSearchDirs); !ok {
+		loaded.CommandSearchDirs = nil
 	}
 	return normalizeSettings(loaded)
 }
@@ -231,7 +255,7 @@ func (store settingsStore) save(next UserSettings) error {
 }
 
 func (h *Host) loadLocalSettings() {
-	store, err := h.runtime.settingsStore()
+	store, err := h.settingsStore()
 	if err != nil {
 		h.space.settings = defaultUserSettings()
 		h.space.settingsSync = "local"
@@ -243,16 +267,37 @@ func (h *Host) loadLocalSettings() {
 		h.space.settingsSync = "error"
 		return
 	}
+	if !h.auth.ready() {
+		appearance := defaultUserSettings()
+		appearance.Locale, appearance.Theme = loaded.Locale, loaded.Theme
+		h.space.settings = appearance
+		h.space.settingsSync = h.baseSyncStatus()
+		return
+	}
+	if h.auth.info.Status == accountSignedIn && loaded.UpdatedAt == 0 {
+		// A new account starts with this device's appearance and tool
+		// choices. Its portable settings are populated by the account.
+		if device, err := h.runtime.settingsStore(); err == nil {
+			if base, err := device.load(); err == nil {
+				loaded.Locale, loaded.Theme = base.Locale, base.Theme
+				loaded.DefaultSource, loaded.TerminalShell = base.DefaultSource, base.TerminalShell
+				loaded.CommandSearchDirs = append([]string(nil), base.CommandSearchDirs...)
+			}
+		}
+	}
 	h.space.settings = loaded
 	h.space.settingsSync = h.baseSyncStatus()
-	if h.runtime.ws != nil {
+	if store.ws != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		var fromDB UserSettings
-		if err := h.runtime.ws.Call(ctx, "settings.get", map[string]any{}, &fromDB); err == nil {
+		if err := store.ws.Call(ctx, "settings.get", map[string]any{}, &fromDB); err == nil {
 			if fromDB.UpdatedAt > loaded.UpdatedAt {
 				if !validShellChoice(fromDB.TerminalShell) {
 					fromDB.TerminalShell = ""
+				}
+				if _, ok := cmdresolve.NormalizeExtraDirs(fromDB.CommandSearchDirs); !ok {
+					fromDB.CommandSearchDirs = nil
 				}
 				if normalized, normErr := normalizeSettings(fromDB); normErr == nil {
 					h.space.settings = normalized
@@ -260,7 +305,7 @@ func (h *Host) loadLocalSettings() {
 				}
 			}
 		}
-		_ = h.runtime.ws.Call(ctx, "settings.set", loaded, nil)
+		_ = store.ws.Call(ctx, "settings.set", loaded, nil)
 	}
 }
 
@@ -300,6 +345,9 @@ func (h *Host) ImportSettings(ctx context.Context, rev int, raw string) (State, 
 		}
 		if !validShellChoice(parsed.TerminalShell) {
 			parsed.TerminalShell = ""
+		}
+		if _, ok := cmdresolve.NormalizeExtraDirs(parsed.CommandSearchDirs); !ok {
+			parsed.CommandSearchDirs = nil
 		}
 		next, err := normalizeSettings(parsed)
 		if err != nil {

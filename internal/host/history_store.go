@@ -37,11 +37,15 @@ type historyManifest struct {
 type historyStore struct{ path string }
 
 func (h *Host) historyStore() (historyStore, error) {
-	dir, err := h.runtime.privateDir("history")
+	return h.runtime.historyStoreFor(h.auth.owner())
+}
+
+func (r Runtime) historyStoreFor(owner string) (historyStore, error) {
+	dir, err := r.privateDir("history")
 	if err != nil {
 		return historyStore{}, err
 	}
-	return historyStore{path: filepath.Join(dir, h.auth.owner()+".json")}, nil
+	return historyStore{path: filepath.Join(dir, owner+".json")}, nil
 }
 
 func (store historyStore) shardsDir() string {
@@ -67,54 +71,75 @@ func (store historyStore) load() (history, error) {
 	if err != nil {
 		return history{}, err
 	}
+
+	out := history{version: fingerprint(raw), enabled: raw != nil}
+	err = store.visitProjects(raw, func(project savedProject) bool {
+		out.Projects = append(out.Projects, project)
+		return true
+	})
+	if err != nil {
+		return history{}, err
+	}
+	return out, nil
+}
+
+// Callers checking whether an import is available can stop after the first
+// matching project without loading all of a profile's saved conversations.
+func (store historyStore) visitProjects(raw []byte, visit func(savedProject) bool) error {
 	if raw == nil {
-		return history{version: fingerprint(nil)}, nil
+		return nil
 	}
 	var probe struct {
 		Format int `json:"format"`
 	}
 	if json.Unmarshal(raw, &probe) != nil {
-		return history{}, errStore
+		return errStore
 	}
 	switch probe.Format {
 	case 0:
 		var legacy library
 		if json.Unmarshal(raw, &legacy) != nil {
-			return history{}, errStore
+			return errStore
 		}
-		return history{library: legacy, enabled: true, version: fingerprint(raw)}, nil
+		for _, p := range legacy.Projects {
+			if !visit(p) {
+				break
+			}
+		}
+		return nil
 	case historyFormatV2:
 		if len(raw) > maxManifestBytes {
-			return history{}, errStore
+			return errStore
 		}
 		var manifest historyManifest
 		if json.Unmarshal(raw, &manifest) != nil {
-			return history{}, errStore
+			return errStore
 		}
-		var lib library
 		var totalBytes int64
 		for _, entry := range manifest.Projects {
 			shardFile, ok := store.shardPath(entry.Shard)
 			if !ok || !validShardName.MatchString(entry.Digest) {
-				return history{}, errStore
+				return errStore
 			}
 			shardRaw, err := loadPrivate(shardFile, maxLibrary-totalBytes)
 			if err != nil || shardRaw == nil || fingerprint(shardRaw) != entry.Digest {
-				return history{}, errStore
+				return errStore
 			}
 			totalBytes += int64(len(shardRaw))
 			if totalBytes > maxLibrary {
-				return history{}, errStore
+				return errStore
 			}
 			var proj savedProject
-			if json.Unmarshal(shardRaw, &proj) != nil {
-				return history{}, errStore
+			if json.Unmarshal(shardRaw, &proj) != nil || proj.projectRef != entry.projectRef {
+				return errStore
 			}
-			lib.Projects = append(lib.Projects, proj)
+			if !visit(proj) {
+				break
+			}
 		}
-		return history{library: lib, enabled: true, version: fingerprint(raw)}, nil
+		return nil
 	default:
-		return history{}, errStore
+		return errStore
 	}
 }
 
@@ -167,10 +192,12 @@ func (store historyStore) update(expected string, next *library) (string, error)
 	if raw != nil {
 		_ = json.Unmarshal(raw, &prevManifest)
 	}
-	existingDigests := make(map[string]string, len(prevManifest.Projects))
+	previous := make(map[string]historyManifestEntry, len(prevManifest.Projects))
+	inUse := make(map[string]bool, len(prevManifest.Projects))
 	if prevManifest.Format == historyFormatV2 {
 		for _, item := range prevManifest.Projects {
-			existingDigests[item.Shard] = item.Digest
+			previous[item.Key] = item
+			inUse[item.Shard] = true
 		}
 	}
 
@@ -185,9 +212,20 @@ func (store historyStore) update(expected string, next *library) (string, error)
 		Projects: make([]historyManifestEntry, 0, len(next.Projects)),
 	}
 	keepShards := make(map[string]bool, len(next.Projects))
+	seenKeys := make(map[string]bool, len(next.Projects))
+	var staged []string
+	defer func() {
+		for _, path := range staged {
+			_ = os.Remove(path)
+		}
+	}()
 	var totalBytes int64
 
 	for _, proj := range next.Projects {
+		if seenKeys[proj.Key] {
+			return "", errStore
+		}
+		seenKeys[proj.Key] = true
 		shardData, err := json.Marshal(proj)
 		if err != nil {
 			return "", errStore
@@ -196,17 +234,25 @@ func (store historyStore) update(expected string, next *library) (string, error)
 		if totalBytes > maxLibrary {
 			return "", errStore
 		}
+		// A multi-project import may fail after its first write. Never overwrite
+		// a live shard until the new manifest commits the entire library.
+		digest := fingerprint(shardData)
 		shard := shardKeyForProject(proj)
-		if keepShards[shard] {
+		old := previous[proj.Key]
+		if old.Digest == digest {
+			shard = old.Shard
+		} else if inUse[shard] {
+			shard = digest
+		}
+		if keepShards[shard] || (inUse[shard] && old.Digest != digest) {
 			return "", errStore
 		}
 		keepShards[shard] = true
-		digest := fingerprint(shardData)
 		shardFile, ok := store.shardPath(shard)
 		if !ok {
 			return "", errStore
 		}
-		needWrite := existingDigests[shard] != digest
+		needWrite := old.Digest != digest
 		if !needWrite {
 			if info, err := os.Lstat(shardFile); err != nil || !info.Mode().IsRegular() {
 				needWrite = true
@@ -215,6 +261,9 @@ func (store historyStore) update(expected string, next *library) (string, error)
 		if needWrite {
 			if atomicFile(shardFile, shardData) != nil {
 				return "", errStore
+			}
+			if !inUse[shard] {
+				staged = append(staged, shardFile)
 			}
 		}
 		manifest.Projects = append(manifest.Projects, historyManifestEntry{
@@ -228,6 +277,7 @@ func (store historyStore) update(expected string, next *library) (string, error)
 	if err != nil || len(manifestData) > maxManifestBytes || atomicFile(store.path, manifestData) != nil {
 		return "", errStore
 	}
+	staged = nil
 
 	if entries, err := os.ReadDir(store.shardsDir()); err == nil {
 		for _, entry := range entries {

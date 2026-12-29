@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"kipivo/internal/sysproxy"
 )
 
 var (
@@ -98,9 +100,16 @@ type deviceResult struct {
 	delay  time.Duration
 }
 
+var desktopHTTPTransport = func() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = sysproxy.ProxyFunc
+	return tr
+}()
+
 func desktopHTTPClient(timeout time.Duration) http.Client {
 	return http.Client{
 		Timeout:       timeout,
+		Transport:     desktopHTTPTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

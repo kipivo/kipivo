@@ -6,18 +6,27 @@ import (
 	"time"
 )
 
-// AccountInfo is the entire public account surface. Both codes used as
-// credentials, session identifiers and file paths remain in the host.
+const (
+	accountSetup    = "setup"
+	accountLocal    = "local"
+	accountSignedIn = "signedIn"
+	accountOffline  = "offline"
+)
+
+// AccountInfo exposes the short approval code. Device credentials, session
+// identifiers, owner keys and storage paths remain in the host.
 type AccountInfo struct {
-	Origin  string `json:"origin"`
-	Status  string `json:"status"`
-	Name    string `json:"name"`
-	Email   string `json:"email"`
-	Code    string `json:"code"`
-	Expires int64  `json:"expires"`
-	Next    int64  `json:"next"`
-	Note    string `json:"note"`
-	Epoch   int    `json:"epoch"`
+	Origin          string `json:"origin"`
+	Status          string `json:"status"`
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	Code            string `json:"code"`
+	Expires         int64  `json:"expires"`
+	Next            int64  `json:"next"`
+	Note            string `json:"note"`
+	Epoch           int    `json:"epoch"`
+	HasLocalHistory bool   `json:"hasLocalHistory"`
+	HasLocalTasks   bool   `json:"hasLocalTasks"`
 }
 type deviceAccount struct {
 	dialogs   Dialogs
@@ -33,7 +42,7 @@ func (a *deviceAccount) public() AccountInfo {
 	v := a.info
 	v.Origin = string(a.site)
 	if v.Status == "" {
-		v.Status = "guest"
+		v.Status = accountSetup
 	}
 	if flow := a.flow.Load(); flow != nil && flow.code != "" {
 		v.Code = flow.code
@@ -54,16 +63,21 @@ func (a *deviceAccount) reset() {
 }
 
 func (a *deviceAccount) owner() string {
-	if a.accountID != "" {
-		return a.accountID
+	if !a.ready() {
+		return ""
 	}
-	return "guest"
+	return a.accountID
 }
 
-func (a *deviceAccount) offline() bool { return a.info.Status == "offline" }
+func (a *deviceAccount) offline() bool { return a.info.Status == accountOffline }
+
+func (a *deviceAccount) ready() bool {
+	return a.accountID != "" && (a.info.Status == accountLocal || a.info.Status == accountSignedIn)
+}
+
 func (a *deviceAccount) installViewer(v viewer, status, token, note string) {
 	epoch := a.info.Epoch
-	change := a.accountID != v.owner || a.offline() != (status == "offline")
+	change := a.accountID != v.owner || a.info.Status != status
 	if change {
 		epoch++
 	}
@@ -73,31 +87,42 @@ func (a *deviceAccount) installViewer(v viewer, status, token, note string) {
 }
 
 func (a *deviceAccount) refresh(ctx context.Context) {
-	if a.site == "" {
-		return
-	}
-	token, err := a.readToken()
+	token, local, err := a.selection()
 	if err != nil {
-		a.installViewer(viewer{}, "offline", "", "storage")
+		a.installViewer(viewer{}, accountOffline, "", "storage")
 		return
 	}
 	if token == "" {
-		a.installViewer(viewer{}, "guest", "", "")
+		if local.Selected {
+			a.installViewer(viewer{owner: local.owner()}, accountLocal, "", "")
+		} else {
+			a.installViewer(viewer{}, accountSetup, "", "")
+		}
 		return
 	}
 	v, err := a.site.verify(ctx, token)
-	if err == errRevoked && a.replaceToken(token, "") == nil {
-		a.installViewer(viewer{}, "guest", "", "revoked")
+	if err == errRevoked {
+		a.discardRevoked(token)
 		return
 	}
 	a.applyVerification(token, v, err)
+}
+
+// A revoked session cannot retain its workspace even if another window
+// replaced the file in the meantime. Never remove the replacement token.
+func (a *deviceAccount) discardRevoked(token string) {
+	if a.replaceToken(token, "") != nil {
+		a.installViewer(viewer{}, accountOffline, "", "storage")
+		return
+	}
+	a.installViewer(viewer{}, accountSetup, "", "revoked")
 }
 
 // Ignore an HTTP response for a token another window has already replaced.
 func (a *deviceAccount) applyVerification(token string, v viewer, err error) {
 	latest, readErr := a.readToken()
 	if readErr != nil || latest != token {
-		a.installViewer(viewer{}, "offline", "", "storage")
+		a.installViewer(viewer{}, accountOffline, "", "storage")
 		return
 	}
 	if err != nil {
@@ -105,10 +130,10 @@ func (a *deviceAccount) applyVerification(token string, v viewer, err error) {
 			a.info.Note = "retry"
 			return
 		}
-		a.installViewer(viewer{}, "offline", token, "retry")
+		a.installViewer(viewer{}, accountOffline, token, "retry")
 		return
 	}
-	a.installViewer(v, "signedIn", token, "")
+	a.installViewer(v, accountSignedIn, token, "")
 }
 
 func (a *deviceAccount) visitCode(f *deviceFlow) {
@@ -172,11 +197,14 @@ func (a *deviceAccount) finishLogin(ctx context.Context, flow *deviceFlow, token
 		a.info.Note = "storage"
 		return
 	}
-	a.installViewer(v, "signedIn", token, "")
+	a.installViewer(v, accountSignedIn, token, "")
 }
 
 func (a *deviceAccount) apply(ctx context.Context, action, locale string) error {
-	if a.site == "" {
+	if action == "local" {
+		return a.selectLocal(ctx)
+	}
+	if a.site == "" && action != "refresh" {
 		return errAccount
 	}
 	f := a.flow.Load()
@@ -210,11 +238,11 @@ func (a *deviceAccount) begin(ctx context.Context, locale string) error {
 	// Reserve the flow before the modal and HTTP request. Open or Close can
 	// invalidate this reservation even before the issuer returns a code.
 	pending := &deviceFlow{}
-	if a.accountID != "" || a.offline() || !a.flow.CompareAndSwap(nil, pending) {
+	if (a.info.Status != accountSetup && a.info.Status != accountLocal) || !a.flow.CompareAndSwap(nil, pending) {
 		return errInvalid
 	}
 	defer a.flow.CompareAndSwap(pending, nil)
-	if !a.dialogs.Confirm(ctx, "signin", locale, string(a.site), "") || ctx.Err() != nil {
+	if a.dialogs.Confirm == nil || !a.dialogs.Confirm(ctx, "signin", locale, string(a.site), "") || ctx.Err() != nil {
 		return nil
 	}
 	return a.issueCode(ctx, pending)
@@ -243,7 +271,7 @@ func (a *deviceAccount) signOut(ctx context.Context, locale string) error {
 	if a.flow.Load() != nil || a.token == "" {
 		return errAccount
 	}
-	if !a.dialogs.Confirm(ctx, "signout", locale, string(a.site), "") || ctx.Err() != nil {
+	if a.dialogs.Confirm == nil || !a.dialogs.Confirm(ctx, "signout", locale, string(a.site), "") || ctx.Err() != nil {
 		return nil
 	}
 	previous := a.token
@@ -256,31 +284,73 @@ func (a *deviceAccount) signOut(ctx context.Context, locale string) error {
 	if !a.site.revoke(previous) {
 		note = "revokeFailed"
 	}
-	a.installViewer(viewer{}, "guest", "", note)
+	a.installViewer(viewer{}, accountSetup, "", note)
 	return nil
 }
+
+// Account remains available while the workspace is locked. It is the only
+// mutating operation permitted before the user has chosen an identity.
 func (h *Host) Account(ctx context.Context, rev int, action, locale string) (State, error) {
-	return h.change(rev, func() error {
-		epoch := h.auth.info.Epoch
-		err := h.auth.apply(ctx, action, locale)
-		h.resetAccountIfChanged(epoch)
-		if err == nil && (epoch != h.auth.info.Epoch || action == "refresh") {
-			h.syncPreferencesLocked(ctx)
+	if !h.mu.TryLock() {
+		return State{}, errBusy
+	}
+	defer h.mu.Unlock()
+	if h.space.version != rev || h.auth.info.Status == "" || ctx.Err() != nil {
+		return State{}, errGone
+	}
+	if h.turns.busy() {
+		return State{}, errBusy
+	}
+	if h.runtime.terminalProfile != "" {
+		return State{}, errAccount
+	}
+	epoch := h.auth.info.Epoch
+	if action == "importHistory" || action == "moveTasks" {
+		if err := h.transferLocal(ctx, action, locale); err != nil {
+			return State{}, err
 		}
-		return err
-	})
+	} else if err := h.auth.apply(ctx, action, locale); err != nil {
+		return State{}, err
+	}
+	h.activateAccount(epoch, false)
+	if epoch != h.auth.info.Epoch || action == "refresh" {
+		h.syncPreferencesLocked(ctx)
+		h.refreshImportOptions()
+	}
+	return h.publish(), nil
 }
 
-// An account or offline transition invalidates all project-scoped resources.
-func (h *Host) resetAccountIfChanged(epoch int) {
-	if epoch == h.auth.info.Epoch || h.space.current == nil {
+// An identity or offline transition invalidates every project-scoped grant.
+// A locked window has no conversation, task lease or recent project list.
+func (h *Host) activateAccount(epoch int, reopening bool) {
+	if !reopening && epoch == h.auth.info.Epoch {
 		return
 	}
-	h.disconnectTaskWindow()
+	// Defer reading provider credentials until an identity is ready. A
+	// damaged provider file must not prevent sign-out or display stale data.
+	if h.auth.ready() {
+		profiles, err := h.runtime.publicModels()
+		if err != nil {
+			h.auth.installViewer(viewer{}, accountOffline, "", "storage")
+		} else {
+			h.space.sources.profiles = profiles
+		}
+	}
+	if epoch != h.auth.info.Epoch {
+		h.disconnectTaskWindow()
+		h.release()
+		h.terminals.Reset()
+		h.lastWrite = nil
+		h.space.clearProject()
+	}
+	h.loadLocalSettings()
+	if !h.auth.ready() {
+		h.space.sources.profiles = nil
+		return
+	}
+	if h.space.current == nil {
+		h.loadLibrary()
+		h.space.startChat(h.space.defaultSourceID())
+	}
 	h.connectTaskWindow()
-	h.release()
-	h.terminals.Reset()
-	h.space.clearProject()
-	h.loadLibrary()
-	h.space.startChat(h.space.defaultSourceID())
 }

@@ -100,6 +100,8 @@ func TestMain(m *testing.M) {
 				return path == filepath.Join(r.Profile, "history")
 			case "signin", "signout":
 				return path == login.URL
+			case "import-history", "move-tasks":
+				return path == login.URL && extra == "ada@example.test"
 			case "apply":
 				return path == filepath.Join(fixtureFolder, "review.txt") ||
 					path == filepath.Join(fixtureFolder, "Receipts", "budget.csv") ||
@@ -219,6 +221,20 @@ func (v view) key(key string, meta bool) {
 	v.eval("window.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,metaKey:" + flag + ",key:" + quote(key) + "}))")
 }
 
+func (v view) identitySetup() {
+	v.t.Helper()
+	v.wait("choose an identity before entering the workbench", `document.querySelector("[data-test=identity-setup] [data-test=choose-local]:enabled") &&
+		document.querySelector("[data-test=identity-setup] [data-test=signin]:enabled") &&
+		!document.querySelector("[data-test=project],[data-test=prompt],[data-test=settings],.terminal-dock,.recent-project,.command-palette")`)
+}
+
+func (v view) chooseLocal() {
+	v.t.Helper()
+	v.identitySetup()
+	v.click("[data-test=choose-local]")
+	v.wait("local workbench", `document.querySelector(".welcome") && !document.querySelector("[data-test=identity-setup],dialog")`)
+}
+
 func TestDesktopWorkflow(t *testing.T) {
 	check(t, os.Mkdir(fixtureFolder, 0700))
 	check(t, os.WriteFile(filepath.Join(fixtureFolder, "sample.txt"), []byte("original fixture"), 0600))
@@ -232,7 +248,24 @@ func TestDesktopWorkflow(t *testing.T) {
 	server := fakeProvider(t, "workspaceWrite")
 	defer server.Close()
 	v := view{t, testWindow}
-	v.wait("initial window", `document.querySelector(".welcome")`)
+	v.identitySetup()
+	v.wait("identity logo loaded", `document.querySelector("[data-test=identity-setup] img")?.naturalWidth>0`)
+	v.capture("identity-setup")
+	v.key("k", true)
+	v.w.SetSize(660, 520)
+	v.wait("identity options fit a narrow window", `(() => {
+		const setup = document.querySelector("[data-test=identity-setup]")
+		const buttons = ["choose-local","signin"].map(id => setup?.querySelector("[data-test="+id+"]"))
+		return innerWidth<=680 && !document.querySelector(".command-palette") &&
+			setup?.scrollWidth <= setup?.clientWidth+1 && buttons.every(button => {
+				const box = button?.getBoundingClientRect()
+				return box?.width>0 && box.left>=0 && box.right<=innerWidth+1 && box.top>=0 && box.bottom<=innerHeight+1
+			})
+	})()`)
+	v.capture("identity-narrow")
+	v.w.SetSize(1136, 764)
+	v.wait("normal identity window", `innerWidth>1000`)
+	v.chooseLocal()
 	v.wait("desktop icon matches the loaded sidebar logo", `(() => {
 		const mark = document.querySelector("aside img")
 		return mark?.naturalWidth > 0 && mark.src === document.querySelector('link[rel="icon"]')?.href
@@ -393,6 +426,7 @@ func TestHotReload(t *testing.T) {
 		t.Fatal("expected an isolated fixture")
 	}
 	v := view{t, testWindow}
+	v.chooseLocal()
 	v.wait("development shell", `document.querySelector("textarea")&&location.hostname==="127.0.0.1"`)
 	v.fill("textarea", "Keep the draft")
 	filename := filepath.Join(root, "src", "features", "workbench", "composer.tsx")

@@ -110,6 +110,7 @@ type tools struct {
 	searchDisabled bool
 	emit           func(Event) error
 	proposed       bool
+	mcpTools       map[string]mcpToolRef
 }
 
 // The grant, the parsed action and the page's own refs bound what the model

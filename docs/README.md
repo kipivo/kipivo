@@ -58,3 +58,17 @@ docs/
 ## Design Notes (`docs/design/`)
 
 - [Run identity and cancellation](./design/run-identity.md) — how Kipivo distinguishes retries at the same workspace revision.
+
+## Reference projects
+
+### [Alma](https://github.com/yetone/alma)
+
+See Alma's [Go desktop app](https://github.com/yetone/alma/tree/f5aa15063f3ccd4aca5df718782bdd7684e12d73/desktop-native) for how it presents multiple agents in one workbench. Review its [MyGo patches](https://github.com/yetone/alma/blob/f5aa15063f3ccd4aca5df718782bdd7684e12d73/desktop-native/third_party/mygo.patch) when investigating native window behavior. Its [postmortems](https://github.com/yetone/alma/tree/main/postmortem) suggest specific regression tests.
+
+- **Local tools** — Can a running desktop app [find Codex after installation on Windows](https://github.com/yetone/alma/blob/f5aa15063f3ccd4aca5df718782bdd7684e12d73/postmortem/587-codex-installed-but-not-found-on-windows.md) without a restart?
+- **Agent sessions** — How does the app [identify a Pi session in a custom directory](https://github.com/yetone/alma/blob/f5aa15063f3ccd4aca5df718782bdd7684e12d73/postmortem/717-which-pi-is-this.md) or [avoid resuming an idle ACP session twice](https://github.com/yetone/alma/blob/f5aa15063f3ccd4aca5df718782bdd7684e12d73/postmortem/727-reopening-an-agents-chat-resumed-it-twice.md)?
+- **Sidebar performance** — Can the sidebar [show which chats are active](https://github.com/yetone/alma/blob/f5aa15063f3ccd4aca5df718782bdd7684e12d73/postmortem/762-the-sidebar-asked-every-chat-who-was-working.md) without scanning every subtask for each chat?
+
+### [Mako](https://github.com/BiuBiuHu/mako)
+
+See [how Mako owns a run](./design/run-identity.md#how-mako-owns-a-run) for its Rust agent loop, tool approvals, cancellation and recovery after a stream interruption.

@@ -6,6 +6,7 @@ pub mod db;
 mod protocol;
 pub mod providers;
 mod reader;
+pub mod schedule;
 pub mod serve;
 pub mod storage;
 pub mod tasks;

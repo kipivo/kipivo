@@ -46,6 +46,8 @@ pub struct UserSettings {
     pub terminal_font_size: i32,
     #[serde(default)]
     pub custom_instructions: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command_search_dirs: Vec<String>,
     #[serde(default)]
     pub updated_at: i64,
 }
@@ -84,6 +86,7 @@ impl Default for UserSettings {
             terminal_shell: String::new(),
             terminal_font_size: default_font_size(),
             custom_instructions: String::new(),
+            command_search_dirs: Vec::new(),
             updated_at: 0,
         }
     }

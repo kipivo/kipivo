@@ -6,7 +6,7 @@ import (
 )
 
 func TestConversationBudget(t *testing.T) {
-	h := New(Runtime{}, Dialogs{})
+	h := localTestHost(Runtime{}, Dialogs{})
 	h.space.startChat("")
 	h.space.current.messages = make([]Exchange, maxTurns-1)
 	if err := h.space.room(); err != nil {

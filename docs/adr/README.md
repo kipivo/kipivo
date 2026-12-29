@@ -34,6 +34,7 @@ Records describe the components present when a decision was made. See [ADR-0012]
 | [ADR-0010](./0010-batched-code-lookups.md)                                | Ordered code lookups with a single index refresh                                     | Implemented            | `crates/analysis`, `internal/host`                         |
 | [ADR-0011](./0011-batched-project-reads.md)                               | Grouped text searches, directory metadata, Git baselines and worktree review         | Implemented            | `crates/`, `internal/host`                                 |
 | [ADR-0012](./0012-rust-cli-core-and-go-desktop-broker.md)                 | Rust CLI core (`kipivo serve`) and MyGo desktop broker over local WebSocket          | Partially Implemented  | `crates/`, `apps/desktop`, `internal/`, `scripts/terminal` |
+| [ADR-0013](./0013-desktop-identity.md)                                    | Desktop identity selection and on-device transfers                                   | Implemented            | `apps/desktop`, `internal/host`                            |
 
 ## Required sections for new ADRs
 

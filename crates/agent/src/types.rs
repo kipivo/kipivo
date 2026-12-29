@@ -185,7 +185,11 @@ pub enum TurnEvent {
     },
     Usage {
         run_id: String,
+        #[serde(default)]
+        provider_index: usize,
         usage: Usage,
+        #[serde(default)]
+        step_usage: Usage,
     },
     Done {
         run_id: String,

@@ -171,6 +171,8 @@ function label(t: Labels, step: Event) {
       return [FolderOpen, t.list] as const;
     case "search":
       return [Search, t.search] as const;
+    case "lookup_command":
+      return [Search, t.lookupCommand] as const;
     case "read":
       return [FileText, t.read] as const;
     case "edit":

@@ -45,7 +45,7 @@ func TestLocalizedNativeDialogs(t *testing.T) {
 	}
 	const extra = "tool --option=%s %d {extra}\nfixture"
 	const folder = "/test/{extra}/%q"
-	withDetails := strings.Fields("task routine task-worktree task-remove task-forget-copy cli shell apply browser external acp-permission acp-write acp-shell")
+	withDetails := strings.Fields("task routine task-worktree task-remove task-forget-copy cli shell apply browser external acp-permission acp-write acp-shell import-history move-tasks")
 	simple := strings.Fields("merge signin signout codex-write pi-write history forget reopen switch write reset-settings clear-tasks")
 	for _, locale := range []string{"en", "zh-CN"} {
 		cancel := "Cancel"

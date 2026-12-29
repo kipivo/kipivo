@@ -3,7 +3,8 @@ package host
 import (
 	"path/filepath"
 	"slices"
-	"strings"
+
+	cmdresolve "kipivo/internal/command"
 )
 
 // Only these standalone adapters can start in ACP stdio mode without
@@ -37,8 +38,7 @@ func (r Runtime) detectTool(dirs []string, id string) identity {
 			// provider or a custom picker basename from another directory.
 			base := filepath.Base(entry)
 			for _, adapter := range acpAdapters {
-				name := adapter + exeSuffix
-				if base == name || (exeSuffix != "" && strings.EqualFold(base, name)) {
+				if cmdresolve.MatchesCommandName(base, adapter) {
 					return findTool(dirs, adapter)
 				}
 			}
@@ -61,9 +61,10 @@ func (h *Host) LocalTools(rev int) ([]LocalTool, error) {
 	}
 	programs := h.space.sources.programs
 	codex, pi, acp := programs[sourceCodex], programs[sourcePiCLI], programs[sourceACP]
+	extraDirs := slices.Clone(h.space.settings.CommandSearchDirs)
 	h.mu.RUnlock()
 
-	dirs := toolSearchDirs()
+	dirs := toolSearchDirs(extraDirs)
 	status := func(id, name string, current identity) LocalTool {
 		d := driverFor(id)
 		tool := LocalTool{ID: id, Source: id, Name: name, Protocol: d.protocol, Shell: d.shell}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -247,15 +248,50 @@ func TestEndToEndServeSecurityAndRead(t *testing.T) {
 		t.Fatalf("unexpected broker turn calls=%d err=%v", brokerCalls, err)
 	}
 
+	if _, err := client.HelloAsDesktop(ctx, "acct-1"); err != nil {
+		t.Fatalf("HelloAsDesktop failed: %v", err)
+	}
+	if err := client.SetDesktopOwner(ctx, "acct-2"); err != nil {
+		t.Fatalf("SetDesktopOwner failed: %v", err)
+	}
+	if err := client.WakeScheduler(ctx); err != nil {
+		t.Fatalf("WakeScheduler failed: %v", err)
+	}
+	preview, err := client.PreviewRoutine(ctx, "daily 09:15", "Asia/Shanghai", "coalesce", 3)
+	if err != nil || len(preview) != 3 {
+		t.Fatalf("routines.preview failed: preview=%v err=%v", preview, err)
+	}
 	routine, err := client.CreateRoutine(ctx, "Daily check", "Inspect git", projectDir, "0 9 * * *", "UTC", "coalesce")
-	if err != nil {
-		t.Fatalf("routines.create failed: %v", err)
+	if err != nil || routine.NextRunAt == 0 {
+		t.Fatalf("routines.create failed: routine=%+v err=%v", routine, err)
 	}
 	routines, err := client.ListRoutines(ctx)
 	if err != nil || len(routines) != 1 || routines[0].ID != routine.ID {
 		t.Fatalf("routines.list mismatch: %+v err=%v", routines, err)
 	}
-	if deleted, err := client.DeleteRoutine(ctx, routine.ID); err != nil || !deleted {
+	paused, err := client.PauseRoutine(ctx, routine.ID, false)
+	if err != nil || paused.Enabled {
+		t.Fatalf("routines.pause failed: %+v err=%v", paused, err)
+	}
+	resumed, err := client.ResumeRoutine(ctx, routine.ID)
+	if err != nil || !resumed.Enabled || resumed.NextRunAt == 0 {
+		t.Fatalf("routines.resume failed: %+v err=%v", resumed, err)
+	}
+	runTask, _, err := client.RunRoutine(ctx, routine.ID)
+	if err != nil || runTask.RoutineID != routine.ID {
+		t.Fatalf("routines.run failed: %+v err=%v", runTask, err)
+	}
+	runs, err := client.ListRoutineRuns(ctx, routine.ID, 12)
+	if err != nil || len(runs) == 0 || runs[0].ID != runTask.ID {
+		t.Fatalf("routines.runs failed: %+v err=%v", runs, err)
+	}
+	if _, _, _, err := client.CancelTask(ctx, runTask.ID, nil); err != nil {
+		t.Fatalf("tasks.cancel failed: %v", err)
+	}
+	if err := client.ClearDesktopOwner(ctx); err != nil {
+		t.Fatalf("ClearDesktopOwner failed: %v", err)
+	}
+	if deleted, err := client.DeleteRoutineWithOptions(ctx, routine.ID, true); err != nil || !deleted {
 		t.Fatalf("routines.delete failed: deleted=%v err=%v", deleted, err)
 	}
 
@@ -280,6 +316,41 @@ func TestEndToEndServeSecurityAndRead(t *testing.T) {
 	}
 	if hello2.Version != hello.Version {
 		t.Fatalf("expected matching version %q, got %q", hello.Version, hello2.Version)
+	}
+
+	// 12. Discovering and reusing a standalone daemon (without --exit-on-stdin-eof) via serve.json.
+	daemonDir := t.TempDir()
+	daemonCmd := exec.CommandContext(ctx, bin, "serve", "--port", "0", "--data-dir", daemonDir, "--ready-stdout")
+	daemonOut, err := daemonCmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("daemon stdout pipe: %v", err)
+	}
+	if err := daemonCmd.Start(); err != nil {
+		t.Fatalf("start standalone daemon: %v", err)
+	}
+	defer func() {
+		_ = daemonCmd.Process.Kill()
+		_ = daemonCmd.Wait()
+	}()
+	var daemonReady readyLine
+	if err := json.NewDecoder(daemonOut).Decode(&daemonReady); err != nil || !daemonReady.Ready || daemonReady.Port <= 0 {
+		t.Fatalf("standalone daemon ready failed: %+v err=%v", daemonReady, err)
+	}
+	info, ok := Discover(daemonDir)
+	if !ok || info.Port != daemonReady.Port || info.Protocol != expectedProtocol {
+		t.Fatalf("Discover failed: ok=%v info=%+v wantPort=%d", ok, info, daemonReady.Port)
+	}
+	auto := NewClient(NewLauncher(Config{
+		Binary:  bin,
+		DataDir: daemonDir,
+		Port:    0,
+	}))
+	defer auto.Close()
+	if h, err := auto.Hello(ctx); err != nil || h.Version != hello.Version {
+		t.Fatalf("auto-discovered client hello failed: %+v err=%v", h, err)
+	}
+	if err := auto.ShutdownServer(ctx); err != nil {
+		t.Fatalf("ShutdownServer failed: %v", err)
 	}
 }
 

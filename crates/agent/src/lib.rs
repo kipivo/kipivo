@@ -7,5 +7,7 @@ pub mod loop_runner;
 pub mod masking;
 pub mod provider;
 pub mod recovery;
+pub mod repeat_guard;
+pub mod runaway;
 pub mod spill;
 pub mod types;

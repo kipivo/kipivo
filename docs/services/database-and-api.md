@@ -158,16 +158,16 @@ With account search enabled, signed-in users can open `/console?section=services
 
 The [desktop search route](../../apps/api/src/routes/desktop.ts) uses a verified desktop bearer session. It rejects cookies. The [API search client](../../packages/rpc/src/server/web-search.ts) sends the query, result count and optional original question to DeepSeek. The [direct desktop client](../../internal/host/deepseek_search.go) sends a query and count without a separate original question. A generated query can itself contain private information.
 
-| Situation                                                  | Result                                                                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Signed in, account key available                           | The API uses the encrypted account credential.                                                                  |
-| No account key, API responds with `409 NOT_CONFIGURED`     | An eligible official DeepSeek connection may use its model key directly. Other connections need an account key. |
-| Guest with an eligible official DeepSeek connection        | The host checks the public capability before using the local model key directly.                                |
-| Authentication error, timeout, rate limit or service error | The host stops that lookup without an automatic second request using the model key.                             |
+| Situation                                                   | Result                                                                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Signed in, account key available                            | The API uses the encrypted account credential.                                                                  |
+| No account key, API responds with `409 NOT_CONFIGURED`      | An eligible official DeepSeek connection may use its model key directly. Other connections need an account key. |
+| Local profile with an eligible official DeepSeek connection | The host checks the public capability before using the local model key directly.                                |
+| Authentication error, timeout, rate limit or service error  | The host stops that lookup without an automatic second request using the model key.                             |
 
 `WEB_SEARCH_ENABLED=false` on the API disables account credential access and account search across REST, RPC and desktop routes. A valid desktop session receives 503 for these disabled routes. Saved keys remain encrypted and the persistent API still requires `CREDENTIALS_KEY`.
 
-Before each guest lookup the desktop makes an anonymous `GET /api/capabilities` request. It sends neither the query nor a credential. Only `webSearch: true` permits the direct request. If the API is disabled, unavailable or unreachable from the desktop, guest search stops. Ordinary chat does not require this check.
+Before each lookup from a local profile, the desktop makes an anonymous `GET /api/capabilities` request. It sends neither the query nor a credential. Only `webSearch: true` permits the direct request. If the API is disabled, unavailable or unreachable from the desktop, guest search stops. Ordinary chat does not require this check.
 
 Setting `WEB_SEARCH_ENABLED=false` in the desktop process also disables local search and account key management. Setting it to true cannot override the API. Turn off **DeepSeek web search** on a model connection to disable both routes for that connection. See [desktop search limits](../desktop/agent-runtime.md#deepseek-web-search).
 

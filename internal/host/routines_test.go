@@ -98,7 +98,7 @@ func TestRoutineConsentIsolationAndEdits(t *testing.T) {
 	if _, err := call(ref); err != errGone {
 		t.Fatal("another account read the routine")
 	}
-	h.auth.accountID = ""
+	h.auth.accountID = legacyLocalOwner
 	ref.Action = "routine-pause"
 	paused, err := call(ref)
 	if err != nil || !paused.Routines[0].Paused || paused.Routines[0].Next != 0 {
@@ -229,7 +229,7 @@ func TestRoutineWorkerAtomicClaimAndNotices(t *testing.T) {
 	if n, err := h.UnreadTasks(rev); n != 0 || err != nil {
 		t.Fatal("badge leaked across owners")
 	}
-	h.auth.accountID = ""
+	h.auth.accountID = legacyLocalOwner
 	v, err := h.Tasks(t.Context(), rev, TaskRequest{Action: "read", ID: run.ID})
 	if err != nil || v.Answer != "result" || v.Items[0].Unread {
 		t.Fatal("notification did not open its result")

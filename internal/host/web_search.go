@@ -346,7 +346,7 @@ func (h *Host) webSearchSession(rev int, mutation bool) (issuer, string, func(),
 // Use the same local decision for the WebView and the turn snapshot.
 // Remote permission is checked only when a search actually runs.
 func (h *Host) webSearchDisabled() bool {
-	return h.runtime.webSearchDisabled || h.runtime.terminalProfile != "" || h.auth.site == "" || h.auth.offline()
+	return h.runtime.webSearchDisabled || h.runtime.terminalProfile != "" || h.auth.site == "" || !h.auth.ready()
 }
 
 func (t *tools) webSearchAllowed() bool {
@@ -358,10 +358,10 @@ func (t *tools) canSearchWeb() bool {
 		(validDesktopToken(t.accountToken) || (t.accountToken == "" && t.directSearch != nil))
 }
 
-// The public capability is the deployment's decision for guests. Consult it
+// The site controls direct search from local profiles. Check its decision
 // only on an actual lookup. Never send the query, model key or device token,
 // follow a redirect or retain a positive decision for a later lookup.
-func (site issuer) guestSearchAllowed(ctx context.Context) bool {
+func (site issuer) localSearchAllowed(ctx context.Context) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, string(site)+"/api/capabilities", nil)
 	if err != nil {
 		return false
@@ -413,7 +413,7 @@ func (t *tools) webSearch(ctx context.Context, raw string) (string, []byte) {
 		if t.directSearch.remaining <= 0 {
 			return "rate_limited", nil
 		}
-		if !t.accountSite.guestSearchAllowed(ctx) {
+		if !t.accountSite.localSearchAllowed(ctx) {
 			return "search_unavailable", nil
 		}
 		return t.directSearch.search(ctx, input)

@@ -25,7 +25,7 @@ func testProfileDir(t *testing.T) string {
 func TestSettingsPersistenceValidationAndImportReset(t *testing.T) {
 	profile := testProfileDir(t)
 	confirmed := ""
-	h := New(Runtime{Profile: profile}, Dialogs{
+	h := localTestHost(Runtime{Profile: profile}, Dialogs{
 		Confirm: func(_ context.Context, kind, _, _, _ string) bool {
 			confirmed = kind
 			return true
@@ -55,7 +55,17 @@ func TestSettingsPersistenceValidationAndImportReset(t *testing.T) {
 	}); err != errInvalid {
 		t.Fatalf("expected errInvalid for NUL byte, got %v", err)
 	}
+	if _, err := h.SaveSettings(context.Background(), h.space.version, UserSettings{
+		Locale:            "en",
+		Theme:             "dark",
+		SendKey:           "enter",
+		TerminalFontSize:  14,
+		CommandSearchDirs: []string{"relative/bin"},
+	}); err != errInvalid {
+		t.Fatalf("expected errInvalid for relative commandSearchDirs, got %v", err)
+	}
 
+	extraBin := filepath.Join(filepath.Dir(profile), "tools-bin")
 	// Save valid settings.
 	state, err := h.SaveSettings(context.Background(), h.space.version, UserSettings{
 		Locale:             "zh-CN",
@@ -65,11 +75,12 @@ func TestSettingsPersistenceValidationAndImportReset(t *testing.T) {
 		ExpandTools:        true,
 		TerminalFontSize:   15,
 		CustomInstructions: "  Keep replies concise.  ",
+		CommandSearchDirs:  []string{" " + extraBin + " ", extraBin},
 	})
 	if err != nil {
 		t.Fatalf("SaveSettings failed: %v", err)
 	}
-	if state.Settings.Locale != "zh-CN" || state.Settings.Theme != "dark" || state.Settings.SendKey != "modEnter" || !state.Settings.ExpandTools || state.Settings.TerminalFontSize != 15 || state.Settings.CustomInstructions != "Keep replies concise." {
+	if state.Settings.Locale != "zh-CN" || state.Settings.Theme != "dark" || state.Settings.SendKey != "modEnter" || !state.Settings.ExpandTools || state.Settings.TerminalFontSize != 15 || state.Settings.CustomInstructions != "Keep replies concise." || len(state.Settings.CommandSearchDirs) != 1 || state.Settings.CommandSearchDirs[0] != extraBin {
 		t.Fatalf("unexpected saved settings: %+v", state.Settings)
 	}
 	if state.SettingsSync != "local" {
@@ -80,9 +91,9 @@ func TestSettingsPersistenceValidationAndImportReset(t *testing.T) {
 	}
 
 	// Verify persistence on reload into a new Host instance.
-	h2 := New(Runtime{Profile: profile}, Dialogs{})
+	h2 := localTestHost(Runtime{Profile: profile}, Dialogs{})
 	h2.loadLocalSettings()
-	if h2.space.settings.Theme != "dark" || h2.space.settings.CustomInstructions != "Keep replies concise." || h2.space.settings.TerminalFontSize != 15 {
+	if h2.space.settings.Theme != "dark" || h2.space.settings.CustomInstructions != "Keep replies concise." || h2.space.settings.TerminalFontSize != 15 || len(h2.space.settings.CommandSearchDirs) != 1 || h2.space.settings.CommandSearchDirs[0] != extraBin {
 		t.Fatalf("reloaded settings mismatch: %+v", h2.space.settings)
 	}
 
@@ -197,7 +208,7 @@ func TestSettingsCloudSyncPullAndPush(t *testing.T) {
 
 func TestClearCompletedTasksOnlyRemovesFinishedForOwner(t *testing.T) {
 	profile := testProfileDir(t)
-	h := New(Runtime{Profile: profile}, Dialogs{
+	h := localTestHost(Runtime{Profile: profile}, Dialogs{
 		Confirm: func(_ context.Context, kind, _, _, _ string) bool { return kind == "clear-tasks" },
 	})
 	h.space.startChat("")

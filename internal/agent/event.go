@@ -51,7 +51,7 @@ func (e Event) publicStep() (Event, error) {
 		return Event{}, ErrWorker
 	}
 	switch e.Kind {
-	case "list", "read", "search", "web_search", "edit", "browser", "tool":
+	case "list", "read", "search", "web_search", "lookup_command", "edit", "browser", "tool":
 	default:
 		e.Kind = "tool"
 	}

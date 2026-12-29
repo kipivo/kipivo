@@ -122,6 +122,61 @@ export async function smokeTerminal(exe: string) {
           (await run([...tasks, "clear-completed"])).stdout,
         );
         requireCheck(cleared.cleared === 1, "task cleanup");
+
+        const routines = ["routines", "--port", port, "--data-dir", profile];
+        const preview: { nextRuns: number[] } = JSON.parse(
+          (await run([...routines, "preview", "--schedule", "daily 09:15", "--count", "3"])).stdout,
+        );
+        requireCheck(preview.nextRuns.length === 3, "routine preview");
+        const routine: { id: string; enabled: boolean; nextRunAt: number } = JSON.parse(
+          (
+            await run([
+              ...routines,
+              "create",
+              "--title",
+              "smoke routine",
+              "--prompt",
+              "Reply OK.",
+              "--schedule",
+              "daily 09:15",
+              "--timezone",
+              "UTC",
+            ])
+          ).stdout,
+        );
+        requireCheck(routine.enabled && routine.nextRunAt > 0, "routine create");
+        const paused: { enabled: boolean } = JSON.parse(
+          (await run([...routines, "pause", routine.id])).stdout,
+        );
+        requireCheck(!paused.enabled, "routine pause");
+        const resumed: { enabled: boolean; nextRunAt: number } = JSON.parse(
+          (await run([...routines, "resume", routine.id])).stdout,
+        );
+        requireCheck(resumed.enabled && resumed.nextRunAt > 0, "routine resume");
+        const triggered: { task: { id: string } } = JSON.parse(
+          (await run([...routines, "run", routine.id])).stdout,
+        );
+        let finished = false;
+        for (let i = 0; i < 40; i++) {
+          const list: { tasks: { id: string; status: string }[] } = JSON.parse(
+            (await run([...tasks, "list"])).stdout,
+          );
+          if (list.tasks.some((t) => t.id === triggered.task.id && t.status === "completed")) {
+            finished = true;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        requireCheck(finished, "routine execution via Rust scheduler");
+        const runs: { runs: { id: string; status: string }[] } = JSON.parse(
+          (await run([...routines, "runs", routine.id])).stdout,
+        );
+        requireCheck(
+          runs.runs.some((r) => r.id === triggered.task.id && r.status === "completed"),
+          "routine runs history",
+        );
+        await run([...tasks, "clear-completed"]);
+        await run([...routines, "delete", routine.id]);
       });
       const history: { chats: unknown[] } = JSON.parse((await run(["history", "list"])).stdout);
       requireCheck(history.chats.length === 0, "ephemeral CLI conversations");

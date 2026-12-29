@@ -55,6 +55,9 @@ func TestReferenceAccount(t *testing.T) {
 	defer h.Close()
 	s, err := h.Open(ctx)
 	check(t, err)
+	if s.Account.Status != "setup" {
+		t.Fatal("new profile skipped identity selection")
+	}
 	s, err = h.Account(ctx, s.Revision, "begin", "en")
 	check(t, err)
 	if s.Account.Note != "" || s.Account.Code == "" {
@@ -74,7 +77,7 @@ func TestReferenceAccount(t *testing.T) {
 	}
 	s, err = h.Account(ctx, s.Revision, "signout", "en")
 	check(t, err)
-	if s.Account.Status != "guest" || s.Account.Note != "" {
+	if s.Account.Status != "setup" || s.Account.Note != "" {
 		t.Fatal("live sign-out failed")
 	}
 }

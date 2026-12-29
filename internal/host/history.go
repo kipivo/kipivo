@@ -72,7 +72,15 @@ func (h *Host) SaveHistory(ctx context.Context, rev int, enabled bool, locale st
 		if enabled {
 			return h.enableHistory(ctx, locale, store)
 		}
-		return current.confirmForget(ctx, store, locale, h.dialogs)
+		if err := current.confirmForget(ctx, store, locale, h.dialogs); err != nil {
+			return err
+		}
+		if !current.enabled && h.auth.info.Status == accountSignedIn {
+			// The local originals may now be available to copy again.
+			h.auth.info.Note = ""
+			h.refreshImportOptions()
+		}
+		return nil
 	})
 }
 

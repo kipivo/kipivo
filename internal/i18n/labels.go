@@ -10,6 +10,7 @@ type catalog struct {
 }
 
 type Native struct {
+	ImportHistory, MoveTasks                Prompt
 	Executable, Folder, Cancel, StartFailed string
 	Merge                                   Prompt
 	Signin                                  Prompt
@@ -39,11 +40,11 @@ type Native struct {
 }
 
 type Tray struct {
-	Title, Refresh, Project, NoProject, Model, NoModel, Permissions         string
-	ReadOnly, WorkspaceEdit, Tasks, TasksRunning, TasksPaused, TasksIdle    string
-	Guest, Offline, SignedIn, SyncSynced, SyncLocal, SyncOffline, SyncError string
-	ShowWindow, HideWindow, SyncNow, SyncedNotice, Refreshed, Quit          string
-	ShowApp, QuitApp                                                        string
+	Title, Refresh, Project, NoProject, Model, NoModel, Permissions                       string
+	ReadOnly, WorkspaceEdit, Tasks, TasksRunning, TasksPaused, TasksIdle                  string
+	LocalProfile, Setup, Offline, SignedIn, SyncSynced, SyncLocal, SyncOffline, SyncError string
+	ShowWindow, HideWindow, SyncNow, SyncedNotice, Refreshed, Quit                        string
+	ShowApp, QuitApp                                                                      string
 }
 
 type Schedule struct {

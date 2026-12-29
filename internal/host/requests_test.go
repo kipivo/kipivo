@@ -20,7 +20,7 @@ func TestRequestAdmissionAcrossClients(t *testing.T) {
 	}
 	defer unlock()
 	first.space.sources.profiles = []Profile{{ID: "local", Name: "Example"}}
-	second := New(first.runtime, first.dialogs)
+	second := localTestHost(first.runtime, first.dialogs)
 	t.Cleanup(second.Close)
 	second.space.folder = first.space.folder
 	second.space.sources.profiles = first.space.sources.profiles

@@ -22,6 +22,8 @@ Verify your download against its [desktop manifest](docs/desktop/releases.md#ins
 
 Extract the desktop ZIP. Move `Kipivo.app` to Applications on macOS. On Windows, run `Kipivo.exe` with `Helpers` and `Resources` beside it.
 
+On first launch, choose **Sign in to Kipivo** to sync preferences or **Use on this device** to work with your own API key or local tools. Kipivo remembers your choice.
+
 1. Choose **Open project** and select a folder you can share with your model.
 2. Open **Settings → Models → Add model**. Choose a preset or enter a model ID, protocol and base URL under **Advanced options**.
 3. Choose **Test connection**, then **Save and use**.
@@ -62,7 +64,7 @@ By default, a run needs an open desktop session for its owner. Enable **Allow ru
 
 Turn on **DeepSeek web search** and ask for a dated source. Look for **Search the web** in the activity list. **Search project** only reads local files.
 
-- **Guest** — The official DeepSeek connection can use its saved model key after the configured Kipivo site confirms search is enabled.
+- **Local profile** — The official DeepSeek connection can use its saved model key after the configured Kipivo site confirms search is enabled.
 - **Signed in** — Kipivo tries the account search key first. The official model key is eligible only when the service reports that no account key is configured.
 
 Queries go to DeepSeek and may incur charges. See [search routing and limits](docs/desktop/agent-runtime.md#deepseek-web-search).
@@ -80,9 +82,11 @@ Desktop and CLI keep separate connections, histories and tasks. If a model is mi
 | [Desktop](docs/desktop/architecture.md#persistence-and-isolation) | `~/.kipivo/desktop` | `~/.kipivo/development` |
 | [CLI](docs/cli.md#profiles-and-settings)                          | `~/.kipivo/cli`     | `~/.kipivo/cli-dev`     |
 
-Model keys are stored in plain text in each profile’s `providers.json`. Keep backups private. Signing in can sync preferences, including custom instructions, so keep secrets out of those instructions.
+Model keys are stored in plain text in each profile’s `providers.json`. Keep backups private. The desktop shares model connections and local tools across identities. Custom instructions saved while signed in can sync to the account. Keep secrets out of them.
 
-Desktop chat history is optional. **Delete history** removes saved chats for the current account or guest. Save unsent drafts and file edits before switching projects, changing accounts or closing a window. CLI conversations stay in memory by default.
+Signing in leaves your local chats, tasks and instructions in place. In **Settings → Account**, choose **Copy chats** to keep both copies on this computer and enable account history, or **Move tasks** to transfer eligible finished tasks, templates and paused schedules. Each action needs separate confirmation.
+
+Desktop chat history is optional. **Delete history** removes saved chats for the current profile. Save drafts and file edits before switching accounts or closing a window. CLI conversations stay in memory by default.
 
 ## Develop
 
@@ -101,7 +105,7 @@ bun run cli doctor
 | Start the documentation site on port 3200 | `bun run dev:docs`       |
 | Start the optional relay on port 3102     | `bun run dev:relay`      |
 
-For local sign-in or guest web search, start `bun run dev:web` before the desktop app. With no `DATABASE_URL`, the development API uses in-memory PGlite. Accounts and synced preferences disappear on restart. See [database setup](docs/services/database-and-api.md) for persistent storage.
+To test sign-in or web search from a local profile, start `bun run dev:web` before the desktop app. With no `DATABASE_URL`, the development API uses in-memory PGlite. Accounts and synced preferences disappear on restart. See [database setup](docs/services/database-and-api.md) for persistent storage.
 
 Edit [translations](locales/README.md) in `locales/en/` and `locales/zh-CN/`. Each interface loads its own messages and the shared labels.
 

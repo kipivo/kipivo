@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -343,5 +344,71 @@ func TestCancelledQueuedWritePreservesOtherTurns(t *testing.T) {
 	defer c.mu.Unlock()
 	if c.conn != before || len(c.pending) != 0 {
 		t.Fatal("cancelled write affected other RPCs")
+	}
+}
+
+func TestSteerTurnDefersBrokerToolAndRedirectsModel(t *testing.T) {
+	c := testClient(t)
+	req1Started := make(chan struct{})
+	steeredDone := make(chan struct{})
+	var reqCount atomic.Int32
+	var sawSteer atomic.Bool
+	var brokerRuns atomic.Int32
+
+	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		n := reqCount.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n == 1 {
+			close(req1Started)
+			<-steeredDone
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_defer\",\"function\":{\"name\":\"broker_echo\",\"arguments\":\"{}\"}}]}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+		if strings.Contains(string(body), "pivot immediately") && strings.Contains(string(body), "Tool execution skipped") {
+			sawSteer.Store(true)
+		}
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"pivoted\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer llm.Close()
+
+	req := fixtureTurn("run-ws-steer-1", llm.URL)
+	req.BrokerTools = []ToolSpec{{
+		Name:        "broker_echo",
+		Description: "echo",
+		Parameters:  ToolSchema{Type: "object"},
+	}}
+
+	type turnRes struct {
+		text string
+		err  error
+	}
+	done := make(chan turnRes, 1)
+	go func() {
+		text, err := c.RunTurn(t.Context(), req, func(context.Context, string, json.RawMessage) (string, error) {
+			brokerRuns.Add(1)
+			return "ran", nil
+		}, nil)
+		done <- turnRes{text, err}
+	}()
+
+	<-req1Started
+	ok, err := c.SteerTurn(t.Context(), "run-ws-steer-1", "pivot immediately")
+	close(steeredDone)
+	if err != nil || !ok {
+		t.Fatalf("SteerTurn = (%v, %v), want (true, nil)", ok, err)
+	}
+
+	res := <-done
+	if res.err != nil || res.text != "pivoted" {
+		t.Fatalf("RunTurn = (%q, %v), want (\"pivoted\", nil)", res.text, res.err)
+	}
+	if brokerRuns.Load() != 0 {
+		t.Fatalf("expected deferred broker tool not to execute, got %d runs", brokerRuns.Load())
+	}
+	if !sawSteer.Load() {
+		t.Fatal("second model request did not receive the steering instruction and skipped tool result")
 	}
 }

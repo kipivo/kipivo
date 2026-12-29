@@ -678,9 +678,6 @@ dialog.wide {
   user-select: text;
   -webkit-user-select: text;
 }
-.account-section p.warning {
-  color: var(--accent);
-}
 .tabs button {
   padding: 0 9px;
 }
@@ -1018,4 +1015,91 @@ dialog.wide {
 .split-empty {
   padding: 16px;
   color: var(--muted);
+}
+
+.identity-screen {
+  height: 100%;
+  overflow: auto;
+  padding: 54px var(--gutter) 40px;
+}
+.identity-content {
+  position: relative;
+  width: min(100%, 380px);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  --app-region: no-drag;
+}
+.identity-mark {
+  border-radius: 23%;
+  box-shadow: var(--small);
+  margin-bottom: 6px;
+}
+.identity-content h1 {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 630;
+  letter-spacing: -0.025em;
+}
+.identity-content > p,
+.device-approval {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.identity-actions {
+  width: min(100%, 302px);
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+}
+.identity-actions button {
+  min-height: 41px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+.identity-content .identity-caption {
+  font-size: 12px;
+  max-width: 320px;
+}
+.identity-progress {
+  position: absolute;
+  top: calc(100% + 12px);
+  color: var(--muted);
+}
+.device-approval {
+  display: grid;
+  gap: 14px;
+  text-align: center;
+  width: 100%;
+  font-size: 13px;
+}
+.device-approval .device-code strong {
+  color: var(--ink);
+}
+.device-approval .buttons {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.account-notice {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.account-section .account-notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  color: var(--accent);
+  padding-block: 6px;
+}
+.account-notice[role="alert"] {
+  color: var(--error);
+}
+.account-notice[data-success="true"] {
+  color: var(--ok);
 }

@@ -32,6 +32,10 @@ func dialogPrompt(kind, locale, extra string) (i18n.Prompt, bool) {
 		p = labels.Signin
 	case "signout":
 		p = labels.Signout
+	case "import-history":
+		p = labels.ImportHistory
+	case "move-tasks":
+		p = labels.MoveTasks
 	case "task":
 		p = labels.Task
 	case "routine":

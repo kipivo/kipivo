@@ -13,7 +13,7 @@ Search API. The server-side tools use provider-specific message blocks and
 continuation signatures that the generic agent adapter does not currently
 model.
 
-The web app and signed-in devices need a shared account credential. The API owns authenticated users, PostgreSQL access and same-origin RPC. An official desktop model profile already holds a local key for direct model requests. Using that key for a user-requested search must keep it on the device and the official DeepSeek endpoint. A guest should be able to search without provisioning an account.
+The web app and signed-in devices need a shared account credential. The API owns authenticated users, PostgreSQL access and same-origin RPC. An official desktop model profile already holds a local key for direct model requests. Using that key for a user-requested search must keep it on the device and the official DeepSeek endpoint. A local profile should support search without provisioning an account.
 
 ## Decision
 
@@ -81,10 +81,10 @@ The desktop advertises `web_search` only for eligible foreground connections. It
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Disabled locally, disabled on the connection or running a background task | Omit the tool and deny dispatch.                                                       |
 | Signed in with a valid desktop token                                      | Use the account endpoint. Only HTTP 409 with `NOT_CONFIGURED` allows the direct route. |
-| Guest with an eligible primary DeepSeek connection                        | Require a positive public capability check, then send the query directly to DeepSeek.  |
-| Guest using a proxy, another provider or an unkeyed connection            | Omit the tool.                                                                         |
+| Local profile with an eligible primary DeepSeek connection                | Require a positive public capability check, then send the query directly to DeepSeek.  |
+| Local profile using a proxy, another provider or an unkeyed connection    | Omit the tool.                                                                         |
 
-Each guest lookup requires a fresh anonymous `GET /api/capabilities` on the configured site. The desktop requires an explicit `webSearch: true` response and refuses redirects, unavailable services and invalid responses. The check carries no query or credentials. This lets a deployment disable guest searches without collecting their terms. Signed-in clients use the account endpoint's decision. The local `WEB_SEARCH_ENABLED=false` override can only disable access.
+Each lookup from a local profile requires a fresh anonymous `GET /api/capabilities` on the configured site. The desktop requires an explicit `webSearch: true` response and refuses redirects, unavailable services and invalid responses. The check carries no query or credentials. This lets a deployment disable searches from local profiles without collecting their terms. Signed-in clients use the account endpoint's decision. The local `WEB_SEARCH_ENABLED=false` override can only disable access.
 
 The direct client uses only the key of the selected primary HTTPS connection on `api.deepseek.com` and the standard API paths. A display name or fallback connection cannot supply a key. The request goes to the fixed `/v1/tools/search` endpoint with redirects disabled. Only `query`, `count` and `need_content: false` are sent in the body. No original prompt, local file path, account bearer or tool metadata is added. The host limits direct attempts to four per turn and each lookup to 20 seconds, eight results and 512 KiB of response data.
 
@@ -126,7 +126,7 @@ The verification suite covers the following boundaries.
   payloads
 - Search API tests for bounds, rate limits, provider errors, citation mapping,
   and a disposable fake upstream
-- [guest policy tests](../../internal/host/search_policy_test.go) for permission changes, disabled clients and communication failures
-- [desktop search tests](../../internal/host/deepseek_search_test.go) for guest weather lookups, key selection, malformed results, cancellation, limits and account fallback
+- [local search policy tests](../../internal/host/search_policy_test.go) for permission changes, disabled clients and communication failures
+- [desktop search tests](../../internal/host/deepseek_search_test.go) for local profile weather lookups, key selection, malformed results, cancellation, limits and account fallback
 - architecture checks preventing credential modules from being imported by
   browser UI or Rust helper code

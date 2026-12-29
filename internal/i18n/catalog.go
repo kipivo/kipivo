@@ -62,7 +62,7 @@ func (c *catalog) addCommon(locale string) {
 	bind(&c.Tray.Model, "model")
 	bind(&c.Tray.ReadOnly, "readOnly")
 	bind(&c.Tray.TasksPaused, "paused")
-	bind(&c.Tray.Guest, "guest")
+	bind(&c.Tray.LocalProfile, "localProfile")
 	bind(&c.Tray.SignedIn, "signedIn")
 	bind(&c.Schedule.Daily, "daily")
 }

@@ -73,14 +73,16 @@ type reply struct {
 type Client struct {
 	launcher *Launcher
 
-	mu          sync.Mutex
-	closed      bool
-	conn        *websocket.Conn
-	nextID      int64
-	pending     map[int64]chan reply
-	turns       map[string]*activeTurn
-	taskChanges chan TaskChange
-	writeGate   chan struct{}
+	mu              sync.Mutex
+	closed          bool
+	conn            *websocket.Conn
+	nextID          int64
+	pending         map[int64]chan reply
+	turns           map[string]*activeTurn
+	taskChanges     chan TaskChange
+	writeGate       chan struct{}
+	desktopPresence bool
+	desktopOwner    string
 }
 
 // NewClient constructs a WebSocket client backed by the given Launcher.
@@ -130,6 +132,57 @@ func (c *Client) Hello(ctx context.Context) (HelloResult, error) {
 	var out HelloResult
 	err := c.Call(ctx, "hello", map[string]any{}, &out)
 	return out, err
+}
+
+// HelloAsDesktop verifies connectivity and registers this connection as an
+// active desktop window for owner (automatically restored on reconnect).
+func (c *Client) HelloAsDesktop(ctx context.Context, owner string) (HelloResult, error) {
+	c.mu.Lock()
+	c.desktopPresence = true
+	c.desktopOwner = owner
+	c.mu.Unlock()
+	var out HelloResult
+	err := c.Call(ctx, "hello", map[string]any{
+		"clientKind": "desktop",
+		"owner":      owner,
+	}, &out)
+	return out, err
+}
+
+// SetDesktopOwner updates the active desktop owner on this connection and
+// persists it for automatic reconnects.
+func (c *Client) SetDesktopOwner(ctx context.Context, owner string) error {
+	c.mu.Lock()
+	c.desktopPresence = true
+	c.desktopOwner = owner
+	c.mu.Unlock()
+	return c.Call(ctx, "client.set_owner", map[string]any{"owner": owner}, nil)
+}
+
+// ClearDesktopOwner marks this connection as no longer hosting an active
+// desktop window, cancelling any in-flight run_after_quit=false tasks for its
+// previous owner when no other windows remain.
+func (c *Client) ClearDesktopOwner(ctx context.Context) error {
+	c.mu.Lock()
+	c.desktopPresence = false
+	c.desktopOwner = ""
+	conn := c.conn
+	c.mu.Unlock()
+	if conn == nil {
+		return nil
+	}
+	_, err := c.callOn(ctx, conn, "client.clear_owner", map[string]any{})
+	return err
+}
+
+// WakeScheduler notifies the background scheduler to re-check deadlines immediately.
+func (c *Client) WakeScheduler(ctx context.Context) error {
+	return c.Call(ctx, "scheduler.wake", map[string]any{}, nil)
+}
+
+// ShutdownServer requests a graceful shutdown of the connected `kipivo-core serve`.
+func (c *Client) ShutdownServer(ctx context.Context) error {
+	return c.Call(ctx, "server.shutdown", map[string]any{}, nil)
 }
 
 // Read executes a bounded read operation (`git-summary`, `git-status`, `files`, `search`, etc.).
@@ -225,17 +278,27 @@ func (c *Client) SetSettings(ctx context.Context, settings any, out any) error {
 
 // TaskRecord mirrors a durable task stored in `kipivo-core serve`.
 type TaskRecord struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Prompt    string `json:"prompt"`
-	Project   string `json:"project,omitempty"`
-	Status    string `json:"status"`
-	Revision  uint64 `json:"revision"`
-	CreatedAt uint64 `json:"createdAt"`
-	UpdatedAt uint64 `json:"updatedAt"`
-	Schedule  string `json:"schedule,omitempty"`
-	Result    string `json:"result,omitempty"`
-	Error     string `json:"error,omitempty"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Prompt       string `json:"prompt"`
+	Project      string `json:"project,omitempty"`
+	Status       string `json:"status"`
+	Revision     uint64 `json:"revision"`
+	CreatedAt    uint64 `json:"createdAt"`
+	UpdatedAt    uint64 `json:"updatedAt"`
+	Schedule     string `json:"schedule,omitempty"`
+	RoutineID    string `json:"routineId,omitempty"`
+	Owner        string `json:"owner,omitempty"`
+	Provider     string `json:"provider,omitempty"`
+	Priority     int    `json:"priority,omitempty"`
+	RunAfterQuit bool   `json:"runAfterQuit,omitempty"`
+	ScheduledFor uint64 `json:"scheduledFor,omitempty"`
+	StartedAt    uint64 `json:"startedAt,omitempty"`
+	FinishedAt   uint64 `json:"finishedAt,omitempty"`
+	MissedCount  uint32 `json:"missedCount,omitempty"`
+	FailureKind  string `json:"failureKind,omitempty"`
+	Result       string `json:"result,omitempty"`
+	Error        string `json:"error,omitempty"`
 }
 
 // TaskSnapshot is returned by `tasks.list`.
@@ -286,7 +349,23 @@ func (c *Client) UpdateTask(ctx context.Context, id, status string, expectedRevi
 	return out.Task, out.Revision, err
 }
 
-// ClearCompletedTasks removes completed, failed, and cancelled tasks.
+// CancelTask atomically cancels a queued or running task and interrupts any
+// active execution in `kipivo-core serve`.
+func (c *Client) CancelTask(ctx context.Context, id string, expectedRevision *uint64) (TaskRecord, uint64, bool, error) {
+	params := map[string]any{"id": id}
+	if expectedRevision != nil {
+		params["expected_revision"] = *expectedRevision
+	}
+	var out struct {
+		Revision    uint64     `json:"revision"`
+		Task        TaskRecord `json:"task"`
+		Interrupted bool       `json:"interrupted"`
+	}
+	err := c.Call(ctx, "tasks.cancel", params, &out)
+	return out.Task, out.Revision, out.Interrupted, err
+}
+
+// ClearCompletedTasks removes completed, failed, cancelled, and skipped tasks.
 func (c *Client) ClearCompletedTasks(ctx context.Context) (int, uint64, error) {
 	var out struct {
 		Cleared  int    `json:"cleared"`
@@ -311,11 +390,21 @@ type RoutineRecord struct {
 	Title           string `json:"title"`
 	Prompt          string `json:"prompt"`
 	Project         string `json:"project,omitempty"`
+	Owner           string `json:"owner,omitempty"`
 	Schedule        string `json:"schedule"`
 	Timezone        string `json:"timezone"`
 	MissedRunPolicy string `json:"missedRunPolicy"`
+	Provider        string `json:"provider,omitempty"`
+	RunAfterQuit    bool   `json:"runAfterQuit"`
 	Enabled         bool   `json:"enabled"`
+	NextRunAt       uint64 `json:"nextRunAt,omitempty"`
+	LastRunAt       uint64 `json:"lastRunAt,omitempty"`
 	CreatedAt       uint64 `json:"createdAt"`
+}
+
+// RoutinePreviewResult is returned by `routines.preview`.
+type RoutinePreviewResult struct {
+	NextRuns []int64 `json:"nextRuns"`
 }
 
 // ListRoutines lists all persisted routines.
@@ -325,6 +414,19 @@ func (c *Client) ListRoutines(ctx context.Context) ([]RoutineRecord, error) {
 	}
 	err := c.Call(ctx, "routines.list", map[string]any{}, &out)
 	return out.Routines, err
+}
+
+// ListRoutineRuns returns recent runs for a specific routine.
+func (c *Client) ListRoutineRuns(ctx context.Context, id string, limit int) ([]TaskRecord, error) {
+	params := map[string]any{"id": id}
+	if limit > 0 {
+		params["limit"] = limit
+	}
+	var out struct {
+		Runs []TaskRecord `json:"runs"`
+	}
+	err := c.Call(ctx, "routines.runs", params, &out)
+	return out.Runs, err
 }
 
 // CreateRoutine creates a new scheduled routine.
@@ -341,12 +443,60 @@ func (c *Client) CreateRoutine(ctx context.Context, title, prompt, project, sche
 	return out, err
 }
 
+// PauseRoutine disables a routine, cancels its queued runs, and optionally
+// interrupts any active run.
+func (c *Client) PauseRoutine(ctx context.Context, id string, cancelActive bool) (RoutineRecord, error) {
+	var out RoutineRecord
+	err := c.Call(ctx, "routines.pause", map[string]any{
+		"id":           id,
+		"cancelActive": cancelActive,
+	}, &out)
+	return out, err
+}
+
+// ResumeRoutine re-enables a routine and computes its next scheduled deadline.
+func (c *Client) ResumeRoutine(ctx context.Context, id string) (RoutineRecord, error) {
+	var out RoutineRecord
+	err := c.Call(ctx, "routines.resume", map[string]any{"id": id}, &out)
+	return out, err
+}
+
+// RunRoutine immediately enqueues a high-priority run for a routine.
+func (c *Client) RunRoutine(ctx context.Context, id string) (TaskRecord, uint64, error) {
+	var out struct {
+		Revision uint64     `json:"revision"`
+		Task     TaskRecord `json:"task"`
+	}
+	err := c.Call(ctx, "routines.run", map[string]any{"id": id}, &out)
+	return out.Task, out.Revision, err
+}
+
+// PreviewRoutine computes the next count upcoming deadlines for a schedule expression.
+func (c *Client) PreviewRoutine(ctx context.Context, schedule, timezone, policy string, count int) ([]int64, error) {
+	var out RoutinePreviewResult
+	err := c.Call(ctx, "routines.preview", map[string]any{
+		"schedule":          schedule,
+		"timezone":          timezone,
+		"missed_run_policy": policy,
+		"count":             count,
+	}, &out)
+	return out.NextRuns, err
+}
+
 // DeleteRoutine removes a scheduled routine by ID.
 func (c *Client) DeleteRoutine(ctx context.Context, id string) (bool, error) {
+	return c.DeleteRoutineWithOptions(ctx, id, false)
+}
+
+// DeleteRoutineWithOptions removes a routine and optionally interrupts any active run.
+func (c *Client) DeleteRoutineWithOptions(ctx context.Context, id string, cancelActive bool) (bool, error) {
 	var out struct {
 		Deleted bool `json:"deleted"`
 	}
-	err := c.Call(ctx, "routines.delete", map[string]string{"id": id}, &out)
+	err := c.Call(ctx, "routines.delete", map[string]any{
+		"id":           id,
+		"cancelActive": cancelActive,
+	}, &out)
 	return out.Deleted, err
 }
 
@@ -397,7 +547,8 @@ func (c *Client) ProbeProvider(ctx context.Context, provider ProviderConfig) (in
 func replayable(method string) bool {
 	switch method {
 	case "hello", "read", "diff.unified", "diff.count", "fs.read", "settings.get",
-		"tasks.list", "routines.list", "history.list", "history.search", "providers.list":
+		"tasks.list", "routines.list", "routines.runs", "routines.preview",
+		"scheduler.wake", "history.list", "history.search", "providers.list":
 		return true
 	}
 	return false
@@ -558,9 +709,17 @@ func (c *Client) ensureConnected(ctx context.Context) (*websocket.Conn, error) {
 		return existing, nil
 	}
 	c.conn = conn
+	restoreDesktop := c.desktopPresence
+	restoreOwner := c.desktopOwner
 	c.mu.Unlock()
 
 	go c.readLoop(conn)
+	if restoreDesktop {
+		_, _ = c.callOn(ctx, conn, "hello", map[string]any{
+			"clientKind": "desktop",
+			"owner":      restoreOwner,
+		})
+	}
 	return conn, nil
 }
 

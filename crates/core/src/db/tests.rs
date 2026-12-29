@@ -71,8 +71,15 @@ fn sqlite_wal_persists_settings_tasks_routines_fts_and_undo() {
             "coalesce".into(),
         )
         .unwrap();
+    assert!(r.next_run_at > 0);
     assert_eq!(db.list_routines().unwrap().len(), 1);
     assert_eq!(db.scheduler_counts().unwrap(), (0, 1));
+    let paused = db.set_routine_enabled(&r.id, false).unwrap().unwrap();
+    assert!(!paused.enabled);
+    assert_eq!(paused.next_run_at, 0);
+    let resumed = db.set_routine_enabled(&r.id, true).unwrap().unwrap();
+    assert!(resumed.enabled);
+    assert!(resumed.next_run_at > 0);
     assert!(db.delete_routine(&r.id).unwrap());
 
     // Chat History + FTS5
@@ -362,4 +369,136 @@ fn independent_settings_patches_do_not_reset_other_fields() {
         .is_err()
     );
     assert_eq!(db.load_settings().unwrap(), settings);
+}
+
+#[test]
+fn routine_dispatch_honors_missed_policy_overlap_and_run_after_quit() {
+    use std::collections::HashSet;
+    let dir = tempfile::tempdir().unwrap();
+    let db = CoreDb::open(dir.path()).unwrap();
+    let empty_owners: HashSet<String> = HashSet::new();
+    let mut acct_a_online = HashSet::new();
+    acct_a_online.insert("acct-a".to_string());
+    let mut acct_b_online = HashSet::new();
+    acct_b_online.insert("acct-b".to_string());
+
+    // 1. Coalesce routine with run_after_quit = false waits until its own owner's desktop is online.
+    let gated = db
+        .create_routine_with_options(
+            "Gated".into(),
+            "Check repo".into(),
+            String::new(),
+            "acct-a".into(),
+            "every 10m".into(),
+            "UTC".into(),
+            "coalesce".into(),
+            String::new(),
+            false,
+        )
+        .unwrap();
+    let due_at = gated.next_run_at as i64;
+    assert!(
+        db.dispatch_due_routines(due_at + 1000, &empty_owners)
+            .unwrap()
+            .is_empty()
+    );
+    // Another account being online must NOT trigger acct-a's routine!
+    assert!(
+        db.dispatch_due_routines(due_at + 1000, &acct_b_online)
+            .unwrap()
+            .is_empty()
+    );
+    // Once acct-a's desktop connects, it dispatches once and advances next_run_at.
+    let spawned = db
+        .dispatch_due_routines(due_at + 1000, &acct_a_online)
+        .unwrap();
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(
+        spawned[0].task.routine_id.as_deref(),
+        Some(gated.id.as_str())
+    );
+    assert_eq!(spawned[0].task.owner, "acct-a");
+
+    // 2. Overlap protection: while the spawned task is still queued/running, another due tick skips spawning.
+    let updated = db.get_routine(&gated.id).unwrap().unwrap();
+    let next_due = updated.next_run_at as i64;
+    assert!(
+        db.dispatch_due_routines(next_due + 1000, &acct_a_online)
+            .unwrap()
+            .is_empty()
+    );
+    let advanced = db.get_routine(&gated.id).unwrap().unwrap();
+    assert!(advanced.next_run_at > updated.next_run_at);
+
+    // 3. Claim + recover interrupted running tasks on restart.
+    let (claimed, _) = db
+        .claim_next_due_task(next_due + 1000, 0, &empty_owners)
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.status, TaskStatus::Running);
+    assert!(claimed.started_at > 0);
+    assert_eq!(db.recover_interrupted_tasks().unwrap(), 1);
+    let runs = db.list_routine_runs(&gated.id, 12).unwrap();
+    assert_eq!(runs[0].status, TaskStatus::Failed);
+    assert_eq!(runs[0].failure_kind.as_deref(), Some("interrupted"));
+
+    // 4. Skip policy records a `skipped` audit entry when >= 60s late.
+    let skip_r = db
+        .create_routine_with_options(
+            "Skip late".into(),
+            "Ping".into(),
+            String::new(),
+            String::new(),
+            "every 10m".into(),
+            "UTC".into(),
+            "skip".into(),
+            String::new(),
+            true,
+        )
+        .unwrap();
+    let late_now = skip_r.next_run_at as i64 + 120_000;
+    let skipped = db.dispatch_due_routines(late_now, &empty_owners).unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].task.status, TaskStatus::Skipped);
+    assert_eq!(skipped[0].task.failure_kind.as_deref(), Some("missed_skip"));
+
+    // 5. Expired catch-up: a daily routine missed by 3 days records `expired_catch_up` instead of running stale work.
+    db.set_routine_enabled(&skip_r.id, false).unwrap();
+    let daily = db
+        .create_routine(
+            "Daily".into(),
+            "Digest".into(),
+            String::new(),
+            "daily 09:00".into(),
+            "UTC".into(),
+            "coalesce".into(),
+        )
+        .unwrap();
+    let three_days_late = daily.next_run_at as i64 + 3 * 86_400_000;
+    let expired = db
+        .dispatch_due_routines(three_days_late, &empty_owners)
+        .unwrap();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].task.status, TaskStatus::Skipped);
+    assert_eq!(
+        expired[0].task.failure_kind.as_deref(),
+        Some("expired_catch_up")
+    );
+    assert!(expired[0].task.missed_count >= 3);
+
+    // 6. trigger_routine_now enqueues with priority = 1, and history is pruned to 12 terminal runs.
+    for _ in 0..14 {
+        let manual = db.trigger_routine_now(&daily.id).unwrap();
+        assert_eq!(manual.task.priority, 1);
+        db.transition_task(
+            &manual.task.id,
+            TaskStatus::Completed,
+            Some(manual.task.revision),
+            Some("ok".into()),
+            None,
+        )
+        .unwrap();
+    }
+    let kept = db.list_routine_runs(&daily.id, 50).unwrap();
+    assert_eq!(kept.len(), 12);
 }

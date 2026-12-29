@@ -8,6 +8,9 @@ function fixture() {
   };
   const handlers = {
     requestStop: vi.fn<(runId: string) => Promise<boolean>>().mockResolvedValue(true),
+    requestSteer: vi
+      .fn<(runId: string, text: string) => Promise<boolean>>()
+      .mockResolvedValue(true),
     onUpdate: vi.fn(),
     onStopping: vi.fn(),
     onError: vi.fn(),
@@ -155,4 +158,22 @@ test("a retried turn ignores stale text and reused step numbers", () => {
   stream.receive({ type: "step", runId: "denied", sequence: 1, kind: "edit", status: "failed" });
   expect(pending.answer).toBe("new");
   expect(pending.steps).toEqual([{ type: "step", sequence: 1, kind: "read", status: "running" }]);
+});
+
+test("steer forwards text to the announced active run and ignores closed or stopping turns", async () => {
+  const { stream, requestSteer, onError } = fixture();
+  expect(await stream.steer("too early")).toBe(false);
+  expect(requestSteer).not.toHaveBeenCalled();
+
+  stream.receive({ type: "started", runId: "active-run" });
+  expect(await stream.steer("focus on tests")).toBe(true);
+  expect(requestSteer).toHaveBeenCalledWith("active-run", "focus on tests");
+
+  const err = new Error("transport");
+  requestSteer.mockRejectedValueOnce(err);
+  expect(await stream.steer("retry")).toBe(false);
+  expect(onError).toHaveBeenCalledWith(err);
+
+  stream.stop();
+  expect(await stream.steer("after stop")).toBe(false);
 });

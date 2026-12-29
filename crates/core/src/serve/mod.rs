@@ -8,15 +8,19 @@
 
 pub mod client;
 mod connection;
+mod instance;
 mod rpc;
+mod scheduler;
 mod turn;
 
 pub use client::{CliSession, call_ws, check_health};
 pub use kipivo_agent::types::{Message, Role, TurnEvent};
 
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -28,7 +32,7 @@ use axum::routing::get;
 use connection::handle_socket;
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::broadcast;
+use tokio::sync::{Notify, broadcast};
 use tokio_util::sync::CancellationToken;
 
 use crate::db::CoreDb;
@@ -47,6 +51,14 @@ pub struct ServeOptions {
 }
 
 #[derive(Clone)]
+pub(crate) struct ActiveTaskHandle {
+    pub(crate) owner: String,
+    pub(crate) routine_id: Option<String>,
+    pub(crate) run_after_quit: bool,
+    pub(crate) cancel: CancellationToken,
+}
+
+#[derive(Clone)]
 pub(crate) struct ServerState {
     pub(crate) port: u16,
     pub(crate) data_dir: PathBuf,
@@ -55,7 +67,75 @@ pub(crate) struct ServerState {
     pub(crate) db: Arc<Mutex<CoreDb>>,
     pub(crate) events_tx: broadcast::Sender<String>,
     pub(crate) http: reqwest::Client,
+    pub(crate) scheduler_wake: Arc<Notify>,
+    pub(crate) desktop_owners: Arc<Mutex<HashMap<String, usize>>>,
+    pub(crate) active_foreground_turns: Arc<AtomicUsize>,
+    pub(crate) active_tasks: Arc<Mutex<HashMap<String, ActiveTaskHandle>>>,
     shutdown: CancellationToken,
+}
+
+impl ServerState {
+    pub(crate) fn register_desktop_owner(&self, owner: &str) {
+        if let Ok(mut map) = self.desktop_owners.lock() {
+            *map.entry(owner.to_string()).or_insert(0) += 1;
+        }
+        self.scheduler_wake.notify_one();
+    }
+
+    pub(crate) fn unregister_desktop_owner(&self, owner: &str) {
+        let went_offline = if let Ok(mut map) = self.desktop_owners.lock() {
+            if let Some(count) = map.get_mut(owner) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    map.remove(owner);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if went_offline && let Ok(tasks) = self.active_tasks.lock() {
+            for handle in tasks.values() {
+                if handle.owner == owner && !handle.run_after_quit {
+                    handle.cancel.cancel();
+                }
+            }
+        }
+    }
+
+    pub(crate) fn online_desktop_owners(&self) -> HashSet<String> {
+        self.desktop_owners
+            .lock()
+            .map(|map| map.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn cancel_active_task(&self, task_id: &str) -> bool {
+        if let Ok(tasks) = self.active_tasks.lock()
+            && let Some(handle) = tasks.get(task_id)
+        {
+            handle.cancel.cancel();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn cancel_active_routine_tasks(&self, routine_id: &str) -> usize {
+        let mut count = 0;
+        if let Ok(tasks) = self.active_tasks.lock() {
+            for handle in tasks.values() {
+                if handle.routine_id.as_deref() == Some(routine_id) {
+                    handle.cancel.cancel();
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
@@ -144,6 +224,14 @@ async fn serve_async(args: ServeOptions, token: String) -> Result<(), String> {
         .local_addr()
         .map_err(|e| format!("cannot read bound address: {e}"))?
         .port();
+    let _instance = if !args.exit_on_stdin_eof {
+        Some(instance::InstanceGuard::acquire(
+            &args.data_dir,
+            actual_port,
+        )?)
+    } else {
+        None
+    };
 
     let db = CoreDb::open(&args.data_dir)?;
     let (events_tx, _) = broadcast::channel::<String>(128);
@@ -157,6 +245,10 @@ async fn serve_async(args: ServeOptions, token: String) -> Result<(), String> {
         db: Arc::new(Mutex::new(db)),
         events_tx,
         http,
+        scheduler_wake: Arc::new(Notify::new()),
+        desktop_owners: Arc::new(Mutex::new(HashMap::new())),
+        active_foreground_turns: Arc::new(AtomicUsize::new(0)),
+        active_tasks: Arc::new(Mutex::new(HashMap::new())),
         shutdown: shutdown.clone(),
     };
     let app = router(state.clone());
@@ -169,39 +261,7 @@ async fn serve_async(args: ServeOptions, token: String) -> Result<(), String> {
             .map_err(|e| format!("cannot flush readiness: {e}"))?;
     }
 
-    {
-        let bg_state = state.clone();
-        let bg_shutdown = shutdown.clone();
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                tokio::select! {
-                    _ = bg_shutdown.cancelled() => break,
-                    _ = interval.tick() => {
-                        let db = bg_state.db.clone();
-                        let summary = tokio::task::spawn_blocking(move || {
-                            db.lock().ok()?.scheduler_counts().ok()
-                        })
-                        .await
-                        .ok()
-                        .flatten();
-                        if let Some((queued, enabled)) = summary
-                            && (queued > 0 || enabled > 0)
-                        {
-                            let ev = json!({
-                                "event": "scheduler.tick",
-                                "data": { "queuedTasks": queued, "enabledRoutines": enabled },
-                            });
-                            if let Ok(encoded) = serde_json::to_string(&ev) {
-                                let _ = bg_state.events_tx.send(encoded);
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    }
+    tokio::spawn(scheduler::run(state.clone(), shutdown.clone()));
     if args.exit_on_stdin_eof {
         let notify = shutdown.clone();
         std::thread::spawn(move || {

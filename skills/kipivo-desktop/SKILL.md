@@ -10,5 +10,6 @@ Follow [desktop ownership](../../ARCHITECTURE.md#desktop-ownership) from [WebVie
 - For Pi, Codex, ACP, Rust tools, cancellation, PTYs or grants, read [runtime and consent](./references/runtime.md).
 - For desktop language preferences, translations and native prompts, read [desktop localization](./references/i18n.md).
 - For build settings, login origin, signing or archive failures, read [desktop packaging](./references/packaging.md).
+- See [reference projects](../../docs/README.md#reference-projects) for Alma's desktop incident reports and Mako's Rust agent loop.
 
 Use `bun run dev:desktop` for live UI and host edits. For Go-only iteration run `bun run --filter desktop prepare:host` once, then `bun run cli desktop dev-host`. Use disposable profiles and synthetic projects for [desktop verification](../../AGENTS.md#verification).

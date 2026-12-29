@@ -2,12 +2,25 @@ package main
 
 import (
 	"context"
-	"kipivo/internal/host"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"kipivo/internal/host"
 )
+
+// Only the local profile has opted into history in these fixtures. Avoid
+// guessing its private owner ID or treating a missing file as a fresh account.
+func localManifest(t *testing.T, profile string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(profile, "history", "*.json"))
+	check(t, err)
+	if len(files) != 1 {
+		t.Fatalf("expected one history manifest, found %d", len(files))
+	}
+	return files[0]
+}
 
 func TestHistoryAndReopen(t *testing.T) {
 	r, dir := fixtureRuntime(t)
@@ -22,8 +35,9 @@ func TestHistoryAndReopen(t *testing.T) {
 	s, err = h.Send(ctx, host.TurnRequest{Revision: s.Revision, Question: "remember this chat", Locale: "en"}, nil)
 	check(t, err)
 	saved := s.Active.ID
-	file := filepath.Join(r.Profile, "history", "guest.json")
-	if _, err := os.Stat(file); !os.IsNotExist(err) {
+	files, err := filepath.Glob(filepath.Join(r.Profile, "history", "*.json"))
+	check(t, err)
+	if len(files) != 0 {
 		t.Fatal("history should require opt-in")
 	}
 	s, err = h.Grant(ctx, s.Revision, host.Grant{Kind: "write", Enabled: true})
@@ -34,6 +48,7 @@ func TestHistoryAndReopen(t *testing.T) {
 		t.Fatal("history was not enabled")
 	}
 	h.Close()
+	file := localManifest(t, r.Profile)
 	raw, err := os.ReadFile(file)
 	check(t, err)
 	if strings.Contains(string(raw), srv.Key) || strings.Contains(string(raw), "original fixture") || strings.Contains(string(raw), "allowWrite") {
@@ -48,8 +63,8 @@ func TestHistoryAndReopen(t *testing.T) {
 	t.Cleanup(h.Close)
 	s, err = h.Open(ctx)
 	check(t, err)
-	if len(s.Recent) != 1 || s.Project != "" || !s.History {
-		t.Fatal("restored access without a picker decision")
+	if s.Account.Status != "local" || len(s.Recent) != 1 || s.Project != "" || !s.History {
+		t.Fatal("local identity should restore saved history without granting project access")
 	}
 	s, err = h.Reopen(ctx, s.Revision, s.Recent[0].ID, "en")
 	check(t, err)

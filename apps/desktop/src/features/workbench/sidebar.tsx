@@ -30,11 +30,7 @@ export function Sidebar({ app }: { app: Workspace }) {
   const chats = s.chats;
   const global = useWorkspaceSearch(app);
   const accountBadge =
-    s.account.status === "signedIn"
-      ? s.account.name || t.signedIn
-      : s.account.status === "offline"
-        ? t.account
-        : t.guest;
+    s.account.status === "signedIn" ? s.account.name || t.signedIn : t.localProfile;
 
   return (
     <aside aria-label={t.recent}>

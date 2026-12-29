@@ -31,7 +31,7 @@ func (a *deviceAccount) replaceToken(previous, next string) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := fileLock(path+".lock", true)
+	unlock, err := a.lockIdentity()
 	if err != nil {
 		return err
 	}
@@ -49,5 +49,39 @@ func (a *deviceAccount) replaceToken(previous, next string) error {
 	if len(next) > 4096 || !tokenFormat.MatchString(next) {
 		return errStore
 	}
+	local, err := a.readLocal()
+	if err != nil {
+		return err
+	}
+	if local.Selected {
+		local.Selected = false
+		if err := a.saveLocal(local); err != nil {
+			return err
+		}
+		if err := atomicFile(path, []byte(next)); err != nil {
+			local.Selected = true
+			_ = a.saveLocal(local)
+			return err
+		}
+		return nil
+	}
 	return atomicFile(path, []byte(next))
+}
+
+// A device token always takes precedence. A temporary verification failure
+// must never open the local profile or its saved conversations.
+func (a *deviceAccount) selection() (string, localIdentity, error) {
+	unlock, err := a.lockIdentity()
+	if err != nil {
+		return "", localIdentity{}, err
+	}
+	defer unlock()
+	if a.site != "" {
+		token, err := a.readToken()
+		if err != nil || token != "" {
+			return token, localIdentity{}, err
+		}
+	}
+	local, err := a.readLocal()
+	return "", local, err
 }

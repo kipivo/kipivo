@@ -48,7 +48,7 @@ func TestMergedThreadDraftsAreDistinctAndSurviveRestore(t *testing.T) {
 	historySetting(t, a, true)
 	a.space.current.messages = []Exchange{{Question: "same start"}}
 	a.remember()
-	b := New(a.runtime, a.dialogs)
+	b := localTestHost(a.runtime, a.dialogs)
 	t.Cleanup(b.Close)
 	b.loadLibrary()
 	b.space.folder = a.space.folder
@@ -70,7 +70,7 @@ func TestMergedThreadDraftsAreDistinctAndSurviveRestore(t *testing.T) {
 	if len(state.Chats) != 2 || state.Active.ThreadID != localID || state.Chats[1].ThreadID == "" || state.Chats[0].ThreadID == state.Chats[1].ThreadID {
 		t.Fatal("merged branches share a draft key or lost the local draft")
 	}
-	c := New(a.runtime, a.dialogs)
+	c := localTestHost(a.runtime, a.dialogs)
 	t.Cleanup(c.Close)
 	c.loadLibrary()
 	c.space.restoreChats(c.space.history.chatsFor(ref))
@@ -113,7 +113,7 @@ func TestHistoryRetryChecksVersionAfterConsent(t *testing.T) {
 	first := reviewHost(t)
 	first.loadLibrary()
 	historySetting(t, first, true)
-	second := New(first.runtime, first.dialogs)
+	second := localTestHost(first.runtime, first.dialogs)
 	t.Cleanup(second.Close)
 	second.loadLibrary()
 	second.space.startChat("pi")
@@ -232,7 +232,7 @@ func TestHistoryForgetRemovesSavedProjectsButKeepsCurrentChatPrivate(t *testing.
 	if store.bytes() != 0 {
 		t.Fatal("deletion left chat files or private work recreated them")
 	}
-	reopened := New(h.runtime, h.dialogs)
+	reopened := localTestHost(h.runtime, h.dialogs)
 	t.Cleanup(reopened.Close)
 	reopened.loadLibrary()
 	if lib := reopened.space.history; lib.enabled || lib.failed || len(lib.Projects) != 0 {

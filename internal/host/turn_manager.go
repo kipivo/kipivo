@@ -45,7 +45,29 @@ func (m *turnManager) stop(runID string) bool {
 	}
 	t.cancel()
 	t.cancel = nil
+	t.steer = nil
 	return true
+}
+
+func (m *turnManager) setSteer(t *turn, fn func(context.Context, string) (bool, error)) {
+	m.mu.Lock()
+	if m.active == t && t.cancel != nil {
+		t.steer = fn
+	}
+	m.mu.Unlock()
+}
+
+func (m *turnManager) steer(ctx context.Context, runID, text string) (bool, error) {
+	m.mu.Lock()
+	var fn func(context.Context, string) (bool, error)
+	if m.active != nil && runID != "" && m.active.runID == runID {
+		fn = m.active.steer
+	}
+	m.mu.Unlock()
+	if fn == nil {
+		return false, nil
+	}
+	return fn(ctx, text)
 }
 
 // Once sealed, the result is final. Stop cannot acknowledge a cancellation
@@ -53,6 +75,7 @@ func (m *turnManager) stop(runID string) bool {
 func (m *turnManager) seal(t *turn) {
 	m.mu.Lock()
 	t.cancel = nil
+	t.steer = nil
 	m.mu.Unlock()
 }
 

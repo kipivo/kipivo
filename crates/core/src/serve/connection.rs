@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
+use kipivo_agent::loop_runner::SteerQueue;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -21,18 +22,25 @@ const BROKER_TIMEOUT: Duration = Duration::from_secs(30);
 
 type Reply = Result<String, String>;
 
+struct RunEntry {
+    cancel: CancellationToken,
+    steer: SteerQueue,
+}
+
 pub(super) struct Connection {
     outbound: mpsc::Sender<Message>,
     closed: CancellationToken,
-    runs: Mutex<HashMap<String, CancellationToken>>,
+    runs: Mutex<HashMap<String, RunEntry>>,
     pending: Mutex<HashMap<String, oneshot::Sender<Reply>>>,
     next_call: AtomicU64,
+    desktop_owner: Mutex<Option<String>>,
 }
 
 pub(super) struct ActiveRun {
     connection: Arc<Connection>,
     id: String,
     pub cancel: CancellationToken,
+    pub steer: SteerQueue,
 }
 
 impl Drop for ActiveRun {
@@ -67,6 +75,7 @@ impl Connection {
             runs: Mutex::default(),
             pending: Mutex::default(),
             next_call: AtomicU64::new(1),
+            desktop_owner: Mutex::new(None),
         };
         (Arc::new(conn), rx)
     }
@@ -80,22 +89,42 @@ impl Connection {
             return Err("too many active runs");
         }
         let cancel = self.closed.child_token();
-        runs.insert(id.to_owned(), cancel.clone());
+        let steer = SteerQueue::default();
+        runs.insert(
+            id.to_owned(),
+            RunEntry {
+                cancel: cancel.clone(),
+                steer: steer.clone(),
+            },
+        );
         Ok(ActiveRun {
             connection: self.clone(),
             id: id.to_owned(),
             cancel,
+            steer,
         })
     }
 
     pub fn stop(&self, id: &str) -> bool {
         if let Ok(runs) = self.runs.lock()
-            && let Some(token) = runs.get(id)
+            && let Some(entry) = runs.get(id)
         {
-            token.cancel();
+            entry.cancel.cancel();
             return true;
         }
         false
+    }
+
+    pub fn steer(&self, id: &str, text: String) -> Result<bool, &'static str> {
+        let queue = {
+            let runs = self.runs.lock().map_err(|_| "run registry unavailable")?;
+            runs.get(id).map(|entry| entry.steer.clone())
+        };
+        let Some(queue) = queue else {
+            return Ok(false);
+        };
+        queue.push(text)?;
+        Ok(true)
     }
 
     pub async fn send(&self, value: impl Serialize) -> Result<(), String> {
@@ -153,9 +182,52 @@ async fn process_requests(
     }
 }
 
+impl Connection {
+    pub(super) fn set_desktop_owner(&self, state: &ServerState, owner: String) {
+        let prev = if let Ok(mut guard) = self.desktop_owner.lock() {
+            if guard.as_deref() == Some(owner.as_str()) {
+                return;
+            }
+            guard.replace(owner.clone())
+        } else {
+            return;
+        };
+        if let Some(old) = prev {
+            state.unregister_desktop_owner(&old);
+        }
+        state.register_desktop_owner(&owner);
+    }
+
+    pub(super) fn clear_desktop_owner(&self, state: &ServerState) {
+        let prev = self
+            .desktop_owner
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take());
+        if let Some(old) = prev {
+            state.unregister_desktop_owner(&old);
+        }
+    }
+}
+
+struct DesktopPresenceGuard {
+    state: ServerState,
+    conn: Arc<Connection>,
+}
+
+impl Drop for DesktopPresenceGuard {
+    fn drop(&mut self) {
+        self.conn.clear_desktop_owner(&self.state);
+    }
+}
+
 pub(super) async fn handle_socket(socket: WebSocket, state: ServerState) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (conn, mut rx) = Connection::new(&state.shutdown);
+    let _presence = DesktopPresenceGuard {
+        state: state.clone(),
+        conn: conn.clone(),
+    };
     let _close = conn.closed.clone().drop_guard();
     let mut changes = state.events_tx.subscribe();
 

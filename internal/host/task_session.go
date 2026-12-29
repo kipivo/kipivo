@@ -1,6 +1,10 @@
 package host
 
-import "sync"
+import (
+	"context"
+	"sync"
+	"time"
+)
 
 // A shared lock represents one open desktop for this owner. The OS releases
 // it on a crash. Only an exclusive, nonblocking probe under queue.lock can
@@ -18,7 +22,7 @@ func (d taskStore) windowPath(owner string) string {
 // Called under the host revision lock after resolving the account. Failure
 // leaves ordinary tasks dormant without taking down foreground chat.
 func (h *Host) connectTaskWindow() {
-	if h.auth.offline() || h.runtime.terminalProfile != "" || h.taskWindow != nil {
+	if !h.auth.ready() || h.runtime.terminalProfile != "" || h.taskWindow != nil {
 		return
 	}
 	d, err := h.runtime.taskStore()
@@ -43,6 +47,14 @@ func (h *Host) connectTaskWindow() {
 		return
 	}
 	h.taskWindow = &taskWindow{store: d, owner: owner, release: release}
+	if ws := h.runtime.ws; ws != nil {
+		go func(owner string) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = ws.SetDesktopOwner(ctx, owner)
+			_ = ws.WakeScheduler(ctx)
+		}(owner)
+	}
 	d.signal()
 	if wake {
 		_, _ = h.runtime.ensureService(d, true)
@@ -64,6 +76,11 @@ func (h *Host) disconnectTaskWindow() {
 	})
 	release()
 	window.store.signal()
+	if ws := h.runtime.ws; ws != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = ws.ClearDesktopOwner(ctx)
+		cancel()
+	}
 }
 
 // All probes run under queue.lock, so another exclusive probe cannot look

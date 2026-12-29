@@ -114,10 +114,15 @@ export function Settings({ app }: { app: Workspace }) {
             "可执行文件",
             "external",
             "agent",
+            "path",
+            "bin",
+            "search",
             "工具",
             "命令行",
             "外部",
             "智能体",
+            "搜索目录",
+            "路径",
           ],
         },
         {
@@ -286,7 +291,7 @@ export function Settings({ app }: { app: Workspace }) {
     >
       <div className="modal-body">
         <ActivePanelView app={app} />
-        {failure && (
+        {failure && panel !== "account" && (
           <div className="error" role="alert">
             {failure}
           </div>

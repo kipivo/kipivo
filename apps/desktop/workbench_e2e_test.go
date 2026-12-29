@@ -51,14 +51,14 @@ func (v view) workbench() {
 		expected := readOnlyToolNames()
 		answer := "Background result"
 		if strings.Contains(last, "Propose edits only") {
-			expected = append(expected, "propose_task")
+			expected = append(expected, "propose_task", "lookup_command")
 			answer = "```diff\n--- a/review.txt\n+++ b/review.txt\n@@ -1 +1 @@\n-before\n+approved\n```"
 		}
 		isolated := strings.Contains(last, "Edit in a separate copy")
 		draft := strings.Contains(last, "Draft my reading reminder")
 		proposed := strings.Contains(last, "Draft prepared, not scheduled")
 		if draft || proposed {
-			expected = append(expected, "propose_task")
+			expected = append(expected, "propose_task", "lookup_command")
 			answer = "Please review the draft"
 		} else if isolated || body.Messages[len(body.Messages)-1].Role == "tool" {
 			expected = append(expected, "edit", "write_file")
@@ -285,11 +285,11 @@ func (v view) accountFlow() {
 	v.click("[data-test=signin]")
 	v.wait("signed in", `document.querySelector("[data-test=viewer]")?.textContent==="Ada"`)
 	v.wait("pending credential read", `document.querySelector(".web-search-status .spin")`)
-	v.wait("account isolation", `!document.querySelector(".terminal-dock")&&!document.querySelector(".composer textarea").value&&document.querySelectorAll(".chat-row").length===1&&document.querySelector("[data-test=history]").ariaChecked==="false"`)
+	v.wait("account isolation", `document.querySelector("[data-test=import-history]")&&!document.querySelector(".terminal-dock,.recent-project")&&!document.querySelector(".composer textarea").value&&document.querySelectorAll(".chat-row").length===1&&document.querySelector("[data-test=history]").ariaChecked==="false"`)
 	v.capture("account")
 	v.click("[data-test=signout]")
-	v.wait("guest restored", `document.querySelector("[data-test=signin]")&&document.querySelector(".recent-project")&&document.querySelector("[data-test=history]").ariaChecked==="true"`)
-	v.click("dialog .modal-head button")
+	v.chooseLocal()
+	v.wait("local profile restored", `document.querySelector(".recent-project")&&document.querySelector("[data-test=history]").ariaChecked==="true"`)
 	v.click(".recent-project")
 	v.wait("reopened", `document.querySelector(".project span").textContent==="sample-project"&&document.querySelectorAll(".chat-row").length>=4`)
 	v.w.SetSize(660, 520)

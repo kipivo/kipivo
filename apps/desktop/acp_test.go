@@ -99,11 +99,8 @@ func TestACPDeniedServices(t *testing.T) {
 		},
 	})
 	t.Cleanup(h.Close)
-	s, err := h.Open(t.Context())
-	check(t, err)
-	s, err = h.Choose(t.Context(), s.Revision, "en")
-	check(t, err)
-	s, err = h.Send(t.Context(), host.TurnRequest{Revision: s.Revision, Question: "sample", Locale: "en"}, nil)
+	s := openLocalProject(t, t.Context(), h)
+	s, err := h.Send(t.Context(), host.TurnRequest{Revision: s.Revision, Question: "sample", Locale: "en"}, nil)
 	check(t, err)
 	if s.Messages[0].Answer != "fixture failure: permission" {
 		t.Fatalf("refused permission was not reported: %q", s.Messages[0].Answer)
@@ -131,11 +128,8 @@ func TestStoppedACPIgnoresLateWriteApproval(t *testing.T) {
 	t.Cleanup(h.Close)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	s, err := h.Open(ctx)
-	check(t, err)
-	s, err = h.Choose(ctx, s.Revision, "en")
-	check(t, err)
-	s, err = h.Send(ctx, host.TurnRequest{Revision: s.Revision, Question: "sample", Locale: "en"}, func(e host.TurnEvent) error {
+	s := openLocalProject(t, ctx, h)
+	s, err := h.Send(ctx, host.TurnRequest{Revision: s.Revision, Question: "sample", Locale: "en"}, func(e host.TurnEvent) error {
 		if e.Type == "started" {
 			runID = e.RunID
 		}
@@ -261,11 +255,7 @@ func TestACPSelectionPersists(t *testing.T) {
 	open := func() (*host.Host, host.State) {
 		h := host.New(r, dialogs)
 		t.Cleanup(h.Close)
-		s, err := h.Open(t.Context())
-		check(t, err)
-		s, err = h.Choose(t.Context(), s.Revision, "en")
-		check(t, err)
-		return h, s
+		return h, openLocalProject(t, t.Context(), h)
 	}
 	h, s := open()
 	s, err := h.External(t.Context(), s.Revision, "en", false)

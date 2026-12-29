@@ -295,9 +295,39 @@ enum RoutineAction {
         timezone: String,
         #[arg(long, default_value = "coalesce")]
         missed_run_policy: String,
+        #[arg(long, default_value = "")]
+        provider: String,
+    },
+    Pause {
+        id: String,
+        #[arg(long)]
+        cancel_active: bool,
+    },
+    Resume {
+        id: String,
+    },
+    Run {
+        id: String,
+    },
+    Runs {
+        id: String,
+        #[arg(long, default_value_t = 12)]
+        limit: usize,
+    },
+    Preview {
+        #[arg(long)]
+        schedule: String,
+        #[arg(long, default_value = "UTC")]
+        timezone: String,
+        #[arg(long, default_value = "coalesce")]
+        missed_run_policy: String,
+        #[arg(long, default_value_t = 3)]
+        count: usize,
     },
     Delete {
         id: String,
+        #[arg(long)]
+        cancel_active: bool,
     },
 }
 
@@ -557,6 +587,7 @@ fn dispatch_cli(cli: Cli) -> Result<(), String> {
                     schedule,
                     timezone,
                     missed_run_policy,
+                    provider,
                 } => target.call(
                     "routines.create",
                     json!({
@@ -566,11 +597,38 @@ fn dispatch_cli(cli: Cli) -> Result<(), String> {
                         "schedule": schedule,
                         "timezone": timezone,
                         "missed_run_policy": missed_run_policy,
+                        "provider": provider,
                     }),
                 )?,
-                RoutineAction::Delete { id } => {
-                    target.call("routines.delete", json!({ "id": id }))?
+                RoutineAction::Pause { id, cancel_active } => target.call(
+                    "routines.pause",
+                    json!({ "id": id, "cancelActive": cancel_active }),
+                )?,
+                RoutineAction::Resume { id } => {
+                    target.call("routines.resume", json!({ "id": id }))?
                 }
+                RoutineAction::Run { id } => target.call("routines.run", json!({ "id": id }))?,
+                RoutineAction::Runs { id, limit } => {
+                    target.call("routines.runs", json!({ "id": id, "limit": limit }))?
+                }
+                RoutineAction::Preview {
+                    schedule,
+                    timezone,
+                    missed_run_policy,
+                    count,
+                } => target.call(
+                    "routines.preview",
+                    json!({
+                        "schedule": schedule,
+                        "timezone": timezone,
+                        "missed_run_policy": missed_run_policy,
+                        "count": count,
+                    }),
+                )?,
+                RoutineAction::Delete { id, cancel_active } => target.call(
+                    "routines.delete",
+                    json!({ "id": id, "cancelActive": cancel_active }),
+                )?,
             };
             print_json(&reply)
         }
@@ -684,6 +742,11 @@ mod tests {
             "rpc --port 4864 hello",
             "tasks --port 4864 list",
             "routines --port 4864 list",
+            "routines --port 4864 pause routine-1",
+            "routines --port 4864 resume routine-1",
+            "routines --port 4864 run routine-1",
+            "routines --port 4864 runs routine-1",
+            "routines --port 4864 preview --schedule {\"kind\":\"interval\",\"zone\":\"UTC\",\"interval\":15}",
             "settings --port 4864",
         ] {
             Cli::try_parse_from(std::iter::once("kipivo").chain(args.split_whitespace())).unwrap();

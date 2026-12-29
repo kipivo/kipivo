@@ -52,7 +52,7 @@ Public configuration uses environment variables without an application prefix. T
 
 [`@kipivo/rpc/server`](./packages/rpc/src/server.ts) implements the contract once for RPC and OpenAPI REST. The [API app](./apps/api/src/app.ts) owns Hono routing, origin checks, trusted peers and service configuration. It creates handlers once per API instance and passes each request through the same middleware. Each dispatch gets its own headers and outgoing cookie list. Only the server entry can reach the procedure implementations, database and ticket signing credentials.
 
-The [API entry point](./apps/api/src/app.ts) derives the public capabilities once for the system routes, RPC and REST. Disabling web search withholds the encryption key from both the account handlers and the desktop bearer routes. The desktop uses the public `webSearch` field to check guest access before each direct lookup. The console sends a new key only during a save and receives metadata in return. The [readiness probe](./apps/api/src/routes/system.ts) checks the migrated schema independently of liveness.
+The [API entry point](./apps/api/src/app.ts) derives the public capabilities once for the system routes, RPC and REST. Disabling web search withholds the encryption key from both the account handlers and the desktop bearer routes. The desktop uses the public `webSearch` field to check access for a local profile before each direct lookup. The console sends a new key only during a save and receives metadata in return. The [readiness probe](./apps/api/src/routes/system.ts) checks the migrated schema independently of liveness.
 
 Web and Docs expose a same-origin `/version` through a server-only route adapter. The shared [update notice](./packages/ui/src/update.tsx) polls that site without credentials. It never reloads a page without a user action. The web proxy still serves the independent API version at `/api/version`.
 
@@ -78,9 +78,11 @@ internal/host (Go control plane: permissions, sessions, PTYs, diff/patch, device
 
 ## WebView state
 
-The [workspace controller](./apps/desktop/src/app/controller.ts) owns drafts, selection and navigation. It composes three lifetimes.
+The [identity screen](./apps/desktop/src/features/onboarding/identity.tsx) mounts the workbench only for a selected local profile or a verified account. The [Go host](./internal/host/host.go) enforces the same rule on workspace reads, writes and task subscriptions. See [ADR-0013](./docs/adr/0013-desktop-identity.md) for startup, verification and data transfer.
 
-- [Preferences](./apps/desktop/src/app/use-preferences.ts) belong to the local window profile. The [desktop dictionaries](./apps/desktop/src/i18n/index.ts) and [Go dialogs](./apps/desktop/dialogs.go) receive the same language. Web requests use the independent `@kipivo/i18n` package.
+The [workspace controller](./apps/desktop/src/app/controller.ts) owns drafts, selection and navigation.
+
+- [Preferences](./apps/desktop/src/app/use-preferences.ts) follow the selected identity. The [desktop dictionaries](./apps/desktop/src/i18n/index.ts) and [Go dialogs](./apps/desktop/dialogs.go) receive the same language. Web requests use the independent `@kipivo/i18n` package.
 - The [Go catalogs](./internal/i18n/catalog.go) ship inside the executable. Native approvals and the tray resolve text per client. The host uses the locale on the approving request for schedule summaries. Stored actions, error codes, JSON field names and tool protocols stay independent of display language. The tray reads the desktop preference and the operating system’s first preferred language when its menu opens.
 - [Session state](./apps/desktop/src/app/use-desktop-session.ts) serializes mutations, polls device login and reopens stale workspaces. A new account epoch clears drafts, searches and terminals.
 - [Live turns](./apps/desktop/src/app/use-turn.ts) own one channel per submission. The [stream](./apps/desktop/src/app/turn-stream.ts) filters run IDs and updates pending text and steps. Switching accounts or chats closes the channel.
@@ -114,9 +116,11 @@ The [IPC facade](./apps/desktop/main.go) uses the [desktop session](./internal/d
 | [Agent transcript](./internal/agent/transcript.go)        | Event limits, assistant text, merged tool steps and token usage                                                              |
 | [Turn](./internal/host/turn.go)                           | Prompt validation, job capture, streamed replies and single result commit                                                    |
 | [Turn manager](./internal/host/turn_manager.go)           | Run IDs, cancellation, program approval and the reusable session                                                             |
-| [Account store](./internal/host/account_store.go)         | Per-issuer token files and locked compare-and-replace                                                                        |
-| [Device account](./internal/host/account.go)              | Login flow, session token, account identity and epoch                                                                        |
-| [User settings](./internal/host/settings.go)              | Local `settings.json`, portable preference sync, shell choice and data summary                                               |
+| [Account store](./internal/host/account_store.go)         | Per-issuer token files and a shared lock for sign-in, sign-out and local selection                                           |
+| [Device account](./internal/host/account.go)              | Identity selection, browser approval, verification and account epoch                                                         |
+| [Local identity](./internal/host/local_identity.go)       | Persistent device profile, legacy data ownership and selection                                                               |
+| [Local transfers](./internal/host/account_import.go)      | Separate native approvals, recipient verification and device-only transfers                                                  |
+| [User settings](./internal/host/settings.go)              | Separate local and account preferences, sync, shell choice and data summary                                                  |
 | [Conversation](./internal/host/workspace_conversation.go) | Chat selection, draft lifetime, turn order and memory budgets                                                                |
 | [History](./internal/host/history.go)                     | Per-window opt-in, retry, confirmation and conflict state                                                                    |
 | [Library](./internal/host/history_library.go)             | Saved projects, recent list, chat restoration and merge identity                                                             |
@@ -125,6 +129,7 @@ The [IPC facade](./apps/desktop/main.go) uses the [desktop session](./internal/d
 | [Task queue](./internal/host/task_queue.go)               | Scheduling order, owner limits, transitions and result precedence                                                            |
 | [Task store](./internal/host/task_store.go)               | Queue transactions, process locks and individual answer files                                                                |
 | [Worktree tasks](./internal/host/worktree.go)             | Host-created Git worktrees bound to background tasks, pinned identity and clean-only removal                                 |
+| [Command discovery](./internal/command/resolver.go)       | Metadata-only, cross-platform command lookup, PATH filtering, PATHEXT and redaction labels                                   |
 | [Routine schedules](./internal/schedule/rule.go)          | Calendar rules, IANA wall time, elapsed intervals and preview dates                                                          |
 | [Routine queue](./internal/host/routine_queue.go)         | Durable trigger advancement, overlap policy, bounded run history, task notifications and account isolation                   |
 | [Task drafts](./internal/host/task_draft.go)              | Live, unprivileged suggestions from the foreground assistant, validated before reaching the editor                           |
@@ -174,9 +179,9 @@ The host binds each [ACP approval](./internal/host/acp_permissions.go), [file re
 
 The [Go broker](./internal/corews/) supervises `kipivo-core serve` on loopback. The WebView has no direct socket or token. Protocol 2 carries typed broker tool definitions with each `turn.start`. The [Rust connection](./crates/core/src/serve/connection.rs) owns a bounded queue and the run and reverse-call maps for that socket. Stop and broker replies remain available while a provider probe waits. A dropped connection cancels outstanding runs. The client can retry known reads, and never automatically repeats a turn or a mutation after an ambiguous disconnect.
 
-[The built-in session](./internal/host/source_rust.go) retains complete successful pairs within a 512 KiB budget. The Rust loop handles project reads. Host callbacks validate browser and write grants, create an editable task draft or search the public web. Desktop writes use the host's undo batch. The separate CLI stores a receipt per write. For the exact limits and consent checks, see [the runtime guide](./docs/desktop/agent-runtime.md).
+[The built-in session](./internal/host/source_rust.go) retains complete successful pairs within a 512 KiB budget. The Rust loop handles project reads. Host callbacks validate browser and write grants, create an editable task draft, search the public web or [locate a named command](./internal/host/command_lookup.go). Command lookup checks file metadata without starting a process or opening a terminal. Desktop writes use the host's undo batch. The separate CLI stores a receipt per write. For the exact limits and consent checks, see [the runtime guide](./docs/desktop/agent-runtime.md).
 
-[Web search](./internal/host/web_search.go) is a foreground capability. A signed-in account uses the desktop API. Only an explicit `409 NOT_CONFIGURED` permits account fallback to the selected [official DeepSeek connection](./internal/host/deepseek_search.go). Guest requests require fresh permission from `GET /api/capabilities`. The model connection switch or a local `WEB_SEARCH_ENABLED=false` disables both routes. Project search remains local. The [credential decision](./docs/adr/0005-database-backed-provider-credentials-and-web-search.md) describes consent, query limits and billing.
+[Web search](./internal/host/web_search.go) is a foreground capability. A signed-in account uses the desktop API. Only an explicit `409 NOT_CONFIGURED` permits account fallback to the selected [official DeepSeek connection](./internal/host/deepseek_search.go). Local profiles require fresh permission from `GET /api/capabilities`. The model connection switch or a local `WEB_SEARCH_ENABLED=false` disables both routes. Project search remains local. The [credential decision](./docs/adr/0005-database-backed-provider-credentials-and-web-search.md) describes consent, query limits and billing.
 
 Go integration tests use [testcore](./internal/testcore/binary.go) to resolve the actual Cargo artifact once per test process. Production imports of this test helper fail the window boundary check.
 

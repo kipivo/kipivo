@@ -24,11 +24,11 @@ func fixtureDeepSeek() *deepSeekSearch {
 	return deepSeekFor(corews.ProviderConfig{BaseURL: "https://api.deepseek.com/v1", APIKey: "fixture-search-only"})
 }
 
-func guestSearchSite(t *testing.T) issuer {
+func localSearchSite(t *testing.T) issuer {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/api/capabilities" {
-			t.Error("guest sent an account request")
+			t.Error("local profile sent an account request")
 		}
 		io.WriteString(w, `{"webSearch":true}`)
 	}))
@@ -81,7 +81,7 @@ func TestDeepSeekSearchScopes(t *testing.T) {
 	}
 }
 
-func TestDeepSeekGuestWeatherRoundTrip(t *testing.T) {
+func TestDeepSeekLocalProfileWeatherRoundTrip(t *testing.T) {
 	var providerCalls atomic.Int32
 	h, model := nativeFixture(t, func(w http.ResponseWriter, req *http.Request) {
 		type offered struct{ Function corews.ToolSpec }
@@ -123,7 +123,7 @@ func TestDeepSeekGuestWeatherRoundTrip(t *testing.T) {
 	})
 	// Use production turn assembly, then substitute both network transports.
 	// The core loop, broker, search client and follow-up request run unchanged.
-	tool := tools{job: job{folder: h.space.folder, accountSite: guestSearchSite(t)}}
+	tool := tools{job: job{folder: h.space.folder, accountSite: localSearchSite(t)}}
 	defer tool.close()
 	primary := model.coreProvider()
 	primary.BaseURL, primary.APIKey = "https://api.deepseek.com/v1", "fixture-search-only"
@@ -137,7 +137,7 @@ func TestDeepSeekGuestWeatherRoundTrip(t *testing.T) {
 	system := request.Messages[0].Content[0].Text
 	if tool.directSearch == nil || history[0].Content[0].Text != "Test project assistant." ||
 		(!strings.Contains(system, today) && !strings.Contains(system, time.Now().Format("2006-01-02"))) {
-		t.Fatal("guest search should be enabled and dated for the active turn only")
+		t.Fatal("local profile search should be enabled and dated for the active turn only")
 	}
 	request.Providers = []corews.ProviderConfig{model.coreProvider()}
 	calls := 0
@@ -163,7 +163,7 @@ func TestDeepSeekGuestWeatherRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTurnDoesNotOfferGuestSearchOutsidePrimaryGrant(t *testing.T) {
+func TestTurnDoesNotOfferLocalProfileSearchOutsidePrimaryGrant(t *testing.T) {
 	official := corews.ProviderConfig{BaseURL: "https://api.deepseek.com/v1", APIKey: "official-fixture"}
 	proxy := corews.ProviderConfig{BaseURL: "https://proxy.example.test/v1", APIKey: "proxy-fixture", Model: "deepseek-flash"}
 	for _, tc := range []struct {
@@ -226,8 +226,8 @@ func TestDeepSeekSearchFailureAndAccountPrecedence(t *testing.T) {
 	}
 }
 
-func TestDeepSeekGuestLimitsAndErrors(t *testing.T) {
-	site := guestSearchSite(t)
+func TestDeepSeekLocalProfileLimitsAndErrors(t *testing.T) {
+	site := localSearchSite(t)
 	for _, tc := range []struct {
 		code       int
 		body, want string

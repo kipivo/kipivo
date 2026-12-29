@@ -2,9 +2,11 @@ import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { CircleAlert, Loader2, X } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useWorkspace, type Workspace } from "./app/controller.js";
+import { useWorkspace } from "./app/controller.js";
 import { desktopHotkeys } from "./app/hotkeys.js";
+import { useDesktopSession, type WorkspaceSession } from "./app/use-desktop-session.js";
 import { Dialog } from "./components/dialog.js";
+import { IdentityGate } from "./features/onboarding/identity.js";
 import { FirstRunOnboarding } from "./features/onboarding/onboarding.js";
 import { ProjectChanges } from "./features/workbench/changes.js";
 import { CommandPalette } from "./features/workbench/command-palette.js";
@@ -27,10 +29,12 @@ const Settings = lazy(async () => ({
 }));
 
 function Application() {
-  const control = useWorkspace();
-  const [onboardingDone, setOnboardingDone] = useState(() => preferred("onboarding-v1") === "done");
-  const shells = useShells(control);
-  const { state, t, failure, pending } = control;
+  const session = useDesktopSession();
+  const {
+    state,
+    preferences: { locale, t },
+  } = session;
+  const failure = session.failure && t.errors[session.failure];
   if (!state)
     return (
       <div className="startup drag">
@@ -38,7 +42,7 @@ function Application() {
         {failure ? (
           <>
             <p role="alert">{failure}</p>
-            <button className="secondary" onClick={() => void control.load()}>
+            <button className="secondary" onClick={() => void session.load()}>
               {t.retry}
             </button>
           </>
@@ -49,7 +53,28 @@ function Application() {
         )}
       </div>
     );
-  const app: Workspace = { ...control, state };
+  return (
+    <IdentityGate
+      viewer={state.account}
+      t={t}
+      locale={locale}
+      busy={session.busy}
+      failure={failure}
+      account={session.account}
+      cancelLogin={session.cancelLogin}
+    >
+      <HotkeysProvider appHotkeys={desktopHotkeys} defaultOptions={{ hotkey: { target: window } }}>
+        <Workbench session={{ ...session, state }} />
+      </HotkeysProvider>
+    </IdentityGate>
+  );
+}
+
+function Workbench({ session }: { session: WorkspaceSession }) {
+  const app = useWorkspace(session);
+  const [onboardingDone, setOnboardingDone] = useState(() => preferred("onboarding-v1") === "done");
+  const shells = useShells(app);
+  const { state, t, failure, pending } = app;
   const empty = !state.messages.length && !pending;
   const showOnboarding = !onboardingDone && empty;
   const completeOnboarding = () => {
@@ -138,8 +163,4 @@ function Application() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <HotkeysProvider appHotkeys={desktopHotkeys} defaultOptions={{ hotkey: { target: window } }}>
-    <Application />
-  </HotkeysProvider>,
-);
+createRoot(document.getElementById("root")!).render(<Application />);

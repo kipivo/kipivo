@@ -1,7 +1,49 @@
 import { ArrowUpRight, CircleUserRound, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import type { Workspace } from "../../app/controller.js";
+import type { AccountInfo } from "../../bindings.gen.js";
+import { AccountNotice, DeviceApproval } from "../onboarding/identity.js";
 import { InfoTip, SettingsGroup, SettingsRow } from "./settings-group.js";
 import { WebSearchSettings } from "./settings-web-search.js";
+
+type TransferControls = Pick<Workspace, "busy" | "account" | "t"> & {
+  viewer: Pick<AccountInfo, "status" | "hasLocalHistory" | "hasLocalTasks">;
+};
+
+export function LocalTransfers({ viewer, busy, account, t }: TransferControls) {
+  if (viewer.status !== "signedIn" || (!viewer.hasLocalHistory && !viewer.hasLocalTasks)) {
+    return null;
+  }
+  return (
+    <SettingsGroup title={t.localTransfers}>
+      {viewer.hasLocalHistory && (
+        <SettingsRow label={t.copyLocalHistory} description={t.copyLocalHistoryHint}>
+          <button
+            type="button"
+            className="secondary"
+            data-test="import-history"
+            disabled={busy}
+            onClick={() => void account("importHistory")}
+          >
+            {t.copyHistoryAction}
+          </button>
+        </SettingsRow>
+      )}
+      {viewer.hasLocalTasks && (
+        <SettingsRow label={t.moveLocalTasks} description={t.moveLocalTasksHint}>
+          <button
+            type="button"
+            className="secondary"
+            data-test="move-tasks"
+            disabled={busy}
+            onClick={() => void account("moveTasks")}
+          >
+            {t.moveTasksAction}
+          </button>
+        </SettingsRow>
+      )}
+    </SettingsGroup>
+  );
+}
 
 export function Account({ app }: { app: Workspace }) {
   const {
@@ -9,46 +51,23 @@ export function Account({ app }: { app: Workspace }) {
     state: { account: a },
     busy,
   } = app;
-  const message = t.accountStatus[a.note as keyof typeof t.accountStatus];
+  const signedIn = a.status === "signedIn";
 
   return (
     <div className="settings-sections account-section">
+      <AccountNotice t={t} note={a.note} failure={app.failure} />
       {a.code ? (
-        <SettingsGroup
-          title={
-            <span className="group-title-with-tip">
-              <span>{t.waitingLogin}</span>
-              <InfoTip text={t.deviceHint} />
-            </span>
-          }
-        >
+        <SettingsGroup title={t.waitingLogin}>
           <div className="settings-block">
-            <div className="device-code">
-              <strong data-test="user-code">{a.code}</strong>
-              <p>
-                {t.expires} · {new Date(a.expires).toLocaleTimeString(app.locale)}
-              </p>
-            </div>
+            <DeviceApproval
+              viewer={a}
+              locale={app.locale}
+              t={t}
+              busy={busy}
+              account={app.account}
+              cancelLogin={app.cancelLogin}
+            />
           </div>
-          <SettingsRow label={t.accountService} description={`${a.origin}/device`}>
-            <button
-              type="button"
-              className="secondary"
-              data-test="cancel-login"
-              onClick={() => void app.cancelLogin()}
-            >
-              {t.stopLogin}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => void app.account("visit")}
-            >
-              {t.visitSite}
-              <ArrowUpRight />
-            </button>
-          </SettingsRow>
         </SettingsGroup>
       ) : (
         <>
@@ -56,15 +75,7 @@ export function Account({ app }: { app: Workspace }) {
             title={
               <span className="group-title-with-tip">
                 <span>{t.sectionDetails}</span>
-                <InfoTip
-                  text={
-                    !a.origin
-                      ? t.accountOff
-                      : a.status === "offline"
-                        ? t.offlineAccount
-                        : t.accountDetails
-                  }
-                />
+                <InfoTip text={t.accountDetails} />
               </span>
             }
             action={
@@ -74,23 +85,14 @@ export function Account({ app }: { app: Workspace }) {
               </span>
             }
           >
-            <SettingsRow
-              label={t.account}
-              description={
-                !a.origin ? t.accountOff : a.status === "offline" ? t.offlineAccount : undefined
-              }
-            >
+            <SettingsRow label={t.account} description={!a.origin ? t.accountOff : undefined}>
               <span className="viewer-chip">
                 <CircleUserRound />
                 <strong data-test="viewer">
-                  {a.status === "signedIn"
-                    ? a.name || t.signedIn
-                    : a.status === "guest"
-                      ? t.guest
-                      : t.account}
+                  {signedIn ? a.name || t.signedIn : t.localProfile}
                 </strong>
               </span>
-              {!!a.origin && (
+              {(!!a.origin || a.note === "storage") && (
                 <button
                   type="button"
                   className="icon"
@@ -115,9 +117,25 @@ export function Account({ app }: { app: Workspace }) {
                 <span className="row-value mono-value">{a.origin}</span>
               </SettingsRow>
             )}
+            {!signedIn && !!a.origin && (
+              <SettingsRow label={t.signInToKipivo} description={t.linkAccountHint}>
+                <button
+                  type="button"
+                  className="primary"
+                  data-test="signin"
+                  disabled={busy}
+                  onClick={() => void app.account("begin")}
+                >
+                  {t.signIn}
+                  <ArrowUpRight />
+                </button>
+              </SettingsRow>
+            )}
           </SettingsGroup>
 
-          {!!a.origin && a.status === "signedIn" && (
+          <LocalTransfers viewer={a} t={t} busy={busy} account={app.account} />
+
+          {!!a.origin && signedIn && (
             <SettingsGroup
               title={
                 <span className="group-title-with-tip">
@@ -142,44 +160,23 @@ export function Account({ app }: { app: Workspace }) {
 
           <WebSearchSettings app={app} />
 
-          {!!a.origin && (
+          {!!a.origin && signedIn && (
             <SettingsGroup title={t.sectionSystem}>
-              {a.status === "guest" ? (
-                <SettingsRow label={t.guest}>
-                  <button
-                    type="button"
-                    className="primary"
-                    data-test="signin"
-                    disabled={busy}
-                    onClick={() => void app.account("begin")}
-                  >
-                    {t.signIn}
-                    <ArrowUpRight />
-                  </button>
-                </SettingsRow>
-              ) : (
-                <SettingsRow label={a.email ? `${t.signedIn} · ${a.email}` : t.signedIn}>
-                  <button
-                    type="button"
-                    className="secondary"
-                    data-test="signout"
-                    disabled={busy || (a.note === "storage" && a.status === "offline")}
-                    onClick={() => void app.account("signout")}
-                  >
-                    <LogOut />
-                    {t.signOut}
-                  </button>
-                </SettingsRow>
-              )}
+              <SettingsRow label={a.email ? `${t.signedIn} · ${a.email}` : t.signedIn}>
+                <button
+                  type="button"
+                  className="secondary"
+                  data-test="signout"
+                  disabled={busy}
+                  onClick={() => void app.account("signout")}
+                >
+                  <LogOut />
+                  {t.signOut}
+                </button>
+              </SettingsRow>
             </SettingsGroup>
           )}
         </>
-      )}
-
-      {message && (
-        <p role="status" className="warning">
-          {message}
-        </p>
       )}
     </div>
   );

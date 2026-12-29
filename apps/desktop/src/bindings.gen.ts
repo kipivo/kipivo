@@ -14,6 +14,8 @@ export interface AccountInfo {
   next: number;
   note: string;
   epoch: number;
+  hasLocalHistory: boolean;
+  hasLocalTasks: boolean;
 }
 
 export interface Change {
@@ -454,6 +456,7 @@ export interface UserSettings {
   terminalShell: string;
   terminalFontSize: number;
   customInstructions: string;
+  commandSearchDirs?: string[];
   updatedAt: number;
 }
 
@@ -525,6 +528,7 @@ export const Desktop = {
   saveWebSearchCredential: bind<[number, string], WebSearchCredential>("Desktop.SaveWebSearchCredential", (revision: number, key: string) => [revision, key]),
   searchChats: bind<[number, string], ChatHit[]>("Desktop.SearchChats", (revision: number, query: string) => [revision, query]),
   setAccess: bind<[number, Grant], State>("Desktop.SetAccess", (revision: number, request: Grant) => [revision, request]),
+  steer: bind<[string, string], boolean>("Desktop.Steer", (runID: string, text: string) => [runID, text]),
   stop: bind<[string], boolean>("Desktop.Stop", (runID: string) => [runID]),
   syncSettings: bind<[number], State>("Desktop.SyncSettings", (revision: number) => [revision]),
   taskChanges: bind<[number, string], Changes>("Desktop.TaskChanges", (revision: number, id: string) => [revision, id]),

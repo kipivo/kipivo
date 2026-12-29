@@ -8,15 +8,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 )
 
-// Exercise the whole WebView → Rust provider → host → account search route.
+// Exercise WebView → Rust provider → host for web and local command lookups.
 // Both upstreams are loopback fixtures, including the follow-up model request.
 func TestWebSearchWorkflow(t *testing.T) {
 	check(t, os.MkdirAll(fixtureFolder, 0700))
+	pe := "pe"
+	if runtime.GOOS == "windows" {
+		pe += ".exe"
+	}
 	// Give the narrow window enough scrollback to exercise manual scrolling.
 	const greeting = "你好！我可以帮你做这些事。\n\n- 查看项目文件\n- 搜索项目代码\n- 检查 Git 状态\n- 搜索网页信息"
 	var rounds atomic.Int32
@@ -53,6 +59,21 @@ func TestWebSearchWorkflow(t *testing.T) {
 				t.Error("model did not receive the search result")
 			}
 			documentAnswer(w, "测试天气晴，来源为[测试气象站](https://weather.example.test/beijing)。[相对路径](./project) 和 [无效来源](https://user@example.test/) 不应成为网页引用。")
+		case 4:
+			lookup := false
+			for _, tool := range input.Tools {
+				lookup = lookup || tool.Function.Name == "lookup_command"
+			}
+			if !lookup || last.Content != "which pe" || !strings.Contains(input.Messages[0].Content, "lookup_command") {
+				t.Error("missing local lookup on a follow-up question")
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"lookup","function":{"name":"lookup_command","arguments":"{\"name\":\"pe\"}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
+		case 5:
+			if last.Role != "tool" || last.Content != `{"name":"pe","found":true,"location":"~/.local/bin/`+pe+`"}` {
+				t.Error("expected only the redacted local command result")
+			}
+			documentAnswer(w, "已找到 pe。")
 		default:
 			t.Error("unexpected repeated model request")
 			http.Error(w, "unexpected replay", 400)
@@ -61,10 +82,17 @@ func TestWebSearchWorkflow(t *testing.T) {
 	defer model.Close()
 
 	v := view{t, testWindow}
-	v.wait("ready", `document.querySelector(".welcome")`)
+	v.identitySetup()
+	v.click("[data-test=signin]")
+	v.wait("setup device code", `document.querySelector("[data-test=user-code]")?.textContent==="ABCDEFG2" &&
+		document.querySelector("[data-test=cancel-login]") && document.querySelector("[data-test=visit-login]") &&
+		!document.querySelector("[data-test=choose-local],[data-test=prompt]")`)
+	v.key("Escape", false)
+	v.identitySetup()
+	v.click("[data-test=signin]")
+	v.wait("signed in directly from setup", `document.querySelector(".welcome") && !document.querySelector("[data-test=identity-setup],dialog")`)
 	v.click("[data-test=settings]")
 	v.click("[data-panel=account]")
-	v.click("[data-test=signin]")
 	v.wait("fixture account", `document.querySelector("[data-test=viewer]")?.textContent==="Ada"`)
 	v.wait("account search credential", `document.querySelector(".web-search-status")?.textContent.includes("••••test")`)
 	v.click("[data-panel=appearance]")
@@ -116,7 +144,21 @@ func TestWebSearchWorkflow(t *testing.T) {
 		const list = document.querySelector(".messages")
 		return list.scrollHeight - list.clientHeight - list.scrollTop < 2
 	})()`)
-	if rounds.Load() != 3 {
+	// Simulate a GUI launch without the user's shell PATH. TestMain owns this
+	// temporary home and no installed command or shell is needed.
+	home := filepath.Dir(fixtureFolder)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", "")
+	bin := filepath.Join(home, ".local", "bin")
+	check(t, os.MkdirAll(bin, 0700))
+	check(t, os.WriteFile(filepath.Join(bin, pe), []byte("fixture"), 0700))
+	v.fill("[data-test=prompt]", "which pe")
+	v.click("[data-test=send]")
+	v.wait("distinct local command activity", `!document.querySelector(".stop") &&
+		document.querySelector(".pair:last-of-type .activity-summary-tags")?.textContent==="查询本机命令" &&
+		document.querySelector(".pair:last-of-type .step .succeeded") &&
+		document.querySelector(".pair:last-of-type .markdown")?.textContent.includes("已找到 pe")`)
+	if rounds.Load() != 5 {
 		t.Fatal("unexpected number of model calls")
 	}
 }

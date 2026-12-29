@@ -66,9 +66,9 @@ Open **Console → Services & keys** to manage a shared account search key. The 
 
 The account key takes precedence in a signed-in [desktop chat](/docs/desktop#checking-a-web-search). Only a missing-key response (`409 NOT_CONFIGURED`) permits an eligible official DeepSeek connection to use its own model key. Session errors, rate limits and timeouts stop the lookup.
 
-Before a guest search, the desktop checks `/api/capabilities` without sending the query or a key. An eligible DeepSeek connection can search directly only when the site confirms that search is enabled. Proxies and other model providers require a configured account key. Search queries go to DeepSeek and may incur charges.
+Before a search from a local profile, the desktop checks `/api/capabilities` without sending the query or a key. An eligible DeepSeek connection can search directly only when the site confirms that search is enabled. Proxies and other model providers require a configured account key. Search queries go to DeepSeek and may incur charges.
 
-`WEB_SEARCH_ENABLED=false` on the API disables guest search, account search and key management. It preserves stored credentials and still requires `CREDENTIALS_KEY`. To disable both account and direct lookups for a desktop connection, turn off **DeepSeek web search** in its model settings.
+`WEB_SEARCH_ENABLED=false` on the API disables local profile search, account search and key management. It preserves stored credentials and still requires `CREDENTIALS_KEY`. To disable both account and direct lookups for a desktop connection, turn off **DeepSeek web search** in its model settings.
 
 ## Relay
 

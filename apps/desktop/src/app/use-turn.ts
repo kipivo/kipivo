@@ -34,6 +34,7 @@ export function useTurn({ state, action, fail, locked }: DesktopSession, locale:
     setPending(initial);
     const stream = createTurnStream({
       requestStop: Desktop.stop,
+      requestSteer: Desktop.steer,
       onUpdate: (update) => {
         if (update.type === "task-draft") {
           proposal = update.draft;
@@ -81,5 +82,6 @@ export function useTurn({ state, action, fail, locked }: DesktopSession, locale:
     suggestion,
     dismissSuggestion: () => setSuggestion(undefined),
     stop: () => activeTurn.current?.stop(),
+    steer: (text: string) => activeTurn.current?.steer(text) ?? Promise.resolve(false),
   };
 }

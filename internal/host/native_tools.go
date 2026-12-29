@@ -44,7 +44,8 @@ func (t *tools) native(ctx context.Context, name, raw string) (string, []byte) {
 	}
 	var a struct {
 		Path, Pattern, Text, Before, After, Action string
-		Query                                      string
+		Query, Name                                string
+		Names                                      []string
 		StartLine, Offset, MaxBytes                int
 		Regex                                      bool
 		IgnoreCase                                 *bool
@@ -97,6 +98,8 @@ func (t *tools) native(ctx context.Context, name, raw string) (string, []byte) {
 		return t.browser(ctx, t.rights.browser, raw)
 	case "web_search":
 		return t.webSearch(ctx, raw)
+	case "lookup_command":
+		return t.lookupCommand(ctx, a.Name, a.Names)
 	case "write_file", "edit":
 		if !visibleFileName(a.Path) {
 			return "invalid", nil

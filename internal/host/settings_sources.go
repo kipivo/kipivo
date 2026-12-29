@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	cmdresolve "kipivo/internal/command"
 )
 
 // A canceled picker returns an empty identity and leaves the selection intact.
@@ -78,13 +80,40 @@ func (h *Host) ConfigureTools(ctx context.Context, rev int, action, locale strin
 			if current := h.space.sources.programs[source]; current.trusted() || (current.path != "" && source != id) {
 				return errInvalid
 			}
-			next := h.runtime.detectTool(toolSearchDirs(), id)
+			next := h.runtime.detectTool(toolSearchDirs(h.space.settings.CommandSearchDirs), id)
 			if !next.trusted() {
 				return errCLI
 			}
 			return h.configureProgram(ctx, source, next, false)
 		}
 		switch action {
+		case "pick-command-dir":
+			path, err := h.dialogs.Pick(ctx, true, locale)
+			if err != nil || ctx.Err() != nil {
+				return errGone
+			}
+			if path == "" {
+				return nil
+			}
+			candidate := append(slices.Clone(h.space.settings.CommandSearchDirs), path)
+			dirs, ok := cmdresolve.NormalizeExtraDirs(candidate)
+			if !ok {
+				return errInvalid
+			}
+			if slices.Equal(dirs, h.space.settings.CommandSearchDirs) {
+				return nil
+			}
+			next := h.space.settings
+			next.CommandSearchDirs = dirs
+			store, err := h.settingsStore()
+			if err != nil {
+				return err
+			}
+			if err := store.save(next); err != nil {
+				return err
+			}
+			h.space.settings = next
+			return nil
 		case sourceCodex, sourcePiCLI:
 			next, err := h.pickProgram(ctx, locale, errCLI)
 			if err != nil || next.path == "" {

@@ -22,7 +22,7 @@ func reviewHost(t *testing.T) *Host {
 	if ensureProfile(r.Profile) != nil || os.Mkdir(dir, 0700) != nil {
 		t.Fatal("fixture setup")
 	}
-	h := New(r, Dialogs{Confirm: func(context.Context, string, string, string, string) bool { return true }})
+	h := localTestHost(r, Dialogs{Confirm: func(context.Context, string, string, string, string) bool { return true }})
 	var err error
 	h.space.folder, err = project(dir, r.Profile)
 	if err != nil {

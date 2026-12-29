@@ -324,3 +324,49 @@ async fn public_search_cannot_expand_a_masked_value_into_its_query() {
         .unwrap_err();
     assert_eq!(err.message, "web search query contains private data");
 }
+
+#[tokio::test]
+async fn keepalive_frames_never_extend_stream_idle_deadline() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let Ok((mut s, _)) = listener.accept().await else {
+            return;
+        };
+        let mut buf = vec![0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        let _ = s
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+            )
+            .await;
+        for _ in 0..20 {
+            if s.write_all(b"retry: 1000\n\n").await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+
+    let cfg = ProviderConfig {
+        api: ProviderApi::OpenAiChat,
+        base_url: format!("http://{addr}/v1"),
+        api_key: "test-key".into(),
+        model: "gpt-test".into(),
+        max_tokens: Some(64),
+        context_window: None,
+        reasoning_effort: Default::default(),
+    };
+    let err = stream_completion_with_idle_timeout(
+        &Client::new(),
+        &cfg,
+        &[Message::text(Role::User, "hi")],
+        &[],
+        &mut SecretVault::new(),
+        Duration::from_millis(120),
+        |_| ready(Ok(())),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.message, "provider stream timed out waiting for data");
+}

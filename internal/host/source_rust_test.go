@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -96,6 +97,10 @@ func TestDesktopTurnRunsPureRustCoreWithoutBunWorker(t *testing.T) {
 	state, err := h.Open(ctx)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
+	}
+	state, err = h.Account(ctx, state.Revision, "local", "en")
+	if err != nil {
+		t.Fatal(err)
 	}
 	state, err = h.Choose(ctx, state.Revision, "en")
 	if err != nil {
@@ -377,6 +382,10 @@ func TestMultiTurnContextRollbackMemoryAndConcurrentPTYACP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
+	state, err = h.Account(ctx, state.Revision, "local", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
 	state, err = h.Choose(ctx, state.Revision, "en")
 	if err != nil {
 		t.Fatalf("Choose: %v", err)
@@ -476,5 +485,252 @@ func TestRustSessionTrimMessagesBoundedMemory(t *testing.T) {
 	}
 	if s.messages[1].Role != "user" || s.messages[len(s.messages)-1].Role != "assistant" {
 		t.Fatalf("expected trimmed history to start with user and end with assistant")
+	}
+}
+
+func TestRustTurnEmitsPerStepUsageAndFallbackWindow(t *testing.T) {
+	coreBin := testcore.Binary(t)
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("eval temp dir: %v", err)
+	}
+	profile := filepath.Join(tmp, "kipivo", "desktop")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatalf("mkdir profile: %v", err)
+	}
+	project := filepath.Join(tmp, "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatalf("mkdir project: %v", err)
+	}
+
+	// Primary always fails with 429 quota exhausted -> switches immediately to fallback (8192 window).
+	primarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = fmt.Fprint(w, `{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}`)
+	}))
+	defer primarySrv.Close()
+
+	fallbackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"from fallback\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: {\"usage\":{\"prompt_tokens\":2000,\"completion_tokens\":500,\"total_tokens\":2500}}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer fallbackSrv.Close()
+
+	primaryID := "55555555-5555-4555-8555-555555555555"
+	fallbackID := "66666666-6666-4666-8666-666666666666"
+	providersJSON, err := json.Marshal([]storedModel{
+		{
+			Profile: Profile{
+				ID:              primaryID,
+				Name:            "Primary",
+				API:             "openai-completions",
+				BaseURL:         primarySrv.URL + "/v1",
+				Model:           "gpt-primary",
+				ContextWindow:   32768,
+				ReasoningEffort: "off",
+				FallbackIDs:     []string{fallbackID},
+			},
+			Key: "sk-primary",
+		},
+		{
+			Profile: Profile{
+				ID:              fallbackID,
+				Name:            "Fallback",
+				API:             "openai-completions",
+				BaseURL:         fallbackSrv.URL + "/v1",
+				Model:           "gpt-fallback",
+				ContextWindow:   8192,
+				ReasoningEffort: "off",
+			},
+			Key: "sk-fallback",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profile, "providers.json"), providersJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	h := New(Runtime{
+		Profile:   profile,
+		Core:      coreBin,
+		UseCoreWS: true,
+	}, Dialogs{
+		Pick:    func(context.Context, bool, string) (string, error) { return project, nil },
+		Confirm: func(context.Context, string, string, string, string) bool { return true },
+	})
+	defer h.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	state, err := h.Open(ctx)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	state, err = h.Account(ctx, state.Revision, "local", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.Choose(ctx, state.Revision, "en")
+	if err != nil {
+		t.Fatalf("Choose: %v", err)
+	}
+
+	var usageEvents []Event
+	state, err = h.Send(ctx, TurnRequest{
+		Revision:  state.Revision,
+		Question:  "test fallback usage",
+		Locale:    "en",
+		RequestID: "req-fallback-usage",
+	}, func(ev TurnEvent) error {
+		if ev.Type == "usage" {
+			usageEvents = append(usageEvents, ev.Event)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Send failed: %v", err)
+	}
+	if len(usageEvents) == 0 {
+		t.Fatal("expected at least one usage event")
+	}
+	last := usageEvents[len(usageEvents)-1]
+	if last.Used != 2500 || last.Window != 8192 {
+		t.Fatalf("unexpected fallback usage event: got Used=%d Window=%d, want Used=2500 Window=8192", last.Used, last.Window)
+	}
+}
+
+func TestHostSteerRedirectsActiveRustTurn(t *testing.T) {
+	coreBin := testcore.Binary(t)
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("eval temp dir: %v", err)
+	}
+	profile := filepath.Join(tmp, "kipivo", "desktop")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(tmp, "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "note.txt"), []byte("hello\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	req1Entered := make(chan struct{})
+	steered := make(chan struct{})
+	var reqCount atomic.Int32
+	var sawSteer atomic.Bool
+	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var raw bytes.Buffer
+		_, _ = raw.ReadFrom(r.Body)
+		n := reqCount.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n == 1 {
+			close(req1Entered)
+			<-steered
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_read\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"note.txt\\\"}\"}}]}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+		if strings.Contains(raw.String(), "skip file read and answer hi") && strings.Contains(raw.String(), "Tool execution skipped") {
+			sawSteer.Store(true)
+		}
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi steered\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer llm.Close()
+
+	modelID := "77777777-7777-4777-8777-777777777777"
+	providersJSON, err := json.Marshal([]storedModel{{
+		Profile: Profile{
+			ID:              modelID,
+			Name:            "Steer Model",
+			API:             "openai-completions",
+			BaseURL:         llm.URL + "/v1",
+			Model:           "gpt-steer",
+			ContextWindow:   32768,
+			ReasoningEffort: "off",
+		},
+		Key: "sk-steer",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profile, "providers.json"), providersJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	h := New(Runtime{
+		Profile:   profile,
+		Core:      coreBin,
+		UseCoreWS: true,
+	}, Dialogs{
+		Pick:    func(context.Context, bool, string) (string, error) { return project, nil },
+		Confirm: func(context.Context, string, string, string, string) bool { return true },
+	})
+	defer h.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	state, err := h.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.Account(ctx, state.Revision, "local", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.Choose(ctx, state.Revision, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runIDCh := make(chan string, 1)
+	type sendRes struct {
+		state State
+		err   error
+	}
+	done := make(chan sendRes, 1)
+	go func(rev int) {
+		st, err := h.Send(ctx, TurnRequest{
+			Revision:  rev,
+			Question:  "read note.txt",
+			Locale:    "en",
+			RequestID: "req-host-steer-1",
+		}, func(ev TurnEvent) error {
+			if ev.Type == "started" && ev.RunID != "" {
+				select {
+				case runIDCh <- ev.RunID:
+				default:
+				}
+			}
+			return nil
+		})
+		done <- sendRes{st, err}
+	}(state.Revision)
+
+	runID := <-runIDCh
+	<-req1Entered
+	ok, err := h.Steer(ctx, runID, "skip file read and answer hi")
+	close(steered)
+	if err != nil || !ok {
+		t.Fatalf("Host.Steer = (%v, %v), want (true, nil)", ok, err)
+	}
+
+	res := <-done
+	if res.err != nil {
+		t.Fatalf("Send failed: %v", res.err)
+	}
+	if len(res.state.Messages) == 0 || res.state.Messages[len(res.state.Messages)-1].Answer != "hi steered" {
+		t.Fatalf("unexpected final answer: %+v", res.state.Messages)
+	}
+	if !sawSteer.Load() {
+		t.Fatal("model did not receive host steering instruction")
 	}
 }

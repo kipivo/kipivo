@@ -17,7 +17,7 @@ type TraySnapshot struct {
 	Project       string
 	Model         string
 	AccountName   string
-	AccountStatus string // "guest", "signedIn", "offline"
+	AccountStatus string // "setup", "local", "signedIn", "offline"
 	AllowWrite    bool
 	BrowserHost   string
 	TasksRunning  bool
@@ -70,8 +70,10 @@ func (snap TraySnapshot) accountSummary() string {
 		return l.SignedIn
 	case "offline":
 		return l.Offline
+	case "local":
+		return l.LocalProfile
 	default:
-		return l.Guest
+		return l.Setup
 	}
 }
 

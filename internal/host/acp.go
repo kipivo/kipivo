@@ -49,7 +49,7 @@ func startACP(_ context.Context, j job) (session, error) {
 	if !j.program.trusted() || !j.folder.valid() {
 		return nil, errACP
 	}
-	c, err := launch(j.folder.path, acpProcessEnv(), j.program.path)
+	c, err := launch(j.folder.path, acpProcessEnv(j.commandSearchDirs), j.program.path)
 	if err != nil {
 		return nil, errACP
 	}
@@ -58,8 +58,8 @@ func startACP(_ context.Context, j job) (session, error) {
 	return a, nil
 }
 
-func acpProcessEnv() []string {
-	env := []string{"PATH=" + strings.Join(toolSearchDirs(), string(os.PathListSeparator))}
+func acpProcessEnv(extra ...[]string) []string {
+	env := []string{"PATH=" + strings.Join(toolSearchDirs(extra...), string(os.PathListSeparator))}
 	for _, name := range []string{"HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL"} {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)

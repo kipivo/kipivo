@@ -25,7 +25,7 @@ function createLabels(
     // The desktop has its own edit and signOut labels. Select shared messages explicitly.
     account: common.account,
     groupAccount: common.account,
-    guest: common.guest,
+    localProfile: common.localProfile,
     signedIn: common.signedIn,
     model: common.model,
     inspectorProject: common.project,

@@ -2,6 +2,7 @@ import type { Event, Exchange, TurnEvent } from "../bindings.gen.js";
 
 type Handlers = {
   requestStop: (runId: string) => Promise<boolean>;
+  requestSteer?: (runId: string, text: string) => Promise<boolean>;
   onUpdate: (event: Event) => void;
   onStopping: (stopping: boolean) => void;
   onError: (error: unknown) => void;
@@ -82,6 +83,15 @@ export function createTurnStream(
       stopping = true;
       handlers.onStopping(true);
       if (id) return sendStop(id);
+    },
+    async steer(text: string) {
+      if (closed || stopping || !id || !handlers.requestSteer) return false;
+      try {
+        return await handlers.requestSteer(id, text);
+      } catch (error) {
+        if (!closed) handlers.onError(error);
+        return false;
+      }
     },
     finish() {
       flush();

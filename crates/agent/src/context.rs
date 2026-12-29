@@ -1,4 +1,10 @@
-//! Token estimation, thinking-block stripping, and compaction planning.
+//! Token estimation, thinking-block stripping, stale tool-output clearing,
+//! and compaction planning.
+//!
+//! CJK-aware token estimation, output-token budget reserve, and stale
+//! tool-output clearing adapted from Alma (`server-go/internal/compaction/{tokens,toolclear}.go`
+//! and `server-go/internal/turns/compact_gate.go`, MIT License, Copyright (c) 2025-2026 yetone,
+//! commit 83a9c6d29).
 
 use crate::types::{ContentPart, Message, Role};
 
@@ -11,6 +17,91 @@ pub enum CompactionMode {
 
 pub const MAX_CONTEXT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_EXCERPT_BYTES: usize = 8 * 1024;
+const OUTPUT_TOKEN_RESERVE_MAX: usize = 32_000;
+const CHARS_PER_TOKEN_ENGLISH: usize = 4;
+const CHARS_PER_TOKEN_CJK: usize = 2;
+pub const TOOL_CLEAR_KEEP_RECENT: usize = 3;
+pub const TOOL_CLEAR_MIN_BYTES: usize = 600;
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x4e00..=0x9fff
+            | 0x3400..=0x4dbf
+            | 0x3040..=0x309f
+            | 0x30a0..=0x30ff
+            | 0xac00..=0xd7af
+    )
+}
+
+/// Estimates token count for free text using CJK (~2 chars/token) vs non-CJK
+/// (~4 UTF-16 units/token) heuristics.
+pub fn estimate_text_tokens(text: &str) -> usize {
+    if text.is_empty() {
+        return 0;
+    }
+    let mut cjk = 0usize;
+    let mut units = 0usize;
+    for c in text.chars() {
+        if is_cjk_char(c) {
+            cjk += 1;
+        }
+        units += c.len_utf16();
+    }
+    cjk.div_ceil(CHARS_PER_TOKEN_CJK) + units.saturating_sub(cjk).div_ceil(CHARS_PER_TOKEN_ENGLISH)
+}
+
+/// Computes the usable input token budget after reserving space for model
+/// output (`max_tokens`, capped at 32k and at most half the context window).
+pub fn effective_input_budget(context_window: usize, max_tokens: Option<u32>) -> usize {
+    let reserve = max_tokens
+        .map(|m| (m as usize).min(OUTPUT_TOKEN_RESERVE_MAX))
+        .unwrap_or(0)
+        .min(context_window / 2);
+    context_window.saturating_sub(reserve).max(1)
+}
+
+/// Clears oversized older tool outputs (`Role::Tool`) while preserving the
+/// newest `keep_recent` tool results. Returns the number of tool messages
+/// cleared.
+pub fn clear_old_tool_outputs(
+    messages: &mut [Message],
+    keep_recent: usize,
+    min_bytes: usize,
+) -> usize {
+    let tool_indices: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| (m.role == Role::Tool).then_some(i))
+        .collect();
+    if tool_indices.len() <= keep_recent {
+        return 0;
+    }
+    let clearable = &tool_indices[..tool_indices.len() - keep_recent];
+    let mut cleared = 0usize;
+    for &idx in clearable {
+        let msg = &mut messages[idx];
+        let total_len: usize = msg
+            .content
+            .iter()
+            .map(|p| match p {
+                ContentPart::Text { text } => text.len(),
+                _ => 0,
+            })
+            .sum();
+        if total_len < min_bytes {
+            continue;
+        }
+        let tool = msg.tool_name.as_deref().unwrap_or("tool");
+        msg.content = vec![ContentPart::Text {
+            text: format!(
+                "[Output of {tool} cleared to save context: {total_len} bytes. Run the tool again if you need its current output.]"
+            ),
+        }];
+        cleared += 1;
+    }
+    cleared
+}
 
 // Count the encoded bytes without allocating a second copy of the transcript.
 pub fn context_bytes(messages: &[Message]) -> usize {
@@ -253,5 +344,36 @@ mod tests {
         let plan = plan_compaction(&msgs, 4096, CompactionMode::Overflow).unwrap();
         assert!(plan.transcript.contains("User: go"));
         assert_eq!(plan.tail, msgs[3..]);
+    }
+
+    #[test]
+    fn estimates_cjk_and_ascii_tokens_and_reserves_output_budget() {
+        assert_eq!(estimate_text_tokens(""), 0);
+        assert_eq!(estimate_text_tokens("hello world!"), 3);
+        assert_eq!(estimate_text_tokens("你好世界"), 2);
+        assert_eq!(effective_input_budget(32_768, Some(4_096)), 28_672);
+        assert_eq!(effective_input_budget(128_000, Some(64_000)), 96_000);
+        assert_eq!(effective_input_budget(4_096, Some(8_192)), 2_048);
+    }
+
+    #[test]
+    fn clears_only_oversized_older_tool_outputs_preserving_recent_ones() {
+        let big = "a".repeat(1200);
+        let mut msgs = vec![
+            Message::text(Role::System, "sys"),
+            Message::tool_result("c1", "read_file", big.clone(), false),
+            Message::tool_result("c2", "read_file", "short", false),
+            Message::tool_result("c3", "read_file", big.clone(), false),
+            Message::tool_result("c4", "read_file", big.clone(), false),
+            Message::tool_result("c5", "read_file", big.clone(), false),
+        ];
+        let cleared =
+            clear_old_tool_outputs(&mut msgs, TOOL_CLEAR_KEEP_RECENT, TOOL_CLEAR_MIN_BYTES);
+        assert_eq!(cleared, 1);
+        assert!(msgs[1].joined_text().contains("cleared to save context"));
+        assert_eq!(msgs[2].joined_text(), "short");
+        assert_eq!(msgs[3].joined_text(), big);
+        assert_eq!(msgs[4].joined_text(), big);
+        assert_eq!(msgs[5].joined_text(), big);
     }
 }

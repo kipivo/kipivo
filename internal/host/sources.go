@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 
@@ -101,19 +102,22 @@ type access struct {
 func (a access) canPropose(source string) bool { return !a.write && driverFor(source).review }
 
 type job struct {
-	runtime         Runtime
-	folder, program identity
-	source          string
-	accountSite     issuer
-	accountToken    string
-	background      bool
-	task            *savedTask
-	rights          access
-	diff            diffCounter
-	writeBatch      *WriteBatch
-	instructions    string
-	contextTerms    []string
-	contextPath     string
+	runtime           Runtime
+	folder, program   identity
+	source            string
+	accountSite       issuer
+	accountToken      string
+	background        bool
+	task              *savedTask
+	rights            access
+	diff              diffCounter
+	writeBatch        *WriteBatch
+	instructions      string
+	contextTerms      []string
+	commandTerms      []string
+	commandSearchDirs []string
+	contextPath       string
+	onSteer           func(func(context.Context, string) (bool, error))
 	// An external agent asks the user through the same native prompts the host
 	// uses for its own actions.
 	dialogs Dialogs

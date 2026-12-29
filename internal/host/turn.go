@@ -29,6 +29,7 @@ type turn struct {
 	runID            string
 	revision         int
 	cancel           context.CancelFunc
+	steer            func(context.Context, string) (bool, error)
 	done             chan struct{}
 	job              job
 	approved         bool
@@ -39,6 +40,16 @@ type turn struct {
 }
 
 func (h *Host) Stop(runID string) bool { return h.turns.stop(runID) }
+
+// Steer queues a mid-turn user instruction on the active run so unstarted
+// tool calls are deferred and the model redirects immediately.
+func (h *Host) Steer(ctx context.Context, runID, text string) (bool, error) {
+	trimmed := strings.TrimSpace(text)
+	if runID == "" || trimmed == "" || !utf8.ValidString(trimmed) || utf8.RuneCountInString(trimmed) > maxPrompt {
+		return false, errInvalid
+	}
+	return h.turns.steer(ctx, runID, trimmed)
+}
 
 func (w *workspace) preparePrompt(input TurnRequest) (string, string, error) {
 	text := strings.TrimSpace(input.Question)
@@ -99,7 +110,7 @@ func (h *Host) captureTurn(input TurnRequest, cancel context.CancelFunc) (*turn,
 		writeBatch = newWriteBatch(w.folder)
 	}
 	// An unverified session may have no usable token. Keep it distinct
-	// from a guest when selecting the search route.
+	// from a selected local profile when choosing the search route.
 	var site issuer
 	var token string
 	if !h.webSearchDisabled() {
@@ -117,6 +128,8 @@ func (h *Host) captureTurn(input TurnRequest, cancel context.CancelFunc) (*turn,
 			rights: w.permissions, diff: w.diff, writeBatch: writeBatch,
 			instructions: w.settings.CustomInstructions, locale: input.Locale,
 			contextTerms: agent.ContextTerms(text), contextPath: path,
+			commandTerms:      agent.CommandTerms(text),
+			commandSearchDirs: slices.Clone(w.settings.CommandSearchDirs),
 		},
 	}, nil
 }
@@ -273,7 +286,11 @@ type turnResult struct {
 }
 
 func (m *turnManager) execute(ctx context.Context, t *turn, emit func(Event) error) *turnResult {
-	reply, err := m.engine.Run(ctx, sessionPrompt{Text: t.prompt, Scope: t.job}, emit)
+	scope := t.job
+	scope.onSteer = func(fn func(context.Context, string) (bool, error)) {
+		m.setSteer(t, fn)
+	}
+	reply, err := m.engine.Run(ctx, sessionPrompt{Text: t.prompt, Scope: scope}, emit)
 	m.seal(t)
 	ctxErr := ctx.Err()
 	tr := &turnResult{

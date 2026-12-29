@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Desktop, type State } from "../bindings.gen.js";
-import { errorKey, type Locale } from "../i18n/index.js";
+import { errorKey } from "../i18n/index.js";
 import { hasOpenDialog } from "./hotkeys.js";
+import { usePreferences } from "./use-preferences.js";
 
 type RequestOptions = {
   background?: boolean;
@@ -10,8 +11,10 @@ type RequestOptions = {
 
 // One gate for mutations, polling and revision recovery. Cancellation must
 // reach the native login flow even when its current poll holds the gate.
-export function useDesktopSession(locale: Locale, panel: boolean) {
+export function useDesktopSession() {
   const [state, setState] = useState<State>();
+  const preferences = usePreferences(state?.settings);
+  const { locale } = preferences;
   const [shellEpoch, resetShells] = useState(0);
   const [failure, fail] = useState<ReturnType<typeof errorKey>>();
   const [busy, setBusy] = useState(false);
@@ -138,22 +141,26 @@ export function useDesktopSession(locale: Locale, panel: boolean) {
   }, [state?.account.code, state?.account.next, busy, account]);
   const lastCheck = useRef(Date.now());
   useEffect(() => {
-    if (!state || state.account.code || panel || busy) return;
+    if (!state || state.account.code || state.account.status === "setup" || busy) return;
     const refresh = () => {
       if (hasOpenDialog()) return;
       if (state.account.origin && Date.now() - lastCheck.current >= 30000) {
         lastCheck.current = Date.now();
         void account("refresh");
-      } else if (state.codex || state.pi || state.external) {
+      } else if (
+        state.account.status !== "offline" &&
+        (state.codex || state.pi || state.external)
+      ) {
         void localTools();
       }
     };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [state, busy, account, panel, localTools]);
+  }, [state, busy, account, localTools]);
 
   return {
     state,
+    preferences,
     shellEpoch,
     resetShells,
     fail,
@@ -170,3 +177,4 @@ export function useDesktopSession(locale: Locale, panel: boolean) {
 }
 
 export type DesktopSession = ReturnType<typeof useDesktopSession>;
+export type WorkspaceSession = DesktopSession & { state: State };

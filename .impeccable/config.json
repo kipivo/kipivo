@@ -16,6 +16,20 @@
         "files": ["apps/desktop/embed/app/assets/index-Ch-T2QxO.css"],
         "createdAt": "2026-12-29T03:57:22.930Z",
         "reason": "Codex review: The 2px gutter marker identifies selected source lines, selected spreadsheet rows and the current diff target. These are flat editor rows with state-dependent highlighting."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": ["apps/desktop/embed/app/assets/index-DcaKBcON.css"],
+        "createdAt": "2026-12-29T09:09:45.409Z",
+        "reason": "Codex review: The 2px gutter in files.css marks selected source lines, selected spreadsheet rows and the current diff target. These flat editor rows show the marker only while selected or targeted."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": ["apps/desktop/embed/app/assets/index-BlndAioc.css"],
+        "createdAt": "2026-12-29T11:36:20.299Z",
+        "reason": "Codex review confirmed that files.css uses a 2px gutter to identify selected source lines, selected table rows and the active diff target. These flat rows show the marker only for a selection or navigation target."
       }
     ]
   }

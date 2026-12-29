@@ -85,7 +85,7 @@ func TestCanceledLoginRevokesLateToken(t *testing.T) {
 				t.Fatal(err)
 			}
 			token, err := h.auth.readToken()
-			if err != nil || token != "" || h.auth.public().Status != "guest" || h.auth.flow.Load() != nil || revoked.Load() != 1 {
+			if err != nil || token != "" || h.auth.public().Status != accountLocal || h.auth.flow.Load() != nil || revoked.Load() != 1 {
 				t.Fatal("a canceled login must discard and revoke its token exactly once")
 			}
 		})

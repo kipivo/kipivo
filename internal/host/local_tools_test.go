@@ -25,7 +25,7 @@ func toolFixture(t *testing.T) (Runtime, string) {
 
 func toolsHost(t *testing.T, r Runtime) *Host {
 	t.Helper()
-	h := New(r, Dialogs{})
+	h := localTestHost(r, Dialogs{})
 	t.Cleanup(h.Close)
 	h.space.startChat(h.space.defaultSourceID())
 	return h
@@ -381,5 +381,37 @@ func TestLocalToolsPreserveDetachedHistoryAndHandleStoreFailure(t *testing.T) {
 	h.runtime.Profile = "relative"
 	if _, err := h.ConfigureTools(t.Context(), s.Revision, "remove-pi", "en"); err != errStore || h.space.version != s.Revision || h.space.sources.programs[sourcePiCLI].path == "" {
 		t.Fatal("failed preference write changed the workspace")
+	}
+}
+
+func TestLocalToolsPickCommandSearchDirAndDiscover(t *testing.T) {
+	r, _ := toolFixture(t)
+	t.Setenv("PATH", "")
+	customBin := filepath.Join(t.TempDir(), "custom-cli-bin")
+	if err := os.MkdirAll(customBin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(customBin, "codex"+exeSuffix), []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	h := toolsHost(t, r)
+	if lookupTool(t, h, "codex").Installed {
+		t.Fatal("codex unexpectedly detected before adding custom search dir")
+	}
+	h.dialogs.Pick = func(_ context.Context, folder bool, _ string) (string, error) {
+		if !folder {
+			t.Error("expected folder picker for pick-command-dir")
+		}
+		return customBin, nil
+	}
+	state, err := h.ConfigureTools(t.Context(), h.space.version, "pick-command-dir", "en")
+	if err != nil || !slices.Equal(state.Settings.CommandSearchDirs, []string{customBin}) {
+		t.Fatalf("pick-command-dir failed: dirs=%v err=%v", state.Settings.CommandSearchDirs, err)
+	}
+	if !lookupTool(t, h, "codex").Installed {
+		t.Fatal("codex not detected after adding custom search dir")
+	}
+	if _, err := h.ConfigureTools(t.Context(), state.Revision, "enable-codex", "en"); err != nil {
+		t.Fatalf("enable-codex failed from custom dir: %v", err)
 	}
 }

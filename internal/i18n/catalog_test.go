@@ -113,7 +113,7 @@ func TestCatalogsMatchGoFieldsAndPlaceholders(t *testing.T) {
 		".Tray.ShowApp": "%s", ".Tray.QuitApp": "%s",
 		".Schedule.Interval": "%d", ".Schedule.Monthly": "%d",
 	}
-	for _, name := range strings.Fields("Task Routine TaskWorktree TaskRemove TaskForgetCopy Cli Shell Apply Browser External AcpPermission AcpWrite AcpShell") {
+	for _, name := range strings.Fields("ImportHistory MoveTasks Task Routine TaskWorktree TaskRemove TaskForgetCopy Cli Shell Apply Browser External AcpPermission AcpWrite AcpShell") {
 		tokens[".Native."+name+".Detail"] = "{extra}"
 	}
 	for _, locale := range []string{English, Chinese} {

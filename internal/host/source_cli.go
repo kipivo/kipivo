@@ -1,54 +1,32 @@
 package host
 
 import (
+	"context"
 	"os"
 	"path/filepath"
-	"runtime"
-	"slices"
 	"strings"
+
+	cmdresolve "kipivo/internal/command"
 )
 
-func userToolDirs() []string {
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
-		return nil
+func toolSearchDirs(extra ...[]string) []string {
+	var custom []string
+	if len(extra) > 0 {
+		custom = extra[0]
 	}
-	var dirs []string
-	for _, sub := range []string{
-		".local/share/mise/shims",
-		".bun/bin",
-		".local/bin",
-		"Library/pnpm",
-		".pi/agent/bin",
-		".npm-global/bin",
-	} {
-		dirs = append(dirs, filepath.Join(home, sub))
-	}
-	nodes, _ := filepath.Glob(filepath.Join(home, ".nvm/versions/node/*/bin"))
-	slices.Reverse(nodes)
-	return append(dirs, nodes...)
-}
-
-func toolSearchDirs() []string {
-	dirs := append(filepath.SplitList(os.Getenv("PATH")), userToolDirs()...)
-	if runtime.GOOS == "darwin" {
-		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
-	}
-	return slices.DeleteFunc(dirs, func(dir string) bool {
-		dir = filepath.Clean(dir)
-		return !filepath.IsAbs(dir) || strings.EqualFold(filepath.Base(dir), ".bin") &&
-			strings.EqualFold(filepath.Base(filepath.Dir(dir)), "node_modules")
-	})
+	return cmdresolve.DefaultResolver.SearchDirs(cmdresolve.ScopeExec, custom)
 }
 
 func findTool(dirs []string, name string) identity {
-	for _, dir := range dirs {
-		candidate := external(filepath.Join(dir, name+exeSuffix))
-		if candidate.path != "" {
-			return candidate
+	var found identity
+	_, _ = cmdresolve.LookupInDirsMatching(context.Background(), dirs, name, func(path string) bool {
+		if candidate := external(path); candidate.path != "" {
+			found = candidate
+			return true
 		}
-	}
-	return identity{}
+		return false
+	})
+	return found
 }
 
 func (f identity) trusted() bool {
@@ -71,7 +49,7 @@ func toolEnv(j job) []string {
 	if j.program.path != "" {
 		paths = append(paths, filepath.Dir(j.program.path))
 	}
-	paths = append(paths, toolSearchDirs()...)
+	paths = append(paths, toolSearchDirs(j.commandSearchDirs)...)
 	env := []string{"PATH=" + strings.Join(paths, string(os.PathListSeparator)), "NO_COLOR=1"}
 	for _, key := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USER", "SHELL", "LOGNAME", "LANG", "TMPDIR", "LC_ALL", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"} {
 		if value, ok := os.LookupEnv(key); ok {

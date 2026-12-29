@@ -3,7 +3,7 @@ title: Use Kipivo on desktop
 description: Install the desktop app, connect a model and check what it can read, change or send.
 ---
 
-You can open a project and chat as a guest. Choose a folder whose contents you can share with your model provider. Even a read-only question can send project text to a remote model.
+You can use Kipivo with your own API key or local tools without creating an account. Choose a folder whose contents you can share with your model provider. Even a read-only question can send project text to a remote model.
 
 ## Installation
 
@@ -28,6 +28,15 @@ The installed app uses `~/.kipivo/desktop`. Running `bun run dev:desktop` uses `
 
 If an older installation used another directory, installing the app does not import that profile. Keep the original data until you have checked your projects, models and saved chats in the new app.
 
+## Choosing a profile
+
+On first launch, choose how to use Kipivo. The app remembers your choice.
+
+- **Sign in to Kipivo** opens your browser. Check the account and compare the code with the one in the app before you approve. Your account can sync preferences, including custom instructions.
+- **Use on this device** opens a local profile without registration. If you used Kipivo before the profile picker was added, choose this to reopen your previous local data.
+
+You can sign in later in **Settings → Account**. Save drafts and edits first. Signing out returns to the profile picker. If Kipivo cannot verify a saved session at startup, retry or sign out before opening a local profile.
+
 ## First chat
 
 1. Choose **Open project** and select a folder.
@@ -35,13 +44,19 @@ If an older installation used another directory, installing the app does not imp
 3. Choose **Test connection**, then **Save and use**.
 4. Select **Ask only** and ask “Which file starts this app? Show the path and explain how you found it.”
 
+## Finding a local command
+
+Ask a built-in model “Is Git installed on this computer?” or type `which pe`. Look for **Look up local command** in the activity list. This works in **Ask only**. Name the command in your current question.
+
+Kipivo checks the desktop search path and common installation folders. The model receives the name, whether Kipivo found a match and a shortened location when available. Kipivo never runs the program, even with `--help`. A shell alias or a program available only in your terminal may be missing from the results.
+
 ## Checking a web search
 
 Select the **DeepSeek** preset and leave **DeepSeek web search** on. In a foreground chat, ask “Search the web for today's weather in Beijing. Include the observation time and source URL.”
 
 Look for **Search the web** in the activity list. **Search project** reads local files. Copy the source URL from the answer and check its location, date and observation time before relying on the forecast.
 
-- **Guest.** The official connection at `https://api.deepseek.com/v1` can use its saved model key. Before each lookup, the desktop checks that your Kipivo site allows search. The check sends no query or key. If the site is unreachable, search stops. In development, run `bun run dev:web` to start the site and API. Giving a proxy connection the name DeepSeek does not enable this route.
+- **Local profile.** The official connection at `https://api.deepseek.com/v1` can use its saved model key. Before each lookup, the desktop checks that your Kipivo site allows search. The check sends no query or key. If the site is unreachable, search stops. In development, run `bun run dev:web` to start the site and API. Giving a proxy connection the name DeepSeek does not enable this route.
 - **Signed in.** Check **Settings → Account → DeepSeek web search** for the [account search key](/docs/services#deepseek-search-keys). The official connection can use its own key only when the service explicitly reports a missing account key.
 
 A timeout, expired session or rate limit stops the lookup. Queries go to DeepSeek and may incur charges. Turn off **DeepSeek web search** on the model connection to disable both routes.
@@ -62,9 +77,14 @@ In **Settings → Local tools**, enable only programs you trust. Check the execu
 
 Turn on **Settings → Data & privacy → Save chats on this computer** to store chat text and project paths in private, unencrypted files.
 
-Guests and signed-in accounts have separate histories and task lists. Model connections and local tool settings are shared within the desktop profile. Signing in can sync preferences, including custom instructions. Keep secrets out of those instructions.
+Your local profile and each account have separate histories, task lists and preferences. They share model connections and local tools on this computer. Signing in leaves your local custom instructions and chats where they are.
 
-Confirming **Delete history** turns off saving and deletes saved chats for the current account or guest. Current chats stay in memory until you leave the project. [Background tasks](/docs/tasks) have their own records.
+After signing in, open **Settings → Account**. Available transfers appear under **Data from your local profile**. Each action asks for confirmation and keeps the data on this computer.
+
+- **Copy chats** adds saved local conversations to this account and enables chat history. The originals stay in the local profile. Finish or close any private chats before copying.
+- **Move tasks** transfers eligible finished tasks, results, templates and paused schedules. Queued or running tasks, linked working copies and active schedules stay in the local profile. Moving tasks never starts a run.
+
+Confirming **Delete history** turns off saving and deletes saved chats for the current profile. Current chats stay in memory until you leave the project. [Background tasks](/docs/tasks) have their own records.
 
 <Callout type="warn" title="Recover drafts before closing the window">
   Drafts and unsaved file edits stay in this window only. To recover work from another project,

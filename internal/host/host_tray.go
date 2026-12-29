@@ -26,7 +26,7 @@ func (h *Host) TrayStatus() TrayStatus {
 	h.mu.RLock()
 	account := h.auth.public()
 	owner := h.auth.owner()
-	offline := h.auth.offline()
+	ready := h.auth.ready()
 	runtime := h.runtime
 	status := TrayStatus{
 		Locale:        h.space.settings.Locale,
@@ -44,7 +44,7 @@ func (h *Host) TrayStatus() TrayStatus {
 	}
 	h.mu.RUnlock()
 
-	if !offline {
+	if ready {
 		if store, err := runtime.taskStore(); err == nil {
 			if active, err := store.active(); err == nil {
 				status.TasksRunning = active
@@ -73,7 +73,7 @@ func (h *Host) SyncSettingsFromTray(ctx context.Context) {
 		return
 	}
 	defer h.mu.Unlock()
-	if h.turns.busy() {
+	if h.turns.busy() || h.auth.info.Status != accountSignedIn {
 		return
 	}
 	h.syncPreferencesLocked(ctx)

@@ -76,7 +76,7 @@ func TestNativeConnection(t *testing.T) {
 	}))
 	defer model.Close()
 	v := view{t, testWindow}
-	v.wait("ready", `document.querySelector(".welcome")`)
+	v.chooseLocal()
 	v.w.SetSize(1180, 760)
 	v.click("[data-test=project]")
 	v.wait("project ready", `document.querySelector(".file-explorer")`)
@@ -105,7 +105,7 @@ func TestNativeConnection(t *testing.T) {
 	v.click("[data-test=settings]")
 	v.wait("saved connection retained search setting", `document.querySelector("[data-test=model-web-search]")?.ariaChecked==="false"`)
 	v.click("[data-panel=account]")
-	v.wait("guest sees disabled search", `document.querySelector("[data-test=web-search-disabled]") && !document.querySelector("[data-test=web-search-direct]")`)
+	v.wait("local profile sees disabled search", `document.querySelector("[data-test=web-search-disabled]") && !document.querySelector("[data-test=web-search-direct]")`)
 
 	// Saving a synthetic key must only change local configuration. Do not
 	// probe the preset or submit a turn to the real DeepSeek service.
@@ -118,7 +118,7 @@ func TestNativeConnection(t *testing.T) {
 	v.wait("DeepSeek selected", `!document.querySelector("dialog") && document.querySelector(".model")?.textContent.includes("DeepSeek")`)
 	v.click("[data-test=settings]")
 	v.click("[data-panel=account]")
-	v.wait("guest can search directly", `document.querySelector("[data-test=web-search-direct]")?.textContent.includes("DeepSeek") && !document.querySelector("[data-test=web-search-disabled],.web-search-key-form")`)
+	v.wait("local profile can search directly", `document.querySelector("[data-test=web-search-direct]")?.textContent.includes("DeepSeek") && !document.querySelector("[data-test=web-search-disabled],.web-search-key-form")`)
 	for _, locale := range []struct{ lang, query, title, count string }{
 		{"en", "line counts", "Local setup", "2 saved"},
 		{"zh-CN", "增删行", "本机配置", "已保存 2 个"},
@@ -137,6 +137,42 @@ func TestNativeConnection(t *testing.T) {
 		})()`)
 		v.fill(".settings-search input", "")
 	}
+	v.click("dialog .modal-head button")
+	v.transferLocalData()
+}
+
+// Saving a template does not start a task or contact the selected model.
+// Copying a chat and moving a template each require a separate choice.
+func (v view) transferLocalData() {
+	v.t.Helper()
+	v.click("[data-test=history]")
+	v.wait("local chat saved", `document.querySelector("[data-test=history]")?.ariaChecked==="true"`)
+	v.click("[data-test=tasks]")
+	v.click("[data-test=tab-templates]")
+	v.click("[data-test=new-template]")
+	v.wait("local template editor", `document.querySelector("[name=goal]") && !document.querySelector("[name=provider]")`)
+	v.fill("[name=title]", "Local notes")
+	v.fill("[name=goal]", "Summarize my notes")
+	v.click("[data-test=run-task]")
+	v.wait("local template saved", `document.querySelector("[data-test=saved-template]")?.textContent.includes("Local notes")`)
+	v.click("dialog .modal-head button")
+	v.click("[data-test=settings]")
+	v.click("[data-panel=account]")
+	v.click("[data-test=signin]")
+	v.wait("local transfers offered, not automatic", `document.querySelector("[data-test=import-history]") && document.querySelector("[data-test=move-tasks]") &&
+		document.querySelector("[data-test=history]")?.ariaChecked==="false" && !document.querySelector(".recent-project,.pair")`)
+	v.capture("identity-transfers")
+	v.click("[data-test=import-history]")
+	v.wait("history copied, tasks still local", `document.querySelector("[data-test=history]")?.ariaChecked==="true" && document.querySelector(".recent-project")?.textContent.includes("sample-project") &&
+		!document.querySelector("[data-test=import-history]") && document.querySelector("[data-test=move-tasks]")`)
+	v.click("[data-test=move-tasks]")
+	v.wait("both transfers complete", `document.querySelector("[data-test=signout]") && !document.querySelector("[data-test=import-history],[data-test=move-tasks]")`)
+	v.click("dialog .modal-head button")
+	v.click(".recent-project")
+	v.wait("imported conversation available", `[...document.querySelectorAll(".chat-row")].some(row=>row.textContent.includes("First question"))`)
+	v.click("[data-test=tasks]")
+	v.click("[data-test=tab-templates]")
+	v.wait("moved template available to the account", `document.querySelector("[data-test=saved-template]")?.textContent.includes("Local notes")`)
 	v.click("dialog .modal-head button")
 }
 
@@ -178,7 +214,7 @@ func TestDocumentRecovery(t *testing.T) {
 	}))
 	defer model.Close()
 	v := view{t, testWindow}
-	v.wait("ready", `document.querySelector(".welcome")`)
+	v.chooseLocal()
 	v.w.SetSize(1180, 760)
 	v.click("[data-test=project]")
 	v.privateFileSwitch()
@@ -323,9 +359,9 @@ func (v view) forgetHistoryWithUnsavedWork() {
 	v.t.Helper()
 	root := filepath.Dir(fixtureFolder)
 	away := filepath.Join(root, "switch-away")
-	manifest := filepath.Join(testProfile(root), "history", "guest.json")
 	v.click("[data-test=history]")
 	v.wait("history enabled before leaving project", `document.querySelector("[data-test=history]").ariaChecked==="true"`)
+	manifest := localManifest(v.t, testProfile(root))
 	v.click(".file-row[title='private.txt']")
 	v.click(".file-document .file-modes button:last-child")
 	v.wait("original document ready", `document.querySelector(".file-editor")?.value==="Original text\n"`)
@@ -375,22 +411,22 @@ func (v view) forgetHistoryWithUnsavedWork() {
 	if _, err := os.Stat(manifest); !os.IsNotExist(err) {
 		v.t.Fatal("private project switch recreated saved history")
 	}
-	// Returning to the same guest and folder after sign-in must not restore
+	// Returning to the same local profile and folder after sign-in must not restore
 	// unsaved work from an earlier account epoch.
-	v.fill(".file-editor", "Guest edit")
-	v.fill("[data-test=prompt]", "Guest draft")
-	v.wait("guest changes pending", `document.querySelector(".file-bottom .primary")&&document.querySelector("[data-test=prompt]").value==="Guest draft"`)
+	v.fill(".file-editor", "Local edit")
+	v.fill("[data-test=prompt]", "Local draft")
+	v.wait("local changes pending", `document.querySelector(".file-bottom .primary")&&document.querySelector("[data-test=prompt]").value==="Local draft"`)
 	v.click("[data-test=settings]")
 	v.click("[data-panel=account]")
 	v.click("[data-test=signin]")
 	v.wait("signed-in workspace isolated", `document.querySelector("[data-test=viewer]")?.textContent==="Ada"&&!document.querySelector(".draft-row,.file-editor")&&!document.querySelector("[data-test=prompt]").value`)
 	v.click("[data-test=signout]")
-	v.wait("guest without history", `document.querySelector("[data-test=signin]")&&document.querySelector("[data-test=history]").ariaChecked==="false"`)
-	v.click("dialog .modal-head button")
+	v.chooseLocal()
+	v.wait("local history stays off", `document.querySelector("[data-test=history]").ariaChecked==="false"`)
 	v.click("[data-test=project]")
 	v.click(".file-row[title='private.txt']")
 	v.click(".file-document .file-modes button:last-child")
-	v.wait("guest work cleared across accounts", `document.querySelector(".file-editor")?.value==="Original text\n"&&!document.querySelector(".draft-row,.file-bottom .primary")&&!document.querySelector("[data-test=prompt]").value`)
+	v.wait("local work cleared across accounts", `document.querySelector(".file-editor")?.value==="Original text\n"&&!document.querySelector(".draft-row,.file-bottom .primary")&&!document.querySelector("[data-test=prompt]").value`)
 	v.click(".file-document .file-tools button:first-child")
 }
 
@@ -524,7 +560,7 @@ func TestProjectDocuments(t *testing.T) {
 	}))
 	defer model.Close()
 	v := view{t, testWindow}
-	v.wait("ready", `document.querySelector(".welcome")`)
+	v.chooseLocal()
 	v.w.SetSize(1180, 760)
 	v.click("[data-test=project]")
 	v.wait("plain project and no private file", `document.querySelector(".file-page .section-heading svg")&&document.querySelector(".file-row[aria-expanded=false]")&&!document.querySelector(".file-page").textContent.includes("private.pem")`)
