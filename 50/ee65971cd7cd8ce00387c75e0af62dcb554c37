@@ -1,0 +1,18 @@
+internal/host/native_catalog.go
+  h_f0766e80fd3864 83-84
+internal/host/task_service.go
+  h_f0766e80fd3864 98-101
+internal/host/web_search.go
+  h_f0766e80fd3864 353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "50ee65971cd7cd8ce00387c75e0af62dcb554c37",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
