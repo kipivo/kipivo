@@ -1,0 +1,34 @@
+THIRD_PARTY_NOTICES.md
+  h_f0766e80fd3864 51-53
+docs/adr/0012-rust-cli-core-and-go-desktop-broker.md
+  h_f0766e80fd3864 5
+internal/host/agent_go.go
+  h_f0766e80fd3864 580,589-590,610-711,714-743,747-756
+internal/host/agent_guards.go
+  h_f0766e80fd3864 1-233
+internal/host/agent_guards_test.go
+  h_f0766e80fd3864 1-137
+internal/host/native_catalog.go
+  h_f0766e80fd3864 81
+internal/host/native_models.go
+  h_f0766e80fd3864 17,385,389-413
+internal/host/native_tools.go
+  h_f0766e80fd3864 101-102
+internal/host/source_rust.go
+  h_f0766e80fd3864 95,127,149-150
+internal/host/source_rust_test.go
+  h_f0766e80fd3864 21,252,255,257,264,266,285,475,477,480-481,483
+internal/host/web_fetch.go
+  h_f0766e80fd3864 1-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f76a7821bf462cfefc38f82167eb5744be32bffa",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
