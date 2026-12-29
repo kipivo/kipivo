@@ -1,0 +1,457 @@
+.env.example
+  s_d9ae7372fe772a::t_f6dd7b48dfdb8c 1-34
+.github/workflows/ci.yml
+  s_d9ae7372fe772a::t_62e36af58a34a7 1-188
+.github/workflows/release.yml
+  s_d9ae7372fe772a::t_da40255e4dfcc1 1-152
+.impeccable/config.json
+  s_d9ae7372fe772a::t_9fa3a78d3f9363 1-22
+AGENTS.md
+  s_d9ae7372fe772a::t_82e9f79a306957 1-76
+ARCHITECTURE.md
+  s_d9ae7372fe772a::t_81312531738538 1-204
+Cargo.lock
+  s_d9ae7372fe772a::t_10c2ab1035457d 1-2397
+Cargo.toml
+  s_d9ae7372fe772a::t_4bb728c103ea59 1-77
+README.md
+  s_d9ae7372fe772a::t_61a21ec84a686c 1-121
+apps/api/package.json
+  s_d9ae7372fe772a::t_b11c4183d7826c 1-32
+apps/api/src/device.test.ts
+  s_d9ae7372fe772a::t_1a2d0c50935d41 1-549
+apps/api/src/env.test.ts
+  s_d9ae7372fe772a::t_b0e7863a18e5b8 1-318
+apps/api/src/routes/desktop.ts
+  s_d9ae7372fe772a::t_7d52e1e7c8397b 1-136
+apps/desktop/account_test.go
+  s_d9ae7372fe772a::t_7b463dd130e2fe 1-277
+apps/desktop/files_e2e_test.go
+  s_d9ae7372fe772a::t_7b65530442abee 1-753
+apps/desktop/pi_test.go
+  s_d9ae7372fe772a::t_6b617fa3b297e0 1-314
+apps/desktop/planner_e2e_test.go
+  s_d9ae7372fe772a::t_ee25b888c3a76b 1-102
+apps/desktop/scripts/check-host.ts
+  s_d9ae7372fe772a::t_c1cc1156d5136c 1-46
+apps/desktop/scripts/core.test.ts
+  s_d9ae7372fe772a::t_8a6a021817d4eb 1-59
+apps/desktop/scripts/core.ts
+  s_d9ae7372fe772a::t_7d47adddd4d9ac 1-28
+apps/desktop/scripts/lib/artifacts.ts
+  s_d9ae7372fe772a::t_2d790b4536460f 1-44
+apps/desktop/scripts/lib/bump-build.test.ts
+  s_d9ae7372fe772a::t_725bfd1daf4089 1-43
+apps/desktop/scripts/lib/bump-build.ts
+  s_d9ae7372fe772a::t_051e805e32d2a6 1-31
+apps/desktop/scripts/lib/bundle-verify.test.ts
+  s_d9ae7372fe772a::t_58b1915a92d087 1-150
+apps/desktop/scripts/lib/bundle-verify.ts
+  s_d9ae7372fe772a::t_4fb84a8a248e6c 1-255
+apps/desktop/scripts/lib/desktop-tests.test.ts
+  s_d9ae7372fe772a::t_ac608c06702599 1-57
+apps/desktop/scripts/lib/desktop-tests.ts
+  s_d9ae7372fe772a::t_da31b9d6403f27 1-98
+apps/desktop/scripts/lib/release-manifest.ts
+  s_d9ae7372fe772a::t_accb24ebd42b5f 1-85
+apps/desktop/scripts/lib/release-site.test.ts
+  s_d9ae7372fe772a::t_e4ef921ed4a161 1-102
+apps/desktop/scripts/lib/target.ts
+  s_d9ae7372fe772a::t_923657d6b19c96 1-47
+apps/desktop/scripts/lib/windows.test.ts
+  s_d9ae7372fe772a::t_b149304ed335f3 1-104
+apps/desktop/scripts/notices.ts
+  s_d9ae7372fe772a::t_1b6753d24fbd63 1-96
+apps/desktop/scripts/release.json
+  s_d9ae7372fe772a::t_d0a5283af5213f 1-3
+apps/desktop/scripts/runtime.ts
+  s_d9ae7372fe772a::t_943951d1cf427b 1-27
+apps/desktop/search_e2e_test.go
+  s_1d16e6f3530c93::t_d430d9afc84815 1-122
+apps/desktop/src/app/chat-drafts.ts
+  s_d9ae7372fe772a::t_089d017874d552 1-132
+apps/desktop/src/app/hotkeys.test.ts
+  s_d9ae7372fe772a::t_72f68f0081ab0f 1-95
+apps/desktop/src/app/hotkeys.ts
+  s_d9ae7372fe772a::t_69a9647fa279e1 1-89
+apps/desktop/src/app/project-work.test.ts
+  s_d9ae7372fe772a::t_9f887cba42264d 1-46
+apps/desktop/src/app/setting-search.ts
+  s_d9ae7372fe772a::t_b11adcef0539f0 1-44
+apps/desktop/src/app/turn-stream.test.ts
+  s_d9ae7372fe772a::t_f0469911350551 1-158
+apps/desktop/src/app/turn-stream.ts
+  s_d9ae7372fe772a::t_0247709c80985f 1-123
+apps/desktop/src/app/use-turn.ts
+  s_d9ae7372fe772a::t_845e69abceec81 1-85
+apps/desktop/src/bindings.gen.ts
+  s_d9ae7372fe772a::t_78d4847b5a3a33 1-539
+apps/desktop/src/features/settings/account.tsx
+  s_d9ae7372fe772a::t_6dfc201e9c5fcc 1-186
+apps/desktop/src/features/settings/settings-models.tsx
+  s_d9ae7372fe772a::t_473e1e968a2d20 1-560
+apps/desktop/src/features/settings/settings-web-search.tsx
+  s_d9ae7372fe772a::t_c9936d37b98a26 1-176
+apps/desktop/src/features/settings/settings.tsx
+  s_d9ae7372fe772a::t_08b52dba2356c3 1-297
+apps/desktop/src/features/workbench/changes.test.ts
+  s_d9ae7372fe772a::t_4ca3c25dbe43eb 1-107
+apps/desktop/src/features/workbench/changes.tsx
+  s_d9ae7372fe772a::t_76034f83087586 1-778
+apps/desktop/src/features/workbench/file-format.test.ts
+  s_d9ae7372fe772a::t_9e4390c3ac9471 1-125
+apps/desktop/src/features/workbench/file-format.ts
+  s_d9ae7372fe772a::t_2e5c5b4a2df583 1-182
+apps/desktop/src/features/workbench/header.tsx
+  s_d9ae7372fe772a::t_6878de71aec7ce 1-244
+apps/desktop/src/features/workbench/sidebar.tsx
+  s_d9ae7372fe772a::t_49d46e4fb52ab1 1-267
+apps/desktop/src/features/workbench/task-editor.tsx
+  s_d9ae7372fe772a::t_b55c69e373de25 1-501
+apps/desktop/src/features/workbench/task-library.tsx
+  s_d9ae7372fe772a::t_fb1e75ddde874d 1-400
+apps/desktop/src/features/workbench/tasks.tsx
+  s_d9ae7372fe772a::t_e85b2e51ca7c25 1-617
+apps/desktop/src/features/workbench/transcript.tsx
+  s_d9ae7372fe772a::t_d4c3603e112211 1-433
+apps/desktop/src/i18n/en.ts
+  s_d9ae7372fe772a::t_49c0744077f889 1-726
+apps/desktop/src/i18n/zh-CN.ts
+  s_d9ae7372fe772a::t_00ee10e14422af 1-680
+apps/desktop/src/styles/workbench.css
+  s_d9ae7372fe772a::t_80d5091e67036d 1-1021
+apps/desktop/tasks_test.go
+  s_d9ae7372fe772a::t_80a163ed88fe82 1-489
+apps/desktop/window_boundary_test.go
+  s_d9ae7372fe772a::t_ca58d5a4da537e 1-118
+apps/desktop/workbench_e2e_test.go
+  s_d9ae7372fe772a::t_c47926d6fbe63d 1-294
+apps/docs/README.md
+  s_d9ae7372fe772a::t_5f070a9e7732ba 1-22
+apps/docs/content/docs/architecture.mdx
+  s_d9ae7372fe772a::t_83cd298f86ef92 1-34
+apps/docs/content/docs/changelog.mdx
+  s_d9ae7372fe772a::t_c64afc57e9bd6a 1-38
+apps/docs/content/docs/cli.mdx
+  s_d9ae7372fe772a::t_0af14e1bfad724 1-69
+apps/docs/content/docs/desktop.mdx
+  s_d9ae7372fe772a::t_8a5d2388899b00 1-75
+apps/docs/content/docs/getting-started.mdx
+  s_d9ae7372fe772a::t_be69e83f7a65a4 1-48
+apps/docs/content/docs/meta.json
+  s_d9ae7372fe772a::t_a884bcfc2f84a9 1-13
+apps/docs/content/docs/services.mdx
+  s_d9ae7372fe772a::t_507911a4da1ee1 1-86
+apps/docs/content/docs/tasks.mdx
+  s_d9ae7372fe772a::t_69890e8d764e5e 1-90
+apps/docs/scripts/check-pages.ts
+  s_d9ae7372fe772a::t_8624ee043828ed 1-73
+apps/docs/src/lib/layout.shared.ts
+  s_d9ae7372fe772a::t_cdf00551ce0877 1-18
+apps/web/src/features/landing/code-playground.tsx
+  s_d9ae7372fe772a::t_d095c205ca90c7 1-279
+apps/web/src/features/landing/landing.tsx
+  s_d9ae7372fe772a::t_aa7536de4b8fca 1-223
+apps/web/src/features/landing/surfaces-showcase.tsx
+  s_d9ae7372fe772a::t_2a5c03ef2be7fb 1-314
+apps/web/src/features/llms/llms.test.ts
+  s_d9ae7372fe772a::t_4e15dde6e99d45 1-53
+apps/web/src/features/llms/llms.ts
+  s_d9ae7372fe772a::t_cf49140edcdff5 1-129
+crates/agent/Cargo.toml
+  s_d9ae7372fe772a::t_4594b3b741383a 1-16
+crates/agent/src/context.rs
+  s_d9ae7372fe772a::t_3d109d4e9c0582 1-257
+crates/agent/src/jit.rs
+  s_d9ae7372fe772a::t_830c8f8d5b1920 1-204
+crates/agent/src/loop_runner.rs
+  s_d9ae7372fe772a::t_1fbbb2063ee175 1-563
+crates/agent/src/masking.rs
+  s_d9ae7372fe772a::t_60cb850ad86bc4 1-297
+crates/agent/src/provider.rs
+  s_d9ae7372fe772a::t_4e0b6b9f67fccb 1-160
+crates/agent/src/provider/request.rs
+  s_d9ae7372fe772a::t_ddc719eebc5f65 1-417
+crates/agent/src/provider/response.rs
+  s_d9ae7372fe772a::t_ac93ad20c728c9 1-333
+crates/agent/src/provider/tests.rs
+  s_d9ae7372fe772a::t_73f022d317514a 1-326
+crates/agent/src/recovery.rs
+  s_d9ae7372fe772a::t_5cc2e15fed2704 1-219
+crates/agent/src/types.rs
+  s_d9ae7372fe772a::t_bcd2b00d59d30a 1-199
+crates/cli/Cargo.toml
+  s_d9ae7372fe772a::t_982ac223e23e7b 1-14
+crates/cli/src/chat.rs
+  s_d9ae7372fe772a::t_d90af477f75f58 1-476
+crates/cli/src/main.rs
+  s_d9ae7372fe772a::t_6ddc438363d526 1-837
+crates/cli/tests/provider.rs
+  s_d9ae7372fe772a::t_74bfd9bbb903c4 1-42
+crates/core/Cargo.toml
+  s_d9ae7372fe772a::t_4f3763895fbbea 1-29
+crates/core/src/db.rs
+  s_d9ae7372fe772a::t_34d8e874e8bdfb 1-439
+crates/core/src/db/tasks.rs
+  s_d9ae7372fe772a::t_9988b67c7169ab 1-172
+crates/core/src/db/tests.rs
+  s_d9ae7372fe772a::t_56554033570c37 1-365
+crates/core/src/db/undo.rs
+  s_d9ae7372fe772a::t_46d23cbf348d18 1-140
+crates/core/src/providers/tests.rs
+  s_d9ae7372fe772a::t_ab5dd71faa67b9 1-122
+crates/core/src/serve/client.rs
+  s_d9ae7372fe772a::t_7b617031ed6a1c 1-311
+crates/core/src/serve/connection.rs
+  s_d9ae7372fe772a::t_9bb3de3e224754 1-318
+crates/core/src/serve/mod.rs
+  s_d9ae7372fe772a::t_9c70c880aaf73f 1-390
+crates/core/src/serve/rpc.rs
+  s_d9ae7372fe772a::t_b093d6318d5c39 1-818
+crates/core/src/serve/turn.rs
+  s_d9ae7372fe772a::t_81296b93736f36 1-196
+crates/core/src/storage.rs
+  s_d9ae7372fe772a::t_d2580b76516b5a 1-385
+crates/core/src/tasks.rs
+  s_d9ae7372fe772a::t_78908297d5524d 1-52
+docs/README.md
+  s_d9ae7372fe772a::t_3bb4bfd4c239ed 1-60
+docs/adr/0001-in-process-agent-resilience-and-secret-masking.md
+  s_d9ae7372fe772a::t_03413baa9170d8 1-52
+docs/adr/0004-host-owned-automatic-writes-and-web-search-boundary.md
+  s_d9ae7372fe772a::t_9791cb653bd912 1-29
+docs/adr/0005-database-backed-provider-credentials-and-web-search.md
+  s_d9ae7372fe772a::t_298e76f211030f 1-132
+docs/adr/0006-shared-local-core.md
+  s_d9ae7372fe772a::t_601b420eec6fc7 1-44
+docs/adr/0007-native-loop-and-client.md
+  s_d9ae7372fe772a::t_be62340b9a8532 1-45
+docs/adr/0009-rust-workspace.md
+  s_d9ae7372fe772a::t_3294b531995f31 1-32
+docs/adr/0012-rust-cli-core-and-go-desktop-broker.md
+  s_d9ae7372fe772a::t_4692aefc339891 1-52
+docs/adr/README.md
+  s_d9ae7372fe772a::t_03ab2d52d7ce7c 1-43
+docs/desktop/agent-runtime.md
+  s_d9ae7372fe772a::t_eb3e5c8664b87e 1-108
+docs/desktop/architecture.md
+  s_d9ae7372fe772a::t_102226fb235d7d 1-106
+docs/desktop/releases.md
+  s_d9ae7372fe772a::t_ecaccb81a0a2c8 1-93
+docs/services/database-and-api.md
+  s_d9ae7372fe772a::t_e83bfd37e3cf04 1-206
+go.mod
+  s_d9ae7372fe772a::t_fe00233815ac82 1-33
+go.sum
+  s_d9ae7372fe772a::t_572f44114cc93c 1-40
+internal/agent/cli.go
+  s_d9ae7372fe772a::t_17f10e70c9324c 1-41
+internal/agent/codex_test.go
+  s_d9ae7372fe772a::t_5b1ae7f77c2995 1-84
+internal/agent/event.go
+  s_d9ae7372fe772a::t_0f689bbdb16177 1-74
+internal/corews/client.go
+  s_d9ae7372fe772a::t_1cf09a64693247 1-636
+internal/corews/client_test.go
+  s_d9ae7372fe772a::t_aa148bf55337e6 1-292
+internal/corews/launcher.go
+  s_d9ae7372fe772a::t_e8cf7798155a4f 1-258
+internal/corews/tools.go
+  s_d9ae7372fe772a::t_277059d0caa07c 1-27
+internal/corews/turn.go
+  s_d9ae7372fe772a::t_1d458a9716bae1 1-192
+internal/corews/turn_test.go
+  s_d9ae7372fe772a::t_7f37978fcd20d5 1-347
+internal/host/account.go
+  s_d9ae7372fe772a::t_989abc169c5bc8 1-286
+internal/host/acp_terminal.go
+  s_d9ae7372fe772a::t_cd76ca9903f328 1-295
+internal/host/acp_terminal_test.go
+  s_d9ae7372fe772a::t_95a182f80c47e2 1-65
+internal/host/agent_drivers.go
+  s_d9ae7372fe772a::t_8960f12e4e8ac5 1-42
+internal/host/crash_test.go
+  s_d9ae7372fe772a::t_3f4b8f837f74b3 1-182
+internal/host/deepseek_search.go
+  s_d9ae7372fe772a::t_7aa66b6645711c 1-103
+internal/host/deepseek_search_test.go
+  s_d9ae7372fe772a::t_44c9b7da8da75a 1-335
+internal/host/host.go
+  s_d9ae7372fe772a::t_37a6ffbe174052 1-215
+internal/host/native_catalog.go
+  s_d9ae7372fe772a::t_e6aa2f032e5805 1-81
+internal/host/native_models.go
+  s_d9ae7372fe772a::t_21dcf0db37d2e0 1-406
+internal/host/native_tools.go
+  s_d9ae7372fe772a::t_2a8168fa0ea330 1-159
+internal/host/packaged_test.go
+  s_d9ae7372fe772a::t_820dafd9176e4c 1-141
+internal/host/platform_unix.go
+  s_d9ae7372fe772a::t_be15fbe448d1f2 1-96
+internal/host/platform_windows.go
+  s_d9ae7372fe772a::t_476aa14044ee9b 1-217
+internal/host/platform_windows_test.go
+  s_d9ae7372fe772a::t_099f5ac0064210 1-127
+internal/host/routine_queue.go
+  s_d9ae7372fe772a::t_6a3aad96e09d12 1-228
+internal/host/routines.go
+  s_d9ae7372fe772a::t_74a0d8d2652356 1-229
+internal/host/routines_test.go
+  s_d9ae7372fe772a::t_9ce51ee35183a2 1-358
+internal/host/runtime_storage.go
+  s_d9ae7372fe772a::t_fc5a1572f910bc 1-107
+internal/host/search_policy_test.go
+  s_d9ae7372fe772a::t_6dcf45b4a817f9 1-131
+internal/host/source_rust.go
+  s_d9ae7372fe772a::t_69d48c6b44f393 1-305
+internal/host/source_rust_test.go
+  s_d9ae7372fe772a::t_1858ec2ff0adef 1-480
+internal/host/task_draft.go
+  s_d9ae7372fe772a::t_6289ef6e820d22 1-60
+internal/host/task_queue.go
+  s_d9ae7372fe772a::t_4d297487005ca0 1-359
+internal/host/task_queue_test.go
+  s_d9ae7372fe772a::t_4e9432cdb12676 1-67
+internal/host/task_service.go
+  s_d9ae7372fe772a::t_394379d89a5e4d 1-175
+internal/host/task_session.go
+  s_d9ae7372fe772a::t_9f91cff2921bf9 1-110
+internal/host/task_session_test.go
+  s_d9ae7372fe772a::t_f86bd74e4fea81 1-223
+internal/host/task_store.go
+  s_d9ae7372fe772a::t_a4ffb5ad27296c 1-169
+internal/host/task_store_test.go
+  s_d9ae7372fe772a::t_97cb6c16204f96 1-94
+internal/host/task_worker.go
+  s_d9ae7372fe772a::t_5c8e3a3d2bb17e 1-102
+internal/host/task_worker_test.go
+  s_d9ae7372fe772a::t_715a6b0f52d34c 1-71
+internal/host/tasks.go
+  s_d9ae7372fe772a::t_3b805d913ebc56 1-392
+internal/host/tasks_test.go
+  s_d9ae7372fe772a::t_b51bfafe6dadf6 1-213
+internal/host/terminal_test.go
+  s_d9ae7372fe772a::t_6576deffed12b1 1-96
+internal/host/tools.go
+  s_d9ae7372fe772a::t_a7f279c82b7af4 1-251
+internal/host/turn.go
+  s_d9ae7372fe772a::t_9b9a9808d912a9 1-345
+internal/host/web_search.go
+  s_d9ae7372fe772a::t_5a9738f333f93f 1-455
+internal/host/workspace.go
+  s_d9ae7372fe772a::t_664ed9b4435e6a 1-112
+internal/host/worktree_test.go
+  s_d9ae7372fe772a::t_27ee19080827a6 1-482
+internal/i18n/en.json
+  s_d9ae7372fe772a::t_6e496363e68245 1-481
+internal/i18n/labels.go
+  s_d9ae7372fe772a::t_30433095782167 1-157
+internal/i18n/zh-CN.json
+  s_d9ae7372fe772a::t_201a57ea1bd249 1-481
+internal/testcore/binary.go
+  s_d9ae7372fe772a::t_e2b8ac2b475d6a 1-88
+internal/testcore/binary_test.go
+  s_d9ae7372fe772a::t_ad4ee76e592ccf 1-28
+packages/db/src/migrate.ts
+  s_d9ae7372fe772a::t_ec6ef2043c7ea8 1-17
+packages/i18n/src/messages/en/common.json
+  s_d9ae7372fe772a::t_cab73927a7e0ca 1-406
+packages/i18n/src/messages/zh-CN/common.json
+  s_d9ae7372fe772a::t_0be082e4d5bc39 1-406
+scripts/architecture-checks/run.test.ts
+  s_d9ae7372fe772a::t_7d4d189cb5aaba 1-322
+scripts/architecture-checks/rust.ts
+  s_d9ae7372fe772a::t_db67b975d1c83c 1-130
+scripts/cli.ts
+  s_d9ae7372fe772a::t_ae724737e6ca0f 1-348
+scripts/database/compose.test.ts
+  s_d9ae7372fe772a::t_58ec839fe1bb42 1-200
+scripts/database/compose.ts
+  s_d9ae7372fe772a::t_ca6ea398a30ebe 1-178
+scripts/database/migrate.test.ts
+  s_d9ae7372fe772a::t_0b414cb24c4316 1-163
+scripts/database/migrate.ts
+  s_d9ae7372fe772a::t_932fa9528d5b61 1-47
+scripts/terminal/build.test.ts
+  s_d9ae7372fe772a::t_f68aabcebda92a 1-21
+scripts/terminal/build.ts
+  s_d9ae7372fe772a::t_fef0ac7f864afe 1-85
+scripts/terminal/run.test.ts
+  s_d9ae7372fe772a::t_0385169b3745b0 1-16
+scripts/terminal/run.ts
+  s_d9ae7372fe772a::t_dea7ccbf19115f 1-55
+scripts/terminal/soak.test.ts
+  s_d9ae7372fe772a::t_754fe464fd4b99 1-33
+scripts/terminal/soak.ts
+  s_d9ae7372fe772a::t_57281ff29752a0 1-130
+scripts/workspace/artifacts.test.ts
+  s_d9ae7372fe772a::t_fb8ca75351b56a 1-55
+scripts/workspace/artifacts.ts
+  s_d9ae7372fe772a::t_b5a64464c30fbf 1-111
+scripts/workspace/binary.test.ts
+  s_d9ae7372fe772a::t_898856a925d6bd 1-45
+scripts/workspace/binary.ts
+  s_d9ae7372fe772a::t_1fc27e4c61a4f7 1-96
+scripts/workspace/ci-detect.test.ts
+  s_d9ae7372fe772a::t_64494e465a330f 1-175
+scripts/workspace/ci-detect.ts
+  s_d9ae7372fe772a::t_b189665bb3ccd8 1-94
+scripts/workspace/clean.test.ts
+  s_d9ae7372fe772a::t_77ccee76894fd6 1-154
+scripts/workspace/clean.ts
+  s_d9ae7372fe772a::t_0bfd02bd6ec966 1-113
+scripts/workspace/doc-links.test.ts
+  s_d9ae7372fe772a::t_bbdb3ba53b1393 1-127
+scripts/workspace/doc-links.ts
+  s_d9ae7372fe772a::t_b54adf1e0ea4ac 1-196
+scripts/workspace/doctor-env.ts
+  s_d9ae7372fe772a::t_502bafa3f22e59 1-224
+scripts/workspace/private-env.ts
+  s_d9ae7372fe772a::t_cabf160f4dfd09 1-5
+scripts/workspace/publish.test.ts
+  s_d9ae7372fe772a::t_988855ba785985 1-75
+scripts/workspace/publish.ts
+  s_d9ae7372fe772a::t_860b705351f67a 1-68
+scripts/workspace/rust.test.ts
+  s_d9ae7372fe772a::t_bfde946082f481 1-93
+scripts/workspace/rust.ts
+  s_d9ae7372fe772a::t_5dd929a6fdace4 1-102
+skills/kipivo-desktop/SKILL.md
+  s_d9ae7372fe772a::t_acdc706a481271 1-14
+skills/kipivo-desktop/references/i18n.md
+  s_d9ae7372fe772a::t_5ea34d34a7596d 1-9
+skills/kipivo-desktop/references/packaging.md
+  s_d9ae7372fe772a::t_564d3d3e30456c 1-13
+skills/kipivo-desktop/references/runtime.md
+  s_d9ae7372fe772a::t_c1fc7cd063d9b5 1-14
+skills/kipivo-workspace/SKILL.md
+  s_d9ae7372fe772a::t_bf30c35896831d 1-35
+tests/web.spec.ts
+  s_d9ae7372fe772a::t_072cf92d188683 1-946
+vitest.config.ts
+  s_d9ae7372fe772a::t_e2398e492fd8a7 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "879e56060a3d6daa4731d18b55423f8911505200",
+  "prompts": {},
+  "sessions": {
+    "s_1d16e6f3530c93": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bcbb-1d50-70f2-91f2-ed4990d7216f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    },
+    "s_d9ae7372fe772a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bf72-62d8-77e1-aecf-342b0c0eff8f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
