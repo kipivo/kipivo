@@ -52,7 +52,7 @@ func TestRoutineConsentIsolationAndEdits(t *testing.T) {
 	rev := h.space.version
 	call := func(r TaskRequest) (TaskList, error) { return h.Tasks(t.Context(), rev, r) }
 	rule := Schedule{Kind: "weekdays", Minute: 540, Zone: "Asia/Shanghai"}
-	request := TaskRequest{Action: "routine-save", Title: "Report", Provider: "chosen", Goal: "Daily digest", Locale: "zh-CN", Schedule: &rule}
+	request := TaskRequest{Action: "routine-save", Title: "Report", Provider: "chosen", Goal: "Daily digest", Locale: "zh-CN", Schedule: &rule, RunAfterQuit: true}
 	preview, err := h.PreviewSchedule(rev, rule)
 	if err != nil || len(preview) != 3 || preview[0] >= preview[1] || preview[1] >= preview[2] {
 		t.Fatal("missing preview")
@@ -366,7 +366,7 @@ func TestRoutineOwnerPauseAndOneOffApproval(t *testing.T) {
 		asked = kind == "task" && strings.Contains(detail, start.Format("2006-01-02 15:04")) && strings.Contains(detail, "Read sample") && strings.Contains(detail, "One off")
 		return false
 	}
-	_, err := h.Tasks(t.Context(), h.space.version, TaskRequest{Action: "create", Title: "One off", Goal: "Read {{project}}", Provider: "one", Start: start.UnixMilli()})
+	_, err := h.Tasks(t.Context(), h.space.version, TaskRequest{Action: "create", Title: "One off", Goal: "Read {{project}}", Provider: "one", Start: start.UnixMilli(), RunAfterQuit: true})
 	if err != errAccess || !asked {
 		t.Fatal("one-off draft confirmed without resolved goal and start")
 	}

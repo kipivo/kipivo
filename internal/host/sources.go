@@ -105,6 +105,8 @@ type job struct {
 	runtime           Runtime
 	folder, program   identity
 	source            string
+	owner             string
+	chatID            int
 	accountSite       issuer
 	accountToken      string
 	background        bool

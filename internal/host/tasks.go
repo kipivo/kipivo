@@ -48,6 +48,8 @@ type Task struct {
 	Finished     int64         `json:"finished,omitempty"`
 	Unread       bool          `json:"unread,omitempty"`
 	RunAfterQuit bool          `json:"runAfterQuit,omitempty"`
+	ChatID       int           `json:"chatId,omitempty"`
+	Delivered    bool          `json:"delivered,omitempty"`
 }
 
 type TaskList struct {
@@ -292,7 +294,7 @@ func (s taskService) prepare(ctx context.Context, r TaskRequest) (savedTask, err
 		}
 	}
 	detail = taskConsent(r.Locale, task.RunAfterQuit) + "\n" + detail + "\n" + task.Title + "\n" + task.Goal
-	if !s.dialogs.Confirm(ctx, kind, r.Locale, dir.path, detail) || ctx.Err() != nil {
+	if (needsWorktree || task.RunAfterQuit) && (!s.dialogs.Confirm(ctx, kind, r.Locale, dir.path, detail) || ctx.Err() != nil) {
 		return savedTask{}, errAccess
 	}
 	if !dir.valid() {

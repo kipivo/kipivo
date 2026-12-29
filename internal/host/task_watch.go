@@ -102,6 +102,9 @@ func (h *Host) FollowTasks(ctx context.Context, rev int, cursor string) (TaskDel
 		}
 		update = q.delta(s, cursor)
 	}
+	if h.deliverCompletedChatTasks(rev, s, &q) {
+		return TaskDelta{}, errGone
+	}
 	update.Running, err = s.store.active()
 	if err != nil {
 		return TaskDelta{}, err

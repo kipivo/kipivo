@@ -68,7 +68,7 @@ func (s taskService) prepareRoutine(ctx context.Context, r TaskRequest) (savedTa
 		detail += schedule.Rule(rule).Describe(r.Locale) + "\n"
 	}
 	detail = taskConsent(r.Locale, t.RunAfterQuit) + "\n" + detail + t.Title + "\n" + t.Goal
-	if !s.dialogs.Confirm(ctx, kind, r.Locale, dir.path, detail) || ctx.Err() != nil {
+	if t.RunAfterQuit && (!s.dialogs.Confirm(ctx, kind, r.Locale, dir.path, detail) || ctx.Err() != nil) {
 		return savedTask{}, errAccess
 	}
 	if !dir.valid() {

@@ -342,6 +342,8 @@ export interface Task {
   finished?: number;
   unread?: boolean;
   runAfterQuit?: boolean;
+  chatId?: number;
+  delivered?: boolean;
 }
 
 export interface TaskDraft {

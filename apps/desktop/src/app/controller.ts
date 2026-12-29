@@ -81,7 +81,7 @@ export function useWorkspace(session: WorkspaceSession) {
     current.current = { key: drafts.key, value: drafts.current, patch };
   }, [drafts.key, drafts.current, patch]);
   const setDraft = drafts.setText;
-  const projectPanel = useProjectPanel(state);
+  const projectPanel = useProjectPanel(state, () => void load());
   const [showSide, setSide] = useState(true);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);

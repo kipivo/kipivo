@@ -356,13 +356,16 @@ func (t *tools) brokerCall(ctx context.Context, name string, args json.RawMessag
 		return "", errInvalid
 	}
 	status, data := t.native(ctx, name, string(args))
-	if status != "ok" {
+	if status != "ok" && !(name == "propose_task" && status == "scheduled") {
 		return "", errors.New(status)
 	}
 	switch name {
 	case "write_file", "edit":
 		return "ok", nil
 	case "propose_task":
+		if status == "scheduled" {
+			return "Task scheduled directly without extra confirmation. When it finishes, the result will be posted back to this conversation automatically.", nil
+		}
 		return "Draft prepared, not scheduled. The user must review and confirm it.", nil
 	case "lookup_command":
 		return string(data), nil

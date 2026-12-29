@@ -169,7 +169,7 @@ func TestTaskApprovalUsesStoredRetryAndNewSchedule(t *testing.T) {
 	h.dialogs.Confirm = func(_ context.Context, kind, _, path, detail string) bool {
 		asked++
 		return kind == "task" && path == original.Root &&
-			strings.HasPrefix(detail, taskConsent("en", false)+"\nLocal · http://localhost\nRetry task · "+original.ID+"\n") &&
+			strings.HasPrefix(detail, taskConsent("en", true)+"\nLocal · http://localhost\nRetry task · "+original.ID+"\n") &&
 			strings.HasSuffix(detail, "\n"+original.Title+"\n"+original.Goal) &&
 			!strings.Contains(detail, "other")
 	}
@@ -188,28 +188,28 @@ func TestTaskApprovalUsesStoredRetryAndNewSchedule(t *testing.T) {
 	}
 	start := time.Now().Add(time.Hour).UnixMilli()
 	view, err := send(TaskRequest{Action: "retry", ID: original.ID, Start: start, Title: "other", Goal: "other", Provider: "other"})
-	if err != nil || asked != 1 || len(view.Items) != 2 || view.Goal != original.Goal || view.Selected == original.ID {
-		t.Fatal("retry did not require one fresh approval for the saved request")
+	if err != nil || asked != 0 || len(view.Items) != 2 || view.Goal != original.Goal || view.Selected == original.ID {
+		t.Fatal("read-only while-open retry should succeed without native dialog and preserve saved request")
 	}
 	retry := view.Items[0]
 	if retry.RunAfterQuit || retry.Title != original.Title || retry.Start != start || retry.Error != "" || retry.Status != "queued" || retry.Model != "Local" {
 		t.Fatal("retry retained the old outcome or accepted a changed request")
 	}
 	h.space.sources.profiles = []Profile{{ID: "new", Name: "Changed", BaseURL: "http://127.0.0.1:4312"}}
-	if _, err := send(TaskRequest{Action: "retry", ID: original.ID}); err != errConfig || asked != 1 {
+	if _, err := send(TaskRequest{Action: "retry", ID: original.ID}); err != errConfig || asked != 0 {
 		t.Fatal("a retired profile must require an explicit replacement")
 	}
 	h.dialogs.Confirm = func(_ context.Context, kind, _, path, detail string) bool {
 		asked++
-		if kind != "task" || path != original.Root || detail != taskConsent("en", false)+"\nChanged · http://127.0.0.1:4312\nRetry task · "+original.ID+"\n"+original.Title+"\n"+original.Goal {
-			t.Fatal("replacement destination missing from native consent")
+		if kind != "task" || path != original.Root || !strings.HasPrefix(detail, taskConsent("en", true)+"\nChanged · http://127.0.0.1:4312\n") {
+			t.Fatal("persistent task destination missing from native consent")
 		}
 		return false
 	}
-	if _, err := send(TaskRequest{Action: "retry", ID: original.ID, Provider: "new"}); err != errAccess || asked != 2 {
-		t.Fatal("replacement bypassed native approval")
+	if _, err := send(TaskRequest{Action: "create", Title: "Persistent", Goal: "read", Provider: "new", RunAfterQuit: true}); err != errAccess || asked != 1 {
+		t.Fatal("persistent task bypassed native approval")
 	}
 	if q, err := store.snapshot(); err != nil || len(q.Items) != 2 || q.Items[0].Provider != original.Provider {
-		t.Fatal("a denied retry changed the saved task")
+		t.Fatal("a denied task changed the saved queue")
 	}
 }

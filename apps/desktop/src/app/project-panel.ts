@@ -6,7 +6,7 @@ import {
   type TaskIndex,
   type ProjectFile,
 } from "../bindings.gen.js";
-import { preferred, savePreference } from "../i18n/index.js";
+import { errorKey, preferred, savePreference } from "../i18n/index.js";
 import { useProjectWork } from "./project-work.js";
 
 export type FileLocation = {
@@ -53,7 +53,7 @@ const emptyIndex: TaskIndex = {
   workspaceIds: [],
 };
 
-export function useProjectPanel(s: State | undefined) {
+export function useProjectPanel(s: State | undefined, onSessionChanged?: () => void) {
   const [show, setShow] = useState(() => preferred("inspector") !== "hidden");
   const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 980px)").matches);
   const [drawer, setDrawer] = useState(false);
@@ -133,7 +133,11 @@ export function useProjectPanel(s: State | undefined) {
               ? old
               : { key, data },
           );
-        } catch {
+        } catch (err) {
+          if (active && errorKey(err) === "SESSION_CHANGED" && onSessionChanged) {
+            onSessionChanged();
+            return;
+          }
           // Only the read is retried. Charged requests are never replayed.
           if (active) {
             retry = setTimeout(() => void follow(), delay);
