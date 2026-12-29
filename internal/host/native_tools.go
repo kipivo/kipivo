@@ -98,6 +98,8 @@ func (t *tools) native(ctx context.Context, name, raw string) (string, []byte) {
 		return t.browser(ctx, t.rights.browser, raw)
 	case "web_search":
 		return t.webSearch(ctx, raw)
+	case "web_fetch":
+		return t.webFetch(ctx, raw)
 	case "lookup_command":
 		return t.lookupCommand(ctx, a.Name, a.Names)
 	case "write_file", "edit":

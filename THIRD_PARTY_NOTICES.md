@@ -48,6 +48,9 @@ Ported or adapted modules:
 - `internal/ai/` — Stdlib-only Go AI SDK (`ai`, `provider`, `providerutils`,
   `jsjson`, `openai`, `openaicompat`, `anthropic`, `google`, `deepseek`,
   `openrouter`) ported from `server-go/ai/`.
+- `internal/host/agent_guards.go` — Reasoning repetition loop detector,
+  provider refused-parameter fallback, and leaked DSML markup scrubbing adapted
+  from `server-go/internal/turns/{reasoningloop,refusedparams,dsml}.go`.
 
 ```text
 MIT License

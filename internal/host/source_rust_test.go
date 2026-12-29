@@ -18,6 +18,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"kipivo/internal/ai"
 	"kipivo/internal/corews"
 	"kipivo/internal/testcore"
 )
@@ -248,21 +249,21 @@ func TestRustSessionResolveProvidersBackgroundAndDrift(t *testing.T) {
 	writeModels([]storedModel{primary, fallback})
 
 	r := Runtime{Profile: profile}
-	sess := &rustSession{model: primary, done: make(chan struct{})}
+	sess := &goSession{model: primary, done: make(chan struct{})}
 
 	// Foreground turns include configured fallbacks.
-	fg, err := sess.resolveProviders(r, false)
+	fg, err := sess.resolveModels(r, true)
 	if err != nil {
-		t.Fatalf("foreground resolveProviders: %v", err)
+		t.Fatalf("foreground resolveModels: %v", err)
 	}
 	if len(fg) != 2 {
 		t.Fatalf("expected 2 providers for foreground turn, got %d", len(fg))
 	}
 
 	// Background turns must never inherit fallback providers.
-	bg, err := sess.resolveProviders(r, true)
+	bg, err := sess.resolveModels(r, false)
 	if err != nil {
-		t.Fatalf("background resolveProviders: %v", err)
+		t.Fatalf("background resolveModels: %v", err)
 	}
 	if len(bg) != 1 || bg[0].Model != "gpt-primary" {
 		t.Fatalf("expected only primary provider for background turn, got %d entries", len(bg))
@@ -281,7 +282,7 @@ func TestRustSessionResolveProvidersBackgroundAndDrift(t *testing.T) {
 		drifted := primary
 		tc.mutate(&drifted)
 		writeModels([]storedModel{drifted, fallback})
-		if _, err := sess.resolveProviders(r, false); err != errConfig {
+		if _, err := sess.resolveModels(r, true); err != errConfig {
 			t.Fatalf("expected errConfig when %s drifted, got %v", tc.name, err)
 		}
 	}
@@ -471,19 +472,15 @@ func TestMultiTurnContextRollbackMemoryAndConcurrentPTYACP(t *testing.T) {
 }
 
 func TestRustSessionTrimMessagesBoundedMemory(t *testing.T) {
-	s := &rustSession{done: make(chan struct{})}
-	s.messages = []corews.Message{corews.TextMessage("system", "sys")}
+	s := &goSession{done: make(chan struct{})}
 	for i := range 30 {
-		s.messages = append(s.messages, corews.TextMessage("user", fmt.Sprintf("u-%d", i)), corews.TextMessage("assistant", fmt.Sprintf("a-%d", i)))
+		s.messages = append(s.messages, ai.UserMessage(fmt.Sprintf("u-%d", i)), ai.AssistantMessage(fmt.Sprintf("a-%d", i)))
 	}
 	s.trimMessagesLocked()
-	if len(s.messages) > maxRustSessionMessages {
-		t.Fatalf("expected messages trimmed to <= %d, got %d", maxRustSessionMessages, len(s.messages))
+	if len(s.messages) > maxRustSessionMessages-1 {
+		t.Fatalf("expected messages trimmed to <= %d, got %d", maxRustSessionMessages-1, len(s.messages))
 	}
-	if s.messages[0].Role != "system" {
-		t.Fatalf("expected system prompt preserved at index 0, got %v", s.messages[0].Role)
-	}
-	if s.messages[1].Role != "user" || s.messages[len(s.messages)-1].Role != "assistant" {
+	if s.messages[0].Role != "user" || s.messages[len(s.messages)-1].Role != "assistant" {
 		t.Fatalf("expected trimmed history to start with user and end with assistant")
 	}
 }

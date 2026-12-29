@@ -2,7 +2,7 @@
 
 ## Status and context
 
-Partially Implemented. The Rust agent, standalone CLI, authenticated local server and single-helper desktop build are in use. Desktop ownership of local permissions, account state, settings, history, task execution and worktree review remains in Go. A future move of any durable desktop state requires a migration and recovery plan.
+Partially Implemented (desktop agent loop migrated to Go). The desktop built-in agent loop and provider SDK now run natively in Go (`internal/ai/` + `internal/host/agent_go.go`), while Rust `kipivo-core` remains the single bundled native helper for Tree-sitter code analysis, Git reads/diffs, project search, and Seatbelt sandboxing, and `crates/cli` continues to power the standalone Rust CLI. Desktop ownership of local permissions, account state, settings, history, task execution and worktree review remains in Go. A future move of any durable desktop state requires a migration and recovery plan.
 
 Separate provider loops in Go and a Bun-compiled desktop worker required duplicate protocol adapters, platform downloads and validation. The project now shares a Rust library between two products. The desktop keeps generated MyGo bindings and explicit native consent. The terminal can run without a desktop installation.
 

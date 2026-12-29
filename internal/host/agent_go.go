@@ -577,7 +577,7 @@ func (s *goSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(Eve
 	var lastErr error
 
 	for idx, m := range models {
-		lm, buildErr := buildAIModel(m, fetch)
+		lm, buildErr := buildAIModel(m, wrapFetchWithRefusedParams(m.Model, fetch))
 		if buildErr != nil {
 			lastErr = buildErr
 			continue
@@ -586,6 +586,8 @@ func (s *goSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(Eve
 		var trailingNewlines int
 		var streamedAny bool
 		var streamErr error
+		var stepText strings.Builder
+		attemptMessages := reqMessages
 
 		maxRetries := goDefaultMaxRetries
 		if idx < len(models)-1 {
@@ -605,124 +607,153 @@ func (s *goSession) Ask(ctx context.Context, prompt sessionPrompt, emit func(Eve
 			callSettings.Reasoning = m.ReasoningEffort
 		}
 
-		res := ai.StreamText(ctx, ai.StreamTextOptions{
-			Model: lm,
-			PromptOptions: ai.PromptOptions{
-				System:   &ai.Instructions{Text: system},
-				Messages: reqMessages,
-			},
-			CallSettings:    callSettings,
-			Tools:           toolSet,
-			ToolOrder:       toolSet.Order,
-			MaxRetries:      &maxRetries,
-			ProviderOptions: providerOpts,
-			RepairToolCall:  repairGoToolCall,
-			StopWhen: []ai.StopCondition{
-				ai.IsStepCount(goMaxToolSteps),
-				func([]*ai.StepResult) bool { return guard.isTripped() },
-			},
-			DeferToolCalls: func(_ string) (bool, any) {
-				if steerQ.hasPending() {
-					return true, "Tool execution skipped because the user sent a new instruction."
-				}
-				return false, nil
-			},
-			PrepareStep: func(opts ai.PrepareStepOptions) (*ai.PrepareStepResult, error) {
-				steers := steerQ.drain()
-				if len(steers) == 0 {
-					return nil, nil
-				}
-				updated := slices.Clone(opts.Messages)
-				updated = append(updated, ai.UserMessage(strings.Join(steers, "\n")))
-				return &ai.PrepareStepResult{Messages: updated}, nil
-			},
-			OnStepFinish: func(step *ai.StepResult) {
-				if step == nil {
-					return
-				}
-				inTok := 0
-				outTok := 0
-				cacheRead := 0
-				cacheWrite := 0
-				if step.Usage.InputTokens != nil {
-					inTok = *step.Usage.InputTokens
-				}
-				if step.Usage.OutputTokens != nil {
-					outTok = *step.Usage.OutputTokens
-				}
-				if step.Usage.InputTokenDetails.CacheReadTokens != nil {
-					cacheRead = *step.Usage.InputTokenDetails.CacheReadTokens
-				}
-				if step.Usage.InputTokenDetails.CacheWriteTokens != nil {
-					cacheWrite = *step.Usage.InputTokenDetails.CacheWriteTokens
-				}
-				used := inTok + outTok
-				if step.Usage.TotalTokens != nil && *step.Usage.TotalTokens > 0 {
-					used = *step.Usage.TotalTokens
-				}
-				activeWindow := m.ContextWindow
-				if activeWindow > 0 && used*100 >= activeWindow*80 {
-					sawHighUsage = true
-				}
-				if used > 0 {
-					_ = deliver(Event{
-						Type:       "usage",
-						Used:       used,
-						Window:     activeWindow,
-						CacheRead:  cacheRead,
-						CacheWrite: cacheWrite,
-					})
-				}
-			},
-		})
+		for cont := 0; cont <= 2; cont++ {
+			attemptCtx, cancelAttempt := context.WithCancel(ctx)
+			var rLoop reasoningLoopGuard
+			var hitMaxTokens bool
 
-		var stepText strings.Builder
-		for part := range res.FullStream() {
-			switch part.Type {
-			case provider.StreamTextDelta:
-				if part.Text == "" {
-					continue
-				}
-				streamedAny = true
-				text := part.Text
-				if needSeparator {
-					switch {
-					case strings.HasPrefix(text, "\n\n"):
-					case strings.HasPrefix(text, "\n"):
-						if trailingNewlines == 0 {
+			res := ai.StreamText(attemptCtx, ai.StreamTextOptions{
+				Model: lm,
+				PromptOptions: ai.PromptOptions{
+					System:   &ai.Instructions{Text: system},
+					Messages: attemptMessages,
+				},
+				CallSettings:    callSettings,
+				Tools:           toolSet,
+				ToolOrder:       toolSet.Order,
+				MaxRetries:      &maxRetries,
+				ProviderOptions: providerOpts,
+				RepairToolCall:  repairGoToolCall,
+				StopWhen: []ai.StopCondition{
+					ai.IsStepCount(goMaxToolSteps),
+					func([]*ai.StepResult) bool { return guard.isTripped() },
+				},
+				DeferToolCalls: func(_ string) (bool, any) {
+					if steerQ.hasPending() {
+						return true, "Tool execution skipped because the user sent a new instruction."
+					}
+					return false, nil
+				},
+				PrepareStep: func(opts ai.PrepareStepOptions) (*ai.PrepareStepResult, error) {
+					steers := steerQ.drain()
+					if len(steers) == 0 {
+						return nil, nil
+					}
+					updated := slices.Clone(opts.Messages)
+					updated = append(updated, ai.UserMessage(strings.Join(steers, "\n")))
+					return &ai.PrepareStepResult{Messages: updated}, nil
+				},
+				OnStepFinish: func(step *ai.StepResult) {
+					if step == nil {
+						return
+					}
+					inTok := 0
+					outTok := 0
+					cacheRead := 0
+					cacheWrite := 0
+					if step.Usage.InputTokens != nil {
+						inTok = *step.Usage.InputTokens
+					}
+					if step.Usage.OutputTokens != nil {
+						outTok = *step.Usage.OutputTokens
+					}
+					if step.Usage.InputTokenDetails.CacheReadTokens != nil {
+						cacheRead = *step.Usage.InputTokenDetails.CacheReadTokens
+					}
+					if step.Usage.InputTokenDetails.CacheWriteTokens != nil {
+						cacheWrite = *step.Usage.InputTokenDetails.CacheWriteTokens
+					}
+					used := inTok + outTok
+					if step.Usage.TotalTokens != nil && *step.Usage.TotalTokens > 0 {
+						used = *step.Usage.TotalTokens
+					}
+					activeWindow := m.ContextWindow
+					if activeWindow > 0 && used*100 >= activeWindow*80 {
+						sawHighUsage = true
+					}
+					if used > 0 {
+						_ = deliver(Event{
+							Type:       "usage",
+							Used:       used,
+							Window:     activeWindow,
+							CacheRead:  cacheRead,
+							CacheWrite: cacheWrite,
+						})
+					}
+				},
+			})
+
+			for part := range res.FullStream() {
+				switch part.Type {
+				case provider.StreamReasoningDelta:
+					if rLoop.feed(part.Text) {
+						streamErr = errors.New("reasoning repetition loop detected")
+						cancelAttempt()
+					}
+				case provider.StreamTextDelta:
+					if part.Text == "" {
+						continue
+					}
+					text := stripLeakedDSML(part.Text)
+					if text == "" {
+						continue
+					}
+					streamedAny = true
+					if needSeparator {
+						switch {
+						case strings.HasPrefix(text, "\n\n"):
+						case strings.HasPrefix(text, "\n"):
+							if trailingNewlines == 0 {
+								text = "\n" + text
+							}
+						case trailingNewlines == 0:
+							text = "\n\n" + text
+						case trailingNewlines == 1:
 							text = "\n" + text
 						}
-					case trailingNewlines == 0:
-						text = "\n\n" + text
-					case trailingNewlines == 1:
-						text = "\n" + text
+						needSeparator = false
 					}
-					needSeparator = false
-				}
-				hasText = true
-				switch {
-				case strings.HasSuffix(text, "\n\n"):
-					trailingNewlines = 2
-				case strings.HasSuffix(text, "\n"):
-					trailingNewlines = 1
-				default:
-					trailingNewlines = 0
-				}
-				stepText.WriteString(text)
-				if err := deliver(Event{Type: "delta", Text: text}); err != nil {
-					break
-				}
-			case provider.StreamToolCall, ai.PartToolResult, ai.PartToolError:
-				if hasText {
-					needSeparator = true
-				}
-			case ai.PartError:
-				if e, ok := part.Error.(error); ok {
-					streamErr = e
-				} else if part.Error != nil {
-					streamErr = fmt.Errorf("%v", part.Error)
+					hasText = true
+					switch {
+					case strings.HasSuffix(text, "\n\n"):
+						trailingNewlines = 2
+					case strings.HasSuffix(text, "\n"):
+						trailingNewlines = 1
+					default:
+						trailingNewlines = 0
+					}
+					stepText.WriteString(text)
+					if err := deliver(Event{Type: "delta", Text: text}); err != nil {
+						cancelAttempt()
+					}
+				case provider.StreamToolCall, ai.PartToolResult, ai.PartToolError:
+					if hasText {
+						needSeparator = true
+					}
+				case ai.PartFinish:
+					if part.FinishReason == provider.FinishLength {
+						hitMaxTokens = true
+					}
+				case ai.PartError:
+					if streamErr == nil {
+						if e, ok := part.Error.(error); ok {
+							streamErr = e
+						} else if part.Error != nil {
+							streamErr = fmt.Errorf("%v", part.Error)
+						}
+					}
 				}
 			}
+			cancelAttempt()
+			if streamErr != nil || !hitMaxTokens || cont == 2 || ctx.Err() != nil {
+				break
+			}
+			// Auto-continue once or twice when output hits max_tokens mid-reply.
+			attemptMessages = append(
+				slices.Clone(reqMessages),
+				ai.AssistantMessage(stepText.String()),
+				ai.UserMessage("Continue directly from where you stopped without repeating previous text."),
+			)
 		}
 
 		deliveryMu.Lock()

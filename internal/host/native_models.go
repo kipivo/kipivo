@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"kipivo/internal/corews"
+	"kipivo/internal/ai"
 )
 
 // providers.json is managed natively in Go with atomic 0600 writes and a
@@ -380,24 +380,35 @@ func (r Runtime) probeRust(ctx context.Context, v ProviderInput) (ProviderProbeR
 		return ProviderProbeResult{}, errConfig
 	}
 
-	ws := r.ws
-	if ws == nil {
-		if !executable(r.Core) || r.Profile == "" {
-			return ProviderProbeResult{}, errRuntime
-		}
-		ws = corews.NewClient(corews.NewLauncher(corews.Config{
-			Binary:  r.Core,
-			DataDir: r.Profile,
-			Port:    0,
-		}))
-		defer func() { _ = ws.Close() }()
-	}
-
 	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
-	latencyMs, err := ws.ProbeProvider(ctx, model.coreProvider())
+	lm, err := buildAIModel(model, wrapFetchWithRefusedParams(model.Model, buildAIMessageFetch()))
 	if err != nil {
 		return ProviderProbeResult{}, errConfig
 	}
-	return ProviderProbeResult{OK: true, LatencyMs: latencyMs}, nil
+	started := time.Now()
+	maxOut := 1
+	maxRetries := 0
+	callSettings := ai.CallSettings{MaxOutputTokens: &maxOut}
+	if model.ReasoningEffort != "" && model.ReasoningEffort != "off" {
+		callSettings.Reasoning = model.ReasoningEffort
+	}
+	res := ai.StreamText(ctx, ai.StreamTextOptions{
+		Model: lm,
+		PromptOptions: ai.PromptOptions{
+			Messages: []ai.ModelMessage{ai.UserMessage("hi")},
+		},
+		CallSettings: callSettings,
+		MaxRetries:   &maxRetries,
+	})
+	var probeErr error
+	for part := range res.FullStream() {
+		if part.Type == ai.PartError && part.Error != nil {
+			probeErr = errConfig
+		}
+	}
+	if probeErr != nil || ctx.Err() != nil {
+		return ProviderProbeResult{}, errConfig
+	}
+	return ProviderProbeResult{OK: true, LatencyMs: int(time.Since(started).Milliseconds())}, nil
 }
