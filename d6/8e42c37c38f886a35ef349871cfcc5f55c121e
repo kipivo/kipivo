@@ -1,0 +1,24 @@
+.github/workflows/release.yml
+  h_f0766e80fd3864 73
+apps/desktop/scripts/lib/go.test.ts
+  h_f0766e80fd3864 16,96
+apps/desktop/scripts/lib/release-site.test.ts
+  h_f0766e80fd3864 7,43,45,62-63
+apps/desktop/scripts/lib/release-site.ts
+  h_f0766e80fd3864 46-48
+apps/docs/src/lib/layout.shared.ts
+  h_f0766e80fd3864 13
+apps/web/src/features/llms/llms.test.ts
+  h_f0766e80fd3864 11-12,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d68e42c37c38f886a35ef349871cfcc5f55c121e",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
