@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   Desktop,
+  type ImageAttachment,
   type ProviderInput,
   type UserSettings,
   type FileReference,
@@ -63,7 +64,17 @@ export function useWorkspace(session: WorkspaceSession) {
     locale,
   );
   const [patch, setPatch] = useState(false);
-  useEffect(() => setPatch(false), [state?.active.id, state?.allowWrite]);
+  const [images, setImages] = useState<ImageAttachment[]>([]);
+  useEffect(() => {
+    setPatch(false);
+    setImages([]);
+  }, [state?.active.id, state?.allowWrite]);
+  const addImages = useCallback((next: ImageAttachment[]) => {
+    setImages((prev) => [...prev, ...next].slice(0, 4));
+  }, []);
+  const removeImage = useCallback((index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+  }, []);
   const input = useRef<HTMLTextAreaElement>(null);
   const drafts = useChatDrafts(state, input);
   const { text: draft, references, comments } = drafts.current;
@@ -267,13 +278,16 @@ export function useWorkspace(session: WorkspaceSession) {
       fail("REFERENCE_LIMIT");
       return;
     }
+    const originalImages = images;
     drafts.update((d) => ({ ...blankDraft, comments: d.comments }));
+    setImages([]);
     const activePath =
       projectPanel.visible && projectPanel.tab === "files" ? projectPanel.target?.path : undefined;
-    const ok = await submit(text, patch, attachments, undefined, activePath);
+    const ok = await submit(text, patch, attachments, undefined, activePath, originalImages);
     if (ok === undefined) return;
     if (ok) setPatch(false);
-    else
+    else {
+      setImages(originalImages);
       drafts.update((d) => ({
         ...original,
         text: d.text ? original.text + "\n" + d.text : original.text,
@@ -281,6 +295,7 @@ export function useWorkspace(session: WorkspaceSession) {
         costs: { ...original.costs, ...d.costs },
         comments: d.comments,
       }));
+    }
     focus();
   }
   const compose = (text: string) => {
@@ -521,6 +536,9 @@ export function useWorkspace(session: WorkspaceSession) {
     state,
     busy,
     draft,
+    images,
+    addImages,
+    removeImage,
     patch,
     setPatch,
     setDraft,

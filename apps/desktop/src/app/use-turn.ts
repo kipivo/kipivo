@@ -1,6 +1,12 @@
 import { Channel } from "mygo-runtime";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Desktop, type FileReference, type TaskDraft, type TurnEvent } from "../bindings.gen.js";
+import {
+  Desktop,
+  type FileReference,
+  type ImageAttachment,
+  type TaskDraft,
+  type TurnEvent,
+} from "../bindings.gen.js";
 import { errorKey, type Locale } from "../i18n/index.js";
 import { requestId } from "./request-id.js";
 import { createTurnStream, updatePending, type Pending } from "./turn-stream.js";
@@ -26,6 +32,7 @@ export function useTurn({ state, action, fail, locked }: DesktopSession, locale:
     references: FileReference[],
     retry?: number,
     activePath = "",
+    images: ImageAttachment[] = [],
   ) {
     if (activeTurn.current || locked()) return false;
     let proposal: TaskDraft | undefined;
@@ -52,7 +59,17 @@ export function useTurn({ state, action, fail, locked }: DesktopSession, locale:
         const id = requestId();
         const result = await (
           retry === undefined
-            ? Desktop.turn(s.revision, text, locale, patch, references, activePath, id, channel)
+            ? Desktop.turn(
+                s.revision,
+                text,
+                locale,
+                patch,
+                references,
+                images,
+                activePath,
+                id,
+                channel,
+              )
             : Desktop.retryTurn(s.revision, retry, locale, id, channel)
         ).catch(async (reason) => {
           if (errorKey(reason) !== "UNKNOWN" && errorKey(reason) !== "REQUEST_UNCERTAIN")

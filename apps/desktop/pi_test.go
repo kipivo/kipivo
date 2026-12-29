@@ -226,7 +226,7 @@ func fakeProvider(t *testing.T, mode string) *httptest.Server {
 		slices.Sort(names)
 		expected := readOnlyToolNames()
 		if mode != "worktree" && mode != "background" {
-			expected = append(expected, "propose_task", "lookup_command")
+			expected = append(expected, "propose_task", "lookup_command", "memory", "skill", "subagent")
 		}
 		if mode == "workspaceWrite" || mode == "worktree" {
 			expected = append(expected, "edit", "write_file")

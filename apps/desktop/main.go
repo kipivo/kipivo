@@ -55,14 +55,20 @@ func (d *Desktop) TestProvider(ctx context.Context, revision int, provider host.
 func (d *Desktop) LocalTools(revision int) ([]host.LocalTool, error) {
 	return d.session.LocalTools(revision)
 }
+func (d *Desktop) MCP(ctx context.Context, revision int, input host.MCPServerInput) ([]host.MCPServerInfo, error) {
+	return d.session.MCP(ctx, revision, input)
+}
+func (d *Desktop) CheckUpdate(ctx context.Context) (host.UpdateInfo, error) {
+	return d.session.CheckUpdate(ctx, appVersion)
+}
 func (d *Desktop) ConfigureTools(ctx context.Context, revision int, action, locale string) (host.State, error) {
 	return d.session.ConfigureTools(ctx, revision, action, locale)
 }
 func (d *Desktop) ConfigureACP(ctx context.Context, revision int, locale string, remove bool) (host.State, error) {
 	return d.session.External(ctx, revision, locale, remove)
 }
-func (d *Desktop) Turn(ctx context.Context, revision int, question, locale string, patch bool, references []host.FileReference, activePath, requestID string, events *window.Stream[host.TurnEvent]) (host.State, error) {
-	return d.session.Send(ctx, host.TurnRequest{RequestID: requestID, Revision: revision, Question: question, Locale: locale, Patch: patch, References: references, ActivePath: activePath}, events.Send)
+func (d *Desktop) Turn(ctx context.Context, revision int, question, locale string, patch bool, references []host.FileReference, images []host.ImageAttachment, activePath, requestID string, events *window.Stream[host.TurnEvent]) (host.State, error) {
+	return d.session.Send(ctx, host.TurnRequest{RequestID: requestID, Revision: revision, Question: question, Locale: locale, Patch: patch, References: references, Images: images, ActivePath: activePath}, events.Send)
 }
 func (d *Desktop) RetryTurn(ctx context.Context, revision, index int, locale, requestID string, events *window.Stream[host.TurnEvent]) (host.State, error) {
 	return d.session.Retry(ctx, revision, index, locale, requestID, events.Send)

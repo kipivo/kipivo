@@ -19,6 +19,7 @@ type TurnRequest struct {
 	Locale        string
 	Patch         bool
 	References    []FileReference
+	Images        []ImageAttachment
 	ActivePath    string
 	referenceText string
 }
@@ -92,6 +93,10 @@ func (h *Host) captureTurn(input TurnRequest, cancel context.CancelFunc) (*turn,
 	if err != nil {
 		return nil, err
 	}
+	images, err := sanitizeTurnImages(input.Images)
+	if err != nil {
+		return nil, err
+	}
 	source := w.current.Source
 	path := input.ActivePath
 	if path == "" {
@@ -125,7 +130,7 @@ func (h *Host) captureTurn(input TurnRequest, cancel context.CancelFunc) (*turn,
 			runtime: h.runtime, dialogs: h.dialogs,
 			program: w.sources.programs[source], folder: w.folder,
 			source: source, owner: h.auth.owner(), chatID: w.current.ID,
-			accountSite: site, accountToken: token,
+			accountSite: site, accountToken: token, images: images,
 			rights: w.permissions, diff: w.diff, writeBatch: writeBatch,
 			instructions: w.settings.CustomInstructions, locale: input.Locale,
 			contextTerms: agent.ContextTerms(text), contextPath: path,

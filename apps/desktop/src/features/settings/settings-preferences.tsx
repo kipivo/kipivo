@@ -1,7 +1,7 @@
 import { Cloud, HardDrive, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Workspace } from "../../app/controller.js";
-import type { UserSettings } from "../../bindings.gen.js";
+import { Desktop, type UpdateInfo, type UserSettings } from "../../bindings.gen.js";
 import { isLocale, languageNames } from "../../i18n/index.js";
 import { InfoTip, SettingsGroup, SettingsRow, ThemeThumb } from "./settings-group.js";
 
@@ -116,6 +116,19 @@ export function Appearance({ app }: { app: Workspace }) {
     state.settingsSync in t.syncStatus ? state.settingsSync : "local"
   ) as keyof typeof t.syncStatus;
   const charCount = Array.from(draft.customInstructions).length;
+
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo>();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const zh = app.locale === "zh-CN";
+  async function checkUpdate() {
+    setCheckingUpdate(true);
+    try {
+      const info = await Desktop.checkUpdate();
+      setUpdateInfo(info);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
 
   return (
     <div className="settings-sections">
@@ -297,6 +310,39 @@ export function Appearance({ app }: { app: Workspace }) {
             onBlur={flushInstructions}
           />
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup setting="updates" title={zh ? "应用更新" : "App Updates"}>
+        <SettingsRow
+          setting="checkUpdate"
+          label={zh ? "检查桌面端新版本" : "Check for desktop updates"}
+          description={
+            updateInfo
+              ? updateInfo.available
+                ? zh
+                  ? `发现新版本 ${updateInfo.latestVersion}（当前 ${updateInfo.currentVersion}）`
+                  : `Update available: ${updateInfo.latestVersion} (current ${updateInfo.currentVersion})`
+                : zh
+                  ? `已是最新版本（${updateInfo.currentVersion}）`
+                  : `You are up to date (${updateInfo.currentVersion})`
+              : undefined
+          }
+        >
+          <button
+            type="button"
+            className="secondary"
+            disabled={checkingUpdate}
+            onClick={() => void checkUpdate()}
+          >
+            {checkingUpdate
+              ? zh
+                ? "检查中..."
+                : "Checking..."
+              : zh
+                ? "检查更新"
+                : "Check for updates"}
+          </button>
+        </SettingsRow>
       </SettingsGroup>
     </div>
   );

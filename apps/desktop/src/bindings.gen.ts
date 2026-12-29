@@ -183,6 +183,12 @@ export interface Grant {
   locale: string;
 }
 
+export interface ImageAttachment {
+  name?: string;
+  mediaType: string;
+  data: string;
+}
+
 export interface LocalTool {
   id: string;
   source: string;
@@ -193,6 +199,28 @@ export interface LocalTool {
   enabled: boolean;
   needsConfirmation?: boolean;
   program?: string;
+}
+
+export interface MCPServerInfo {
+  name: string;
+  type: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  disabled?: boolean;
+  connected: boolean;
+  toolCount: number;
+  error?: string;
+}
+
+export interface MCPServerInput {
+  action: string;
+  name?: string;
+  type?: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  disabled?: boolean;
 }
 
 export interface PatchRequest {
@@ -449,6 +477,13 @@ export interface TurnEvent {
   masked?: number;
 }
 
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  available: boolean;
+  downloadUrl?: string;
+}
+
 export interface UserSettings {
   locale: string;
   theme: string;
@@ -495,6 +530,7 @@ export const Desktop = {
   cancelLogin: bind<[string], boolean>("Desktop.CancelLogin", (code: string) => [code]),
   changeChat: bind<[number, ChatRequest], State>("Desktop.ChangeChat", (revision: number, request: ChatRequest) => [revision, request]),
   changes: bind<[number], Changes>("Desktop.Changes", (revision: number) => [revision]),
+  checkUpdate: bind<[], UpdateInfo>("Desktop.CheckUpdate", () => []),
   chooseProject: bind<[number, string, boolean], State>("Desktop.ChooseProject", (revision: number, locale: string, unsent: boolean) => [revision, locale, unsent]),
   clearCompletedTasks: bind<[number, string], State>("Desktop.ClearCompletedTasks", (revision: number, locale: string) => [revision, locale]),
   configure: bind<[number, ProviderInput], State>("Desktop.Configure", (revision: number, provider: ProviderInput) => [revision, provider]),
@@ -508,6 +544,7 @@ export const Desktop = {
   importSettings: bind<[number, string], State>("Desktop.ImportSettings", (revision: number, raw: string) => [revision, raw]),
   inspect: bind<[number, string], Comparison>("Desktop.Inspect", (revision: number, path: string) => [revision, path]),
   localTools: bind<[number], LocalTool[]>("Desktop.LocalTools", (revision: number) => [revision]),
+  mcp: bind<[number, MCPServerInput], MCPServerInfo[]>("Desktop.MCP", (revision: number, input: MCPServerInput) => [revision, input]),
   open: bind<[], State>("Desktop.Open", () => []),
   openAccountPortal: bind<[number, string], void>("Desktop.OpenAccountPortal", (revision: number, tab: string) => [revision, tab]),
   parseTaskText: bind<[string], TaskDraft>("Desktop.ParseTaskText", (input: string) => [input]),
@@ -538,7 +575,7 @@ export const Desktop = {
   tasks: bind<[number, TaskRequest], TaskList>("Desktop.Tasks", (revision: number, request: TaskRequest) => [revision, request]),
   terminal: bind<[TerminalRequest], TerminalReply>("Desktop.Terminal", (request: TerminalRequest) => [request]),
   testProvider: bind<[number, ProviderInput], ProviderProbeResult>("Desktop.TestProvider", (revision: number, provider: ProviderInput) => [revision, provider]),
-  turn: bind<[number, string, string, boolean, FileReference[], string, string, Channel<TurnEvent>], State>("Desktop.Turn", (revision: number, question: string, locale: string, patch: boolean, references: FileReference[], activePath: string, requestID: string, events: Channel<TurnEvent>) => [revision, question, locale, patch, references, activePath, requestID, events]),
+  turn: bind<[number, string, string, boolean, FileReference[], ImageAttachment[], string, string, Channel<TurnEvent>], State>("Desktop.Turn", (revision: number, question: string, locale: string, patch: boolean, references: FileReference[], images: ImageAttachment[], activePath: string, requestID: string, events: Channel<TurnEvent>) => [revision, question, locale, patch, references, images, activePath, requestID, events]),
   undoWrites: bind<[number, string], State>("Desktop.UndoWrites", (revision: number, id: string) => [revision, id]),
   watchTasks: bind<[number, string], TaskIndex>("Desktop.WatchTasks", (revision: number, cursor: string) => [revision, cursor]),
   webSearchCredential: bind<[number], WebSearchCredential>("Desktop.WebSearchCredential", (revision: number) => [revision]),

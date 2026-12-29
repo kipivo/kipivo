@@ -10,6 +10,7 @@ import {
   CodeXml,
   FolderOpen,
   Globe2,
+  ImagePlus,
   ListTree,
   LockKeyhole,
   Plug,
@@ -336,14 +337,109 @@ export function Composer({
           : modEnter
             ? t.readyModEnter
             : t.ready;
+  const slashCommands = [
+    {
+      cmd: "/compact",
+      label:
+        app.locale === "zh-CN"
+          ? "压缩较早的对话历史为结构化摘要"
+          : "Compact earlier turns into a structured summary",
+      run: () => {
+        app.setDraft("/compact");
+        setTimeout(() => void app.send(), 0);
+      },
+    },
+    {
+      cmd: "/clear",
+      label: app.locale === "zh-CN" ? "开启一段全新对话" : "Start a fresh chat",
+      run: () => {
+        app.setDraft("");
+        void app.chat("new");
+      },
+    },
+    {
+      cmd: "/skills",
+      label:
+        app.locale === "zh-CN"
+          ? "列出可用的项目与本地 Skills"
+          : "List available project and profile skills",
+      run: () => {
+        app.setDraft(
+          app.locale === "zh-CN"
+            ? "列出当前可用的所有 skill"
+            : "List all available skills using the skill tool",
+        );
+        setTimeout(() => void app.send(), 0);
+      },
+    },
+    {
+      cmd: "/memory",
+      label:
+        app.locale === "zh-CN" ? "查看当前项目已保存的长期记忆" : "List saved project memories",
+      run: () => {
+        app.setDraft(
+          app.locale === "zh-CN"
+            ? "列出当前项目保存的所有记忆"
+            : "List all saved memories for this project using the memory tool",
+        );
+        setTimeout(() => void app.send(), 0);
+      },
+    },
+    {
+      cmd: "/mcp",
+      label: app.locale === "zh-CN" ? "打开 MCP 服务器管理" : "Open MCP Servers settings",
+      run: () => {
+        app.setDraft("");
+        app.openPanel("agent", "mcp");
+      },
+    },
+    {
+      cmd: "/tasks",
+      label:
+        app.locale === "zh-CN"
+          ? "打开定时任务与待处理队列"
+          : "Open scheduled tasks & attention queue",
+      run: () => {
+        app.setDraft("");
+        app.openOverlay("tasks");
+      },
+    },
+  ];
+  const slashQuery =
+    draft.startsWith("/") && !draft.includes(" ") && !draft.includes("\n")
+      ? draft.toLowerCase()
+      : "";
+  const slashMatches = slashQuery ? slashCommands.filter((c) => c.cmd.startsWith(slashQuery)) : [];
+
   function submit() {
     if (!draft.trim() || over) return;
+    const exactSlash = slashCommands.find((c) => c.cmd === draft.trim().toLowerCase());
+    if (exactSlash && exactSlash.cmd !== "/compact") {
+      exactSlash.run();
+      return;
+    }
     if (pending) {
       if (!stopping) void app.steer();
       return;
     }
     if (busy) return;
     void app.send();
+  }
+  const imageInput = useRef<HTMLInputElement>(null);
+  function readImageFiles(files: Iterable<File>) {
+    const allowed = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+    for (const file of files) {
+      if (!allowed.has(file.type) || file.size > 4 * 1024 * 1024) continue;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== "string") return;
+        const comma = reader.result.indexOf(",");
+        const base64 = comma >= 0 ? reader.result.slice(comma + 1) : reader.result;
+        if (!base64) return;
+        app.addImages([{ name: file.name || "image", mediaType: file.type, data: base64 }]);
+      };
+      reader.readAsDataURL(file);
+    }
   }
   const statusNotice = over
     ? t.files.overBudget(-app.remaining)
@@ -385,7 +481,75 @@ export function Composer({
         }}
       >
         {mentions.popup}
+        {slashMatches.length > 0 && !pending && (
+          <div
+            className="menu"
+            role="listbox"
+            aria-label="Slash commands"
+            style={{ position: "static", margin: "4px 8px 0" }}
+          >
+            {slashMatches.map((item) => (
+              <button
+                key={item.cmd}
+                type="button"
+                role="option"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  item.run();
+                }}
+              >
+                <strong>{item.cmd}</strong>
+                <small style={{ marginLeft: 8 }}>{item.label}</small>
+              </button>
+            ))}
+          </div>
+        )}
         <ComposerFiles app={app} />
+        {app.images.length > 0 && (
+          <div
+            className="attached-images"
+            style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "4px 8px 0" }}
+          >
+            {app.images.map((img, i) => (
+              <div
+                key={`${img.name ?? "img"}-${i}`}
+                style={{
+                  position: "relative",
+                  width: 48,
+                  height: 48,
+                  borderRadius: 6,
+                  overflow: "hidden",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <img
+                  src={`data:${img.mediaType};base64,${img.data}`}
+                  alt={img.name || "attachment"}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+                <button
+                  type="button"
+                  aria-label={t.close}
+                  onClick={() => app.removeImage(i)}
+                  style={{
+                    position: "absolute",
+                    top: 1,
+                    right: 1,
+                    width: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    padding: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <textarea
           data-test="prompt"
           value={draft}
@@ -410,6 +574,16 @@ export function Composer({
             if (document.activeElement === e.currentTarget) mentions.focus(true);
             app.setDraft(e.target.value, e.target.selectionStart, e.target.selectionEnd);
           }}
+          onPaste={(e) => {
+            const pasted: File[] = [];
+            for (const item of Array.from(e.clipboardData?.items ?? [])) {
+              if (item.kind === "file" && item.type.startsWith("image/")) {
+                const f = item.getAsFile();
+                if (f) pasted.push(f);
+              }
+            }
+            if (pasted.length > 0) readImageFiles(pasted);
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (mentions.handle(e)) return;
@@ -427,6 +601,31 @@ export function Composer({
         <div className="compose-tools">
           <ModelPicker app={app} />
           <Permissions app={app} />
+          <input
+            ref={imageInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) readImageFiles(Array.from(e.target.files));
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="control"
+            title={
+              app.locale === "zh-CN"
+                ? "添加图片（支持粘贴截图）"
+                : "Attach image (or paste screenshot)"
+            }
+            aria-label={app.locale === "zh-CN" ? "添加图片" : "Attach image"}
+            disabled={busy || app.images.length >= 4}
+            onClick={() => imageInput.current?.click()}
+          >
+            <ImagePlus size={15} />
+          </button>
           {!s.project && (
             <button
               type="button"

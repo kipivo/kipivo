@@ -69,6 +69,11 @@ func (h *Host) deliverCompletedChatTasks(rev int, s taskService, q *queue) bool 
 		if h.space.current == target {
 			markRead[item.task.ID] = true
 		}
+		body := item.task.Title
+		if item.task.Error != "" {
+			body += " (failed)"
+		}
+		notifyDesktop("Kipivo", body)
 	}
 	if changed {
 		h.remember()

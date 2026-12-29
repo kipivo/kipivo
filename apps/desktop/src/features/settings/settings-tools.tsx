@@ -12,6 +12,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Workspace } from "../../app/controller.js";
 import type { LocalTool } from "../../bindings.gen.js";
 import { DefaultSourceButton, InfoTip, SettingsGroup, SettingsRow } from "./settings-group.js";
+import { MCPServers } from "./settings-mcp.js";
 
 function toolStatus({ installed, enabled, needsConfirmation }: LocalTool, active: boolean) {
   if (needsConfirmation) return installed ? "toolChanged" : "toolUnavailable";
@@ -358,6 +359,7 @@ export function LocalTools({ app }: { app: Workspace }) {
         </SettingsGroup>
       )}
       <CommandSearchDirs app={app} onUpdated={() => setRefresh((n) => n + 1)} />
+      <MCPServers app={app} />
       <CustomTools app={app} />
     </div>
   );

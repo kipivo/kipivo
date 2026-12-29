@@ -110,6 +110,7 @@ type job struct {
 	allowWebSearch    bool
 	accountSite       issuer
 	accountToken      string
+	images            []ImageAttachment
 	background        bool
 	task              *savedTask
 	rights            access
