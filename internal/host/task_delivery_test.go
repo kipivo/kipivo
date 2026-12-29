@@ -3,13 +3,19 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"kipivo/internal/agent"
 	"kipivo/internal/schedule"
+	"kipivo/internal/testcore"
 )
 
 func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
@@ -21,8 +27,8 @@ func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	project := filepath.Join(tmp, "project")
-	if err := os.MkdirAll(project, 0o700); err != nil {
+	projectDir := filepath.Join(tmp, "project")
+	if err := os.MkdirAll(projectDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	modelID := "99999999-9999-4999-8999-999999999999"
@@ -48,7 +54,7 @@ func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
 	h := New(Runtime{
 		Profile: profile,
 	}, Dialogs{
-		Pick: func(context.Context, bool, string) (string, error) { return project, nil },
+		Pick: func(context.Context, bool, string) (string, error) { return projectDir, nil },
 		Confirm: func(context.Context, string, string, string, string) bool {
 			confirmCalls++
 			return false
@@ -161,5 +167,173 @@ func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
 	})
 	if err != errAccess || confirmCalls != 1 {
 		t.Fatalf("RunAfterQuit task should require Confirm and fail when denied: err=%v confirmCalls=%d", err, confirmCalls)
+	}
+}
+
+func TestScheduledTaskWebSearchFollowsChatAndSeparatesToolText(t *testing.T) {
+	coreBin := testcore.Binary(t)
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := filepath.Join(tmp, "kipivo", "development")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	projectDir := filepath.Join(tmp, "project")
+	if err := os.MkdirAll(projectDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	const deviceToken = "desktop_schedtesttoken123"
+	var searchCalls atomic.Int32
+	siteSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/desktop/web-search" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+deviceToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		searchCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"type":"text","results":[{"title":"北京天气","url":"https://weather.example.test/beijing","snippet":"北京今日晴，最高6°C","summary":"北京今日晴，最高6°C，最低-7°C","authority":3}]}`)
+	}))
+	defer siteSrv.Close()
+
+	var modelCalls atomic.Int32
+	var sawWebSearchTool atomic.Bool
+	var sawLanguageRule atomic.Bool
+	modelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content any    `json:"content"`
+			} `json:"messages"`
+			Tools []struct {
+				Function struct {
+					Name string `json:"name"`
+				} `json:"function"`
+			} `json:"tools"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		for _, tool := range body.Tools {
+			if tool.Function.Name == "web_search" {
+				sawWebSearchTool.Store(true)
+			}
+		}
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				if text, ok := m.Content.(string); ok && strings.Contains(text, "Always write your entire reply in the same language as the user's message") {
+					sawLanguageRule.Store(true)
+				}
+			}
+		}
+		call := modelCalls.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		if call == 1 {
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"I'll look up the current live conditions in Beijing.\"}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_ws_1\",\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"Beijing weather\\\"}\"}}]}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"## Beijing Weather\\nSunny, high 6°C, low -7°C.\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer modelSrv.Close()
+
+	modelID := "88888888-8888-4888-8888-888888888888"
+	rawModels, err := json.Marshal([]storedModel{{
+		Profile: Profile{
+			ID:            modelID,
+			Name:          "OpenAI Non-DeepSeek",
+			API:           "openai-completions",
+			BaseURL:       modelSrv.URL + "/v1",
+			Model:         "gpt-5-mini",
+			ContextWindow: 32768,
+		},
+		Key: "sk-test",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profile, "providers.json"), rawModels, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := Runtime{
+		Profile: profile,
+		Core:    coreBin,
+		Site:    siteSrv.URL,
+	}
+	site := issuer(siteOrigin(r.Site, true))
+	acct := &deviceAccount{runtime: r, site: site}
+	if err := acct.replaceToken("", deviceToken); err != nil {
+		t.Fatalf("save device token: %v", err)
+	}
+
+	dir, err := project(projectDir, profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := r.taskStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := savedTask{
+		Task: Task{
+			ID:           randomID(),
+			Title:        "Check Beijing weather",
+			Project:      filepath.Base(projectDir),
+			Model:        "OpenAI Non-DeepSeek",
+			Status:       taskQueued,
+			Created:      time.Now().UnixMilli(),
+			Start:        time.Now().Add(-time.Second).UnixMilli(),
+			Updated:      time.Now().UnixMilli(),
+			Zone:         "+08:00",
+			RunAfterQuit: false,
+			ChatID:       1,
+		},
+		Owner:      "user-123",
+		projectRef: dir.reference(),
+		Provider:   modelID,
+		Goal:       "Check Beijing weather",
+		WebSearch:  true,
+	}
+	if err := store.edit(func(q *queue) (bool, error) {
+		_, err := q.enqueue(task.Owner, task)
+		return err == nil, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	releaseWindow, err := lockProfileFile(store.windowPath(task.Owner), lockOptions{shared: true})
+	if err != nil {
+		t.Fatalf("lock active window: %v", err)
+	}
+	defer releaseWindow()
+
+	if err := r.RunService(t.Context()); err != nil {
+		t.Fatalf("RunService failed: %v", err)
+	}
+
+	if !sawWebSearchTool.Load() {
+		t.Fatal("expected non-DeepSeek scheduled task to receive web_search tool when chat had web search enabled")
+	}
+	if !sawLanguageRule.Load() {
+		t.Fatal("expected strengthened language instruction in system prompt")
+	}
+	if searchCalls.Load() != 1 {
+		t.Fatalf("expected 1 authenticated web_search API call, got %d", searchCalls.Load())
+	}
+	answer, err := store.answer(task.ID)
+	if err != nil {
+		t.Fatalf("read task answer: %v", err)
+	}
+	want := "I'll look up the current live conditions in Beijing.\n\n## Beijing Weather\nSunny, high 6°C, low -7°C."
+	if answer != want {
+		t.Fatalf("unexpected task answer formatting:\ngot:  %q\nwant: %q", answer, want)
 	}
 }

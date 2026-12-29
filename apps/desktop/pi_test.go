@@ -190,7 +190,7 @@ func check(t *testing.T, err error) {
 
 // Keep the read-only grant expectation independent of the live tool registry.
 func readOnlyToolNames() []string {
-	return []string{"files", "git_summary", "read_file", "search"}
+	return []string{"files", "find_definition", "find_references", "git_summary", "list_directory", "outline", "read_file", "search"}
 }
 
 // Use the real Rust agent loop. Only the OpenAI-compatible endpoint is simulated.

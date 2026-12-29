@@ -168,8 +168,11 @@ func TestTaskConsent(t *testing.T) {
 	h, s := testHost(t, r, dir, false)
 	s, err := h.Provider(ctx, s.Revision, fixtureProfile("http://127.0.0.1:4010"))
 	check(t, err)
-	for _, source := range []string{"codex", s.Active.Source} {
-		if _, err := h.Tasks(ctx, s.Revision, host.TaskRequest{Action: "create", Provider: source, Goal: "no prompt", Title: "invalid"}); err == nil {
+	for _, req := range []host.TaskRequest{
+		{Action: "create", Provider: "codex", Goal: "no prompt", Title: "invalid"},
+		{Action: "create", Provider: s.Active.Source, Goal: "no prompt", Title: "invalid", RunAfterQuit: true},
+	} {
+		if _, err := h.Tasks(ctx, s.Revision, req); err == nil {
 			t.Fatal("consent or profile bypassed")
 		}
 	}
