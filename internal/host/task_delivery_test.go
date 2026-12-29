@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"kipivo/internal/agent"
+	"kipivo/internal/schedule"
 )
 
 func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
@@ -105,6 +106,9 @@ func TestDirectScheduleAndDeliverBackToOriginalChat(t *testing.T) {
 		t.Fatalf("unexpected queued task: %+v", q.Items)
 	}
 	task := q.Items[0]
+	if _, ok := schedule.Location(task.Zone); !ok {
+		t.Fatalf("scheduled task has invalid zone %q", task.Zone)
+	}
 
 	// Complete the task with an answer and verify FollowTasks delivers it back to the chat.
 	if err := store.finish(task, taskResult{answer: "北京今日晴，最高 5°C。"}); err != nil {

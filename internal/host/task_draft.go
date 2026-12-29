@@ -144,7 +144,7 @@ func (t *tools) scheduleDirectOnce(v agent.TaskDraft, when time.Time) string {
 			Created:      now,
 			Start:        start,
 			Updated:      now,
-			Zone:         time.Local.String(),
+			Zone:         when.Format("-07:00"),
 			RunAfterQuit: false,
 			ChatID:       t.job.chatID,
 		},
