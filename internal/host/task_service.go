@@ -95,7 +95,10 @@ func (r Runtime) executeTask(ctx context.Context, t savedTask) (string, error) {
 		return "", errConfig
 	}
 	// Never inherit a foreground grant, browser, account token or conversation.
-	j := job{folder: dir, runtime: r, source: t.Provider, background: true, contextTerms: agent.ContextTerms(t.Goal)}
+	j := job{folder: dir, runtime: r, source: t.Provider, background: true, chatID: t.ChatID, contextTerms: agent.ContextTerms(t.Goal)}
+	if t.ChatID > 0 && !t.RunAfterQuit {
+		j.accountSite = issuer(siteOrigin(r.Site, filepath.Base(r.Profile) != "desktop"))
+	}
 	if t.RoutineID != "" || t.Zone != "" {
 		// A fresh worker has no chat timestamp. Give relative requests such
 		// as "yesterday" the approved calendar's local date, including on

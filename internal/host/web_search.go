@@ -350,7 +350,7 @@ func (h *Host) webSearchDisabled() bool {
 }
 
 func (t *tools) webSearchAllowed() bool {
-	return !t.background && !t.searchDisabled && !t.runtime.webSearchDisabled && t.runtime.terminalProfile == "" && t.accountSite != ""
+	return (!t.background || t.chatID > 0) && !t.searchDisabled && !t.runtime.webSearchDisabled && t.runtime.terminalProfile == "" && t.accountSite != ""
 }
 
 func (t *tools) canSearchWeb() bool {
