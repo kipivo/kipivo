@@ -386,6 +386,14 @@ export function Composer({
       },
     },
     {
+      cmd: "/bots",
+      label: app.locale === "zh-CN" ? "打开多 Bot 团队与群聊" : "Open Bots & Group Room",
+      run: () => {
+        app.setDraft("");
+        app.openPanel("agent", "bots");
+      },
+    },
+    {
       cmd: "/mcp",
       label: app.locale === "zh-CN" ? "打开 MCP 服务器管理" : "Open MCP Servers settings",
       run: () => {

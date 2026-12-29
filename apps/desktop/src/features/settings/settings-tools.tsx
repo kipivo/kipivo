@@ -11,6 +11,7 @@ import {
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Workspace } from "../../app/controller.js";
 import type { LocalTool } from "../../bindings.gen.js";
+import { BotManager } from "./settings-bots.js";
 import { DefaultSourceButton, InfoTip, SettingsGroup, SettingsRow } from "./settings-group.js";
 import { MCPServers } from "./settings-mcp.js";
 
@@ -359,6 +360,7 @@ export function LocalTools({ app }: { app: Workspace }) {
         </SettingsGroup>
       )}
       <CommandSearchDirs app={app} onUpdated={() => setRefresh((n) => n + 1)} />
+      <BotManager app={app} />
       <MCPServers app={app} />
       <CustomTools app={app} />
     </div>

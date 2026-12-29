@@ -18,6 +18,60 @@ export interface AccountInfo {
   hasLocalTasks: boolean;
 }
 
+export interface Bot {
+  id: string;
+  name: string;
+  role: string;
+  avatar?: string;
+  accent?: string;
+  modelId?: string;
+  allowWebSearch: boolean;
+  allowWrite?: boolean;
+  channel?: BotChannelBinding;
+  created?: number;
+  updated?: number;
+}
+
+export interface BotChannelBinding {
+  type?: string;
+  targetId?: string;
+  enabled?: boolean;
+}
+
+export interface BotInput {
+  action: string;
+  id?: string;
+  name?: string;
+  role?: string;
+  avatar?: string;
+  accent?: string;
+  modelId?: string;
+  allowWebSearch: boolean;
+  allowWrite?: boolean;
+  channel?: BotChannelBinding;
+}
+
+export interface BotReply {
+  botId: string;
+  botName: string;
+  avatar?: string;
+  accent?: string;
+  answer: string;
+  passed?: boolean;
+  error?: string;
+}
+
+export interface BotRoomRequest {
+  botIds: string[];
+  question: string;
+  locale?: string;
+}
+
+export interface BotRoomResult {
+  question: string;
+  replies: BotReply[];
+}
+
 export interface Change {
   path: string;
   index: string;
@@ -527,6 +581,8 @@ export interface WriteChange {
  */
 export const Desktop = {
   account: bind<[number, string, string], State>("Desktop.Account", (revision: number, action: string, locale: string) => [revision, action, locale]),
+  botRoomTurn: bind<[number, BotRoomRequest], BotRoomResult>("Desktop.BotRoomTurn", (revision: number, req: BotRoomRequest) => [revision, req]),
+  bots: bind<[number, BotInput], Bot[]>("Desktop.Bots", (revision: number, input: BotInput) => [revision, input]),
   cancelLogin: bind<[string], boolean>("Desktop.CancelLogin", (code: string) => [code]),
   changeChat: bind<[number, ChatRequest], State>("Desktop.ChangeChat", (revision: number, request: ChatRequest) => [revision, request]),
   changes: bind<[number], Changes>("Desktop.Changes", (revision: number) => [revision]),

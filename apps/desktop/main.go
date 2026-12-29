@@ -58,6 +58,12 @@ func (d *Desktop) LocalTools(revision int) ([]host.LocalTool, error) {
 func (d *Desktop) MCP(ctx context.Context, revision int, input host.MCPServerInput) ([]host.MCPServerInfo, error) {
 	return d.session.MCP(ctx, revision, input)
 }
+func (d *Desktop) Bots(ctx context.Context, revision int, input host.BotInput) ([]host.Bot, error) {
+	return d.session.Bots(ctx, revision, input)
+}
+func (d *Desktop) BotRoomTurn(ctx context.Context, revision int, req host.BotRoomRequest) (host.BotRoomResult, error) {
+	return d.session.BotRoomTurn(ctx, revision, req)
+}
 func (d *Desktop) CheckUpdate(ctx context.Context) (host.UpdateInfo, error) {
 	return d.session.CheckUpdate(ctx, appVersion)
 }
