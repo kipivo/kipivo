@@ -338,10 +338,7 @@ func startBuiltin(_ context.Context, j job) (session, error) {
 	if !j.folder.valid() {
 		return nil, errProject
 	}
-	if j.runtime.ws == nil {
-		return nil, errRuntime
-	}
-	return &rustSession{model: p, done: make(chan struct{})}, nil
+	return &goSession{model: p, done: make(chan struct{})}, nil
 }
 
 func (r Runtime) probeRust(ctx context.Context, v ProviderInput) (ProviderProbeResult, error) {

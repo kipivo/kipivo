@@ -271,7 +271,7 @@ func TestStaleSideOperationConsent(t *testing.T) {
 					t.Fatal("stale approval received a terminal handle")
 				}
 			} else {
-				_, err = h.Tasks(t.Context(), rev, TaskRequest{Action: "create", Provider: "fixture", Goal: "synthetic", Title: "Example"})
+				_, err = h.Tasks(t.Context(), rev, TaskRequest{Action: "create", Provider: "fixture", Goal: "synthetic", Title: "Example", RunAfterQuit: true})
 			}
 			if err != errGone {
 				t.Fatalf("old consent accepted: %v", err)

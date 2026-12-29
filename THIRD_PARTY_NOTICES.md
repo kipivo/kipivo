@@ -45,6 +45,9 @@ Ported or adapted modules:
   HTTP) and its internal JSON/regex helpers ported from
   `server-go/internal/mcpclient/`, `server-go/internal/jsonx/`, and
   `server-go/internal/lazyre/`.
+- `internal/ai/` — Stdlib-only Go AI SDK (`ai`, `provider`, `providerutils`,
+  `jsjson`, `openai`, `openaicompat`, `anthropic`, `google`, `deepseek`,
+  `openrouter`) ported from `server-go/ai/`.
 
 ```text
 MIT License

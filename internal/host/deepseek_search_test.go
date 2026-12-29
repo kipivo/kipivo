@@ -102,7 +102,7 @@ func TestDeepSeekLocalProfileWeatherRoundTrip(t *testing.T) {
 				!strings.Contains(input.Messages[0].Content, "call web_search") ||
 				!strings.Contains(input.Messages[0].Content, "Cite the source URLs") ||
 				input.Messages[1].Content != "你好" || input.Messages[2].Content != "你好！" ||
-				last.Content != "查询北京的天气" {
+				!strings.HasPrefix(last.Content, "查询北京的天气") {
 				t.Error("weather lookup lost its search instructions or preceding conversation")
 			}
 			if !slices.ContainsFunc(input.Tools, func(tool offered) bool {
@@ -134,9 +134,9 @@ func TestDeepSeekLocalProfileWeatherRoundTrip(t *testing.T) {
 	}
 	today := time.Now().Format("2006-01-02")
 	request, kinds := tool.turnRequest([]corews.ProviderConfig{primary}, history)
-	system := request.Messages[0].Content[0].Text
+	lastUser := request.Messages[len(request.Messages)-1].Content[0].Text
 	if tool.directSearch == nil || history[0].Content[0].Text != "Test project assistant." ||
-		(!strings.Contains(system, today) && !strings.Contains(system, time.Now().Format("2006-01-02"))) {
+		(!strings.Contains(lastUser, today) && !strings.Contains(lastUser, time.Now().Format("2006-01-02"))) {
 		t.Fatal("local profile search should be enabled and dated for the active turn only")
 	}
 	request.Providers = []corews.ProviderConfig{model.coreProvider()}
@@ -179,7 +179,7 @@ func TestTurnDoesNotOfferLocalProfileSearchOutsidePrimaryGrant(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.tool.accountSite = "https://example.test"
 			req, _ := tc.tool.turnRequest(tc.providers, []corews.Message{corews.TextMessage("system", "base")})
-			if tc.tool.directSearch != nil || req.Messages[0].Content[0].Text != "base" ||
+			if tc.tool.directSearch != nil || strings.Contains(req.Messages[0].Content[0].Text, "call web_search") ||
 				slices.ContainsFunc(req.BrokerTools, func(spec corews.ToolSpec) bool { return spec.Name == "web_search" }) {
 				t.Fatal("turn advertised an unavailable tool or borrowed an ineligible key")
 			}

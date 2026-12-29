@@ -34,7 +34,7 @@ func TestRequestAdmissionAcrossClients(t *testing.T) {
 		return true
 	}
 	second.dialogs.Confirm = func(context.Context, string, string, string, string) bool { granted.Add(1); return true }
-	request := TaskRequest{RequestID: "job_001_test", Action: "create", Title: "one", Goal: "a single run", Provider: "local"}
+	request := TaskRequest{RequestID: "job_001_test", Action: "create", Title: "one", Goal: "a single run", Provider: "local", RunAfterQuit: true}
 	done := make(chan error, 1)
 	go func() { _, e := first.Tasks(t.Context(), first.space.version, request); done <- e }()
 	select {
