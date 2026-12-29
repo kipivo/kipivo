@@ -1,0 +1,14 @@
+internal/host/source_rust.go
+  h_f0766e80fd3864 289-291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "941bfdcf6d173dad79a96ee9be6da2b10af20b5c",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
