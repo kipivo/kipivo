@@ -1,0 +1,20 @@
+internal/host/mcp.go
+  h_f0766e80fd3864 20,114,132-158
+internal/host/mcp_test.go
+  h_f0766e80fd3864 237-275
+internal/host/policy_test.go
+  h_f0766e80fd3864 4,99-121
+internal/host/source_rust.go
+  h_f0766e80fd3864 64-69,75,210,267-269,309-315,341-345,347-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c86df99d8dbb619f655115e8af1c2fff063e1886",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
