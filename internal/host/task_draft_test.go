@@ -43,3 +43,32 @@ func TestTaskDraftIsLiveOnly(t *testing.T) {
 		t.Fatal("saved suggestion as model output")
 	}
 }
+
+func TestTaskDraftSupportsRelativeInMinutes(t *testing.T) {
+	var received []Event
+	stream := agent.NewTranscript(func(e Event) error { received = append(received, e); return nil })
+	run := tools{emit: stream.Add}
+	send := func(raw string) string {
+		v, err := run.handle(t.Context(), prefix+"1\tpropose_task\t\t"+raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(v, "\t")[1]
+	}
+	for _, bad := range []string{
+		`{"title":"T","goal":"weather","kind":"once","inMinutes":0}`,
+		`{"title":"T","goal":"weather","kind":"once","inMinutes":-1}`,
+		`{"title":"T","goal":"weather","kind":"once","inMinutes":2,"at":"09:00"}`,
+		`{"title":"T","goal":"weather","kind":"daily","inMinutes":2,"at":"09:00"}`,
+	} {
+		if send(bad) != "invalid" {
+			t.Fatalf("accepted invalid inMinutes draft: %s", bad)
+		}
+	}
+	if got := send(`{"title":"Weather","goal":"check Beijing weather","kind":"once","inMinutes":2}`); got != "ok" {
+		t.Fatalf("expected ok for relative once task, got %q", got)
+	}
+	if len(received) != 1 || received[0].Draft == nil || received[0].Draft.Date == "" || len(received[0].Draft.At) != 5 {
+		t.Fatalf("unexpected draft: %+v", received)
+	}
+}

@@ -283,12 +283,14 @@ func (t *tools) turnRequestCtx(ctx context.Context, providers []corews.ProviderC
 	}
 	specs, kinds := t.brokerSpecsCtx(ctx)
 	var instructions string
+	if kinds["propose_task"] != "" || t.canSearchWeb() {
+		instructions += "\nCurrent local time is " + time.Now().Format("2006-01-02 15:04 MST") + "."
+	}
 	if kinds["lookup_command"] != "" {
 		instructions += "\nWhen the user asks where local programs are or whether they are installed (e.g. 'which git'), call lookup_command with the name or names from this question. Never run them, infer versions or treat a miss as proof they are not installed."
 	}
 	if t.canSearchWeb() {
-		instructions += "\nToday is " + time.Now().Format("2006-01-02") +
-			". For current public information (such as weather), call web_search, not project search. Cite the source URLs. Never send secrets, project text or private context to web_search. If results are unavailable or stale, say so."
+		instructions += "\nFor current public information (such as weather), call web_search, not project search. Cite the source URLs. Never send secrets, project text or private context to web_search. If results are unavailable or stale, say so."
 	}
 	if instructions != "" {
 		// Keep the current date and tool availability out of session history.
