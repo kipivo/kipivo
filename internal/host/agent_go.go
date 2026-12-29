@@ -161,9 +161,10 @@ func buildAIModel(m storedModel, fetch providerutils.FetchFunc) (provider.Langua
 	default:
 		if isDeepSeekEndpoint(base) {
 			return deepseek.New(deepseek.Settings{
-				APIKey:  &key,
-				BaseURL: base,
-				Fetch:   fetch,
+				APIKey:     &key,
+				BaseURL:    base,
+				Fetch:      fetch,
+				UserImages: true,
 			}).Chat(m.Model), nil
 		}
 		if strings.Contains(strings.ToLower(base), "openrouter.ai") {
