@@ -1,0 +1,70 @@
+apps/desktop/src/features/settings/settings-preferences.tsx
+  h_f0766e80fd3864 4,120-132,314-346
+internal/host/agent_toolsearch.go
+  h_f0766e80fd3864 1-51
+internal/host/turn.go
+  h_f0766e80fd3864 22,96-99,133
+internal/host/notify_other.go
+  h_f0766e80fd3864 1-5
+internal/host/agent_phase2_test.go
+  h_f0766e80fd3864 1-158
+apps/desktop/src/app/use-turn.ts
+  h_f0766e80fd3864 3-9,35,62-72
+apps/desktop/src/app/controller.ts
+  h_f0766e80fd3864 4,67-77,281,283,286,289-290,298,539-541
+internal/host/relay_e2e.go
+  h_f0766e80fd3864 1-223
+packages/protocol/src/e2e.ts
+  h_f0766e80fd3864 1-273
+apps/desktop/src/features/settings/settings-mcp.tsx
+  h_f0766e80fd3864 1-216
+internal/host/mcp_manage.go
+  h_f0766e80fd3864 1-235
+internal/host/notify_darwin.go
+  h_f0766e80fd3864 1-35
+internal/host/agent_skills.go
+  h_f0766e80fd3864 1-126
+internal/host/relay_e2e_test.go
+  h_f0766e80fd3864 1-55
+internal/host/task_delivery.go
+  h_f0766e80fd3864 72-76
+apps/desktop/pi_test.go
+  h_f0766e80fd3864 229
+internal/host/sources.go
+  h_f0766e80fd3864 113
+internal/host/agent_compaction.go
+  h_f0766e80fd3864 1-86
+internal/host/agent_memory.go
+  h_f0766e80fd3864 1-167
+internal/host/images.go
+  h_f0766e80fd3864 1-66
+apps/desktop/src/features/workbench/composer.tsx
+  h_f0766e80fd3864 13,340-413,416-420,428-443,484-506,508-552,577-586,604-628
+internal/host/update_check.go
+  h_f0766e80fd3864 1-92
+apps/desktop/main.go
+  h_f0766e80fd3864 58-63,70-71
+apps/desktop/src/bindings.gen.ts
+  h_f0766e80fd3864 186-191,204-225,480-486,533,547,578
+apps/desktop/src/features/settings/settings-tools.tsx
+  h_f0766e80fd3864 15,362
+packages/protocol/src/e2e.test.ts
+  h_f0766e80fd3864 1-38
+internal/host/agent_go.go
+  h_f0766e80fd3864 425,483,490-513,565-581,584,601-603,607-622,636,644,849-851,855-863,865
+internal/host/agent_subagent.go
+  h_f0766e80fd3864 1-125
+packages/protocol/package.json
+  h_f0766e80fd3864 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ae2902460c688a5cab2208f0ef3d86be8dec7794",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
