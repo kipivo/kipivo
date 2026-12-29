@@ -1,0 +1,14 @@
+apps/api/src/routes/desktop.ts
+  h_2f444dd408c3f2 122-123,142-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "81f113659be34b9b620b405900c6b908d9464768",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}

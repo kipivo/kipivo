@@ -1,0 +1,190 @@
+skills/kipivo-desktop/references/runtime.md
+  h_2f444dd408c3f2 8-9
+docs/adr/0007-native-loop-and-client.md
+  h_2f444dd408c3f2 11
+crates/agent/src/provider.rs
+  h_2f444dd408c3f2 6-7,15-16,141-215,309-313,315,324-329,331-358,360-369,371-377,379-381,383-384,486-490,492,499-501,503-515,518-539,541-550,553,658-665,667,676-678,680-688,690-706,708-721,724-730,733-738,741,743-750,753,852-858,860,867-869,871-901,904-913,977-1039
+apps/desktop/scripts/lib/release-manifest.test.ts
+  h_2f444dd408c3f2 12,25,32,40-43,57
+Cargo.lock
+  h_2f444dd408c3f2 431-441,945,1102-1107,1129-1138
+crates/core/src/serve/mod.rs
+  h_2f444dd408c3f2 1-442
+apps/desktop/scripts/cli.ts
+  h_2f444dd408c3f2 72,167
+scripts/architecture-checks/run.test.ts
+  h_2f444dd408c3f2 166,171,269-272,275,278
+internal/corews/client.go
+  h_2f444dd408c3f2 45,75-84,90-95,99,106-120,127-138,408-422,565-571,598-601,606-608,634-635,637-638,641-645,649-656
+crates/core/src/serve/rpc.rs
+  h_2f444dd408c3f2 1-317,319-363,365-386,388-392,394-474,476-522,524-527,529-537,539-605,607-872
+  h_2f444dd408c3f2 318,364,387,393,475,523,528,538,606
+crates/core/src/serve/turn.rs
+  h_2f444dd408c3f2 1-309
+internal/host/source_rust_test.go
+  h_2f444dd408c3f2 5,15-16,18-22,25-35,151-529
+apps/desktop/src/i18n/en.ts
+  h_2f444dd408c3f2 629-648
+apps/desktop/src/features/workbench/terminal.tsx
+  h_2f444dd408c3f2 3-12,36-82,87-88,94-95,102,105-106,134,137,188,195-198,219,222-232,311,350-360,385-386
+apps/desktop/scripts/lib/preflight.test.ts
+  h_2f444dd408c3f2 36-41
+.github/workflows/ci.yml
+  h_2f444dd408c3f2 65,95,132
+internal/host/acp_terminal.go
+  h_2f444dd408c3f2 37-46,49-51,198-199,206-208
+crates/agent/Cargo.toml
+  h_2f444dd408c3f2 9
+docs/desktop/architecture.md
+  h_2f444dd408c3f2 37,39,53
+apps/desktop/scripts/lib/windows.test.ts
+  h_2f444dd408c3f2 53
+internal/host/requests_test.go
+  h_2f444dd408c3f2 81-83
+internal/host/worktree_safety_test.go
+  h_2f444dd408c3f2 20
+docs/desktop/releases.md
+  h_2f444dd408c3f2 17,39
+apps/desktop/src/main.tsx
+  h_2f444dd408c3f2 10,127
+apps/desktop/window_boundary_test.go
+  h_2f444dd408c3f2 55-60,93
+apps/desktop/src/features/workbench/changes.tsx
+  h_2f444dd408c3f2 41-119,131-132,141,152-203,205,208-211
+apps/desktop/src/features/workbench/header.tsx
+  h_2f444dd408c3f2 1,13,29-31,85-95
+internal/host/task_service.go
+  h_2f444dd408c3f2 11,29,37,79-86,152
+apps/desktop/src/styles/terminal.css
+  h_2f444dd408c3f2 10-32
+apps/desktop/scripts/notices.ts
+  h_2f444dd408c3f2 62,159
+apps/desktop/src/app/use-turn.ts
+  h_2f444dd408c3f2 34-47,51-63,88
+apps/desktop/scripts/lib/release.ts
+  h_2f444dd408c3f2 42,125,133,141
+Cargo.toml
+  h_2f444dd408c3f2 28
+internal/host/workspace.go
+  h_2f444dd408c3f2 19,27
+docs/adr/0008-project-index.md
+  h_2f444dd408c3f2 23
+internal/host/changes_patch_test.go
+  h_2f444dd408c3f2 1-54
+internal/host/file_metadata_darwin.go
+  h_2f444dd408c3f2 12-14,16,27
+apps/desktop/src/styles/workbench.css
+  h_2f444dd408c3f2 961-1013
+internal/host/source_cli.go
+  h_2f444dd408c3f2 71-72
+.github/workflows/release.yml
+  h_2f444dd408c3f2 47,49,66
+scripts/architecture-checks/sensitive-paths.test.ts
+  h_2f444dd408c3f2 13
+apps/desktop/scripts/lib/bundle-verify.test.ts
+  h_2f444dd408c3f2 75,81,94,96,98-99
+docs/adr/0006-shared-local-core.md
+  h_2f444dd408c3f2 17,44
+internal/host/native_models.go
+  h_2f444dd408c3f2 5,7,9,12,17,20-21,41,77,87,90,95,129-231,235-242,244,246-247,249-325,327-331,334-338,340,342-343,345,348,367-383,387-401,403-410,413
+internal/host/search_batch_test.go
+  h_2f444dd408c3f2 14-24,26,28
+docs/adr/0011-batched-project-reads.md
+  h_2f444dd408c3f2 11,18,34
+internal/host/runtime.go
+  h_2f444dd408c3f2 40-46,121,260,265,269
+internal/host/changes.go
+  h_2f444dd408c3f2 191,205
+apps/desktop/src/features/workbench/command-palette.test.ts
+  h_2f444dd408c3f2 1-43
+apps/desktop/scripts/bundle.ts
+  h_2f444dd408c3f2 98
+ARCHITECTURE.md
+  h_2f444dd408c3f2 3,28,67,69,89,100,104,127,133,194
+apps/desktop/scripts/runtime.ts
+  h_2f444dd408c3f2 1,7,10
+apps/desktop/scripts/lib/release-manifest.ts
+  h_2f444dd408c3f2 34
+docs/desktop/agent-runtime.md
+  h_2f444dd408c3f2 17,55-56,65-67,98,138,146-155
+docs/adr/0001-in-process-agent-resilience-and-secret-masking.md
+  h_2f444dd408c3f2 23-24,30,32-33,38-39,51
+crates/cli/src/main.rs
+  h_2f444dd408c3f2 2-4,7-9,12-13,15-16,28-87,132,134,136-137,139,192-231,290-384,391-445,448-701,822-840,842-847,923-1025
+crates/core/src/providers.rs
+  h_2f444dd408c3f2 1-425
+internal/host/packaged_test.go
+  h_2f444dd408c3f2 86,110,115-118
+apps/desktop/src/features/workbench/transcript.tsx
+  h_2f444dd408c3f2 2,5,7,67-100,119,166-177,192-198,205-213,215-236,316-317,320,332,341-347,349-367,369-380
+internal/host/changes_patch.go
+  h_2f444dd408c3f2 11,31-43,45-57,65,69-122,126-129,136,151,154-202,213,260,272-273,276
+internal/host/code_batch_test.go
+  h_2f444dd408c3f2 26-33
+internal/host/core_status.go
+  h_2f444dd408c3f2 8,16,18-19,21-22,25
+apps/desktop/scripts/lib/artifacts.ts
+  h_2f444dd408c3f2 20,25
+crates/core/src/db.rs
+  h_2f444dd408c3f2 71,74-76,657,745-757
+internal/host/host.go
+  h_2f444dd408c3f2 43
+go.mod
+  h_2f444dd408c3f2 25
+internal/agent/context_terms.go
+  h_2f444dd408c3f2 32-36
+crates/core/src/lib.rs
+  h_2f444dd408c3f2 7
+internal/corews/launcher.go
+  h_2f444dd408c3f2 63-66,95-103
+internal/host/project_files_test.go
+  h_2f444dd408c3f2 224-234,243
+apps/desktop/src/features/workbench/command-palette.tsx
+  h_2f444dd408c3f2 1-362
+internal/host/diff_fallback.go
+  h_2f444dd408c3f2 1,4,10,12-26,28-119,121-124,126-132,136,142,150,154,169,179,188,201,205-206,226,228
+apps/desktop/pi_test.go
+  h_2f444dd408c3f2 32-33,62,64,128-129,132,169,172,204-205,208,215,241,243,248,254,256,258,260
+internal/host/settings.go
+  h_2f444dd408c3f2 10-11,181-184,190,222-230,248-264
+apps/desktop/scripts/dev.ts
+  h_2f444dd408c3f2 8
+docs/adr/0010-batched-code-lookups.md
+  h_2f444dd408c3f2 9
+crates/core/src/storage.rs
+  h_2f444dd408c3f2 212-258,261,272,372-401
+apps/desktop/src/styles/surfaces.css
+  h_2f444dd408c3f2 1-7,16-51,124-125,128-131,137,142-153,155-165,173,180-186,343-345,351-538
+crates/agent/src/loop_runner.rs
+  h_2f444dd408c3f2 12,16,19-72,187-196,198-208,211,259-278,395-537
+apps/desktop/src/i18n/zh-CN.ts
+  h_2f444dd408c3f2 600-619
+internal/host/source_rust.go
+  h_2f444dd408c3f2 6,11-12,15-34,38,58,61,65-96,100,102,124,135-138,147,151-153,155-159,186,194-199,210,215-226,235-287,322,336,339-344,346,353,356-364,367
+  h_2f444dd408c3f2 13-14
+apps/desktop/scripts/lib/artifacts.test.ts
+  h_2f444dd408c3f2 6,8,12
+apps/desktop/src/features/workbench/changes.test.ts
+  h_2f444dd408c3f2 2,23-68
+scripts/architecture-checks/run.ts
+  h_2f444dd408c3f2 13
+internal/host/native_tools.go
+  h_2f444dd408c3f2 148
+internal/host/sources.go
+  h_2f444dd408c3f2 112
+crates/core/src/serve/client.rs
+  h_2f444dd408c3f2 1-349
+apps/desktop/src/app/controller.ts
+  h_2f444dd408c3f2 35,125,374,446-448
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d4e170031e3bf2b7300571133360f8a09e653651",
+  "prompts": {},
+  "humans": {
+    "h_2f444dd408c3f2": {
+      "author": "heixing <heixing@xiaohongshu.com>"
+    }
+  }
+}
