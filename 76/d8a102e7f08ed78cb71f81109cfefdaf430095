@@ -1,0 +1,42 @@
+apps/desktop/src/app/controller.ts
+  h_f0766e80fd3864 84
+apps/desktop/src/app/project-panel.ts
+  h_f0766e80fd3864 9,56,136-140
+apps/desktop/src/bindings.gen.ts
+  h_f0766e80fd3864 345-346
+internal/host/native_catalog.go
+  h_f0766e80fd3864 73
+internal/host/routines.go
+  h_f0766e80fd3864 71
+internal/host/routines_test.go
+  h_f0766e80fd3864 55,369
+internal/host/source_rust.go
+  h_f0766e80fd3864 359,366-368
+internal/host/sources.go
+  h_f0766e80fd3864 108-109
+internal/host/task_delivery.go
+  h_f0766e80fd3864 1-95
+internal/host/task_delivery_test.go
+  h_f0766e80fd3864 1-161
+internal/host/task_draft.go
+  h_f0766e80fd3864 5,18-20,36,41-43,64-68,78-84,91-169
+internal/host/task_watch.go
+  h_f0766e80fd3864 105-107
+internal/host/tasks.go
+  h_f0766e80fd3864 51-52,297
+internal/host/tasks_test.go
+  h_f0766e80fd3864 172,191-192,199,204-205,209-210,213
+internal/host/turn.go
+  h_f0766e80fd3864 127-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "76d8a102e7f08ed78cb71f81109cfefdaf430095",
+  "prompts": {},
+  "humans": {
+    "h_f0766e80fd3864": {
+      "author": "Zack <heyloyep@gmail.com>"
+    }
+  }
+}
